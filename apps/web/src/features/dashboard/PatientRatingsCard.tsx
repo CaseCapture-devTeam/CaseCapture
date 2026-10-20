@@ -180,7 +180,7 @@ export function PatientRatingsCard() {
                     {t(`${T}outOf`, { avg: summary.average.toFixed(1) })}
                   </span>
                 </p>
-                <p className="mt-1 text-[12.5px] text-ink-3">{t(`${T}based`, { n: summary.count })}</p>
+                <p className="mt-1 text-[12.5px] text-ink-3">{t(`${T}based`, { count: summary.count })}</p>
               </>
             ) : (
               <p className="mt-1 text-[13px] text-ink-3">{t(`${T}noneThisMonth`)}</p>
@@ -191,10 +191,10 @@ export function PatientRatingsCard() {
               {t(`${T}thisMonth`)} · {t(`${T}lastMonth`)}
             </p>
             <p className="mt-1 text-[13.5px] text-ink" data-testid="ratings-this-month">
-              {t(`${T}thisMonth`)}: {summary.thisMonth.average !== null ? t(`${T}monthLine`, { avg: summary.thisMonth.average.toFixed(1), n: summary.thisMonth.count }) : t(`${T}noneThisMonth`)}
+              {t(`${T}thisMonth`)}: {summary.thisMonth.average !== null ? t(`${T}monthLine`, { avg: summary.thisMonth.average.toFixed(1), count: summary.thisMonth.count }) : t(`${T}noneThisMonth`)}
             </p>
             <p className="text-[13.5px] text-ink-2" data-testid="ratings-last-month">
-              {t(`${T}lastMonth`)}: {summary.lastMonth.average !== null ? t(`${T}monthLine`, { avg: summary.lastMonth.average.toFixed(1), n: summary.lastMonth.count }) : t(`${T}noneThisMonth`)}
+              {t(`${T}lastMonth`)}: {summary.lastMonth.average !== null ? t(`${T}monthLine`, { avg: summary.lastMonth.average.toFixed(1), count: summary.lastMonth.count }) : t(`${T}noneThisMonth`)}
             </p>
             <div className="mt-1.5">
               <Trend trend={summary.trend} />

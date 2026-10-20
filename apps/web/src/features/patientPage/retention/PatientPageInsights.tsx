@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BellRing, BookOpen, Eye, Hand } from 'lucide-react';
-import { PATIENT_TAPS, SHARE_INSIGHT_DAYS, type PatientPageInsightsDto, type PatientTap } from '@casecapture/shared';
+import { PATIENT_TAPS, isRealTime, SHARE_INSIGHT_DAYS, type PatientPageInsightsDto, type PatientTap } from '@casecapture/shared';
 import { DevicesRow, InsightsBox, PlacesRow, Row, Sparkline } from '@/features/share/LinkInsights';
 import { UpgradeLink } from '@/features/share/ShareLimitUi';
 import { useRelativeTime } from '@/lib/hooks';
@@ -52,7 +52,7 @@ export function PatientPageInsights({ pageId, pro, refreshKey }: { pageId: strin
             {t(`${T}opened`, { opens: data.opens, people: data.people })}
           </Row>
           <Row icon={<Eye className="size-4 opacity-0" aria-hidden />}>
-            <span data-testid="pp-insights-last">{data.lastOpenedAt ? t(`${T}lastOpened`, { when: ago(data.lastOpenedAt) }) : t(`${T}never`)}</span>
+            <span data-testid="pp-insights-last">{isRealTime(data.lastOpenedAt) ? t(`${T}lastOpened`, { when: ago(data.lastOpenedAt) }) : t(`${T}never`)}</span>
           </Row>
         </>
       )}

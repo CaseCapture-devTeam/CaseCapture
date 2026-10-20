@@ -13,7 +13,7 @@ export function finishedThisMonth(cases: readonly CaseRecord[], now: number = Da
   let n = 0;
   for (const c of cases) {
     if (c.deletedAt || !c.patientPage || c.patientPage.stoppedAt !== undefined) continue;
-    let at: number | null = null;
+    let at: number | null;
     try {
       at = finishedAtOf(deriveJourney(c, getSpecialty(c.specialty)));
     } catch {

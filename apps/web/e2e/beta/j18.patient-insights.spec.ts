@@ -80,7 +80,10 @@ async function pageDialog(page: Page, o: { nextVisit?: string; create?: boolean 
 /** Reload the patient's page until a card text shows (the page may take a moment to be stored). */
 async function patientSees(phone: Page, matcher: (frame: ReturnType<Page['frameLocator']>) => Locator, link: string) {
   await expect(async () => {
-    await phone.goto(new URL(link).pathname + new URL(link).hash);
+    // the same address with the same #key is NOT a new visit for the browser (only a hash change): reload it, as a patient opening the link again would
+    const path = new URL(link).pathname + new URL(link).hash;
+    if (phone.url().endsWith(path)) await phone.reload();
+    else await phone.goto(path);
     await expect(matcher(phone.frameLocator('iframe').first())).toBeVisible({ timeout: 6000 });
   }).toPass({ timeout: 90_000, intervals: [2500] });
 }
@@ -90,7 +93,7 @@ test('J18 Pro dentist: patient answers, early warning, ratings, review buttons a
   test.setTimeout(600_000);
   const user = await createAccount(request);
   const userId = await makePro(user.email);
-  const watch = watchErrors(page);
+  const watch = watchErrors(page, [/TensorFlow Lite XNNPACK/]);
   await login(page, user);
   await waitAccountLock(user.email);
 
@@ -143,7 +146,20 @@ test('J18 Pro dentist: patient answers, early warning, ratings, review buttons a
   // (c) the patient taps "Please call me" on the care card
   await patientSees(phone.page, (f) => f.locator('.L-en [data-cc="care"] button', { hasText: /call me/i }), link);
   await en().locator('[data-cc="care"] button', { hasText: /call me/i }).click();
-  await expect(en().locator('[data-cc="care"]').getByText(/call/i).first()).toBeVisible({ timeout: 20_000 });
+  await expect(en().locator('[data-cc="care"]')).toHaveAttribute('data-s', 'call', { timeout: 20_000 });
+
+  // the dentist sets the two review links BEFORE the treatment ends (they are baked into the page at its last update)
+  // Settings: both review links are editable (Pro), the Google hint does not promise "only 4 or 5 stars"
+  await page.goto('/settings/reminders');
+  await expect(page.locator('#reminders-review-fb')).toBeEditable();
+  await expect(page.getByText('whatever their private ratings were')).toBeVisible();
+  await page.locator('#reminders-review').fill('https://g.page/r/made-up/review');
+  await page.locator('#reminders-review').blur();
+  await page.locator('#reminders-review-fb').fill('https://evil.example/not-facebook');
+  await page.locator('#reminders-review-fb').blur();
+  await expect(page.locator('#reminders-review-fb-error')).toBeVisible();
+  await page.locator('#reminders-review-fb').fill('https://www.facebook.com/made-up-clinic/reviews');
+  await page.locator('#reminders-review-fb').blur();
 
   // VISIT 3 (day 2): the last step is ticked, the treatment is finished
   await page.clock.setFixedTime(day0 + 2 * DAY);
@@ -159,25 +175,14 @@ test('J18 Pro dentist: patient answers, early warning, ratings, review buttons a
   await expect(done.getByRole('link', { name: 'Review on Google' })).toBeVisible();
   await expect(done.getByRole('link', { name: 'Review on Facebook' })).toBeVisible();
   await expect(done.getByRole('button', { name: /What I liked most/ })).toBeVisible();
-  await expect(done.getByText(/privately first/)).toBeVisible();
+  // this clinic has no WhatsApp number, so the extra door "tell the doctor privately first" is not offered (it is, beside the public buttons, when there is one)
+  await expect(done.getByText(/privately first/)).toHaveCount(0);
   await phone.page.screenshot({ path: 'beta-shots/j18-patient-done.png' });
   await done.getByRole('link', { name: 'Review on Google' }).click();
   await done.getByRole('link', { name: 'Review on Facebook' }).click();
   await phone.page.waitForTimeout(1500);
 
   // ---------------------------------------------------------------- the dentist's browser: every place the owner looks
-  // Settings: both review links are editable (Pro), the Google hint does not promise "only 4 or 5 stars"
-  await page.goto('/settings/reminders');
-  await expect(page.locator('#reminders-review-fb')).toBeEditable();
-  await expect(page.getByText('whatever their private ratings were')).toBeVisible();
-  await page.locator('#reminders-review').fill('https://g.page/r/made-up/review');
-  await page.locator('#reminders-review').blur();
-  await page.locator('#reminders-review-fb').fill('https://evil.example/not-facebook');
-  await page.locator('#reminders-review-fb').blur();
-  await expect(page.locator('#reminders-review-fb-error')).toBeVisible();
-  await page.locator('#reminders-review-fb').fill('https://www.facebook.com/made-up-clinic/reviews');
-  await page.locator('#reminders-review-fb').blur();
-
   // Cases: "Patients' answers" lists the confirm, the rating with its private note, and the call request
   await page.goto('/cases');
   const answers = page.getByTestId('patient-answers');
@@ -204,7 +209,8 @@ test('J18 Pro dentist: patient answers, early warning, ratings, review buttons a
   await expect(card.getByTestId('ratings-trend')).toBeVisible();
   await expect(card.getByTestId('ratings-reviews-line')).toHaveText('Google 1 · Facebook 1', { timeout: 30_000 });
   await expect(card.getByTestId('ratings-reviews-locked')).toHaveCount(0);
-  await page.screenshot({ path: 'beta-shots/j18-home-ratings.png' });
+  await card.scrollIntoViewIfNeeded();
+  await card.screenshot({ path: 'beta-shots/j18-home-ratings.png' });
 
   // the case's patient-page dialog: what this patient told you (visit by visit) and the insights card with the Pro details
   await goStep(page, c.url, 'track');
@@ -225,7 +231,7 @@ test('J18 Pro dentist: patient answers, early warning, ratings, review buttons a
   await expect(insights.getByTestId('pp-insights-taps')).toContainText('Opened Google review 1');
   await expect(insights.getByTestId('pp-insights-taps')).toContainText('Opened Facebook review 1');
   await expect(insights.getByTestId('pp-insights-teaser')).toHaveCount(0);
-  await d.screenshot({ path: 'beta-shots/j18-dialog-pro.png' });
+  // (no screenshot of the dialog: the browser's clock is fixed here, which also freezes the dialog's own opening motion, so a picture would show it half open)
   await page.keyboard.press('Escape');
 
   // the bell carries no patient word; the database holds locked answers only and a visit has no IP
@@ -263,7 +269,7 @@ test('J18 Basic dentist: locked teasers, no review buttons on the patient page, 
   test.skip(browserName === 'webkit', NO_BLOBS);
   test.setTimeout(420_000);
   const user = await createAccount(request);
-  const watch = watchErrors(page);
+  const watch = watchErrors(page, [/TensorFlow Lite XNNPACK/]);
   await login(page, user);
   await waitAccountLock(user.email);
   const c = await buildFullCase(page, { tick: false, hero: false, patient: 'Omar Basicpatient' });
@@ -300,7 +306,8 @@ test('J18 Basic dentist: locked teasers, no review buttons on the patient page, 
   await expect(card.getByTestId('ratings-missed')).toContainText('1 patient finished this month');
   await expect(card.getByTestId('ratings-upgrade')).toBeVisible();
   await expect(card.getByTestId('ratings-reviews')).toHaveCount(0);
-  await page.screenshot({ path: 'beta-shots/j18-home-basic.png' });
+  await card.scrollIntoViewIfNeeded();
+  await card.screenshot({ path: 'beta-shots/j18-home-basic.png' });
 
   // the dialog: the basics (opened, when) and ONE teaser line, no details
   await goStep(page, c.url, 'track');

@@ -1,3 +1,5 @@
+import { isRealTime, wallToUtc, zonedParts } from '@casecapture/shared';
+import { userTimeZone } from '@/lib/dates';
 import type { AnswerView } from './answers';
 
 /**
@@ -27,6 +29,8 @@ const DAY = 86_400_000;
 export function ratingsOf(rows: readonly AnswerView[]): Rating[] {
   const out: Rating[] = [];
   for (const r of rows) {
+    // a moment that is not real (a damaged clock, 1970) is never shown or counted
+    if (!isRealTime(r.createdAt)) continue;
     if (r.kind !== 'rating' || r.rating === undefined || !Number.isInteger(r.rating) || r.rating < 1 || r.rating > 5) continue;
     out.push({ id: r.id, pageId: r.pageId, caseId: r.caseId, patient: r.patient, stars: r.rating, ...(r.note ? { note: r.note } : {}), at: r.createdAt, visit: r.visit, sentToReview: r.sentToReview });
   }
@@ -57,10 +61,11 @@ export interface RatingSummary {
 
 const avg = (xs: readonly Rating[]): number | null => (xs.length ? Math.round((xs.reduce((s, r) => s + r.stars, 0) / xs.length) * 10) / 10 : null);
 const month = (xs: readonly Rating[]): Month => ({ count: xs.length, average: avg(xs) });
-/** The first moment (ms) of the calendar month of `ms`, in the device's own time zone. */
-export const monthStart = (ms: number, back = 0): number => {
-  const d = new Date(ms);
-  return new Date(d.getFullYear(), d.getMonth() - back, 1).getTime();
+/** The first moment (ms) of the calendar month of `ms` in the dentist's own time zone (summer time included). */
+export const monthStart = (ms: number, back = 0, tz: string = userTimeZone()): number => {
+  const p = zonedParts(ms, tz);
+  const index = p.year * 12 + (p.month - 1) - back;
+  return wallToUtc(Math.floor(index / 12), (index % 12) + 1, 1, 0, 0, 0, 0, tz);
 };
 
 export function summarize(ratings: readonly Rating[], now: number): RatingSummary {
