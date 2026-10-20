@@ -127,8 +127,7 @@ describe('an open shared case keeps itself up to date', () => {
   });
 
   it('the note is Arabic in an Arabic page', async () => {
-    await i18n.changeLanguage('ar');
-    await render();
+    await render(`/s/${ID}?lang=ar#${KEY}`);
     current = { n: 2, rev: 4 };
     await every(30_000);
     await settle(40);
