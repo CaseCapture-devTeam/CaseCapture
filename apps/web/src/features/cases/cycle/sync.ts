@@ -37,6 +37,11 @@ import { TEETH_TOOL, deriveDiagnosis, diagnosisLang, type DiagnosisItem } from '
 import { pickAutoKeys, type KeyCandidate } from './keyRules';
 import { getKeyTaught, loadKeyTaught, useKeyTaught, type KeyTaught } from './keyTaught';
 import { keepAsProblemOnDraft } from './problemList';
+import { writePointKinds } from '../pointKinds';
+import { writePointPhotos } from '../pointPhotos';
+import { writeProblemPlans } from '../problemPlans';
+import { beforeMapOf, carryRowLinks, heirsOf, rowRefsOf } from '../rowLinks';
+import type { RowRef } from '../toothRows';
 
 /* ---------------------------------------------------------------- the memory */
 
@@ -147,13 +152,13 @@ function evaluatedTools(d: CaseRecord, sp: Specialty): Set<string> {
  * Bring the problem list and the key findings of `d` (the editor's draft, inside an update) in step with the records. Returns how many chips it wrote, rewrote or
  * removed. Pure over the draft: it reads nothing but `d` and `ctx`.
  */
-export function syncDiagnosis(d: CaseRecord, ctx: SyncContext): number {
+export function syncDiagnosis(d: CaseRecord, ctx: SyncContext, opts: { before?: readonly RowRef[] } = {}): number {
   const items = deriveDiagnosis(d, ctx.sp, ctx.tree, ctx.lang, { taught: ctx.taught });
   const memories = loadMemories(d);
   for (const it of items) if (!memories.has(it.tool)) memories.set(it.tool, {});
+  let touched = carryMemory(d, items, memories, opts.before);
   const entryOf = (it: Pick<DiagnosisItem, 'tool' | 'id'>): AutoEntry => (memories.get(it.tool)![it.id] ??= {});
   const ref = (it: Pick<DiagnosisItem, 'tool' | 'id'>) => `${it.tool}|${it.id}`;
-  let touched = 0;
 
   // a chip the dentist deleted or edited since the last time is his now: hands off, and not written again while the record stays
   for (const it of items) {
@@ -203,6 +208,82 @@ export function syncDiagnosis(d: CaseRecord, ctx: SyncContext): number {
     }
   }
   saveMemories(d, memories);
+  return touched;
+}
+
+/**
+ * The tooth chart's rows changed (an option on two teeth that were ONE row is now two, a tooth joined a row, a row was split): what the dentist decided about the row that is gone is carried
+ * to the rows that now hold its teeth, so his decisions are not lost with it. His word on the key finding ('on' = starred, 'off' = taken out) and "he took the chip out" go to each of them; the chip
+ * the app wrote for it is replaced by the chips of the rows, in its place and still highlighted if he had highlighted it; a key finding he starred is replaced by the rows' key findings,
+ * red as it was. A key finding that only the rules chose is left to the rules. Returns how many chips and key findings were rewritten.
+ */
+function carryMemory(d: CaseRecord, items: readonly DiagnosisItem[], memories: Map<string, AutoMemory>, before?: readonly RowRef[]): number {
+  const memory = memories.get(TEETH_TOOL);
+  if (!memory) return 0;
+  const rows = rowRefsOf(items);
+  const have = new Set(rows.map((r) => r.id));
+  const beforeTeeth = beforeMapOf(before);
+  let touched = 0;
+  for (const [id, e] of Object.entries(memory)) {
+    if (have.has(id)) continue;
+    const heirs = heirsOf(id, rows, beforeTeeth)
+      .map((r) => items.find((it) => it.tool === TEETH_TOOL && it.id === r.id))
+      .filter((it): it is DiagnosisItem => !!it);
+    if (!heirs.length) continue;
+    for (const it of heirs) {
+      const he = (memory[it.id] ??= {});
+      if (e.key && !he.key) he.key = e.key;
+    }
+    // the chip it wrote: replaced in its place by the chips of its heirs (his deletion or edit of it goes to them as "hands off")
+    const at = e.problem ? indexOfTag(d, e.problem.slot, e.problem.text) : -1;
+    if (e.problem && at < 0) for (const it of heirs) (memory[it.id] ??= {}).off = true;
+    if (e.off) for (const it of heirs) (memory[it.id] ??= {}).off = true;
+    if (e.problem && at >= 0) {
+      const old = tagsOf(d, e.problem.slot)[at]!;
+      d.problem[e.problem.slot] = tagsOf(d, e.problem.slot).filter((_, i) => i !== at);
+      let place = at;
+      for (const it of heirs) {
+        const he = memory[it.id]!;
+        if (he.problem || he.off || !it.problem) continue;
+        const list = tagsOf(d, it.problem.slot);
+        const existing = list.find((t) => eqi(t.text, it.text) || (it.legacy ?? []).some((x) => eqi(t.text, x)));
+        if (existing) {
+          he.problem = { slot: it.problem.slot, text: existing.text };
+          continue;
+        }
+        const chip: Tag = { text: it.text, hl: old.hl };
+        if (it.problem.slot === e.problem.slot) {
+          d.problem[it.problem.slot] = [...list.slice(0, place), chip, ...list.slice(place)];
+          place++;
+        } else d.problem[it.problem.slot] = [...list, chip];
+        he.problem = { slot: it.problem.slot, text: it.text };
+      }
+      touched++;
+    }
+    // the key finding it wrote: his own star goes to the rows; one the rules chose is taken out here and the rules choose again
+    const fi = e.finding ? d.findings.findIndex((f) => f.text === e.finding!.text) : -1;
+    if (fi >= 0) {
+      const old = d.findings[fi]!;
+      d.findings = d.findings.filter((_, i) => i !== fi);
+      if (e.key === 'on') {
+        let place = fi;
+        for (const it of heirs) {
+          const he = memory[it.id]!;
+          if (he.finding || he.key === 'off') continue;
+          const twin = d.findings.find((f) => eqi(f.text, it.text));
+          if (twin) {
+            he.finding = { text: twin.text };
+            continue;
+          }
+          d.findings = [...d.findings.slice(0, place), { text: it.text, flag: old.flag }, ...d.findings.slice(place)];
+          place++;
+          he.finding = { text: it.text };
+        }
+      }
+      touched++;
+    }
+    delete memory[id];
+  }
   return touched;
 }
 
@@ -290,10 +371,10 @@ export function needsFirstWrite(c: CaseRecord, ctx: SyncContext = contextOf(c)):
  * Called by the code that writes a tool's data, on the editor's draft AFTER the new data was put in (and with `before` = whether the case was ready to sync
  * BEFORE the change, from {@link readyToSync}). Nothing happens for a case that was waiting for its first write.
  */
-export function syncDiagnosisNow(d: CaseRecord, ready: boolean): number {
+export function syncDiagnosisNow(d: CaseRecord, ready: boolean, before?: readonly RowRef[]): number {
   if (!ready) return 0;
   void loadKeyTaught();
-  return syncDiagnosis(d, contextOf(d));
+  return syncDiagnosis(d, contextOf(d), before ? { before } : {});
 }
 
 /** Ask this on the draft BEFORE writing a tool's data: false for an older case that holds records and no memory yet. */
@@ -306,8 +387,30 @@ export const readyToSync = (d: CaseRecord): boolean => !needsFirstWrite(d);
  */
 export function writeToolOnDraft(d: CaseRecord, toolId: string, next: unknown, cycle: boolean): void {
   const ready = cycle && readyToSync(d);
+  // the tooth chart's rows before the change: what is linked to a row that goes (a tooth joins it, leaves it, the row splits) follows to the rows that hold its teeth
+  const before = toolId === TEETH_TOOL && hasToothLinks(d) ? rowsOfDraft(d) : undefined;
   d.widgets = { ...(d.widgets ?? {}), [toolId]: carryAuto(d.widgets?.[toolId], next) };
-  syncDiagnosisNow(d, ready);
+  if (before) carryLinksOnDraft(d, before);
+  syncDiagnosisNow(d, ready, before);
+}
+
+const hasToothLinks = (d: CaseRecord): boolean =>
+  [...Object.keys(d.pointPhotos?.points ?? {}), ...Object.keys(d.pointKinds?.k ?? {}), ...Object.keys(d.problemPlans ?? {})].some((k) => k.startsWith('i:teeth|'));
+
+/** The tooth rows of the draft as the records imply them now. */
+function rowsOfDraft(d: CaseRecord): RowRef[] {
+  const ctx = contextOf(d);
+  return rowRefsOf(deriveDiagnosis(d, ctx.sp, ctx.tree, ctx.lang, { taught: ctx.taught }));
+}
+
+/** The links stored under a row that is no longer there go to the rows of today (see rowLinks.ts), on the draft. Returns whether anything moved. */
+export function carryLinksOnDraft(d: CaseRecord, before?: readonly RowRef[], at = Date.now()): boolean {
+  const moved = carryRowLinks(d, rowsOfDraft(d), { at, ...(before ? { before } : {}) });
+  if (!moved) return false;
+  if (moved.pointPhotos) writePointPhotos(d, moved.pointPhotos);
+  if (moved.pointKinds) writePointKinds(d, moved.pointKinds);
+  if (moved.problemPlans) writeProblemPlans(d, moved.problemPlans);
+  return true;
 }
 
 /** The dentist's "Write it from my records": the whole diagnosis, in ONE undo step. */

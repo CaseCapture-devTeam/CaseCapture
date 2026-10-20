@@ -160,11 +160,16 @@ export interface CaseJourney {
 export interface PointPhotoRef {
   id: string;
   t?: string;
+  /**
+   * "Which tooth is this photo?" is still to be asked: the photo came from a point that was split into one row per tooth, and it names no tooth. The Diagnose list asks once (the dentist taps a
+   * tooth, or "Neither"); the answer removes the mark. An older app version drops the mark, and then simply does not ask.
+   */
+  q?: true;
 }
 
 /**
  * The photos of the case's DIAGNOSIS POINTS, on top of the case (an older app version ignores the field). A point key is `i:<tool>|<item id>` for a finding
- * the clinical records wrote (a tooth-chart finding is `i:teeth|caries.deep`) and `c:<chipKey(text)>` for a finding or problem the dentist typed himself.
+ * the clinical records wrote (a tooth-chart finding is `i:teeth|caries.deep`, or `i:teeth|caries.deep@16,46` when the option has several rows, one for the teeth chosen together: see features/cases/toothRows.ts) and `c:<chipKey(text)>` for a finding or problem the dentist typed himself.
  * One photo may sit on several points (at most 8) and, independently, on one treatment step; one point holds at most 40 photos. A link to a photo that is gone
  * is skipped when read; a point that no longer exists keeps its links (nothing is destroyed by a passing state). Everything reads it through
  * `diagnosisPoints` (features/cases/pointPhotos.ts).

@@ -10,7 +10,7 @@ import { BUILT_IN_SPECIALTIES, type Specialty } from '@/features/specialties/cat
 import { blankCase } from '@/features/cases/repo';
 import { syncDiagnosis, type SyncContext } from '@/features/cases/cycle/sync';
 import { commitPlanOnDraft } from '@/features/specialties/widgets/teeth/planSuggest';
-import { applyStatus, parseToothChart, storedSystem, type ToothChartData } from '@/features/specialties/widgets/teeth/model';
+import { applyStatusTogether, parseToothChart, storedSystem, type ToothChartData } from '@/features/specialties/widgets/teeth/model';
 import { applyPlanItem, parseToothPlan, summarizePlan, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
 import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import type { Lang } from '@/features/specialties/widgets/schema';
@@ -98,10 +98,10 @@ export async function buildSampleCase(recipe: SampleRecipe, o: BuildOptions): Pr
   // The clinical tools, as their forms would save them.
   for (const [id, value] of Object.entries(recipe.tools ?? {})) c.widgets = { ...c.widgets, [id]: resolveBi(value, lang) };
 
-  // The tooth chart of findings: one `applyStatus` per entry, as the pop-up does.
+  // The tooth chart of findings: one `applyStatusTogether` per entry (the teeth of an entry are chosen together: one row of the diagnosis), as the pop-up does.
   if (recipe.teeth) {
     let chart: ToothChartData = parseToothChart({ formatVersion: 1, system: 'FDI', dentition: recipe.teeth.dentition ?? 'permanent', teeth: {} });
-    for (const [option, teeth] of Object.entries(recipe.teeth.findings)) chart = applyStatus(chart, teeth, option, true, BUILTIN_TREE);
+    for (const [option, teeth] of Object.entries(recipe.teeth.findings)) chart = applyStatusTogether(chart, teeth, option, true, BUILTIN_TREE);
     c.widgets = { ...c.widgets, teeth: chart };
   }
 

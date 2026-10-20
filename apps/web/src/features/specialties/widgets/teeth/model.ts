@@ -9,6 +9,7 @@ import { BUILTIN_TREE } from './builtinTree';
 import { DEFAULT_FIRST_FINDINGS, FIRST_FINDINGS_BY_SPECIALTY, TOOTH_STATUSES, TOOTH_STATUS_IDS, type ToothStatusDef, type ToothStatusId } from './builtinRoots';
 import { addLabels, groupByOption, namesOf, pruneLabels, readIds, readLabels, snapshotFor, withId } from './optionIds';
 import { DENTITIONS, NUMBERING_SYSTEMS, compareFdi, dentitionNeeded, isValidFdi, toothText, type Dentition, type NumberingSystem } from './numbering';
+import { toothGroupOf } from './toothGroups';
 
 // The 13 roots keep living under their old names (they are stored in saved cases and read all over the app).
 export { TOOTH_STATUSES, TOOTH_STATUS_IDS };
@@ -40,7 +41,16 @@ export interface ToothChartData {
   teeth: Record<string, ToothEntry>;
   /** Names of the options held here that are not in the built-in tree (a dentist's own, or one the owner added). */
   labels?: ToothOptionLabels;
+  /**
+   * The teeth that were CHOSEN TOGETHER for an option (one pop-up choice = one group), per option id: `{ 'pulpitis.irreversible': [['16', '46']] }`. Each group is one row of the
+   * diagnosis (see `optionRows`). Only groups of two teeth or more are kept, a tooth is in one group per option and only while it holds the option; an option with no
+   * group here is read tooth by tooth (see `optionRows`). An app that does not know the key keeps it, and the reading below cleans it again.
+   */
+  _groups?: Record<string, string[][]>;
 }
+
+const GROUP_OPTIONS_MAX = 80;
+const GROUPS_PER_OPTION_MAX = 60;
 
 const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 
@@ -70,9 +80,64 @@ export function parseToothChart(raw: unknown, tree: ToothOptionTree = BUILTIN_TR
   let dentition: Dentition = DENTITIONS.includes(rec.dentition as Dentition) ? (rec.dentition as Dentition) : needed;
   // The chart must never hide a tooth that has a status.
   if (Object.keys(teeth).length && dentition !== needed && dentition !== 'mixed') dentition = 'mixed';
-  const { system: _s, dentition: _d, teeth: _t, formatVersion: _f, labels: rawLabels, ...unknown } = rec;
+  const { system: _s, dentition: _d, teeth: _t, formatVersion: _f, labels: rawLabels, _groups: rawGroups, ...unknown } = rec;
   const labels = readLabels('findings', rawLabels, Object.values(teeth).flatMap((t) => t.status));
-  return { ...unknown, formatVersion: 1, system: storedSystem(rec) ?? 'FDI', dentition, teeth, ...(labels ? { labels } : {}) };
+  const groups = readGroups(rawGroups, teeth);
+  return { ...unknown, formatVersion: 1, system: storedSystem(rec) ?? 'FDI', dentition, teeth, ...(labels ? { labels } : {}), ...(groups ? { _groups: groups } : {}) };
+}
+
+/**
+ * The groups of teeth chosen together, cleaned: only teeth that hold the option NOW, a tooth in one group per option (the first that names it), groups of two teeth or more, each in chart
+ * order and the groups in the order of their first tooth (so every device reads the same rows). Undefined when nothing is left.
+ */
+function readGroups(raw: unknown, teeth: Record<string, ToothEntry>): Record<string, string[][]> | undefined {
+  if (!isRecord(raw)) return undefined;
+  const out: Record<string, string[][]> = {};
+  for (const [option, v] of Object.entries(raw)) {
+    if (Object.keys(out).length >= GROUP_OPTIONS_MAX) break;
+    if (!TOOTH_OPTION_ID_RE.test(option) || !Array.isArray(v)) continue;
+    const taken = new Set<string>();
+    const groups: string[][] = [];
+    for (const g of v) {
+      if (!Array.isArray(g)) continue;
+      const list = [...new Set(g.filter((f): f is string => isValidFdi(f) && !!teeth[f]?.status.includes(option) && !taken.has(f)))].sort(compareFdi);
+      if (list.length < 2) continue;
+      list.forEach((f) => taken.add(f));
+      groups.push(list);
+      if (groups.length >= GROUPS_PER_OPTION_MAX) break;
+    }
+    if (groups.length) out[option] = groups.sort((a, b) => compareFdi(a[0]!, b[0]!));
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** The chart with its groups cleaned against its teeth (a tooth that lost an option leaves that option's group). The same chart when nothing changes. */
+function withCleanGroups(data: ToothChartData): ToothChartData {
+  if (!data._groups) return data;
+  const clean = readGroups(data._groups, data.teeth);
+  if (clean && JSON.stringify(clean) === JSON.stringify(data._groups)) return data;
+  const { _groups: _drop, ...rest } = data;
+  return clean ? { ...rest, _groups: clean } : rest;
+}
+
+/**
+ * The ROWS of one option in the diagnosis: the teeth chosen together are one row; the teeth with no group are one row each, except when they are exactly a whole mouth, an arch or a quarter
+ * (those stay one row, as they always were). `teeth` are the teeth that hold the option (chart order). Rows in the order of their first tooth. Never empty for a non-empty `teeth`.
+ */
+export function optionRows(data: Pick<ToothChartData, 'dentition' | '_groups'>, status: ToothOptionId, teeth: readonly string[]): string[][] {
+  const mine = new Set(teeth);
+  const taken = new Set<string>();
+  const rows: string[][] = [];
+  for (const g of data._groups?.[status] ?? []) {
+    const list = g.filter((f) => mine.has(f) && !taken.has(f)).sort(compareFdi);
+    if (list.length < 2) continue;
+    list.forEach((f) => taken.add(f));
+    rows.push(list);
+  }
+  const rest = teeth.filter((f) => !taken.has(f));
+  if (rest.length > 1 && toothGroupOf(rest, data.dentition)) rows.push([...rest]);
+  else for (const f of rest) rows.push([f]);
+  return rows.sort((a, b) => compareFdi(a[0]!, b[0]!));
 }
 
 export const hasToothData = (raw: unknown): boolean => Object.keys(parseToothChart(raw).teeth).length > 0;
@@ -168,7 +233,31 @@ export function applyStatus(data: ToothChartData, teeth: readonly string[], stat
   const inUse = Object.values(next).flatMap((e) => e.status);
   const labels = pruneLabels('findings', on ? addLabels(data.labels, snapshotFor('findings', tree.findings, status)) : data.labels, inUse);
   const { labels: _drop, ...rest } = data;
-  return { ...rest, teeth: next, ...(labels ? { labels } : {}) };
+  return withCleanGroups({ ...rest, teeth: next, ...(labels ? { labels } : {}) });
+}
+
+/**
+ * Remember that these teeth were chosen TOGETHER for `status` (one pop-up choice, one row of the diagnosis). A tooth leaves any other group of the option; a group left with one tooth
+ * is dropped. Only the teeth that hold the option count. The same chart when nothing changes.
+ */
+export function setGroup(data: ToothChartData, status: ToothOptionId, teeth: readonly string[]): ToothChartData {
+  if (!TOOTH_OPTION_ID_RE.test(status)) return data;
+  const group = [...new Set(teeth.filter((f) => isValidFdi(f) && data.teeth[f]?.status.includes(status)))].sort(compareFdi);
+  const have = data._groups?.[status] ?? [];
+  const others = have.map((g) => g.filter((f) => !group.includes(f))).filter((g) => g.length >= 2);
+  const list = [...others, ...(group.length >= 2 ? [group] : [])].sort((a, b) => compareFdi(a[0]!, b[0]!));
+  if (JSON.stringify(list) === JSON.stringify(have)) return data;
+  const groups = { ...(data._groups ?? {}) };
+  if (list.length) groups[status] = list;
+  else delete groups[status];
+  const { _groups: _drop, ...rest } = data;
+  return Object.keys(groups).length ? { ...rest, _groups: groups } : rest;
+}
+
+/** `applyStatus` for ONE pop-up choice: the option is set (or cleared) on every tooth, and, when it is set, the teeth are remembered as chosen together. */
+export function applyStatusTogether(data: ToothChartData, teeth: readonly string[], status: ToothOptionId, on: boolean, tree: ToothOptionTree = BUILTIN_TREE): ToothChartData {
+  const next = applyStatus(data, teeth, status, on, tree);
+  return on ? setGroup(next, status, teeth) : next;
 }
 
 export function setNote(data: ToothChartData, tooth: string, note: string): ToothChartData {
@@ -183,7 +272,7 @@ export const clearTooth = (data: ToothChartData, tooth: string): ToothChartData 
   delete next[tooth];
   const { labels: _drop, ...rest } = data;
   const labels = pruneLabels('findings', data.labels, Object.values(next).flatMap((e) => e.status));
-  return { ...rest, teeth: next, ...(labels ? { labels } : {}) };
+  return withCleanGroups({ ...rest, teeth: next, ...(labels ? { labels } : {}) });
 };
 
 /** Every option id of the tree in rank order (the review document and the tests use it). */

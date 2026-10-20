@@ -86,6 +86,14 @@ const en = {
   removeFromPoint: 'Take off “{{point}}”',
   storyCount_one: '{{count}} photo',
   storyCount_other: '{{count}} photos',
+
+  // an old photo of a finding that is now one row for each tooth: which tooth is it about?
+  whichTooth: 'Which tooth is this photo?',
+  whichToothFor: 'Which tooth is the photo {{name}} about?',
+  whichToothPick: 'Tooth {{n}}',
+  whichToothNeither: 'Neither',
+  whichToothNeitherTitle: 'This photo is not about one of these teeth',
+  whichToothMoved: 'Moved to tooth {{n}}',
 };
 
 const ar: Record<string, string> = {
@@ -200,6 +208,13 @@ const ar: Record<string, string> = {
   storyCount_few: '{{count}} صور',
   storyCount_many: '{{count}} صورة',
   storyCount_other: '{{count}} صورة',
+
+  whichTooth: 'عن أي سن هذه الصورة؟',
+  whichToothFor: 'عن أي سن الصورة {{name}}؟',
+  whichToothPick: 'السن {{n}}',
+  whichToothNeither: 'لا هذا ولا ذاك',
+  whichToothNeitherTitle: 'هذه الصورة ليست عن أحد هذه الأسنان',
+  whichToothMoved: 'نُقلت إلى السن {{n}}',
 };
 
 export const pointPhotosI18n = { en, ar };

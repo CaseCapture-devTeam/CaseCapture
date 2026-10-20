@@ -1,7 +1,7 @@
 import type { CaseRecord } from '@/domain/types';
 import { hasPointPhotos } from '@/features/cases/pointPhotos';
 import type { Specialty } from '@/features/specialties/catalog';
-import type { PointWords } from '../pointLinks';
+import { withRows, type PointWords } from '../pointLinks';
 
 /**
  * The words of each diagnosis point of the lead's case, for the shared copy (see pointLinks.ts): the same list the Diagnose screen shows, worked out from the lead's own case with
@@ -13,8 +13,15 @@ import type { PointWords } from '../pointLinks';
  */
 export async function pointWordsOf(c: CaseRecord, sp: Specialty): Promise<PointWords | undefined> {
   if (!hasPointPhotos(c)) return undefined;
-  const [{ diagnosisPoints }, { treeFor }] = await Promise.all([import('@/features/cases/diagnosisPoints'), import('@/features/specialties/widgets/teeth/options.store')]);
-  return new Map(diagnosisPoints(c, sp, treeFor(c)).map((p) => [p.key, p.text]));
+  const [{ diagnosisPoints }, { treeFor }, { deriveDiagnosis, diagnosisLang }, { rowRefsOf }] = await Promise.all([
+    import('@/features/cases/diagnosisPoints'),
+    import('@/features/specialties/widgets/teeth/options.store'),
+    import('@/features/cases/cycle/autoDiagnosis'),
+    import('@/features/cases/rowLinks'),
+  ]);
+  const tree = treeFor(c);
+  const items = deriveDiagnosis(c, sp, tree, diagnosisLang(c));
+  return withRows(new Map(diagnosisPoints(c, sp, tree, undefined, { items }).map((p) => [p.key, p.text])), rowRefsOf(items));
 }
 
 /**

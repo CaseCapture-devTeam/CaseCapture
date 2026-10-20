@@ -30,6 +30,7 @@ import { readingPoints, suggestionSources, type ReadingSource } from './readings
 import { isReadingKey, parseProblemPlans } from '../problemPlans';
 import { kindResolver, type KindOf, type PointKind } from './pointKind';
 import { readAuto } from './sync';
+import { withRowLinks } from '../rowLinks';
 
 /** `planned`: every tooth has a planned treatment. `partly`: some do. `none`: none does. */
 export type CoverageStatus = 'planned' | 'partly' | 'none';
@@ -90,8 +91,10 @@ export interface CoverageOptions {
   kindOf?: KindOf;
 }
 
-export function coverageOf(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, lang: Lang = diagnosisLang(c), opts: CoverageOptions = {}): Coverage {
-  const items = opts.items ?? deriveDiagnosis(c, sp, tree, diagnosisLang(c));
+export function coverageOf(c0: CaseRecord, sp: Specialty, tree: ToothOptionTree, lang: Lang = diagnosisLang(c0), opts: CoverageOptions = {}): Coverage {
+  const items = opts.items ?? deriveDiagnosis(c0, sp, tree, diagnosisLang(c0));
+  // what is linked to a row that is no longer there (an option that used to be one row) is read as if it were already carried to the rows that hold its teeth
+  const c = withRowLinks(c0, items);
   const plan: ToothPlanData = parseToothPlan(c.widgets?.teethPlan, tree);
   const view = opts.view ?? deriveJourney(c, sp);
   const journey = toothJourney(c, view, tree);
@@ -102,23 +105,30 @@ export function coverageOf(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, 
   const kindOf = opts.kindOf ?? kindResolver(c, sp);
 
   // the teeth of every tooth problem, so a treatment chosen for one problem is not taken for another on the same tooth
-  const teethOf = new Map(items.filter(isToothItem).map((x) => [x.id, x.teeth] as const));
+  const teethOf = new Map<string, string[]>();
+  for (const x of items.filter(isToothItem)) {
+    teethOf.set(x.id, x.teeth);
+    // what was chosen for the option while it was ONE row is chosen for every one of its rows: it claims all their teeth
+    if (x.from) teethOf.set(x.from, [...new Set([...(teethOf.get(x.from) ?? []), ...x.teeth])]);
+  }
   const rows: CoverageRow[] = [];
   const toothTexts: string[] = [];
   for (const it of items) {
     if (!isToothItem(it)) continue;
     toothTexts.push(it.text, ...(it.legacy ?? []));
     // the chip this record wrote earlier may still carry older words ("Bruxism: 32 teeth" before "Bruxism: full mouth"): it is the same problem, not another one
-    const written = memory[it.id]?.problem?.text;
+    // (a row of an option that used to be one row follows what was decided for that one row until it has a memory of its own)
+    const mem = memory[it.id] ?? (it.from ? memory[it.from] : undefined);
+    const written = mem?.problem?.text;
     if (written) toothTexts.push(written);
-    if (memory[it.id]?.off) continue;
+    if (mem?.off) continue;
     const key = pointKeyOfItem(it);
     // a tooth item the dentist flipped to a finding waits for no treatment: no status, no count (what is planned on its teeth stays in the plan)
     if (kindOf({ key, text: it.text, ...(it.problem ? { column: it.problem.column } : {}), item: it }).kind === 'finding') {
       rows.push({ id: `${it.tool}|${it.id}`, key, kind: 'finding', text: it.text, ...(it.problem ? { column: it.problem.column } : {}), item: it, teeth: [...it.teeth].sort(compareFdi), plannedTeeth: [], unplannedTeeth: [], treatments: [], answering: [], offers: [], steps: 0 });
       continue;
     }
-    const answered = answersOf(plan, tree, { id: it.id, option: it.option, teeth: it.teeth }, teethOf);
+    const answered = answersOf(plan, tree, { id: it.id, ...(it.from ? { from: it.from } : {}), option: it.option, teeth: it.teeth }, teethOf);
     const { answering, offers } = answered;
     // a WHOLE-MOUTH treatment chosen for this tooth problem (from the tooth's pop-up, e.g. a Hawley retainer for a rotated tooth) answers it on every one of its teeth
     const wholeMouth = plannedOf(c, key, view.stages);

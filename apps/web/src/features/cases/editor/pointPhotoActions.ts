@@ -6,6 +6,7 @@ import { trackPointPhotoAdd, trackPointPhotoPick } from '@/features/sync/caseEve
 import {
   addPointPhoto,
   carryPointRename,
+  clearPhotoAsk,
   pointPhotoRoom,
   removePointPhoto,
   setPhotoPoints,
@@ -67,6 +68,23 @@ export function setPointPhotoIds(key: string, ids: readonly string[], t?: string
 /** Take a photo off ONE point (it stays in the case, and on its other points). */
 export function unlinkFromPoint(key: string, id: string): void {
   editor().update((d) => writePointPhotos(d, removePointPhoto(d.pointPhotos, key, id)));
+}
+
+/**
+ * "Which tooth is this photo?" answered. With a tooth, the photo is on the row of that tooth (`toKey`) with the tooth, and off the row it was asked on; without one ("Neither") it stays
+ * where it is and is not asked about again. One editor update. Returns false when the photo could not move (the other row already holds the most photos): nothing changed.
+ */
+export function answerPhotoTooth(fromKey: string, id: string, tooth: string | null, toKey?: string): boolean {
+  const c = current();
+  let pp = c.pointPhotos;
+  if (!tooth) pp = clearPhotoAsk(pp, fromKey, id);
+  else if (toKey && toKey !== fromKey) {
+    const off = removePointPhoto(pp, fromKey, id);
+    if (pointPhotoRoom(off, toKey, id) !== 'ok') return false;
+    pp = addPointPhoto(off, toKey, id, tooth);
+  } else pp = addPointPhoto(pp, fromKey, id, tooth);
+  editor().update((d) => writePointPhotos(d, pp));
+  return true;
 }
 
 /** The photo's own "Link to a finding…": these are now the points it is on. */

@@ -305,6 +305,21 @@ function withChipLog(from: CaseRecord, to: CaseRecord, now: number): CaseRecord 
   return to;
 }
 
+/**
+ * A case made before the tooth chart's rows existed (or on a device that does not know them) is read with what is linked to an option's old row carried to the rows of today (photos, choices,
+ * treatments, the chip and key finding the app wrote). Done in memory only: the next change the dentist makes saves it (see cycle/upgradeRows.ts). The chip memory notes the replaced chips.
+ */
+async function withRowsUpgraded(c: CaseRecord): Promise<CaseRecord> {
+  try {
+    const { upgradeRows } = await import('@/features/cases/cycle/upgradeRows');
+    const next = upgradeRows(c);
+    return next ? withChipLog(c, next, Date.now()) : c;
+  } catch (e) {
+    console.error('the rows of the tooth chart could not be carried', e);
+    return c;
+  }
+}
+
 export const useEditor = create<EditorState>((set, get) => {
   const scheduleSave = () => {
     set({ save: 'saving' });
@@ -334,7 +349,7 @@ export const useEditor = create<EditorState>((set, get) => {
       // The clinical tools of this case load now (its specialty's, the ones it holds data for, and the ones those read), so every
       // synchronous reader of a tool (steps, forms, slides, the preview) finds them. Other cases never pay for them.
       await ensureCaseToolsOf(c).catch((e: unknown) => console.error('clinical tools did not load', e));
-      set({ c, photos, loading: false, save: 'saved', savedAt: c.updatedAt });
+      set({ c: await withRowsUpgraded(c), photos, loading: false, save: 'saved', savedAt: c.updatedAt });
     },
 
     close() {
@@ -402,13 +417,14 @@ export const useEditor = create<EditorState>((set, get) => {
         if (!c || get().c?.id !== id) return false;
         c.syncId = await ensureSyncId(c);
         await ensureCaseToolsOf(c).catch((e: unknown) => console.error('clinical tools did not load', e));
+        const upgraded = await withRowsUpgraded(c);
         if (get().c?.id !== id) return false;
         if (saveTimer) {
           clearTimeout(saveTimer);
           saveTimer = null;
         }
         lastCoalesce = { key: '', at: 0 };
-        set({ c, photos, past: [], future: [], save: 'saved', savedAt: c.updatedAt });
+        set({ c: upgraded, photos, past: [], future: [], save: 'saved', savedAt: c.updatedAt });
         return true;
       } finally {
         reloadingId = null;

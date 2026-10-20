@@ -6,6 +6,9 @@ import type { CaseRecord, PhotoRecord, Tag } from '@/domain/types';
 import { deleteCaseForever, saveCase, trashCase } from '@/features/cases/repo';
 import { tombstoneId } from '@/domain/types';
 import { noteChipChanges } from '@/features/cases/chipLog';
+import { diagnosisPoints } from '@/features/cases/diagnosisPoints';
+import { upgradeRows } from '@/features/cases/cycle/upgradeRows';
+import { BUILTIN_TREE } from '@/features/specialties/widgets/teeth/builtinTree';
 import { addStage, cycleMark, deriveJourney, pruneMarks, removeStage, setAddedSteps, writeJourney } from '@/features/cases/journey';
 import { CaseCaptureDB, closeUserDb, db, deleteUserDb, openUserDb, userDbName } from '@/storage/db';
 import { createMirror, createMirrorStore, type Mirror } from '@/features/live/mirror';
@@ -1375,6 +1378,116 @@ describe.runIf(MIRROR)('the instant mirror between the devices', () => {
     await settle(3);
     expect(drive.count('putCase:c1')).toBe(sent + 1);
     for (const d of ['B', 'C'] as const) expect((await caseOn(d)).doctor).toBe('only on the line');
+  });
+});
+
+/**
+ * The tooth chart's ROWS (one row for the teeth chosen together): a device that knows them and one that does not edit the same case before they have looked at each other. The groups and the
+ * photo links of both arrive everywhere, every device reads the same rows with the same photos, the photos of the older device's one row are carried to the rows (asked about, never guessed),
+ * and the devices go quiet once the carried links are saved.
+ */
+describe('the tooth chart\'s rows: a device that knows them and an older one edit the same case', () => {
+  const PULP = 'pulpitis.irreversible';
+  const K = (id: string) => `i:teeth|${id}`;
+  const chart = (teeth: string[], groups?: string[][]) => ({
+    formatVersion: 1,
+    system: 'FDI',
+    dentition: 'permanent',
+    teeth: Object.fromEntries(teeth.map((f) => [f, { status: [PULP] }])),
+    ...(groups ? { _groups: { [PULP]: groups } } : {}),
+  });
+  const read = (c: CaseRecord) => diagnosisPoints(c, sp, BUILTIN_TREE, 'en').map((p) => [p.key, p.photos.map((x) => `${x.id}${x.t ? `@${x.t}` : ''}${x.q ? '?' : ''}`)]);
+  const shape = async (d: Dev) => {
+    const c = await caseOn(d);
+    return JSON.stringify({ teeth: c.widgets.teeth, photos: c.pointPhotos, kinds: c.pointKinds });
+  };
+
+  it.each([['A', 'B'], ['B', 'A']] as const)('one row for each tooth on the new device, one row with its photos on the old one (%s edits first, then %s)', async (first, second) => {
+    const edits = {
+      // the new device: 16 and 46 chosen one by one, a photo on each
+      A: () =>
+        edit('A', (c) => {
+          c.widgets = { ...c.widgets, teeth: chart(['16', '46']) };
+          c.pointPhotos = { v: 1, points: { [K(`${PULP}@16`)]: [{ id: 'a16', t: '16' }], [K(`${PULP}@46`)]: [{ id: 'a46', t: '46' }] } };
+        }),
+      // the older device: the same teeth as ONE row, two photos on it
+      B: () =>
+        edit('B', (c) => {
+          c.widgets = { ...c.widgets, teeth: chart(['16', '46']) };
+          c.pointPhotos = { v: 1, points: { [K(PULP)]: [{ id: 'b1' }, { id: 'b2', t: '46' }] } };
+        }),
+    };
+    later();
+    await edits[first]();
+    later();
+    await edits[second]();
+    await settle(4);
+
+    const expected = [
+      [K(`${PULP}@16`), ['a16@16', 'b1?']],
+      [K(`${PULP}@46`), ['a46@46', 'b2@46']],
+    ];
+    for (const d of DEVICES) {
+      const c = await caseOn(d);
+      expect(Object.keys(c.pointPhotos!.points).sort(), `links on ${d}`).toEqual([K(PULP), K(`${PULP}@16`), K(`${PULP}@46`)].sort());
+      expect(read(c), `rows on ${d}`).toEqual(expected);
+    }
+    expect(new Set(await Promise.all(DEVICES.map(shape))).size).toBe(1);
+
+    // the device that opens the case carries the old links to the rows and saves them with its next change: everywhere the links are the rows' own, and nothing is lost
+    later();
+    await edit('A', (c) => {
+      const carried = upgradeRows(c);
+      if (carried) Object.assign(c, { pointPhotos: carried.pointPhotos, pointKinds: carried.pointKinds, problemPlans: carried.problemPlans });
+    });
+    await settle(4);
+    for (const d of DEVICES) {
+      const c = await caseOn(d);
+      expect(c.pointPhotos!.points, `links on ${d}`).toEqual({
+        [K(`${PULP}@16`)]: [{ id: 'a16', t: '16' }, { id: 'b1', q: true }],
+        [K(`${PULP}@46`)]: [{ id: 'a46', t: '46' }, { id: 'b2', t: '46' }],
+      });
+      expect(read(c), `rows on ${d}`).toEqual(expected);
+    }
+    expect(new Set(await Promise.all(DEVICES.map(shape))).size).toBe(1);
+    const before = drive.count('putCase:c1');
+    await settle(3);
+    expect(drive.count('putCase:c1'), 'quiet once saved').toBe(before);
+  });
+
+  it.each([['A', 'B'], ['B', 'A']] as const)('the groups a device chose come in with its teeth: 16 + 46 together on the new device, 26 added on the older one (%s edits first, then %s)', async (first, second) => {
+    const edits = {
+      A: () =>
+        edit('A', (c) => {
+          c.widgets = { ...c.widgets, teeth: chart(['16', '46'], [['16', '46']]) };
+          c.pointPhotos = { v: 1, points: { [K(PULP)]: [{ id: 'a1' }] } };
+        }),
+      B: () =>
+        edit('B', (c) => {
+          // (the older device has no groups: its chart has the three teeth)
+          c.widgets = { ...c.widgets, teeth: chart(['16', '46', '26']) };
+        }),
+    };
+    later();
+    await edits[first]();
+    later();
+    await edits[second]();
+    await settle(4);
+    const reads = [];
+    for (const d of DEVICES) {
+      const c = await caseOn(d);
+      expect(Object.keys(c.widgets.teeth as object), `chart on ${d}`).toContain('_groups');
+      expect((c.widgets.teeth as { _groups: unknown })._groups, `groups on ${d}`).toEqual({ [PULP]: [['16', '46']] });
+      reads.push(read(c));
+    }
+    // 16 + 46 stay ONE row (the photo that was on the option's row is asked about: the option has two rows now), 26 is a row of its own
+    expect(reads[0]).toEqual([
+      [K(`${PULP}@16,46`), ['a1?']],
+      [K(`${PULP}@26`), []],
+    ]);
+    expect(reads[1]).toEqual(reads[0]);
+    expect(reads[2]).toEqual(reads[0]);
+    expect(new Set(await Promise.all(DEVICES.map(shape))).size).toBe(1);
   });
 });
 

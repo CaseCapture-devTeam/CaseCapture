@@ -7,6 +7,7 @@ import { chipKey } from '@/lib/chipAlias';
 import { deriveDiagnosis, diagnosisLang, type DiagnosisItem } from './cycle/autoDiagnosis';
 import { kindResolver, type KindBy, type KindOf, type PointKind } from './cycle/pointKind';
 import { parsePointPhotos, pointKeyOfChip, pointKeyOfItem } from './pointPhotos';
+import { withRowLinks } from './rowLinks';
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -44,9 +45,10 @@ export interface DiagnosisPointsOptions {
 }
 
 /** The `_auto` memory says the dentist took this record's chips out of his diagnosis (see cycle/sync.ts). Read here without importing the sync (it needs the stores). */
-function takenOut(widgets: CaseRecord['widgets'] | undefined, tool: string, id: string): boolean {
+function takenOut(widgets: CaseRecord['widgets'] | undefined, tool: string, id: string, from?: string): boolean {
   const data = widgets?.[tool];
-  const memory = isObj(data) && isObj(data._auto) ? data._auto[id] : undefined;
+  // a row of an option that used to be ONE row follows what was decided for that one row until the rows have a memory of their own
+  const memory = isObj(data) && isObj(data._auto) ? (data._auto[id] ?? (from ? data._auto[from] : undefined)) : undefined;
   return isObj(memory) && (memory.off === true || memory.key === 'off');
 }
 
@@ -58,7 +60,10 @@ function takenOut(widgets: CaseRecord['widgets'] | undefined, tool: string, id: 
  * The same words in the key findings and in the problem list are ONE point. A link to a photo that is gone (or not in `photoIds`) is not returned. A point that no longer exists is
  * not listed, but its links stay stored: nothing is destroyed by a passing state (a record cleared and filled again, a chip deleted and typed again).
  */
-export function diagnosisPoints(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, lang: Lang = diagnosisLang(c), opts: DiagnosisPointsOptions = {}): DiagnosisPoint[] {
+export function diagnosisPoints(c0: CaseRecord, sp: Specialty, tree: ToothOptionTree, lang: Lang = diagnosisLang(c0), opts: DiagnosisPointsOptions = {}): DiagnosisPoint[] {
+  const items = opts.items ?? deriveDiagnosis(c0, sp, tree, lang);
+  // what is linked to a row that is no longer there (an option that used to be one row) is read as if it were already carried to the rows that hold its teeth
+  const c = withRowLinks(c0, items);
   const pp = parsePointPhotos(c.pointPhotos);
   const kindOf = opts.kindOf ?? kindResolver(c, sp);
   const photosOf = (key: string): PointPhotoRef[] => (pp?.points[key] ?? []).filter((x) => !opts.photoIds || opts.photoIds.has(x.id)).map((x) => ({ ...x }));
@@ -79,14 +84,17 @@ export function diagnosisPoints(c: CaseRecord, sp: Specialty, tree: ToothOptionT
     if (seen.has(key)) return;
     seen.add(key);
     words.add(chipKey(text));
-    const column = columnOf(text);
+    // a row of an option that used to be one row: the chip and the key finding of that one row (an older case, an older device) are the row's own until the sync rewrites them
+    const before = item?.merged ?? [];
+    for (const m of before) words.add(chipKey(m));
+    const column = columnOf(text) ?? before.map(columnOf).find((x) => x !== undefined);
     const { kind, by } = kindOf({ key, text, ...(column ? { column } : {}), ...(item ? { item } : {}) });
-    out.push({ key, text, teeth: [...teeth], isKey: isKeyText(text), ...(column ? { column } : {}), kind, kindBy: by, photos: photosOf(key) });
+    out.push({ key, text, teeth: [...teeth], isKey: isKeyText(text) || before.some(isKeyText), ...(column ? { column } : {}), kind, kindBy: by, photos: photosOf(key) });
   };
 
-  for (const item of opts.items ?? deriveDiagnosis(c, sp, tree, lang)) {
-    const said = !!columnOf(item.text) || isKeyText(item.text);
-    if (!said && takenOut(c.widgets, item.tool, item.id)) continue;
+  for (const item of items) {
+    const said = !!columnOf(item.text) || isKeyText(item.text) || (item.merged ?? []).some((m) => !!columnOf(m) || isKeyText(m));
+    if (!said && takenOut(c.widgets, item.tool, item.id, item.from)) continue;
     push(pointKeyOfItem(item), item.text, item.teeth ?? [], item);
   }
   for (const f of findings) if (!words.has(chipKey(f.text))) push(pointKeyOfChip(f.text), f.text, []);

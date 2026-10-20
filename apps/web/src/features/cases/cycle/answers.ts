@@ -8,8 +8,9 @@ import { rootOf, type ToothOptionTree } from '@casecapture/shared';
 import { FOR_FINDINGS_MAX, FOR_OPTIONS_MAX, summarizePlan, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
 import { suggestPlan } from '@/features/specialties/widgets/teeth/smartSuggest';
 import { TEETH_TOOL } from './autoDiagnosis';
+import { optionOfRowId, teethOfRowId } from '../toothRows';
 
-/** The id of a tooth problem in the diagnosis ("periodontal.calculus") out of the id of its row (`teeth|periodontal.calculus`); null for any other row (a chip, another tool). */
+/** The id of a tooth problem in the diagnosis ("periodontal.calculus", or "caries.deep@16" for one row of an option that has several) out of the id of its row (`teeth|periodontal.calculus`); null for any other row (a chip, another tool). */
 export function findingIdOfRow(rowId: string | null | undefined): string | null {
   const prefix = `${TEETH_TOOL}|`;
   return rowId && rowId.startsWith(prefix) && rowId.length > prefix.length ? rowId.slice(prefix.length) : null;
@@ -41,8 +42,10 @@ export function unlinkOption<T extends ToothPlanData>(plan: T, optionId: string)
 }
 
 export interface AnswerItem {
-  /** The problem's id in the diagnosis (its tooth-chart option id). */
+  /** The problem's id in the diagnosis (its tooth-chart option id, plus `@<teeth>` when the option has several rows). */
   id: string;
+  /** The id the problem had while its option was ONE row (the option itself): what was chosen for it then is chosen for each of its rows. */
+  from?: string;
   /** The tooth-chart option (full id) the usual choices are worked out from. */
   option: string;
   teeth: readonly string[];
@@ -66,8 +69,10 @@ export interface Answers {
  */
 export function answersOf(plan: ToothPlanData, tree: ToothOptionTree, item: AnswerItem, teethOf: ReadonlyMap<string, readonly string[]> = new Map()): Answers {
   const on = summarizePlan(plan, tree).filter((s) => s.teeth.some((f) => item.teeth.includes(f)));
-  const mine = new Set((plan._for?.[item.id] ?? []).map(rootOf));
-  const others = Object.entries(plan._for ?? {}).filter(([id]) => id !== item.id);
+  // what was chosen for a row that is gone (a row of this option that has since been joined or split) is chosen for the rows that hold its teeth
+  const gone = (id: string) => id !== item.id && id !== item.from && optionOfRowId(id) === item.option && !teethOf.has(id) && (teethOfRowId(id) ?? []).some((f) => item.teeth.includes(f));
+  const mine = new Set([...(plan._for?.[item.id] ?? []), ...(item.from ? (plan._for?.[item.from] ?? []) : []), ...Object.entries(plan._for ?? {}).filter(([id]) => gone(id)).flatMap(([, ids]) => ids)].map(rootOf));
+  const others = Object.entries(plan._for ?? {}).filter(([id]) => id !== item.id && id !== item.from && !gone(id));
   const claimed = (root: string, fdi: string): boolean => others.some(([id, ids]) => ids.some((x) => rootOf(x) === root) && (teethOf.get(id)?.includes(fdi) ?? false));
   const usual = new Set(suggestPlan({ teeth: [[item.option]], tree, held: [], limit: 99 }).map((s) => rootOf(s.id)));
   const answering: string[] = [];

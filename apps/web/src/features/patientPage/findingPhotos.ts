@@ -3,6 +3,7 @@ import type { CaseRecord } from '@/domain/types';
 import { diagnosisPoints, soleTooth, type DiagnosisPoint } from '@/features/cases/diagnosisPoints';
 import type { PointKind } from '@/features/cases/cycle/pointKind';
 import { hasPointPhotos } from '@/features/cases/pointPhotos';
+import { optionOfKey } from '@/features/cases/toothRows';
 import type { Specialty } from '@/features/specialties/catalog';
 import { toothName, type Dentition } from '@/features/specialties/widgets/teeth/numbering';
 import { groupIdOf, toothGroupOf } from '@/features/specialties/widgets/teeth/toothGroups';
@@ -47,8 +48,8 @@ export function findingRefs(c: CaseRecord, sp: Specialty, tree: ToothOptionTree,
   return out;
 }
 
-/** The option a tooth-chart point is about (`i:teeth|caries.deep` is "caries.deep"), or null for any other point. */
-const optionOf = (point: DiagnosisPoint): string | null => (point.key.startsWith('i:teeth|') ? point.key.slice('i:teeth|'.length) : null);
+/** The option a tooth-chart point is about (`i:teeth|caries.deep` and the row `i:teeth|caries.deep@16` are "caries.deep"), or null for any other point. */
+const optionOf = (point: DiagnosisPoint): string | null => optionOfKey(point.key);
 
 /** The caption in a place that holds `lines`: the line that is this point's, but only when there is more than one line (a single line above the picture already says it). */
 function captionIn(lines: readonly PageLine[], key: string | null): string | undefined {

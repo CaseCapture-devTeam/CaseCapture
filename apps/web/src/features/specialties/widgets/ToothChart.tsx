@@ -24,7 +24,7 @@ import { useChartPopup } from './teeth/useChartPopup';
 import { mouthRows } from './teeth/mouthMap';
 import {
   NOTE_MAX,
-  applyStatus,
+  applyStatusTogether,
   clearTooth,
   findingsFor,
   parseToothChart,
@@ -101,7 +101,7 @@ export function ToothChart({ value, onChange, specialty, host }: WidgetEditorPro
   const applyToSelected = (s: string) => {
     if (!targets.length) return;
     const everyHas = targets.every((f) => data.teeth[f]?.status.includes(s));
-    commit(applyStatus(data, targets, s, !everyHas, tree));
+    commit(applyStatusTogether(data, targets, s, !everyHas, tree));
     if (!everyHas) {
       setLastApplied(s);
       recordUse('findings', s);

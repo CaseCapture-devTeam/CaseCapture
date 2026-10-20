@@ -5,8 +5,19 @@ import { blankCase } from '@/features/cases/repo';
 import { writeToolOnDraft } from './sync';
 import { useKeyTaught } from './keyTaught';
 
-/** A tooth chart from `{ '16': ['caries.deep'], ... }`. */
-export const chartOf = (teeth: Record<string, string[]>, extra: Record<string, unknown> = {}) => ({
+/**
+ * A tooth chart from `{ '16': ['caries.deep'], ... }`, written the way the pop-up writes it: the teeth that hold the same option were CHOSEN TOGETHER (one row of the diagnosis for each option,
+ * "Caries · deep: 16, 26"). `extra` may give `_groups` of its own; `chartPerTooth` is the chart of an older case (no groups: one row for each tooth).
+ */
+export const chartOf = (teeth: Record<string, string[]>, extra: Record<string, unknown> = {}) => {
+  const byOption: Record<string, string[]> = {};
+  for (const [f, status] of Object.entries(teeth)) for (const o of status) (byOption[o] ??= []).push(f);
+  const groups = Object.fromEntries(Object.entries(byOption).filter(([, list]) => list.length > 1).map(([o, list]) => [o, [list]]));
+  return { ...chartPerTooth(teeth), ...(Object.keys(groups).length ? { _groups: groups } : {}), ...extra };
+};
+
+/** The tooth chart of an older case or a colleague's edit: no groups, so an option on several teeth is read one row for each tooth (unless the teeth are a whole mouth, an arch or a quarter). */
+export const chartPerTooth = (teeth: Record<string, string[]>, extra: Record<string, unknown> = {}) => ({
   formatVersion: 1,
   system: 'FDI',
   dentition: 'permanent',
