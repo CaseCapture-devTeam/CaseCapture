@@ -20,6 +20,7 @@ const KEYS = [
   'drive', 'drive-', 'drive.', 'drive.exportStash.case-1', 'drive.id.photo', 'drivf',
   'hero.', 'hero.creditsHigh', 'hero', 'herp',
   'mirror.meta', 'mirror', 'share.link.1', 'shar', 'team.key.abc', 'team', 'sample.cue.x', 'sample.cues', 'sample.cue', 'sample.',
+  'sync.notes', 'sync.mode', 'sync.note', 'sync',
 ];
 
 describe('the library read (what a pass and a backup file take from the settings table)', () => {
@@ -31,6 +32,8 @@ describe('the library read (what a pass and a backup file take from the settings
     expect(read).toContain('drive-');
     expect(read).not.toContain('drive.');
     expect(read).not.toContain('sample.cue.x');
+    expect(read).not.toContain('sync.notes');
+    expect(read).toContain('sync.mode');
   });
 
   it('never loads a device-only row (the exported files kept for a moment are tens of MB of Blobs)', async () => {

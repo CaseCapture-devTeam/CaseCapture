@@ -140,6 +140,8 @@ export const ROOT: FolderSpec = { key: 'root', name: ROOT_FOLDER_NAME, props: { 
 export const ROOT_MADE_KEY = 'rootmade';
 export const APPDATA: FolderSpec = { key: 'appdatadir', name: APPDATA_FOLDER_NAME, props: { cc: 'appdatadir' }, parent: ROOT };
 export const DELETED: FolderSpec = { key: 'deleteddir', name: 'deleted', props: { cc: 'deleteddir' }, parent: APPDATA };
+/** The folder of the catch-up segments of change notes (`.sync`, inside the CaseCapture folder). */
+export const SYNC: FolderSpec = { key: 'syncdir', name: '.sync', props: { cc: 'syncdir' }, parent: ROOT };
 
 /** What each kind of picture is called in Drive: the kind written on the file, and the folder it lives in. */
 export type PartName = 'full' | 'thumb' | 'orig';

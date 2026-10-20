@@ -1,4 +1,4 @@
-import { liveMessageSchema, liveMirrorSchema, type LiveMirror } from '@casecapture/shared';
+import { liveMessageSchema, liveMirrorSchema, liveNotesSchema, type LiveMirror } from '@casecapture/shared';
 import { toBase64Url } from '@/features/share/crypto';
 import { boxFor, openSealed } from '@/features/team/device';
 
@@ -83,7 +83,7 @@ export interface Member {
 }
 
 /**
- * A fake line for one account. `send(memberId, frame)` is what a device's socket does: the frame is checked like the object checks it (a strict schema) and handed, unchanged,
+ * A fake line for one account (it relays the instant mirror and change notes). `send(memberId, frame)` is what a device's socket does: the frame is checked like the object checks it (a strict schema) and handed, unchanged,
  * to every OTHER member. `frames` holds every frame the clients sent, `relayed` every frame the line handed out. Nothing else is kept or looked at.
  */
 export function makeLine() {
@@ -111,13 +111,15 @@ export function makeLine() {
     send(from: string, frame: string): boolean {
       if (!open.has(from)) return false;
       frames.push(frame);
-      const parsed = liveMirrorSchema.safeParse(JSON.parse(frame));
+      const raw = JSON.parse(frame) as { type?: string };
+      const parsed = raw.type === 'notes' ? liveNotesSchema.safeParse(raw) : liveMirrorSchema.safeParse(raw);
       if (!parsed.success) return true; // dropped without a word, like the object does
       const text = JSON.stringify(parsed.data);
       for (const m of members) {
         if (m.id === from || !open.has(m.id)) continue;
         relayed.push(text);
         if (this.lose) continue;
+        // (a change-notes message is relayed the same way; the receiving side of those tests reads it as what it is)
         const msg = liveMessageSchema.parse(JSON.parse(text)) as LiveMirror;
         if (this.held) this.held.push({ to: m, msg });
         else inflight.push(m.receive(msg));

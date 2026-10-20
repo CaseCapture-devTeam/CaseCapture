@@ -17,6 +17,9 @@ import { useDrive } from '@/features/drive/store';
 import { useLive } from '@/features/live/store';
 import { MIRROR_SKIPS, mirrorStateOf, recheckMirrorKey, useMirror } from '@/features/live/mirror';
 import { OpenWithPassword } from '@/features/team/OpenWithPassword';
+import { NotesSection } from '@/features/syncnotes/NotesSection';
+import { notesDeviceOff } from '@/features/syncnotes/appRuntime';
+import { useNotes } from '@/features/syncnotes/store';
 import { sizeText } from '@/features/drive/diag/deviceInfo';
 import { STORAGE_KINDS, TABLE_GROUPS } from '@/features/drive/diag/storageTiming';
 import { useSyncStatus } from './engine';
@@ -78,6 +81,7 @@ export default function SyncDetailsPage() {
   const usage = useSyncStatus();
   const live = useLive();
   const mirror = useMirror();
+  const notes = useNotes();
   const mirrorState = mirrorStateOf(live.state, mirror);
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [device, setDevice] = useState<DeviceFacts | null>(null);
@@ -179,6 +183,7 @@ export default function SyncDetailsPage() {
           usageLastError: usage.lastError,
           live: { state: live.state, since: live.since, lastMessageAt: live.lastMessageAt, tries: live.tries, lastClose: live.lastClose ?? null },
           mirror: { state: mirrorState, lastArrival: mirror.lastArrival, stats: mirror.stats },
+          notes: { state: notes.state, deviceOff: notesDeviceOff(), stats: notes.stats, arrivals: notes.arrivals, lastCatchUp: notes.lastCatchUp, waiting: notes.waiting },
           ...(facts ? { device: facts } : {}),
           passes: drive.passes,
           ...(storageTest ? { storageTest } : {}),
@@ -266,6 +271,8 @@ export default function SyncDetailsPage() {
             </div>
           )}
         </Section>
+
+        <NotesSection ms={ms} num={num} ago={ago} />
 
         <Section title={t('syncDetails.waitingTitle')}>
           {load.state === 'loading' && (

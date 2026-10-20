@@ -172,7 +172,28 @@ async function unpack(bytes: Uint8Array): Promise<string> {
   throw new Error('mirror_format');
 }
 
-const randomText = (bytes: number): string => toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(bytes)));
+export const randomText = (bytes: number): string => toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(bytes)));
+
+/**
+ * Lock a text the way the mirror does (and change notes after it): a fresh random key locks the (compressed) text, the key is locked for the account. The text sent is
+ * `<342 characters: the locked key><the locked text>`, base64url. Null when this device has no account key.
+ */
+export async function lockWith(lock: (keyText: string) => Promise<string | null>, text: string): Promise<string | null> {
+  const keyText = randomText(32);
+  const frame = await encryptBytes(await pack(text), await importKey(keyText));
+  const rsa = await lock(keyText);
+  if (!rsa || rsa.length !== TEAM_BOX_CHARS) return null;
+  return rsa + toBase64Url(frame);
+}
+
+/** The text a locked box holds, or a reason it cannot be opened ('unusable' = not a box; 'cannotOpen' = a key this device does not hold; 'noKey' = no account key here). */
+export async function openWith(unlock: (box: string) => Promise<string | null>, hasKey: () => Promise<boolean>, box: string): Promise<{ text: string } | { failed: 'cannotOpen' | 'noKey' | 'unusable' }> {
+  if (box.length <= TEAM_BOX_CHARS + 40) return { failed: 'unusable' };
+  const keyText = await unlock(box.slice(0, TEAM_BOX_CHARS));
+  if (!keyText) return { failed: (await hasKey()) ? 'cannotOpen' : 'noKey' };
+  const bytes = await decryptBytes(fromBase64Url(box.slice(TEAM_BOX_CHARS)), await importKey(keyText));
+  return { text: await unpack(bytes) };
+}
 
 /* ------------------------------ the mirror of one device ------------------------------ */
 
@@ -277,13 +298,7 @@ export function createMirror(deps: MirrorDeps): Mirror {
 
   /* ---- sending ---- */
 
-  async function lockText(text: string): Promise<string | null> {
-    const keyText = randomText(32);
-    const frame = await encryptBytes(await pack(text), await importKey(keyText));
-    const rsa = await deps.lock(keyText);
-    if (!rsa || rsa.length !== TEAM_BOX_CHARS) return null;
-    return rsa + toBase64Url(frame);
-  }
+  const lockText = (text: string): Promise<string | null> => lockWith(deps.lock, text);
 
   async function sendNow(caseId: string): Promise<void> {
     const mine = epoch;

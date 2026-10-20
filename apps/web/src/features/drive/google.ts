@@ -31,6 +31,7 @@ import {
   PART,
   ROOT,
   ROOT_FOLDER_NAME,
+  SYNC,
   backoffMs,
   folderLink,
   makeEnv,
@@ -539,6 +540,42 @@ export class GoogleDriveProvider implements BackupProvider, ExportProvider {
   async getLibrary(): Promise<unknown | null> {
     const res = await this.download('library', { cc: 'library' });
     return res ? ((await res.json()) as unknown) : null;
+  }
+
+  /* ---- change notes: catch-up segments ---- */
+
+  async putNoteSegment(seg: { d: string; first: number; last: number }, json: string): Promise<void> {
+    const props = { cc: 'notes', dev: seg.d, first: String(seg.first), last: String(seg.last) };
+    const made = await this.core.withFolder(
+      SYNC,
+      async (parentId) => {
+        const { body, contentType } = multipart({ mimeType: 'application/json', appProperties: props, name: `${seg.d}-${seg.first}-${seg.last}.ccn`, parents: [parentId] }, json, 'application/json');
+        const res = await this.core.send(`${DRIVE_UPLOAD}/files?uploadType=multipart&fields=id,trashed`, { method: 'POST', headers: { 'Content-Type': contentType }, body });
+        return (await res.json().catch(() => null)) as { id?: string; trashed?: boolean } | null;
+      },
+      (r) => r?.trashed === true,
+    );
+    if (!made?.id) throw new ServerError('Google Drive gave an answer we do not understand.', 502);
+  }
+
+  async listNoteSegments(): Promise<Array<{ d: string; first: number; last: number; fileId: string; at: number }>> {
+    const out: Array<{ d: string; first: number; last: number; fileId: string; at: number }> = [];
+    for (const f of await this.core.listAll({ cc: 'notes' }, withTimes('id,appProperties'))) {
+      const p = f.appProperties ?? {};
+      const first = Number(p.first);
+      const last = Number(p.last);
+      if (!p.dev || !Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first) continue;
+      out.push({ d: p.dev, first, last, fileId: f.id, at: Date.parse(f.createdTime ?? '') || 0 });
+    }
+    return out;
+  }
+
+  async getNoteSegment(fileId: string): Promise<unknown | null> {
+    return this.core.readJson(fileId);
+  }
+
+  async deleteNoteSegments(fileIds: readonly string[]): Promise<void> {
+    for (const id of fileIds) await this.core.deleteFile(id);
   }
 
   tidy(deps: TidyDeps): Promise<TidyResult> {

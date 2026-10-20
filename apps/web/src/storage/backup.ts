@@ -46,8 +46,9 @@ type PhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb' | 'orig' | 'tiny' | 'tinyTyp
  * The team preview keeps what the dentist did in its made-up shared cases under "team." (features/team/store.ts): sample data that exists only on this device and never belongs in a backup.
  * The account-preferences mirror keeps its own notes under "mirror." (when each value was last agreed with the server, and the copy of the old settings a device keeps once): they only
  * make sense on the device that made them.
+ * Change notes keep this device's emergency switch under "sync.notes" (features/syncnotes): a choice about THIS device only (its counter and clock live under "drive.notes.").
  */
-export const DEVICE_ONLY_PREFIXES: readonly string[] = ['drive.', 'hero.', 'mirror.', 'share.', 'team.', 'sample.cue.'];
+export const DEVICE_ONLY_PREFIXES: readonly string[] = ['drive.', 'hero.', 'mirror.', 'share.', 'team.', 'sample.cue.', 'sync.notes'];
 export const isDeviceOnlyKey = (key: string): boolean => DEVICE_ONLY_PREFIXES.some((p) => key.startsWith(p));
 
 /**

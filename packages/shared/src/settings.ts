@@ -176,11 +176,16 @@ const globalFeaturesShape = {
   portfolio: z.boolean('flag_invalid').optional(),
   /** "Portfolios may appear on Google". Off by default; a missing value means OFF (pages say `noindex`). */
   portfolioIndexable: z.boolean('flag_invalid').optional(),
+  /**
+   * Change notes (the fast lane of sync): a tick or a typed word travels between the dentist's devices as a few small locked notes instead of the whole case. On by default on the test site;
+   * a missing value means the default. Off = exactly the earlier way (the whole case through the instant mirror and Google Drive). A single device can also be switched off on its own (Settings, Sync details).
+   */
+  syncNotes: z.boolean('flag_invalid').optional(),
 };
 /** Global kill switches: turning one off disables the feature for every dentist, whatever their plan. */
 export const globalFeaturesSchema = z.strictObject(globalFeaturesShape);
 export type GlobalFeatures = z.infer<typeof globalFeaturesSchema>;
-export const DEFAULT_GLOBAL_FEATURES: GlobalFeatures = { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false };
+export const DEFAULT_GLOBAL_FEATURES: GlobalFeatures = { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false, syncNotes: false };
 
 /**
  * The body the console may send for PUT /v1/admin/settings/features: the same as {@link globalFeaturesSchema}, except that the keys added

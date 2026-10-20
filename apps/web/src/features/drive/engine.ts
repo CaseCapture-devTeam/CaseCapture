@@ -97,6 +97,10 @@ export interface RestoreHooks {
    */
   mayReplaceOpen?: (caseId: string, kind: 'newer' | 'conflict') => boolean;
   /**
+   * Change notes (features/syncnotes): a version that Drive's notice names and that this device already holds (the notes carried it here) is not downloaded again. Asked at each targeted look; absent or false: every announced case is read, as always.
+   */
+  skipKnownVersion?: () => boolean;
+  /**
    * An open case was just replaced by the newer copy (called right after it was written, before anything else is done): the editor must load it.
    * `quiet`: it came through the instant mirror, which can bring a copy every second: the editor loads it without the "Updated from your other device" notice.
    */
@@ -742,6 +746,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       check,
       isOpen: hooks.isOpen ?? (() => false),
       ...(hooks.mayReplaceOpen ? { mayReplaceOpen: hooks.mayReplaceOpen } : {}),
+      ...(hooks.skipKnownVersion ? { skipKnownVersion: hooks.skipKnownVersion } : {}),
       ...(hooks.onOpenReplaced ? { onReplacedOpen: hooks.onOpenReplaced } : {}),
       ...(hooks.onOpenGone ? { onOpenGone: hooks.onOpenGone } : {}),
       labels: hooks.labels ?? (() => ({ fromOtherDevice: 'Copy from another device', replacedHere: 'Replaced by a newer copy from another device' })),

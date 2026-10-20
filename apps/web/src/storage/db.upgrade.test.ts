@@ -52,7 +52,7 @@ describe('database upgrade from version 4 to 5 (and on to the latest)', () => {
     const upgraded = new CaseCaptureDB(name);
     await upgraded.open();
     try {
-      expect(upgraded.verno).toBe(10);
+      expect(upgraded.verno).toBe(11);
       expect(upgraded.tables.map((t) => t.name)).not.toContain('syncQueue');
       expect(upgraded.tables.map((t) => t.name)).toContain('tombstones');
       expect(upgraded.tables.map((t) => t.name)).toContain('photoTiny');
@@ -93,12 +93,12 @@ describe('database upgrade from version 4 to 5 (and on to the latest)', () => {
     }
   });
 
-  it('a brand-new database is created straight at the latest version (10)', async () => {
+  it('a brand-new database is created straight at the latest version (11)', async () => {
     const name = `fresh-v6-${Date.now()}`;
     const fresh = new CaseCaptureDB(name);
     await fresh.open();
     try {
-      expect(fresh.verno).toBe(10);
+      expect(fresh.verno).toBe(11);
       expect(await fresh.tombstones.count()).toBe(0);
       expect(fresh.tables.map((t) => t.name)).toEqual(expect.arrayContaining(['teamCases', 'teamPhotos', 'teamOutbox', 'photoTiny']));
     } finally {
@@ -124,7 +124,7 @@ describe('database version 6 (team cases)', () => {
     const upgraded = new CaseCaptureDB(name);
     await upgraded.open();
     try {
-      expect(upgraded.verno).toBe(10);
+      expect(upgraded.verno).toBe(11);
       expect(await upgraded.teamCases.count()).toBe(0);
       expect(await upgraded.teamPhotos.count()).toBe(0);
       expect(await upgraded.teamOutbox.count()).toBe(0);
