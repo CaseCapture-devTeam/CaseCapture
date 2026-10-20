@@ -87,7 +87,7 @@ function PartCardRow({ selected, watched, scenes: have, calm, finished, onPick }
             <span className="text-[13px] leading-snug text-ink-2">{t(`howItWorks.part${id}Message`)}</span>
             <span className="flex items-center gap-2 text-[12.5px] text-ink-3 tnum">
               <span data-testid="part-meta">
-                {t('howItWorks.partScenes', { n: scenes })} · {t('howItWorks.aboutSeconds', { n: partSeconds(scenes) })}
+                {t('howItWorks.partScenes', { count: scenes })} · {t('howItWorks.aboutSeconds', { n: partSeconds(scenes) })}
               </span>
               {on && <span className="ms-auto font-semibold text-accent-text">{t(finished ? 'howItWorks.finished' : 'howItWorks.nowPlaying')}</span>}
             </span>
@@ -159,7 +159,7 @@ function PartSegments({ selected, watched, scenes: have, calm, finished, onPick 
             {t('howItWorks.partWord', { n: selected })} · {t(`howItWorks.part${selected}Title`)}
           </span>
           <span className="ms-auto shrink-0 whitespace-nowrap text-[12.5px] text-ink-3 tnum" data-testid="part-meta">
-            {finished ? t('howItWorks.finished') : `${t('howItWorks.partScenes', { n: scenes })} · ${t('howItWorks.aboutSeconds', { n: partSeconds(scenes) })}`}
+            {finished ? t('howItWorks.finished') : `${t('howItWorks.partScenes', { count: scenes })} · ${t('howItWorks.aboutSeconds', { n: partSeconds(scenes) })}`}
           </span>
         </p>
       )}

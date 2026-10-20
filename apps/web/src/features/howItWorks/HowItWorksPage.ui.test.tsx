@@ -550,11 +550,11 @@ describe('How it works: the three parts', () => {
     expect(host!.querySelector('[data-testid="story-parts"]')!.getAttribute('aria-label')).toBe('أجزاء القصة');
     expect(card(1).textContent).toContain('أنشئ حالة');
     expect(card(1).textContent).toContain('من الصور إلى عرض جاهز');
-    expect(card(1).textContent).toContain('12 مشاهد · حوالي 40 ث');
+    expect(card(1).textContent).toContain('12 مشهدًا · حوالي 40 ث');
     expect(card(1).textContent).toContain('يُعرض الآن');
     expect(card(2).textContent).toContain('عالِج وتابِع وشارِك');
     expect(card(2).textContent).toContain('رحلة العلاج وصفحة مريضك وفريقك');
-    expect(card(2).textContent).toContain('11 مشاهد · حوالي 35 ث');
+    expect(card(2).textContent).toContain('11 مشهدًا · حوالي 35 ث');
     expect(card(3).textContent).toContain('حسابك على طريقتك');
     expect(card(3).textContent).toContain('كل أجهزتك وقوالبك والتحديثات والمكافآت');
     expect(counter()).toBe('1 / 12');
@@ -703,7 +703,7 @@ describe('How it works: the parts on a phone (one compact row) and on a wide scr
     mount();
     expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual(['الجزء 1: أنشئ حالة', 'الجزء 2: عالِج وتابِع وشارِك', 'الجزء 3: حسابك على طريقتك']);
     expect(host!.querySelector('[data-testid="part-line"]')!.textContent).toContain('الجزء 1 · أنشئ حالة');
-    expect(host!.querySelector('[data-testid="part-line"] [data-testid="part-meta"]')!.textContent).toBe('12 مشاهد · حوالي 40 ث');
+    expect(host!.querySelector('[data-testid="part-line"] [data-testid="part-meta"]')!.textContent).toBe('12 مشهدًا · حوالي 40 ث');
     click(btn(/انتقل إلى النهاية/));
     await headline('التالي: عالِج وتابِع وشارِك');
     expect(host!.querySelector('[data-testid="part-line"] [data-testid="part-meta"]')!.textContent).toBe('انتهى');
