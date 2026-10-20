@@ -1,6 +1,6 @@
 # Small changes by note: stress test and before / after report
 
-Branch `feat/sync-notes` (from `preview/next`). Date of the runs: 2026-10-20. Switch: `syncNotes` in the console (Features), **ON by default on this branch**; one emergency switch per device in Sync details.
+Branch `feat/sync-notes` (from `preview/next`). Date of the runs: 2026-10-20. Switch: `syncNotes` in the console (Features), **OFF by default in the code (the real site), switched ON for the test site in its database (2026-10-20)**; one emergency switch per device in Sync details.
 What is built: phase 1 (the fast lane: small locked notes on the live line, a fingerprint check after each change, the old whole-case way as the fallback) and phase 2 (catch-up files in the dentist's own Google Drive for a device that was off).
 Not built (by design): phase 3 (writing the big case file to Drive less often) and phase 4 (retiring the whole-case copy).
 
@@ -129,3 +129,17 @@ CC_MEASURE=1 CC_MEASURE_OUT=compare.json npx vitest run src/features/drive/syncN
 ## 7. Numbers of the live-line message, for the record
 
 A tick: one note, about 800 characters on the line (of which 342 are the lock for the account key, which every message pays). Several quick edits are joined into one message and a note that a newer note of the same message replaces (a word typed letter by letter) is left out. A batch too big for one message (more than 120,000 characters) is not sent live: the catch-up file carries it and the whole-case copy is sent as well.
+
+---
+
+## 7. Update after the merge with "diagnosis rows as chosen" (2026-10-20, evening)
+
+When the two new features met, four device scenarios failed with notes on: the tooth chart's row groups and their photo links could lose an entry. Cause: those fields (photo links of findings, finding/problem marks, problem treatments, ortho growth, the two tooth charts) only ever grow or combine, and a note that replaced one of them whole sent "removed" for the other device's entries. Fix: these fields never travel as notes; they always take the whole-case way (which already combines them correctly), and the fingerprint check ignores the tooth charts.
+
+| Check after the fix | Result |
+|---|---|
+| Device scenarios, all 4 ways of syncing | 192 passed, 0 failed |
+| Stress test, normal size | 20 of 20 passed |
+| Heavy stress (3 devices × 5,000 edits, 18 scenarios incl. a new "diagnosis rows" one) | 17 of 18 on the first run; the 18th failed only because the TEST's random generator made the same stage id twice (fixed: wider id space); that scenario then passed |
+| Heavy totals | 270,000 edits, 346,467 notes, 34,977 edits sent the whole-case way on purpose, 0 fingerprint differences, 2,949 tick checks and 36,982 removal checks all clean |
+| Full suites on the merged test branch | web 16,241 passed, server 2,586 passed, shared 849 passed |
