@@ -108,6 +108,22 @@ describe('mergePhoto', () => {
     expect(mergePhoto(device, photo({ updatedAt: undefined, createdAt: 10, category: 'x' }))).toBeNull();
     expect(mergePhoto(device, photo({ updatedAt: 11, category: 'x' }))?.category).toBe('x');
   });
+  it('where the photo sits in the treatment (phase, visit, camera date) comes with a newer copy, and a move out of a visit drops the visit', () => {
+    const device = photo({ updatedAt: 10, phase: 'd', visit: 'v:a', takenAt: 5 });
+    expect(mergePhoto(device, photo({ updatedAt: 20, phase: 'f' }))).toMatchObject({ phase: 'f', takenAt: 5 });
+    expect(mergePhoto(device, photo({ updatedAt: 20, phase: 'f' }))!.visit).toBeUndefined();
+    expect(mergePhoto(device, photo({ updatedAt: 20, phase: 'd', visit: 'v:b', takenAt: 6 }))).toMatchObject({ phase: 'd', visit: 'v:b', takenAt: 6 });
+    // an older copy changes nothing
+    expect(mergePhoto(device, photo({ updatedAt: 5, phase: 'f' }))).toBeNull();
+  });
+  it('a newer copy that says nothing about the place (an older app version) leaves the place as it is', () => {
+    const device = photo({ updatedAt: 10, phase: 'd', visit: 'v:a', takenAt: 5 });
+    const merged = mergePhoto(device, photo({ updatedAt: 20, category: 'intraoral' }))!;
+    expect([merged.category, merged.phase, merged.visit, merged.takenAt]).toEqual(['intraoral', 'd', 'v:a', 5]);
+  });
+  it('a photo not on the device yet comes in with its place', () => {
+    expect(mergePhoto(undefined, photo({ phase: 's', takenAt: 9 }))).toMatchObject({ phase: 's', takenAt: 9 });
+  });
   it('a pending copy never replaces a full image, even when it is newer', () => {
     const device = photo({ updatedAt: 10 });
     const inc = photo({ updatedAt: 99, category: 'intraoral', pending: true, blob: 'EMPTY' as unknown as Blob, thumb: 'T2' as unknown as Blob });

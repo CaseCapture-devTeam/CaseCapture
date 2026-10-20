@@ -13,6 +13,8 @@ import { tinyFields } from './tinyBuild';
 import { dropTiny, putTiny } from './tinyStore';
 import { putPhotos } from '@/storage/photoSync';
 import { assertReadable } from './health/guard';
+import { readExifDate } from './phase/exifDate';
+import { placeContextOf, placer, type Place, type PlaceContext } from './phase/phases';
 
 export const IMAGE_TYPES = /^image\/(jpeg|png|webp|gif|bmp|avif|heic|heif)$/i;
 
@@ -47,6 +49,10 @@ async function loadCorrections(specialty: string) {
 export interface AddPhotosOptions {
   /** Put every new photo in this category instead of the one the sorter picks (ignored when the specialty has no such category). */
   category?: string;
+  /** The photos were taken a moment ago with the camera of this device: a picture with no date inside it was taken now. */
+  fresh?: boolean;
+  /** What the rules for "start, during, final" need to know about the case (the editor passes it: it knows whether every step is ticked). Without it the case on the device is read. */
+  placeContext?: PlaceContext;
 }
 
 export async function addPhotos(
@@ -81,6 +87,15 @@ async function importPhotos(
   const start = (await db.photos.where('caseId').equals(caseId).count()) + 0;
   let done = 0;
   const out: PhotoRecord[] = [];
+  // When each picture was taken (the camera's own date inside the file; never the file's "last modified"), and what the case already holds, so the batch can be placed as a whole.
+  const addedAt = Date.now();
+  const taken = await Promise.all(images.map(async (f) => (await readExifDate(f)) ?? (opts.fresh ? addedAt : null)));
+  const heldTimes = (await db.photos.where('caseId').equals(caseId).toArray()).filter((r) => !r.composite).map((r) => r.takenAt).filter((x): x is number => typeof x === 'number');
+  const caseRow = opts.placeContext ? undefined : await db.cases.get(caseId);
+  const ctx: PlaceContext | undefined = opts.placeContext ?? (caseRow ? placeContextOf(caseRow) : undefined);
+  const kindOf = new Map(cats.map((c) => [c.id, c.kind]));
+  // (each photo is placed once its category is known: a "During" or "Final" category says its phase)
+  const placeOne = ctx ? placer(taken, heldTimes, ctx, addedAt) : null;
 
   await Promise.all(
     images.map(async (file, i) => {
@@ -107,10 +122,13 @@ async function importPhotos(
           mime: p.mime,
           createdAt: now,
           updatedAt: now,
+          ...(taken[i] != null ? { takenAt: taken[i]! } : {}),
           features: p.features,
           ...(forced ? {} : { autoCategory: category }),
           ...(hash ? { hash } : {}),
         };
+        const place = placeOne?.({ id: rec.id, takenAt: taken[i] ?? null, kind: kindOf.get(category) });
+        if (place) applyPlace(rec, place);
         await db.transaction('rw', db.photos, db.cases, async () => {
           await db.photos.add(rec);
           await touchCase(caseId, now);
@@ -131,6 +149,34 @@ async function importPhotos(
     }),
   );
   return out.sort((a, b) => a.order - b.order);
+}
+
+/** Put a place on a photo record in memory (the same fields `placePhotos` writes). */
+function applyPlace(p: PhotoRecord, place: Place): void {
+  p.phase = place.phase;
+  if (place.phase === 'd') p.visit = place.visit;
+  else delete p.visit;
+}
+
+/**
+ * Put photos in their place in the treatment (start, a visit, final). Every photo moved gets a new stamp, so the change travels to the dentist's other devices and wins over an older copy,
+ * and the case moves forward. Photos that are gone are skipped.
+ */
+export async function placePhotos(moves: ReadonlyArray<{ id: string; place: Place }>): Promise<void> {
+  if (!moves.length) return;
+  await db.transaction('rw', db.photos, db.cases, async () => {
+    const now = Date.now();
+    const touched = new Set<string>();
+    for (const { id, place } of moves) {
+      const p = await db.photos.get(id);
+      if (!p) continue;
+      if (p.phase === place.phase && (p.visit ?? '') === (place.phase === 'd' ? place.visit : '')) continue;
+      // (only these fields are written: the pictures of the row are not touched)
+      await db.photos.update(id, { phase: place.phase, visit: place.phase === 'd' ? place.visit : undefined, updatedAt: Math.max(now, (p.updatedAt ?? p.createdAt) + 1) });
+      touched.add(p.caseId);
+    }
+    for (const caseId of touched) await touchCase(caseId, now);
+  });
 }
 
 /** Move a photo to another category and remember the correction for next time. */

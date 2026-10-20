@@ -14,6 +14,7 @@ import { cephReaderI18n } from '@/features/photos/ceph/i18n';
 import { patientReadI18n } from '@/features/cases/editor/patientRead.i18n';
 import { photoTileI18n } from '@/features/cases/editor/photoTile.i18n';
 import { pointPhotosI18n } from '@/features/cases/pointPhotos.i18n';
+import { photoPhaseI18n } from '@/features/photos/phase/phase.i18n';
 import { stepForI18n } from '@/features/cases/stepFor.i18n';
 import { exportDeliveryI18n } from '@/features/export/delivery.i18n';
 import { toothOptionsI18n } from '@/features/specialties/widgets/teeth/options.i18n';
@@ -592,6 +593,7 @@ const en = {
   patientRead: patientReadI18n.en,
   photoTile: photoTileI18n.en,
   pointPhotos: pointPhotosI18n.en,
+  photoPhase: photoPhaseI18n.en,
   stepFor: stepForI18n.en,
   exportDelivery: exportDeliveryI18n.en,
   toothPlan: toothPlanI18n.en,

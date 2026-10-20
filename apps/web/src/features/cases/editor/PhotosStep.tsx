@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Camera, Check, Columns2, ImagePlus, Sparkles, Upload } from 'lucide-react';
+import { Camera, Columns2, ImagePlus, Upload } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { addPhotos, recategorize, reorderPhotos } from '@/features/photos/service';
@@ -9,7 +9,6 @@ import type { PhotoRecord } from '@/domain/types';
 import { Button, EmptyState, SectionTitle, Segmented, cx } from '@/ui/primitives';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { useLightbox } from '@/ui/Lightbox';
-import { SectionFold } from '@/ui/fold';
 import { objectUrl, useMediaQuery } from '@/lib/hooks';
 import { GuideButton } from '@/features/guide/GuideButton';
 import { CoverStrip } from './CoverStripCard';
@@ -22,17 +21,24 @@ import { PhotosByStory } from './PhotosByStory';
 import { DiagnosisPointsContext, useDiagnosisPoints, usePointsFromContext } from './useDiagnosisPoints';
 import { DropZones, DropZonesContext, type DropHit } from './photoDrop';
 import { scrollBehavior } from '@/features/motion/motion';
+import { placeContextOf } from '@/features/photos/phase/phases';
+import { stepDays } from '@/features/photos/phase/stepNames';
+import { PhotosByVisit } from './photoPhase/PhotosByVisit';
+import { ShotChecklist } from './photoPhase/ShotChecklist';
+import { SuggestedPairs } from './photoPhase/SuggestedPairs';
+import { WhenBar } from './photoPhase/WhenBar';
 
 // The editors are heavy (canvas drawing, handles, gestures) and only needed on request: they load as their own chunks.
 const EditorDialog = lazy(() => import('@/features/photos/editor/EditorDialog'));
 const BeforeAfterDialog = lazy(() => import('@/features/photos/editor/BeforeAfterDialog'));
 
-/** How the album is arranged, remembered per device: by type (the categories) or by case story (diagnosis, treatment steps, not linked yet). */
-type AlbumView = 'type' | 'story';
+/** How the album is arranged, remembered per device: by type (the categories), by case story (diagnosis, treatment steps, not linked yet) or by visit (start, each visit, final). */
+type AlbumView = 'type' | 'story' | 'visit';
 const VIEW_KEY = 'cc.photosView';
 function readView(): AlbumView {
   try {
-    return localStorage.getItem(VIEW_KEY) === 'story' ? 'story' : 'type';
+    const v = localStorage.getItem(VIEW_KEY);
+    return v === 'story' || v === 'visit' ? v : 'type';
   } catch {
     return 'type'; // no storage (a private window): the usual view
   }
@@ -82,21 +88,13 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
     saveView(v);
   };
   const story = view === 'story' && photos.length > 0;
+  const byVisit = view === 'visit' && photos.length > 0;
   useEffect(() => {
     if (story) void trackAlbumStoryView(useEditor.getState().c!);
   }, [story]);
 
   const [dragOver, setDragOver] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [checklistOpen, setChecklistOpen] = useState(false);
-  const wide = useMediaQuery('(min-width: 1280px)');
-  // The n-th shot of a category is done once that category holds at least n photos.
-  const shotDone = (i: number): boolean => {
-    const shot = sp.shots[i]!;
-    const nth = sp.shots.slice(0, i).filter((x) => x.cat === shot.cat).length;
-    return photos.filter((p) => p.category === shot.cat).length > nth;
-  };
-  const shotsDone = sp.shots.filter((_, i) => shotDone(i)).length;
   const [flashId, setFlashId] = useState<string | null>(null);
   /** What a screen reader hears after a photo was dropped on another category. */
   const [moveNote, setMoveNote] = useState('');
@@ -105,14 +103,17 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
 
-  const ingest = async (files: FileList | File[] | null) => {
+  const ingest = async (files: FileList | File[] | null, fresh = false) => {
     const list = Array.from(files ?? []);
     if (!list.length) return;
     const cur = useEditor.getState().c;
     if (!cur) return;
     const curCats = photoCategoriesFor(getSpecialty(cur.specialty));
     setProgress({ done: 0, total: list.length });
-    await addPhotos(cur.id, cur.specialty, curCats, list, (done, total) => setProgress({ done, total }));
+    // Where each photo sits in the treatment (start, during, final) is worked out from its camera date and the case; the editor knows whether every step is ticked.
+    const spNow = getSpecialty(cur.specialty);
+    const placeContext = placeContextOf(cur, { complete: stepDays(cur, spNow).complete });
+    await addPhotos(cur.id, cur.specialty, curCats, list, (done, total) => setProgress({ done, total }), { placeContext, ...(fresh ? { fresh: true } : {}) });
     setProgress(null);
     await useEditor.getState().refreshPhotos();
   };
@@ -257,9 +258,11 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
             options={[
               { value: 'type' as const, label: t('pointPhotos.byType'), ariaLabel: `${t('pointPhotos.viewLabel')}: ${t('pointPhotos.byType')}` },
               { value: 'story' as const, label: t('pointPhotos.byStory'), ariaLabel: `${t('pointPhotos.viewLabel')}: ${t('pointPhotos.byStory')}` },
+              { value: 'visit' as const, label: t('photoPhase.byVisit'), ariaLabel: `${t('pointPhotos.viewLabel')}: ${t('photoPhase.byVisit')}` },
             ]}
           />
           {story && <span className="text-[12.5px] text-ink-3">{t('pointPhotos.storyHint')}</span>}
+          {byVisit && <span className="text-[12.5px] text-ink-3">{t('photoPhase.visitHint')}</span>}
         </div>
       )}
 
@@ -329,11 +332,15 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
               capture="environment"
               className="hidden"
               onChange={(e) => {
-                void ingest(e.target.files);
+                void ingest(e.target.files, true);
                 e.target.value = '';
               }}
             />
           </div>
+
+          {/* Photos with no camera date: asked once, for the whole batch. Then the before/after pairs the app matched by itself. */}
+          {photos.length > 0 && <WhenBar photos={photos} />}
+          {photos.length > 0 && <SuggestedPairs photos={photos} cats={cats} />}
 
           {/* The cover strip comes after the drop box: first the photos go in, then the dentist picks which ones lead the cover. */}
           {photos.length > 0 && <CoverStrip photos={photos} cats={cats} onJump={jumpTo} />}
@@ -342,6 +349,8 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
             <EmptyState icon={<ImagePlus className="size-6" />} title={t('photos.empty')} body={t('photos.tips')} />
           ) : story ? (
             <PhotosByStory points={points} photos={photos} />
+          ) : byVisit ? (
+            <PhotosByVisit photos={photos} cats={cats} canPair={plain.length >= 2} onOpen={openPhoto} onEdit={startEdit} onEditPicture={setEditing} onBeforeAfter={startMaker} />
           ) : (
             <div className="flex flex-col gap-6">
               {nonEmptyCats.map((cat) => (
@@ -366,28 +375,9 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
           )}
         </div>
 
-        {/* Guided shot checklist: folded on a phone, always open from the xl width. The shots are a plain list with ticks (their order is only the usual order of taking them), so it is one section, not numbered steps. */}
+        {/* Guided shot checklist: folded on a phone, always open from the xl width; counted per phase once photos have a place (see ShotChecklist). */}
         <div className="order-1 xl:order-2">
-          <SectionFold
-            level={3}
-            icon={<Sparkles className="size-4 shrink-0 text-accent-text" aria-hidden />}
-            title={t('photos.shotList')}
-            count={t('fold.count', { done: shotsDone, total: sp.shots.length })}
-            summary={t('photos.shotListHint')}
-            open={checklistOpen}
-            onOpenChange={setChecklistOpen}
-            locked={wide}
-            data={{ root: { 'data-shot-list': '' } }}
-          >
-            <ul className="flex flex-col gap-1.5">
-              {sp.shots.map((shot, i) => (
-                <li key={`${shot.cat}-${i}`} data-shot-done={shotDone(i) ? 'true' : 'false'} className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-[13px]">
-                  <span className={cx('grid size-5 shrink-0 place-items-center rounded-full', shotDone(i) ? 'bg-accent text-on-accent' : 'bg-surface-2 text-ink-3')}>{shotDone(i) && <Check className="size-3.5" aria-hidden />}</span>
-                  <span className={cx(shotDone(i) ? 'text-ink-3 line-through' : 'text-ink')}>{shot.label}</span>
-                </li>
-              ))}
-            </ul>
-          </SectionFold>
+          <ShotChecklist photos={photos} cats={cats} />
         </div>
       </div>
 

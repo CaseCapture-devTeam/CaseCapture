@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useEditor } from '@/app/stores';
 import { Columns2, History, Pencil, Sparkles, Trash2 } from 'lucide-react';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { PhotoCategory } from '@/features/specialties/catalog';
@@ -9,6 +10,7 @@ import { Button, cx, inputCls } from '@/ui/primitives';
 import { usePhotoActions } from './usePhotoActions';
 import { StepLinkMenu } from './StepLinkMenu';
 import { PhotoLinkButton } from './PointLinkDialog';
+import { MoveToVisit } from './photoPhase/MoveToVisit';
 
 /**
  * What to do with one photo, as a panel that slides up from the bottom of a phone (the app's own `Dialog`, which is a bottom sheet
@@ -87,6 +89,8 @@ function SheetBody({
 }) {
   const { t } = useTranslation();
   const a = usePhotoActions(p, c, cats);
+  // (the places come from the open case: a panel drawn on its own, with no case open, has none to offer)
+  const inEditor = useEditor((s) => s.c?.id === c.id);
   /** Close the panel, then do the thing one tick later, so the next dialog or viewer never opens while this one is still closing. */
   const then = (run: () => void) => {
     onClose();
@@ -119,6 +123,9 @@ function SheetBody({
       >
         <img data-patient-photo src={objectUrl(p.blob)} alt="" draggable={false} className="mx-auto max-h-[36dvh] w-full object-contain" />
       </button>
+
+      {/* Where the photo sits in the treatment: start, a visit, final (a photo set aside in "Don't use" is outside the phases). */}
+      {inEditor && p.category !== 'unused' && !p.composite && <MoveToVisit photo={p} onDone={onClose} />}
 
       <div className="grid grid-cols-2 gap-2">
         {toggle(a.isBefore, t('photos.before'), <History />, a.toggleBefore)}
