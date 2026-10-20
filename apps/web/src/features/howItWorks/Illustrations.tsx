@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { useTranslation } from 'react-i18next';
 import { animate, motion } from 'motion/react';
 import {
-  ArrowRight, AtSign, Bell, CalendarDays, Check, Clapperboard, ChevronLeft, ChevronRight, Circle, CircleCheck, ClipboardList, Clock, Cloud, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, LoaderCircle, Lock, Mail, Medal, MessageCircle, MessageSquareQuote, Moon, MousePointer2, Music2, Pencil, Phone, Plus, Presentation, RefreshCw, Share2,
+  ArrowRight, AtSign, Bell, CalendarDays, Check, Clapperboard, ChevronLeft, ChevronRight, Circle, CircleCheck, ClipboardList, Clock, Cloud, Eye, FileText, Flag, Flame, Folder, FolderOpen, Gift, Globe, GripVertical, ImagePlus, Images, Link2, ListChecks, LoaderCircle, Lock, MapPin, Mail, Medal, MessageCircle, MessageSquareQuote, Moon, MousePointer2, Music2, Pencil, Phone, Plus, Presentation, RefreshCw, Share2,
   Search, ShieldCheck, Smile, Sparkles, Stethoscope, TriangleAlert, UserRound, Wallet, X, ZoomIn,
   type LucideIcon,
 } from 'lucide-react';
@@ -15,7 +15,7 @@ import { bindFramerMotion } from '@/features/motion/framer';
 bindFramerMotion();
 
 /**
- * The thirty-one drawn scenes of the story (1 to 8 follow the steps of the seven-step case editor: photos, patient, diagnose 3, plan 4 with its reasons 6 and steps 7, track 5, export 8; 9 the end of a case, 10 to 31 the app around the editor), built only from the app's own look: tokens, the logo,
+ * The thirty-six drawn scenes of the story (1 to 8 follow the steps of the seven-step case editor: photos, patient, diagnose 3, plan 4 with its reasons 6 and steps 7, track 5, export 8; 9 the end of a case, 10 to 36 the app around the editor), built only from the app's own look: tokens, the logo,
  * Lucide icons and simplified mock UI made of divs and SVG. Everything moves with transform and opacity (plus a couple of tiny
  * clip and stroke reveals). With `calm` (reduced motion) nothing travels: each piece simply fades in, in order, at its final place,
  * and the things that only exist while moving (pointer, flash, ripple, drawing line) are left out.
@@ -1524,13 +1524,13 @@ function Cycle({ calm, items, at, className, style }: { calm: boolean; items: Re
 }
 
 /** A bar that fills as a thin strip from the start of the line: `pts` are (seconds, share filled). Calm mode shows the final share. */
-function FillBar({ calm, pts, className, fill }: { calm: boolean; pts: [number, number][]; className?: string; fill: string }) {
+function FillBar({ calm, pts, className, fill, mirror }: { calm: boolean; pts: [number, number][]; className?: string; fill: string; mirror?: boolean }) {
   const last = pts[pts.length - 1]!;
   const total = last[0];
   return (
     <div className={cx('overflow-hidden rounded-full bg-surface-3', className)}>
       <motion.span
-        className={cx('block size-full origin-left rounded-full', fill)}
+        className={cx('block size-full origin-left rounded-full', mirror && 'rtl:origin-right', fill)}
         initial={calm ? { opacity: 0, scaleX: last[1] } : { scaleX: pts[0]![1] }}
         animate={calm ? { opacity: 1 } : { scaleX: pts.map((p) => p[1]) }}
         transition={calm ? { delay: 0.5, duration: 0.45, ease: 'easeOut' } : { duration: total, times: pts.map((p) => p[0] / total), ease: 'easeOut' }}
@@ -3540,7 +3540,511 @@ function RemindersScene({ calm }: { calm: boolean }) {
   );
 }
 
-/** The thirty-one scenes (22 and 26 are only played for a dentist whose Team cases switch is on, see `scenesFor` in logic.ts): 1 to 8 follow the case editor's steps (3 diagnose, 4 plan, 5 track, 6 and 7 closer looks at the plan; the play order is in STORY_PARTS; see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
+/* ------------------------------------ scene 32: which problem each step is for ------------------------------------ */
+
+/** The beats (seconds): the switch flips from "By stage" to "By problem", the progress bar of the first problem fills. */
+const SF_FLIP_AT = 1.9;
+const SF_SWITCH_W = 76;
+/** The problem dots are the app's own eight problem colours (`--pdot-N`), by the problem's place in the list. */
+const pdot = (n: number): CSSProperties => ({ backgroundColor: `var(--pdot-${n})` });
+
+/** A step row of the "By stage" view: the problem's dot, the step, and the quiet "for ..." line under it. */
+function StepForRow({ calm, index, dot, step, problem }: { calm: boolean; index: number; dot: number; step: string; problem: string }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <motion.div dir={i18n.dir()} className="mb-2 flex h-[46px] items-center gap-2.5 rounded-xl border border-line bg-surface-2 px-2.5" {...enter(calm, { y: 8 }, 0.25 + index * 0.18, 0.4)}>
+      <span className="size-3 shrink-0 rounded-full" style={pdot(dot)} aria-hidden />
+      <div className="min-w-0 flex-1 leading-tight">
+        <span dir="auto" className="block truncate text-[13px] font-bold text-ink">
+          {step}
+        </span>
+        <span dir="auto" className="mt-0.5 block truncate text-[11.5px] font-semibold text-ink-3">
+          {t('howItWorks.sfFor', { problem })}
+        </span>
+      </div>
+    </motion.div>
+  );
+}
+
+/** A problem card of the "By problem" view: its dot and name, how many steps are done, a progress bar and (when open) its steps. */
+function ProblemCard({ calm, dot, name, done, total, open }: { calm: boolean; dot: number; name: string; done: number; total: number; open?: { label: string; ticked: boolean }[] }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <div dir={i18n.dir()} className="mb-2 rounded-xl border border-line bg-surface-2 p-2.5">
+      <div className="flex items-center gap-2">
+        <span className="size-3 shrink-0 rounded-full" style={pdot(dot)} aria-hidden />
+        <span dir="auto" className="min-w-0 flex-1 truncate text-[13px] font-bold text-ink">
+          {name}
+        </span>
+        <span dir="auto" className="shrink-0 text-[11.5px] font-semibold text-ink-3 tnum">
+          {t('howItWorks.sfDone', { done, total })}
+        </span>
+      </div>
+      <FillBar calm={calm} mirror className="mt-2 h-[6px]" fill="bg-ok-fill" pts={[[0, 0], [SF_FLIP_AT, 0], [SF_FLIP_AT + 0.9, done / total]]} />
+      {open && (
+        <div className="mt-2 space-y-1.5">
+          {open.map((s) => (
+            <div key={s.label} className="flex items-center gap-2 text-[12px] font-semibold text-ink">
+              {s.ticked ? <TickDot /> : <Circle className="size-4 shrink-0 text-ink-3" aria-hidden />}
+              <span dir="auto" className="truncate">
+                {s.label}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StepForScene({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const p1 = t('howItWorks.sfProb1');
+  const p2 = t('howItWorks.sfProb2');
+  const braces = t('howItWorks.stepBraces');
+  const retainers = t('howItWorks.stepRetainers');
+  const stageView = (
+    <div style={{ width: 316 }}>
+      <StepForRow calm={calm} index={0} dot={1} step={braces} problem={p1} />
+      <StepForRow calm={calm} index={1} dot={4} step={t('howItWorks.sfScale')} problem={p2} />
+      <StepForRow calm={calm} index={2} dot={1} step={retainers} problem={p1} />
+    </div>
+  );
+  const problemView = (
+    <div style={{ width: 316 }}>
+      <ProblemCard calm={calm} dot={1} name={p1} done={2} total={3} open={[{ label: braces, ticked: true }, { label: retainers, ticked: false }]} />
+      <ProblemCard calm={calm} dot={4} name={p2} done={1} total={2} />
+    </div>
+  );
+  return (
+    <>
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 8, width: 340, height: 262 }} {...enter(calm, { y: 10 }, 0, 0.4)}>
+        <CardHead icon={ListChecks} title={t('steps.steps')} className="px-3.5 pt-3" />
+      </motion.div>
+      {/* the switch: the pill travels from "By stage" to "By problem" */}
+      <motion.div className="absolute flex h-[30px] rounded-full bg-surface-3 p-[3px]" style={{ left: 182, top: 17, width: SF_SWITCH_W * 2 + 6 }} {...fadeIn(calm, 0.2, 0.3)}>
+        <motion.span
+          className="absolute rounded-full bg-surface shadow-sm"
+          style={{ left: 3, top: 3, width: SF_SWITCH_W, height: 24, ...(calm ? { x: SF_SWITCH_W } : {}) }}
+          animate={calm ? undefined : { x: [0, 0, SF_SWITCH_W] }}
+          transition={{ duration: SF_FLIP_AT + 0.3, times: [0, SF_FLIP_AT / (SF_FLIP_AT + 0.3), 1], ease: 'easeInOut' }}
+        />
+        {(['sfByStage', 'sfByProblem'] as const).map((k) => (
+          <span key={k} dir="auto" className="relative grid place-items-center text-[11.5px] font-bold text-ink" style={{ width: SF_SWITCH_W }}>
+            {t(`howItWorks.${k}`)}
+          </span>
+        ))}
+      </motion.div>
+      <Cycle calm={calm} className="absolute" style={{ left: 22, top: 56 }} items={[stageView, problemView]} at={[0, SF_FLIP_AT]} />
+    </>
+  );
+}
+
+/* ------------------------------------ scene 33: photos sort themselves by visit ------------------------------------ */
+
+const PV_BOX_TOP = 10;
+const PV_BOX_H = 112;
+const PV_PHOTO_W = 90;
+const PV_PHOTO_H = 34;
+const PV_PHASES = ['pvStart', 'pvVisit', 'pvFinal'] as const;
+/** The photos that fall into the boxes: `box` is the column (0 start, 1 visit, 2 final), `slot` the place in it (0 or 1), `at` the second it lands. */
+const PV_PHOTOS = [
+  { box: 0, slot: 0, kind: 'front', at: 0.35 },
+  { box: 0, slot: 1, kind: 'right', at: 0.5 },
+  { box: 1, slot: 0, kind: 'occlusal', at: 0.65 },
+  { box: 2, slot: 0, kind: 'front', at: 0.8 },
+  { box: 2, slot: 1, kind: 'right', at: 0.95 },
+] as const;
+const PV_TAP_AT = 1.6;
+const PV_PLACED_AT = 1.85;
+const PV_CONFIRM_AT = 2.65;
+
+const pvPhotoPos = (box: number, slot: number) => ({ left: COL_X[box]! + 9, top: PV_BOX_TOP + 28 + slot * (PV_PHOTO_H + 6) });
+
+function PhotosByVisit({ calm }: { calm: boolean }) {
+  const { t } = useTranslation();
+  const photo = (kind: PhotoKind, box: number, slot: number, at: number, key: string) => (
+    <motion.div
+      key={key}
+      className="absolute overflow-hidden rounded-lg border border-line bg-surface p-[2px] shadow-sm"
+      style={{ ...pvPhotoPos(box, slot), width: PV_PHOTO_W, height: PV_PHOTO_H + 2 }}
+      {...enter(calm, { y: -34 }, at, 0.5)}
+    >
+      <Thumb kind={kind} className="size-full" />
+    </motion.div>
+  );
+  return (
+    <>
+      {PV_PHASES.map((k, i) => (
+        <motion.div key={k} className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: COL_X[i], top: PV_BOX_TOP, width: COL_W, height: PV_BOX_H }} {...enter(calm, { y: 10 }, 0.05 + i * 0.07, 0.4)}>
+          <span dir="auto" className="block px-3 pt-2.5 text-[12.5px] font-bold text-ink">
+            {t(`howItWorks.${k}`)}
+          </span>
+        </motion.div>
+      ))}
+      {PV_PHOTOS.map((p) => photo(p.kind, p.box, p.slot, p.at, `${p.box}-${p.slot}`))}
+      {/* the one photo that was asked about lands in the visit once the bar is tapped */}
+      {photo('front', 1, 1, PV_PLACED_AT, 'placed')}
+
+      {/* "When were these taken?": a photo with no date, and one tap */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 130, width: 340, height: 60 }} {...enter(calm, { y: 10 }, 1.1, 0.4)}>
+        <span className="absolute grid place-items-center rounded-md bg-surface-3 text-ink-3" style={{ left: 10, top: 10, width: 40, height: 40 }} aria-hidden>
+          <Clock className="size-5" />
+        </span>
+        <span dir="auto" className="absolute text-[12.5px] font-bold text-ink" style={{ left: 60, top: 8, width: 270 }}>
+          {t('howItWorks.pvWhen')}
+        </span>
+        <div className="absolute flex gap-1.5" style={{ left: 60, top: 28 }}>
+          {PV_PHASES.map((k, i) => (
+            <span key={k} className={cx(pillBase, '!h-[24px] relative justify-center border border-line-strong bg-surface-2 !px-2 !text-[11.5px] text-ink-2')} style={{ width: 82 }}>
+              <span dir="auto" className="truncate">
+                {t(`howItWorks.${k}`)}
+              </span>
+              {i === 1 && (
+                <motion.span
+                  className={cx(pillBase, '!h-[24px] absolute inset-0 justify-center bg-accent !px-2 !text-[11.5px] text-on-accent')}
+                  {...(calm ? fadeIn(calm, PV_TAP_AT, 0.3) : { initial: { opacity: 0, scale: 0.92 }, animate: { opacity: 1, scale: 1 }, transition: { delay: PV_TAP_AT, duration: 0.25, ease: EASE } })}
+                >
+                  <span dir="auto" className="truncate">
+                    {t(`howItWorks.${k}`)}
+                  </span>
+                </motion.span>
+              )}
+            </span>
+          ))}
+        </div>
+      </motion.div>
+
+      {/* a suggested before / after pair, confirmed with a tap */}
+      <motion.div className="absolute rounded-2xl border border-line bg-surface shadow-md" style={{ left: 10, top: 198, width: 340, height: 68 }} {...enter(calm, { y: 10 }, 1.9, 0.4)}>
+        <span dir="auto" className="absolute text-[12.5px] font-bold text-ink" style={{ left: 12, top: 8 }}>
+          {t('howItWorks.pvPair')}
+        </span>
+        <div className="absolute flex items-center gap-1.5" style={{ left: 12, top: 28 }}>
+          <Thumb kind="front" className="h-[32px] w-[44px]" />
+          <ArrowRight className="size-3.5 text-ink-3" aria-hidden />
+          <Thumb kind="front" className="h-[32px] w-[44px] opacity-90" />
+        </div>
+        <div className="absolute" style={{ right: 12, top: 22, width: 104, height: 30 }}>
+          <span className={cx(pillBase, 'absolute inset-0 justify-center bg-accent text-on-accent')}>
+            <span dir="auto" className="truncate">
+              {t('howItWorks.pvConfirm')}
+            </span>
+          </span>
+          <motion.span className={cx(pillBase, 'absolute inset-0 justify-center bg-ok-fill text-white')} {...fadeIn(calm, PV_CONFIRM_AT, 0.3)}>
+            <Check className="size-3.5 shrink-0" strokeWidth={3} aria-hidden />
+            <span dir="auto" className="truncate">
+              {t('howItWorks.pvConfirmed')}
+            </span>
+          </motion.span>
+        </div>
+      </motion.div>
+      <Pointer calm={calm} path={[{ x: 330, y: 276, t: 0.05 }, { x: 190, y: 163, t: PV_TAP_AT - 0.35 }, { x: 190, y: 163, t: PV_TAP_AT }, { x: 276, y: 230, t: PV_CONFIRM_AT - 0.1 }, { x: 340, y: 280, t: 3.1 }]} total={3.2} />
+    </>
+  );
+}
+
+/* ------------------------------------ scene 34: the app learns how you sort photos ------------------------------------ */
+
+const LS_BOX_TOP = 10;
+const LS_BOX_H = 164;
+const LS_PHOTO_W = 90;
+const LS_PHOTO_H = 38;
+const lsSlot = (box: number, slot: number) => ({ left: COL_X[box]! + 9, top: LS_BOX_TOP + 32 + slot * (LS_PHOTO_H + 5) });
+const LS_B_MOVE_AT = 1.65;
+const LS_NEXT_AT = 2.35;
+
+/** A made-up face photo: a head and shoulders on a soft background (no real person). */
+function FaceShot({ className }: { className?: string }) {
+  return (
+    <span className={cx('grid place-items-center overflow-hidden rounded-md bg-accent-soft text-accent-text', className)} aria-hidden>
+      <UserRound className="size-6" />
+    </span>
+  );
+}
+
+function SortLearns({ calm }: { calm: boolean }) {
+  const { t, i18n } = useTranslation();
+  const box = (i: number, key: string, dashed?: boolean) => (
+    <motion.div
+      key={key}
+      className={cx('absolute rounded-2xl border bg-surface shadow-md', dashed ? 'border-dashed border-line-strong' : 'border-line')}
+      style={{ left: COL_X[i], top: LS_BOX_TOP, width: COL_W, height: LS_BOX_H }}
+      {...enter(calm, { y: 10 }, 0.05 + i * 0.07, 0.4)}
+    >
+      <span dir="auto" className="block truncate px-2.5 pt-2.5 text-[12px] font-bold text-ink">
+        {t(`howItWorks.${key}`)}
+      </span>
+    </motion.div>
+  );
+  const frame = 'absolute overflow-hidden rounded-lg border border-line bg-surface p-[2px] shadow-sm';
+  const frameStyle = (box_: number, slot: number) => ({ ...lsSlot(box_, slot), width: LS_PHOTO_W, height: LS_PHOTO_H + 2 });
+  // The second face photo waits in "Not sorted yet" (box 2, slot 0), then the dentist moves it to Face (box 0, slot 1).
+  const from = lsSlot(2, 0);
+  const to = lsSlot(0, 1);
+  const fx = from.left - to.left;
+  const fy = from.top - to.top;
+  const D = 2.3;
+  const times = [0, 0.6, 0.85, LS_B_MOVE_AT, LS_B_MOVE_AT + 0.55, D].map((x) => x / D);
+  return (
+    <>
+      {box(0, 'lsFace')}
+      {box(1, 'lsSmile')}
+      {box(2, 'lsUnsure', true)}
+
+      {/* the first face photo and a smile photo are sorted right away */}
+      <motion.div className={frame} style={frameStyle(0, 0)} {...enter(calm, { y: -34 }, 0.35, 0.5)}>
+        <FaceShot className="size-full" />
+      </motion.div>
+      <motion.div className={frame} style={frameStyle(1, 0)} {...enter(calm, { y: -34 }, 0.5, 0.5)}>
+        <Thumb kind="front" className="size-full" />
+      </motion.div>
+
+      {/* the second face photo: the app is not sure, so it waits; then the dentist moves it */}
+      {calm ? (
+        <>
+          <motion.div className={frame} style={frameStyle(2, 0)} initial={{ opacity: 0 }} animate={{ opacity: [0, 1, 1, 0] }} transition={{ delay: 0.6, duration: 1.2, times: [0, 0.3, 0.8, 1], ease: 'easeOut' }}>
+            <FaceShot className="size-full" />
+          </motion.div>
+          <motion.div className={frame} style={frameStyle(0, 1)} {...fadeIn(calm, LS_B_MOVE_AT + 0.2, 0.4)}>
+            <FaceShot className="size-full" />
+          </motion.div>
+        </>
+      ) : (
+        <motion.div
+          className={frame}
+          style={frameStyle(0, 1)}
+          initial={{ opacity: 0, x: fx, y: fy - 34 }}
+          animate={{ opacity: [0, 0, 1, 1, 1, 1], x: [fx, fx, fx, fx, 0, 0], y: [fy - 34, fy - 34, fy, fy, 0, 0] }}
+          transition={{ duration: D, times, ease: EASE }}
+        >
+          <FaceShot className="size-full" />
+        </motion.div>
+      )}
+      {/* the two one-tap choices under the waiting photo; they go once it is placed */}
+      <motion.div
+        className="absolute flex flex-col gap-1.5"
+        style={{ left: COL_X[2]! + 9, top: LS_BOX_TOP + 32 + LS_PHOTO_H + 8, width: LS_PHOTO_W }}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: [0, 1, 1, 0] }}
+        transition={{ delay: 1.0, duration: 0.95, times: [0, 0.25, 0.8, 1], ease: 'easeOut' }}
+      >
+        {(['lsFace', 'lsSmile'] as const).map((k, i) => (
+          <span key={k} className={cx(pillBase, '!h-[24px] justify-center !px-2 !text-[11.5px]', i === 0 ? 'bg-accent text-on-accent' : 'border border-line-strong bg-surface-2 text-ink-2')}>
+            <span dir="auto" className="truncate">
+              {t(`howItWorks.${k}`)}
+            </span>
+          </span>
+        ))}
+      </motion.div>
+      {/* the next similar photo goes straight to Face */}
+      <motion.div className={frame} style={frameStyle(0, 2)} {...enter(calm, { y: -34 }, LS_NEXT_AT, 0.5)}>
+        <FaceShot className="size-full" />
+      </motion.div>
+
+      <motion.span className={cx(pillBase, 'absolute bg-reward-soft text-reward-text')} style={{ left: 12, top: 182 }} {...enter(calm, { y: 8, scale: 0.9 }, LS_NEXT_AT + 0.25, 0.4)}>
+        <Sparkles className="size-3.5 shrink-0" aria-hidden />
+        <span dir="auto">{t('howItWorks.lsLearned')}</span>
+      </motion.span>
+
+      <motion.div dir={i18n.dir()} className="absolute flex items-center gap-2 rounded-2xl border border-dashed border-line-strong bg-surface p-2.5" style={{ left: 10, top: 222, width: 340, height: 46 }} {...enter(calm, { y: 8 }, 1.4, 0.4)}>
+        <ShieldCheck className="size-4 shrink-0 text-ok" aria-hidden />
+        <span dir="auto" className="min-w-0 flex-1 text-[11.5px] font-semibold leading-tight text-ink">
+          {t('howItWorks.lsPrivate')}
+        </span>
+      </motion.div>
+      <Pointer calm={calm} path={[{ x: 330, y: 276, t: 0.05 }, { x: COL_X[2]! + 45, y: 100, t: LS_B_MOVE_AT - 0.45 }, { x: COL_X[2]! + 45, y: 100, t: LS_B_MOVE_AT - 0.05 }, { x: 340, y: 280, t: 3.1 }]} total={3.2} />
+    </>
+  );
+}
+
+/* ------------------------------------ scene 35: your shared links can earn (Pro) ------------------------------------ */
+
+const SL_ASK_AT = 1.4;
+const SL_BUBBLE_DUR = 0.6;
+const SL_QUESTION_AT = SL_ASK_AT + SL_BUBBLE_DUR + 0.05;
+/** The question bubble leaves the phone's "Ask" button and arrives at the bell card: five points on an arc. */
+const SL_BX = [0, 18, 36, 54, 72];
+const SL_BY = [0, -18, -30, -40, -50];
+
+function ShareEarnScene({ calm }: { calm: boolean }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <>
+      {/* the shared page on a patient's phone: your clinic's bar, the case, and "Ask Dr..." */}
+      <PhoneShell calm={calm} left={10} top={18} width={156} height={244} delay={0}>
+        <motion.div className="flex items-center gap-2 rounded-xl bg-brand-navy p-2" {...enter(calm, { y: 8 }, 0.35, 0.4)}>
+          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-white text-brand-navy" aria-hidden>
+            <Smile className="size-4" />
+          </span>
+          <div className="min-w-0 flex-1 leading-tight">
+            <span dir="auto" className="block truncate text-[11.5px] font-bold text-white">
+              {t('howItWorks.slClinic')}
+            </span>
+            <div className="mt-1 h-[5px] w-[50%] rounded-full bg-white/40" />
+          </div>
+        </motion.div>
+        <motion.div className="mt-2 rounded-lg border border-line bg-surface-2 p-1" {...enter(calm, { y: 10 }, 0.7, 0.4)}>
+          <Thumb kind="front" className="h-[84px] w-full" />
+        </motion.div>
+        <div className="mt-2 space-y-1.5">
+          <Line w="88%" />
+          <Line w="60%" />
+        </div>
+        <motion.span
+          className={cx(pillBase, 'absolute inset-x-2 bottom-2 justify-center bg-accent text-on-accent')}
+          {...(calm ? fadeIn(calm, 1.0, 0.4) : { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0, scale: [1, 1, 0.93, 1] }, transition: { delay: 0.9, duration: 0.5, ease: EASE, scale: { delay: SL_ASK_AT - 0.05, duration: 0.5, times: [0, 0.3, 0.5, 1] } } })}
+        >
+          <MessageCircle className="size-3.5 shrink-0" aria-hidden />
+          <span dir="auto" className="truncate">
+            {t('howItWorks.slAsk')}
+          </span>
+        </motion.span>
+      </PhoneShell>
+
+      {/* the question flies from the button to your bell */}
+      {!calm && (
+        <motion.span
+          className="absolute grid size-6 place-items-center rounded-full bg-accent text-on-accent shadow-md"
+          style={{ left: 122, top: 224 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: [0, 1, 1, 1, 0], x: SL_BX, y: SL_BY }}
+          transition={{ delay: SL_ASK_AT, duration: SL_BUBBLE_DUR, times: [0, 0.2, 0.5, 0.8, 1], ease: 'easeInOut' }}
+        >
+          <MessageCircle className="size-3.5" aria-hidden />
+        </motion.span>
+      )}
+
+      <motion.div dir={i18n.dir()} className="absolute flex flex-col gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-lg" style={{ left: 178, top: 22, width: 172, height: 236 }} {...enter(calm, { y: 12 }, 0.2, 0.45)}>
+        <div className="flex items-center gap-2">
+          <CardHead icon={Eye} title={t('howItWorks.slInsights')} className="min-w-0 flex-1" />
+          <span className="shrink-0 rounded-full bg-reward-soft px-1.5 py-0.5 text-[10.5px] font-bold text-reward-text" dir="auto">
+            {t('howItWorks.slPro')}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 rounded-xl bg-surface-2 p-2">
+          <Eye className="size-4 shrink-0 text-accent-text" aria-hidden />
+          <span dir="auto" className="min-w-0 flex-1 truncate text-[11.5px] font-semibold text-ink">
+            {t('howItWorks.slOpened')}
+          </span>
+          <span className="shrink-0 text-[13px] font-bold text-ink">
+            <Counter calm={calm} to={24} delay={0.8} duration={0.9} />
+          </span>
+        </div>
+        <motion.div className="flex items-center gap-2 rounded-xl bg-surface-2 p-2" {...enter(calm, { y: 6 }, 1.0, 0.4)}>
+          <MapPin className="size-4 shrink-0 text-accent-text" aria-hidden />
+          <span dir="auto" className="min-w-0 flex-1 truncate text-[11.5px] font-semibold text-ink">
+            {t('howItWorks.slCities')}
+          </span>
+        </motion.div>
+        <motion.div className="flex items-center gap-2 rounded-xl bg-accent-soft p-2" {...enter(calm, { y: 8, scale: 0.94 }, SL_QUESTION_AT, 0.4)}>
+          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent text-on-accent" aria-hidden>
+            <Bell className="size-3.5" />
+          </span>
+          <span dir="auto" className="min-w-0 flex-1 text-[11.5px] font-bold leading-tight text-ink">
+            {t('howItWorks.slQuestion')}
+          </span>
+        </motion.div>
+        <motion.div className="mt-auto flex items-center gap-2 rounded-xl border border-dashed border-line-strong p-2" {...enter(calm, { y: 8 }, 0.6, 0.4)}>
+          <Link2 className="size-4 shrink-0 text-accent-text" aria-hidden />
+          <span dir="ltr" className="min-w-0 flex-1 text-[11px] font-bold leading-tight text-ink">
+            <span className="block truncate text-[10px] font-semibold text-ink-3">casecapture.pro</span>
+            <span className="block truncate">/dr/sara/smile</span>
+          </span>
+        </motion.div>
+      </motion.div>
+    </>
+  );
+}
+
+/* ------------------------------------ scene 36: your case inside your clinic's system ------------------------------------ */
+
+const AF_TICK_AT = 1.0;
+const AF_PHOTO_AT = 1.9;
+
+function AppFrameScene({ calm }: { calm: boolean }) {
+  const { t, i18n } = useTranslation();
+  const dir = i18n.dir();
+  return (
+    <>
+      {/* another company's system, with the shared case page open inside it */}
+      <motion.div className="absolute overflow-hidden rounded-2xl border border-line bg-surface shadow-lg" style={{ left: 8, top: 22, width: 214, height: 236 }} {...enter(calm, { y: 12 }, 0, 0.45)}>
+        <div className="flex h-[24px] items-center gap-1.5 bg-surface-3 px-2.5">
+          {[0, 1, 2].map((i) => (
+            <span key={i} className="size-2 rounded-full bg-line-strong" />
+          ))}
+          <span dir="auto" className="ms-1 truncate text-[10.5px] font-semibold text-ink-3">
+            {t('howItWorks.afSystem')}
+          </span>
+        </div>
+        <motion.div className="relative m-2 rounded-xl border-2 border-dashed border-accent p-2" {...enter(calm, { y: 8 }, 0.4, 0.4)}>
+          <Thumb kind="front" className="h-[76px] w-full" />
+          <div dir={dir} className="mt-2 flex h-[30px] items-center gap-2 rounded-lg bg-surface-2 px-2">
+            <span className="relative grid size-4 shrink-0 place-items-center">
+              <Circle className="size-4 text-ink-3" aria-hidden />
+              <motion.span className="absolute inset-0" {...enter(calm, { scale: 0.3 }, AF_TICK_AT, 0.3)}>
+                <TickDot />
+              </motion.span>
+            </span>
+            <span dir="auto" className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink">
+              {t('howItWorks.afStep')}
+            </span>
+          </div>
+          <div dir={dir} className="mt-2 flex items-center gap-2">
+            <span className={cx(pillBase, '!h-[28px] !px-2 !text-[11.5px] bg-accent text-on-accent')}>
+              <ImagePlus className="size-3.5 shrink-0" aria-hidden />
+              <span dir="auto" className="truncate">
+                {t('howItWorks.afAdd')}
+              </span>
+            </span>
+            <motion.span className="shrink-0 overflow-hidden rounded-md border border-line bg-surface p-[2px]" {...enter(calm, { scale: 0.6 }, AF_PHOTO_AT, 0.35)}>
+              <Thumb kind="right" className="h-[24px] w-[34px]" />
+            </motion.span>
+          </div>
+          <span className="absolute -top-2.5 start-3 inline-flex items-center gap-1 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-on-accent">
+            <Link2 className="size-3 shrink-0" aria-hidden />
+            <span dir="auto">{t('howItWorks.afCase')}</span>
+          </span>
+        </motion.div>
+      </motion.div>
+
+      <motion.span className="absolute grid size-[22px] place-items-center text-white" style={{ left: 223, top: 128 }} {...fadeIn(calm, 1.2, 0.3)}>
+        <ArrowRight className="size-[14px]" strokeWidth={3} aria-hidden />
+      </motion.span>
+
+      {/* the dentist's own case: the same change appears there */}
+      <PhoneShell calm={calm} left={246} top={36} width={104} height={208} delay={0.15}>
+        <div dir="auto" className="text-[11px] font-bold text-ink">
+          {t('howItWorks.afCase')}
+        </div>
+        <div className="mt-2 rounded-lg border border-line bg-surface-2 p-1">
+          <Thumb kind="front" className="h-[46px] w-full" />
+        </div>
+        <div dir={dir} className="relative mt-2 flex min-h-[32px] items-center gap-1.5 rounded-lg bg-surface-2 px-1.5 py-1">
+          <span className="relative grid size-4 shrink-0 place-items-center">
+            <Circle className="size-4 text-ink-3" aria-hidden />
+            <motion.span className="absolute inset-0" {...enter(calm, { scale: 0.3 }, AF_TICK_AT + 0.35, 0.3)}>
+              <TickDot />
+            </motion.span>
+          </span>
+          <span dir="auto" className="min-w-0 flex-1 text-[10.5px] font-semibold leading-[1.15] text-ink">
+            {t('howItWorks.afStep')}
+          </span>
+          <EditRing calm={calm} at={AF_TICK_AT + 0.25} until={AF_TICK_AT + 1.0} className="-inset-px" />
+        </div>
+        <div className="mt-2 flex gap-1.5">
+          <Thumb kind="front" className="h-[26px] w-[34px]" />
+          <motion.span className="overflow-hidden rounded-lg" {...enter(calm, { scale: 0.6 }, AF_PHOTO_AT + 0.35, 0.35)}>
+            <Thumb kind="right" className="h-[26px] w-[34px]" />
+          </motion.span>
+        </div>
+      </PhoneShell>
+      <Pointer calm={calm} path={[{ x: 330, y: 276, t: 0.05 }, { x: 40, y: 158, t: AF_TICK_AT - 0.3 }, { x: 40, y: 158, t: AF_TICK_AT }, { x: 58, y: 198, t: AF_PHOTO_AT - 0.1 }, { x: 340, y: 280, t: 3.1 }]} total={3.2} />
+    </>
+  );
+}
+
+/** The thirty-six scenes (22 and 26 are only played for a dentist whose Team cases switch is on, see `scenesFor` in logic.ts): 1 to 8 follow the case editor's steps (3 diagnose, 4 plan, 5 track, 6 and 7 closer looks at the plan; the play order is in STORY_PARTS; see `SCENE_STEPS` in logic.ts), then the end of a case and the app around the editor. */
 export const SCENES = [
   Photos, Patient, Diagnose, PlanChain, TrackTick, PlanJustify, StepsScene, Export, Present,
   ShareLink, Everywhere, MyTemplates, Rewards,
@@ -3552,4 +4056,5 @@ export const SCENES = [
   PortfolioScene,
   VideoScene,
   RemindersScene,
+  StepForScene, PhotosByVisit, SortLearns, ShareEarnScene, AppFrameScene,
 ] as const;

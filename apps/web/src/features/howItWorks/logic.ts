@@ -1,8 +1,8 @@
 /** Pure rules of the "How it works" story: which scene a link opens, what a key or a swipe does, and when it is shown by itself. */
 
 /** The scenes of the FULL story (today's numbering, 1-based as in `?scene=N`). A dentist whose "Team cases" switch is off does not have the team-only ones: see `TEAM_ONLY_SCENES` and `scenesFor`. They play in three parts: see `STORY_PARTS`. */
-export const SCENE_COUNT = 31;
-/** How long each scene stays on screen while playing (the full story of thirty-one scenes is about 99 seconds, 92 without the two team scenes; it is told in three parts). */
+export const SCENE_COUNT = 36;
+/** How long each scene stays on screen while playing (the full story of thirty-six scenes is about 115 seconds, 109 without the two team scenes; it is told in three parts). */
 export const SCENE_MS = 3200;
 
 /**
@@ -18,7 +18,7 @@ export type EditorStepId = (typeof EDITOR_STEP_ORDER)[number];
  * dentist who has not seen those scenes. `STORY_VERSION_SCENES` says which scenes each version added: version 1 is scenes 1 to 9 (the first-run story),
  * 2 added 10 to 13 (share a link, every device, your templates, rewards), 3 added 14 to 17 (the treatment journey, the patient's page, your account, updates),
  * 4 added 18 to 21 (step photos, tooth options, the specialist of a stage, your own templates), 5 added 22 (work on a case together), 6 added 23 to 26
- * (the new tooth charts, progress in the mouth, photos with draw and zoom, never miss your turn), 7 added 27 and 28 (recharge by screenshot, devices stay in step), 8 added 29 (your public portfolio), 9 added 30 (turn a case into a video), 10 added 31 (patient reminders).
+ * (the new tooth charts, progress in the mouth, photos with draw and zoom, never miss your turn), 7 added 27 and 28 (recharge by screenshot, devices stay in step), 8 added 29 (your public portfolio), 9 added 30 (turn a case into a video), 10 added 31 (patient reminders), 11 added 32 to 36 (which problem each step is for, photos by visit, the app learns how you sort photos, shared links that earn, your case inside your clinic's system).
  *
  * TEAM-ONLY SCENES. Scenes 22 and 26 are about shared cases and exist only while the owner's Team cases switch is on (`TEAM_ONLY_SCENES`). So every dentist
  * is on the SAME version numbers (the newest is 7 for everybody), and what differs is the list of scenes they are entitled to (`scenesFor`):
@@ -31,7 +31,7 @@ export type EditorStepId = (typeof EDITOR_STEP_ORDER)[number];
  * version 6: 4 for Team cases off, 5 for on) counts it as the first note capped at 5 (`teamSeenFrom`), which is exactly what those dentists saw.
  * Version 7 has no team-only scene, so a dentist at version 6 (both notes 6, or the first note 6 and the team note behind) is offered exactly 27 and 28 and nothing else.
  */
-export const STORY_VERSION = 10;
+export const STORY_VERSION = 11;
 /** The scenes each story version added (version 1, the first-run story, is scenes 1 to 9). */
 export const STORY_VERSION_SCENES: Readonly<Record<number, readonly number[]>> = {
   2: [10, 11, 12, 13],
@@ -43,6 +43,7 @@ export const STORY_VERSION_SCENES: Readonly<Record<number, readonly number[]>> =
   8: [29],
   9: [30],
   10: [31],
+  11: [32, 33, 34, 35, 36],
 };
 /** The scenes about shared cases: only for a dentist whose Team cases switch is on. */
 export const TEAM_ONLY_SCENES: readonly number[] = [22, 26];
@@ -93,17 +94,18 @@ export function markedSeen(prev: { version: number; team: number }, flags: Story
  * The story is told in three short parts, cut by topic, so nobody has to sit through one long film. The scenes keep their numbers, their words and
  * their drawings (everything else in this file, `SCENE_STEPS` and the i18n keys, still uses today's 1-based scene numbers); only the order they play in
  * is regrouped. Scenes 22 and 26 (Team cases) sit at the end of part 2 and exist only while the owner's Team cases switch is on, see `partScenes`.
- * Part 1 (make a case) has 10 scenes in the order of the seven-step editor: diagnose (3), the smart tooth chart (23, it feeds the diagnosis and the plan), plan (4),
- * the plan's reasons (6) and steps (7), track (5), export (8), present (9); part 2 has 9 (7 without the team scenes; the progress scene, 24, follows the
- * treatment journey), part 3 has 9 (photos with draw and zoom, 25, follows "your cases, everywhere"; the instant mirror, 28, follows "your account on every device";
- * recharge by screenshot, 27, follows rewards; the public portfolio, 29, comes last), so every part stays between 20 and 35 seconds.
+ * Part 1 (make a case) has 12 scenes in the order of the seven-step editor: photos (1), photos sort themselves by visit (33) and the app learns how you sort (34),
+ * diagnose (3), the smart tooth chart (23, it feeds the diagnosis and the plan), plan (4), the plan's reasons (6) and steps (7), track (5), export (8), present (9);
+ * part 2 has 13 (11 without the team scenes; the progress scene, 24, is followed by which problem each step is for, 32; the case video, 30, by shared links that earn, 35),
+ * part 3 has 11 (photos with draw and zoom, 25, follows "your cases, everywhere"; the instant mirror, 28, follows "your account on every device"; your case inside your clinic's
+ * system, 36, follows "always the latest version"; recharge by screenshot, 27, follows rewards; the public portfolio, 29, comes last), so every part stays between 30 and 40 seconds.
  */
 export type PartId = 1 | 2 | 3;
 export const PART_IDS: readonly PartId[] = [1, 2, 3];
 export const STORY_PARTS: Readonly<Record<PartId, readonly number[]>> = {
-  1: [1, 2, 3, 23, 4, 6, 7, 5, 8, 9],
-  2: [14, 24, 18, 19, 20, 15, 31, 10, 30, 22, 26],
-  3: [11, 25, 16, 28, 17, 12, 21, 13, 27, 29],
+  1: [1, 33, 34, 2, 3, 23, 4, 6, 7, 5, 8, 9],
+  2: [14, 24, 32, 18, 19, 20, 15, 31, 10, 30, 35, 22, 26],
+  3: [11, 25, 16, 28, 17, 36, 12, 21, 13, 27, 29],
 };
 /** The device-only note (in the dentist's own database, next to the seen story version) of the parts they played to the end: a list like [1, 2]. */
 export const WATCHED_PARTS_KEY = 'howItWorks.watchedParts';
@@ -261,9 +263,14 @@ export const SCENE_STEPS: readonly (readonly EditorStepId[])[] = [
   [],
   [],
   [],
+  [],
+  [],
+  [],
+  [],
+  [],
 ];
 
-/** The small label above a scene that has no editor step: scene 9 follows the export, scenes 10 to 31 are about the app around the editor. */
+/** The small label above a scene that has no editor step: scene 9 follows the export, scenes 10 to 36 are about the app around the editor. */
 const EXTRA_LABELS: Record<number, string> = {
   8: 'howItWorks.afterExport',
   9: 'howItWorks.label10',
@@ -288,6 +295,11 @@ const EXTRA_LABELS: Record<number, string> = {
   28: 'howItWorks.label29',
   29: 'howItWorks.label30',
   30: 'howItWorks.label31',
+  31: 'howItWorks.label32',
+  32: 'howItWorks.label33',
+  33: 'howItWorks.label34',
+  34: 'howItWorks.label35',
+  35: 'howItWorks.label36',
 };
 
 /** The small label above a scene's headline, the way the editor numbers its steps: "Step 3 · Diagnose", "Step 4 · Plan". */
