@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 // a few of these make fifty requests in one test: allow for a busy machine
 vi.setConfig({ testTimeout: 60_000 });
-import { SHARE_EXTRA_DAYS, SHARE_PW_ITERATIONS, shareDownloadRef } from '@casecapture/shared';
+import { SHARE_EXTRA_DAYS, SHARE_PW_ITERATIONS, shareDownloadRef, startOfLocalDay } from '@casecapture/shared';
+import { endAfterDays } from '../lib/billingMath.js';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, makeUser, type TestUser } from '../test/adminHelpers.js';
 import { subscribeTo } from '../test/sharePlanHelpers.js';
@@ -142,7 +143,7 @@ describe('One more link', () => {
     const { id: extraId, res } = await bought(ctx, u);
     expect(res.status).toBe(201);
     const body = await json(res);
-    expect(body.extra).toMatchObject({ id: extraId, shareId: null, endsAt: ctx.now() + SHARE_EXTRA_DAYS * DAY_MS });
+    expect(body.extra).toMatchObject({ id: extraId, shareId: null, endsAt: endAfterDays(ctx.now(), SHARE_EXTRA_DAYS) });
     expect(body).toMatchObject({ active: 5, max: 6 });
     expect(await list(ctx, u)).toMatchObject({ max: 6, baseMax: 5, extras: 1 });
 
@@ -156,14 +157,15 @@ describe('One more link', () => {
 
     const rider = await make(ctx, u);
     const mine = (await list(ctx, u)).shares.find((s: { id: string }) => s.id === rider);
-    expect(mine.extraEndsAt).toBe(ctx.now() + SHARE_EXTRA_DAYS * DAY_MS);
+    expect(mine.extraEndsAt).toBe(endAfterDays(ctx.now(), SHARE_EXTRA_DAYS));
     expect((await create(ctx, u)).status).toBe(429);
 
     // after 30 days the extra ends, and the link that rode on it ends with it (the plan's five stay; they were opened or fresh enough? no: they are 30 days old, so only keep-alive opens count)
     for (const id of ids) expect((await open(ctx, `/v1/public/share/${id}`, '198.51.100.7')).status).toBe(200);
+    const extraEnd = endAfterDays(ctx.now(), SHARE_EXTRA_DAYS); // 30 CALENDAR days later at the same clock time in Cairo (a clock change in between makes it an hour more or less than 30 x 24 h)
     ctx.advance(6 * DAY_MS);
     expect((await open(ctx, `/v1/public/share/${rider}`, '198.51.100.8')).status).toBe(200); // still riding on its extra
-    ctx.advance(24 * DAY_MS + 1);
+    ctx.setNow(extraEnd + 1);
     expect((await open(ctx, `/v1/public/share/${rider}`, '198.51.100.9')).status).toBe(404);
     expect((await list(ctx, u)).extras).toBe(0);
   });
@@ -181,9 +183,9 @@ describe('One more link', () => {
     // an extra RENEWAL for a link starts when the old extra ends
     const again = await bought(ctx, u, shareId);
     expect(again.res.status).toBe(201);
-    expect((await json(again.res)).extra).toMatchObject({ shareId, startsAt: ctx.now(), endsAt: ctx.now() + SHARE_EXTRA_DAYS * DAY_MS });
+    expect((await json(again.res)).extra).toMatchObject({ shareId, startsAt: ctx.now(), endsAt: endAfterDays(ctx.now(), SHARE_EXTRA_DAYS) });
     const renewal = await bought(ctx, u, shareId);
-    expect((await json(renewal.res)).extra).toMatchObject({ shareId, startsAt: ctx.now() + SHARE_EXTRA_DAYS * DAY_MS, endsAt: ctx.now() + 2 * SHARE_EXTRA_DAYS * DAY_MS });
+    expect((await json(renewal.res)).extra).toMatchObject({ shareId, startsAt: endAfterDays(ctx.now(), SHARE_EXTRA_DAYS), endsAt: endAfterDays(endAfterDays(ctx.now(), SHARE_EXTRA_DAYS), SHARE_EXTRA_DAYS) });
     expect(first.id).toBeTruthy();
 
     // somebody else's id (the ledger row is theirs) is not mine
@@ -445,6 +447,24 @@ describe('link insights', () => {
     expect(Object.keys((await ctx.db.all<Record<string, unknown>>(sql`select * from share_visits limit 1`))[0]!).sort()).toEqual(
       ['asked', 'city', 'country', 'cta', 'device', 'downloaded', 'id', 'last_seen_at', 'opened_at', 'owner_user_id', 'region', 'scroll_pct', 'seconds', 'share_id', 'signup_user_id', 'visitor'].sort(),
     );
+  });
+
+  it("the 14-day line counts the dentist's own calendar days: two visits an hour either side of local midnight are two different days", async () => {
+    const ctx = await createTestContext({ egyptCatalogue: true });
+    const u = await pro(ctx);
+    const id = await make(ctx, u);
+    expect((await api(ctx, u.token, '/v1/me/time-zone', { method: 'PUT', body: { timeZone: 'Pacific/Auckland' } })).status).toBe(200);
+    // the next midnight in Auckland (UTC+12/13): 30 minutes before it, and 30 minutes after it
+    const midnight = startOfLocalDay(ctx.now() + 20 * 3_600_000, 'Pacific/Auckland');
+    ctx.setNow(midnight - 30 * 60_000);
+    await visit(ctx, id, V(1));
+    ctx.setNow(midnight + 30 * 60_000);
+    await visit(ctx, id, V(2));
+    const body = await json(await api(ctx, u.token, `/v1/share/${id}/insights`));
+    expect(body.days).toHaveLength(14);
+    expect(body.days[12]).toBe(1); // yesterday there
+    expect(body.days[13]).toBe(1); // today there
+    await ctx.close();
   });
 
   it('a Basic dentist gets 403, a stranger 404, a bad id 404', async () => {

@@ -4,7 +4,7 @@ import type { Config } from '../config.js';
 import type { Db } from '../db/client.js';
 import { getAppSettings } from '../services/settings.js';
 import { getEngagementSettings, getGlobalFeatures } from '../services/consoleSettings.js';
-import { getEntitlement } from '../services/entitlement.js';
+import { getEntitlementDetail } from '../services/entitlement.js';
 import { getCreditsSettings } from '../services/consoleSettings.js';
 import { levelInfoOf } from '../services/levels.js';
 import { getRewardsSnapshot } from '../services/rewards.js';
@@ -26,13 +26,13 @@ export async function issueLicence(config: Config, db: Db, user: LicenceUser, no
     throw new Error('LICENCE_PRIVATE_JWK is not configured');
   }
   const settings = await getAppSettings(db);
-  const ent = await getEntitlement(db, user.id, now, settings);
+  const { ent, timeZone } = await getEntitlementDetail(db, user.id, now, settings);
   const usage = await getUsage(db, user.id, ent);
   const globalFeatures = await getGlobalFeatures(db);
   const credits = await getCreditsSettings(db);
   // The balance, the loyalty level and the rewards (streak, weekly goal, gifts) come from ONE batched read, not one call each.
   const engagement = await getEngagementSettings(db);
-  const snapshot = await getRewardsSnapshot(db, user.id, { now, pricePerCase: credits.pricePerCase });
+  const snapshot = await getRewardsSnapshot(db, user.id, { now, pricePerCase: credits.pricePerCase, timeZone });
   const walletBalance = snapshot.balance;
   const level = levelInfoOf(engagement.levels, snapshot.levelCases);
   const offlineUntil = now + settings.offlineGraceDays * DAY_MS;

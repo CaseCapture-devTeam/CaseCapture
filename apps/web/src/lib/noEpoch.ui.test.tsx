@@ -11,6 +11,9 @@ import { toDateInput } from '@/features/cases/journey';
 import { formatShortDate } from '@/features/export/labels';
 import { recoveryFileText } from '@/features/auth/mfaLogic';
 import { useRelativeTime } from './hooks';
+import { usePhaseWords } from '@/features/cases/editor/photoPhase/words';
+import { visitDateLabel } from '@/features/patientPage/retention/PatientAnswers';
+import { ExtraTag } from '@/features/share/ShareLimitUi';
 
 /**
  * "No printed 1970": every place that prints a time must hide the line (or print a dash) for a moment that is not real, never "1 Jan 1970", "Invalid Date" or "NaN".
@@ -82,6 +85,25 @@ describe('no printed 1970', () => {
     mount(<Probe />);
     for (const bad of [0, 1, Number.NaN]) expect(rel(bad), String(bad)).toBe('');
     expect(rel(Date.now() - 30 * 86_400_000)).toMatch(/\d{4}/); // a real old date still prints
+  });
+
+  it('the photo visit albums, the answered-visit label and the extra-link tag', () => {
+    let day: (ms: number) => string = () => 'x';
+    function Probe() {
+      day = usePhaseWords().day;
+      return null;
+    }
+    mount(<Probe />);
+    for (const bad of [0, 1, Number.NaN]) expect(day(bad), String(bad)).toBe('');
+    expect(day(Date.now())).not.toBe('');
+    for (const bad of ['', '1970-13-01', 'garbage', undefined]) expect(visitDateLabel(bad as never, 'en')).toBeNull();
+    expect(visitDateLabel('2026-11-17', 'en')).toBe('Tuesday 17 November');
+    unmount();
+    for (const bad of [0, 1, Number.NaN]) {
+      mount(<ExtraTag endsAt={bad} lang="en" />);
+      expect(document.body.textContent ?? '', String(bad)).not.toMatch(BAD);
+      unmount();
+    }
   });
 
   it('the recovery-codes file names the dentist day, not the UTC one', () => {

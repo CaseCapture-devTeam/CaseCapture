@@ -1,7 +1,7 @@
 import { sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { offsetSql } from '../lib/localTime.js';
 import {
-  REWARD_WEEK_MS,
-  REWARD_WEEK_OFFSET_MS,
+  DEFAULT_TIME_ZONE,
   parseRewardReason,
   rewardWeek,
   rewardWeekFromIso,
@@ -25,7 +25,7 @@ import { joinedCountSql } from './shareSignups.js';
  * =================================================
  * What counts: a NEW charged case = a `quota_ledger` row with `kind = 'export' AND cycle = 1 AND overage = 0 AND source <> 'trial'` (a patient page charge never counts). Re-exports (later cycles), flagged overage
  * rows and free-trial cases never count. A case belongs to the reward week of its `counted_at` (the SERVER's time, never the device's), where a week starts
- * on Saturday 00:00 at a fixed UTC+2 (see `packages/shared/src/rewards.ts`).
+ * on Saturday 00:00 on the real local clock of the DENTIST's own time zone, summer time included (see `packages/shared/src/rewards.ts`).
  *
  * Both gifts are written INSIDE the charge batch (after the charge statements, before the probe), exactly like the level gift: a `wallet_ledger` 'bonus'
  * row whose amount is `giftCredits x price per case`, `on conflict do nothing` against the unique indexes of migration 0016 (one per dentist and week).
@@ -37,15 +37,12 @@ import { joinedCountSql } from './shareSignups.js';
  * Nothing is written (no statement at all) while both gifts are off or zero, or while a case costs nothing (price 0).
  */
 
-const WEEK_MS = sql.raw(String(REWARD_WEEK_MS));
-const WEEK_OFFSET_MS = sql.raw(String(REWARD_WEEK_OFFSET_MS));
-
 /**
- * The reward week of an integer-milliseconds column, in SQL integer maths: `(ms + 439_200_000) / 604_800_000`. The numbers are written into the text
- * (not bound) so both libsql and D1 do INTEGER division (a bound JS number may arrive as a float); for the positive times in the ledger it equals
- * `rewardWeek(ms)` of the shared code exactly, which a test checks around the Friday 22:00 UTC edge.
+ * The reward week of an integer-milliseconds column, in SQL integer maths on the calendar of `timeZone` (the dentist's own; summer time included): the day number of the local
+ * date, plus 5, divided by 7. The numbers are written into the text (not bound) so both libsql and D1 do INTEGER division; for the times of the ledger it equals
+ * `rewardWeek(ms, timeZone)` of the shared code exactly, which a test checks around the Saturday midnights of the 2026 clock changes.
  */
-export const rewardWeekSql = (column: SQLWrapper): SQL => sql`((${column} + ${WEEK_OFFSET_MS}) / ${WEEK_MS})`;
+export const rewardWeekSql = (column: SQLWrapper, now: number, timeZone: string = DEFAULT_TIME_ZONE): SQL => sql`(((${column} + ${offsetSql(column, now, timeZone)}) / 86400000 + 5) / 7)`;
 
 /** The conditions of a qualifying case, on `quota_ledger` (see the top of this file). */
 const QUALIFYING = sql`kind = 'export' and cycle = 1 and overage = 0 and source <> 'trial'`;
@@ -53,6 +50,8 @@ const QUALIFYING = sql`kind = 'export' and cycle = 1 and overage = 0 and source 
 export interface RewardGiftContext {
   /** The batch's clock: every quota row the charge statements wrote carries it as `counted_at`. */
   now: number;
+  /** The dentist's time zone (their reward week starts on Saturday 00:00 there); Africa/Cairo when unknown. */
+  timeZone?: string;
   credits: Pick<CreditsSettings, 'pricePerCase'>;
   engagement: Pick<EngagementSettings, 'streak' | 'weeklyGoal'>;
 }
@@ -63,6 +62,7 @@ export interface RewardGiftContext {
  */
 export function rewardGiftStmts(db: Db, userId: string, ctx: RewardGiftContext): BatchItem<'sqlite'>[] {
   const { now, credits, engagement } = ctx;
+  const tz = ctx.timeZone ?? DEFAULT_TIME_ZONE;
   const price = credits.pricePerCase;
   if (!(price > 0)) return [];
   const { streak, weeklyGoal } = engagement;
@@ -70,7 +70,7 @@ export function rewardGiftStmts(db: Db, userId: string, ctx: RewardGiftContext):
   const streakOn = streak.enabled && streak.giftCredits > 0;
   if (!weeklyOn && !streakOn) return [];
 
-  const week = rewardWeek(now);
+  const week = rewardWeek(now, tz);
   const proof = sql`exists (select 1 from quota_ledger where user_id = ${userId} and counted_at = ${now} and ${QUALIFYING})`;
   const out: BatchItem<'sqlite'>[] = [];
 
@@ -80,7 +80,7 @@ export function rewardGiftStmts(db: Db, userId: string, ctx: RewardGiftContext):
         select ${crypto.randomUUID()}, ${userId}, 'bonus', ${weeklyGoal.giftCredits * price}, ${weeklyReason(week)}, ${now}
         where ${proof}
           and (select count(*) from quota_ledger where user_id = ${userId} and ${QUALIFYING}
-                 and counted_at >= ${rewardWeekStart(week)} and counted_at < ${rewardWeekStart(week + 1)}) >= ${weeklyGoal.cases}
+                 and counted_at >= ${rewardWeekStart(week, tz)} and counted_at < ${rewardWeekStart(week + 1, tz)}) >= ${weeklyGoal.cases}
         on conflict do nothing`),
     );
   }
@@ -91,8 +91,8 @@ export function rewardGiftStmts(db: Db, userId: string, ctx: RewardGiftContext):
       db.run(sql`insert into wallet_ledger (id, user_id, kind, amount, reason, created_at)
         select ${crypto.randomUUID()}, ${userId}, 'bonus', ${streak.giftCredits * price}, ${streakReason(week)}, ${now}
         where ${proof}
-          and (select count(*) from (select distinct ${rewardWeekSql(sql.raw('counted_at'))} as w from quota_ledger
-                 where user_id = ${userId} and ${QUALIFYING} and counted_at >= ${rewardWeekStart(first)} and counted_at < ${rewardWeekStart(week + 1)})) = ${streak.everyWeeks}
+          and (select count(*) from (select distinct ${rewardWeekSql(sql.raw('counted_at'), now, tz)} as w from quota_ledger
+                 where user_id = ${userId} and ${QUALIFYING} and counted_at >= ${rewardWeekStart(first, tz)} and counted_at < ${rewardWeekStart(week + 1, tz)})) = ${streak.everyWeeks}
           and not exists (select 1 from wallet_ledger where user_id = ${userId} and kind = 'bonus' and reason like 'streak:%' and reason >= ${streakReason(first)})
         on conflict do nothing`),
     );
@@ -164,14 +164,15 @@ export function streakRun(weeks: ReadonlySet<number>, week: number): number {
  * Everything the licence card needs about balance, level and rewards in ONE database call (a batch of selects), instead of one call each.
  * `giftsEarned` and the `recent` cases use today's price per case, like the wallet page does.
  */
-export async function getRewardsSnapshot(db: Db, userId: string, opts: { now: number; pricePerCase: number }): Promise<RewardsSnapshot> {
+export async function getRewardsSnapshot(db: Db, userId: string, opts: { now: number; pricePerCase: number; timeZone?: string }): Promise<RewardsSnapshot> {
   const { now, pricePerCase } = opts;
-  const week = rewardWeek(now);
+  const tz = opts.timeZone ?? DEFAULT_TIME_ZONE;
+  const week = rewardWeek(now, tz);
   const [balanceRows, levelRows, weekRows, weeksRows, giftSumRows, recentRows, weeklyPaidRows, streakGiftRows, freeUsedRows, freeSettingRows, teamUsedRows, teamSettingRows, videoUsedRows, videoSettingRows, joinedRows] = await selectBatch(db, [
     sql`select wallet_balance as v from users where id = ${userId}`,
     sql`select count(*) as v from quota_ledger where user_id = ${userId} and kind = 'export'`,
-    sql`select count(*) as v from quota_ledger where user_id = ${userId} and ${QUALIFYING} and counted_at >= ${rewardWeekStart(week)} and counted_at < ${rewardWeekStart(week + 1)}`,
-    sql`select distinct ${rewardWeekSql(sql.raw('counted_at'))} as v from quota_ledger where user_id = ${userId} and ${QUALIFYING} and counted_at >= ${rewardWeekStart(week - STREAK_LOOKBACK_WEEKS + 1)} and counted_at < ${rewardWeekStart(week + 1)}`,
+    sql`select count(*) as v from quota_ledger where user_id = ${userId} and ${QUALIFYING} and counted_at >= ${rewardWeekStart(week, tz)} and counted_at < ${rewardWeekStart(week + 1, tz)}`,
+    sql`select distinct ${rewardWeekSql(sql.raw('counted_at'), now, tz)} as v from quota_ledger where user_id = ${userId} and ${QUALIFYING} and counted_at >= ${rewardWeekStart(week - STREAK_LOOKBACK_WEEKS + 1, tz)} and counted_at < ${rewardWeekStart(week + 1, tz)}`,
     sql`select coalesce(sum(amount), 0) as v from wallet_ledger where user_id = ${userId} and ${GIFT_ROWS}`,
     sql`select id, amount, reason, created_at from wallet_ledger where user_id = ${userId} and ${GIFT_ROWS} and created_at >= ${now - RECENT_DAYS * 86_400_000} order by created_at desc, id desc limit ${RECENT_LIMIT}`,
     sql`select count(*) as v from wallet_ledger where user_id = ${userId} and kind = 'bonus' and reason = ${weeklyReason(week)}`,

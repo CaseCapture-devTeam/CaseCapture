@@ -1,43 +1,41 @@
 import { z } from 'zod';
+import { DEFAULT_TIME_ZONE, dateOnlyFromNumber, dateOnlyNumber, isDateOnly, localDayNumber, wallToUtc } from './dates.js';
 import { LEVEL_IDS } from './settings.js';
 
 /**
  * Rewards: the weekly goal and the streak. ONE definition of "a week" for the server and every app, so both always agree on which week a charge belongs to.
  *
- * A reward week starts on Saturday at 00:00 in Egypt's standard time, taken as a FIXED UTC+2 (no daylight saving, so a week is always exactly seven
- * days long and never shifts when Egypt changes its clocks). In UTC that is Friday 22:00. Weeks are numbered from the epoch: week 0 is the week that
- * contains 1 January 1970 (it started on Saturday 27 December 1969, 00:00 UTC+2).
+ * A reward week starts on Saturday at 00:00 on the REAL local clock of a time zone, summer time included (Egypt: the owner's weeks use Africa/Cairo; a dentist's own reward
+ * week uses the dentist's own zone). A week is therefore 7 calendar days, which is 167 or 169 hours long across a clock change. The week NUMBER does not depend on the zone's
+ * rules: it counts Saturdays on the calendar (week 0 is the week that starts on Saturday 27 December 1969), so a stored week number or a ledger label (`streak:2026-10-03`) means
+ * the same week for ever.
  */
 
 export const REWARD_WEEK_MS = 604_800_000;
-/** The offset of the fixed UTC+2 start: `rewardWeek(ms) = floor((ms + REWARD_WEEK_OFFSET_MS) / REWARD_WEEK_MS)`. Week 0 starts at `-REWARD_WEEK_OFFSET_MS`. */
-export const REWARD_WEEK_OFFSET_MS = 439_200_000;
-const EGYPT_UTC_OFFSET_MS = 2 * 60 * 60 * 1000;
+/** Day number 0 (Thursday 1 January 1970) is this many days after the Saturday that starts week 0. */
+const SATURDAY_SHIFT = 5;
 
-/** The reward week (a whole number) that a moment (ms since 1970, UTC) falls in. */
-export function rewardWeek(ms: number): number {
-  return Math.floor((ms + REWARD_WEEK_OFFSET_MS) / REWARD_WEEK_MS);
+/** The reward week (a whole number) that the calendar day of a moment falls in, on the clock of `tz`. */
+export function rewardWeek(ms: number, tz: string = DEFAULT_TIME_ZONE): number {
+  return Math.floor((localDayNumber(ms, tz) + SATURDAY_SHIFT) / 7);
 }
 
-/** The first moment of a reward week: Saturday 00:00 at UTC+2, as ms since 1970 UTC. */
-export function rewardWeekStart(week: number): number {
-  return week * REWARD_WEEK_MS - REWARD_WEEK_OFFSET_MS;
+/** The first moment of a reward week: Saturday 00:00 on the clock of `tz`, as ms since 1970 UTC. */
+export function rewardWeekStart(week: number, tz: string = DEFAULT_TIME_ZONE): number {
+  const day = rewardWeekIso(week);
+  return wallToUtc(Number(day.slice(0, 4)), Number(day.slice(5, 7)), Number(day.slice(8, 10)), 0, 0, 0, 0, tz);
 }
 
-/** The Saturday a reward week starts on, as `YYYY-MM-DD` (the date on Egypt's standard-time calendar). This is what ledger reasons carry. */
+/** The Saturday a reward week starts on, as `YYYY-MM-DD` (a calendar date: it has no zone). This is what ledger reasons carry. */
 export function rewardWeekIso(week: number): string {
-  return new Date(rewardWeekStart(week) + EGYPT_UTC_OFFSET_MS).toISOString().slice(0, 10);
+  return dateOnlyFromNumber(7 * week - SATURDAY_SHIFT);
 }
-
-const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The reward week that starts on a `YYYY-MM-DD` Saturday; null if the text is not a date or that date is not a week start. */
 export function rewardWeekFromIso(iso: string): number | null {
-  if (!ISO_RE.test(iso)) return null;
-  const at = Date.parse(`${iso}T00:00:00.000Z`);
-  if (!Number.isFinite(at)) return null;
-  const week = rewardWeek(at - EGYPT_UTC_OFFSET_MS);
-  return rewardWeekIso(week) === iso ? week : null;
+  if (!isDateOnly(iso)) return null;
+  const n = dateOnlyNumber(iso) + SATURDAY_SHIFT;
+  return n % 7 === 0 ? n / 7 : null;
 }
 
 /** Ledger reason of the streak gift of a week (one per dentist and week, enforced by a unique index). */

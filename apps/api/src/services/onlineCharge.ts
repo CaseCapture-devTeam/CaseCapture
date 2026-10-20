@@ -163,7 +163,7 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
     }
   }
 
-  let { ent, current } = await getEntitlementDetail(db, userId, now, settings);
+  let { ent, current, timeZone } = await getEntitlementDetail(db, userId, now, settings);
   // Two rounds at most: the first charges from what the dentist has now; when a paid renewal had to be started first, the second charges from it.
   for (let round = 0; round < 2; round++) {
     const eventId = crypto.randomUUID();
@@ -187,7 +187,7 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
               ...chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels, startQueuedRenewal: startQueued }),
               ...(await referralRewardOnChargeStmts(db, userId, eventId, now, engagement)),
               // The weekly-goal and streak gifts this charge earned (nothing at all while the owner keeps them at 0).
-              ...rewardGiftStmts(db, userId, { now, credits, engagement }),
+              ...rewardGiftStmts(db, userId, { now, credits, engagement, timeZone }),
             ]),
     ];
     // The probe, LAST: "the plan's cases are all used AND a paid renewal waits", as the batch left it (after our own charge).

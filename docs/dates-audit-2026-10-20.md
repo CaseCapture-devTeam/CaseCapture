@@ -65,12 +65,33 @@ Rule you set: every date and time the app shows, sends, stores as a "day" or use
 | Support hours | Right (own zone setting) | Unchanged |
 | Console tables: moments that are 0 / missing | Could print 1970 | Dash |
 
+### Reward weeks (changed, following your rule "control it automatically for each country")
+
+| What | Before | Now |
+|---|---|---|
+| Reward week (weekly goal, streak) | A fixed UTC+2 start: in Egypt's summer a week began at 01:00 on Saturday | A week starts on **Saturday 00:00 on the real local clock**, summer time included. The server counts a dentist's cases in **that dentist's own zone**, and the app shows the same week. A week is 167 or 169 hours around a clock change. |
+| Stored week numbers and ledger labels (`streak:2026-10-03`) | | **Unchanged**: the week number counts Saturdays on the calendar, so every old gift and streak keeps its meaning (tests across both 2026 clock changes, in Cairo, Riyadh, New York and Auckland). |
+
+### Added by the newer work merged from preview/next (also fixed)
+
+| Place | Verdict | What was done |
+|---|---|---|
+| "One more link" extra: "ends 18 Nov" (30 days) | 30 x 24 h | 30 calendar days, Cairo clock |
+| Link insights: the 14-day line ("people who first opened it on each day") | Rolling 24-hour blocks | Real calendar days in the dentist's zone (two visits an hour either side of local midnight are two days) |
+| Link/extra dates in the share lists | Could print 1970 | Guarded |
+| Patient reminders: "late" note after N weeks | 7 x 24 h | Calendar weeks; a bad time makes nothing due |
+| Patient reminders: "months of treatment" on the finished card | 30.4-day months | Calendar months |
+| Photo visit albums: day names | Could print 1970 | Guarded; the year is the local one |
+| Next visit shown to the dentist ("Tuesday 17 November") | Right | Printed with the zone-free helper |
+| Calendar file (.ics) of a visit | Right (clinic wall-clock times, no zone, on purpose) | Unchanged |
+| Photo date from the camera (EXIF) | Right (read as the clock of this device) | Unchanged |
+| Patients' answers per day limit | UTC day | Kept: an unseen anti-abuse cap |
+
 ### Left as it was, on purpose (needs your word to change)
 
 | What | Why it stays |
 |---|---|
 | **Usage & hosting** days and the **Issues** days | They are the hosting company's own day (UTC), so they match its bills and free limits. The Usage page now says so in one line (English and Arabic). |
-| **Reward weeks** (weekly goal, streak) | Your earlier rule: a week is exactly 7 days, from Saturday 00:00 at a fixed UTC+2, so a week never changes length. The date labels are true Saturdays. The only difference: in Egypt's summer a week begins at 01:00 on Saturday. Tell me if you want it at 00:00 local always (it is a contained change). |
 | Abuse limits not shown to anyone (10 links in 24 h, e-mails per day, requests per minute) | Rolling hours or UTC days, never read as a date |
 | Stored "day" keys of anonymous counters | Same as Usage |
 
