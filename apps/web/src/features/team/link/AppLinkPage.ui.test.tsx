@@ -386,6 +386,8 @@ describe('what the frame may ask', () => {
     await act(async () => toast[1].action.run());
     await until(() => entriesSent().length > 1);
     expect(JSON.parse(entriesSent()[1]!.body!)).toMatchObject({ kind: 'step' });
+    // (the "Undone" message follows the entry a moment later: wait for it, a busy machine is slower)
+    await until(() => mocks.toast.mock.calls.some((c) => String(c[0]).includes('Undone')));
     expect(mocks.toast.mock.calls.some((c) => String(c[0]).includes('Undone'))).toBe(true);
   });
 
