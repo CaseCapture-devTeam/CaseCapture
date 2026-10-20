@@ -42,6 +42,7 @@ function app(): Notes {
     hasKey: async () => !!(await (await import('@/features/team/accountLock')).accountPublicKey()),
     sendFrame: (frame) => sender?.(frame) ?? false,
     enabled,
+    disabledWhy: () => (!featureOn() ? 'off' : deviceOff ? 'deviceOff' : !leader ? 'otherTab' : 'off'),
     editor: () => editorAccess(),
     typing: () => useEditor.getState().save === 'saving',
     askDrive: (cases) => void import('@/features/drive/beat').then((beat) => beat.lookAtDriveNow({ targets: { cases, library: false } })).catch(() => undefined),
@@ -105,6 +106,8 @@ export async function setNotesDeviceOff(off: boolean): Promise<void> {
   useNotes.setState({ state: enabled() ? 'on' : deviceOff ? 'deviceOff' : 'off' });
 }
 export const notesDeviceOff = (): boolean => deviceOff;
+/** Are change notes working on this device right now (the owner's switch, this device's switch, this window)? */
+export const notesActive = (): boolean => enabled();
 export const notesFeatureOn = featureOn;
 
 /** Sign-out or account switch: everything in memory is dropped. */

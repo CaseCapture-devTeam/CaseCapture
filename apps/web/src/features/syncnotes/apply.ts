@@ -1,4 +1,4 @@
-import { ORDER_SEG, cmp, isMemberSeg, isObj, keyOf, memberOf, pathKey, isFieldSeg, fieldOf, type Note, type Seg } from './model';
+import { ORDER_SEG, cmp, isMemberSeg, isObj, keyOf, memberOf, pathKey, isFieldSeg, fieldOf, safePath, type Note, type Seg } from './model';
 import { RecTable, type Rec } from './table';
 
 /**
@@ -75,6 +75,7 @@ function orderWrite(table: RecTable, list: Seg[]): Write {
  * Applying the same note again, or an older one, changes nothing.
  */
 export function applyNote(table: RecTable, n: Note, out: Write[]): boolean {
+  if (!safePath(n.p)) return false; // (a note that names a field of every object is never applied)
   const key = pathKey(n.p);
   // A note for a point above this one that is newer (a whole write, a removal) makes this note of no use.
   for (let i = 1; i < n.p.length; i++) {

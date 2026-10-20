@@ -97,6 +97,17 @@ describe('a member of a list', () => {
   });
 });
 
+describe('a note can not reach the prototype of every object', () => {
+  it('is not applied, not stored and not read', () => {
+    const bad = note(10, 'A', ['.__proto__', '.polluted'], 'yes');
+    const r = run({}, [bad]);
+    expect(r.doc).toEqual({});
+    expect(r.table.size).toBe(0);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    for (const field of ['constructor', 'prototype']) expect(run({}, [note(10, 'A', [f(field), f('x')], 1)]).table.size).toBe(0);
+  });
+});
+
 describe('a whole write and the notes below it', () => {
   it('an older note below is replaced, a newer one is put back on top, a newer one above wins over all', () => {
     const whole = note(20, 'A', [f('a')], { x: 1, y: 2 });

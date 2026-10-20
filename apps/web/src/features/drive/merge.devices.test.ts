@@ -9,6 +9,8 @@ import { noteChipChanges } from '@/features/cases/chipLog';
 import { addStage, cycleMark, deriveJourney, pruneMarks, removeStage, setAddedSteps, writeJourney } from '@/features/cases/journey';
 import { CaseCaptureDB, closeUserDb, db, deleteUserDb, openUserDb, userDbName } from '@/storage/db';
 import { createMirror, createMirrorStore, type Mirror } from '@/features/live/mirror';
+import { createNotes, type Notes } from '@/features/syncnotes/runtime';
+import { createNotesStore } from '@/features/syncnotes/store';
 import { applyEntries } from '@/features/team/lead/apply';
 import type { JournalEntry } from '@/features/team/journal';
 import type { StampedRow } from '@/features/team/pull';
@@ -39,10 +41,13 @@ vi.mock('@/features/sync/caseEvents', () => ({ trackFeature: vi.fn(async () => u
  *    the ones that look at what a device holds BEFORE the other's pass say what the mirror changes there (`MIRROR ? … : …`).
  */
 describe.each([
-  ['whole look each time', false, false],
-  ['quick look from notices', true, false],
-  ['quick look from notices, with the instant mirror', true, true],
-] as const)('three devices, %s', (_label, QUICK, MIRROR) => {
+  ['whole look each time', false, false, false],
+  ['quick look from notices', true, false, false],
+  ['quick look from notices, with the instant mirror', true, true, false],
+  ['quick look from notices, with change notes', true, false, true],
+] as const)('three devices, %s', (_label, QUICK, MIRROR, NOTES) => {
+/** The instant paths: a change reaches the other devices before any Drive pass (the mirror, or change notes). */
+const INSTANT = MIRROR || NOTES;
 type Dev = 'A' | 'B' | 'C';
 const DEVICES: Dev[] = ['A', 'B', 'C'];
 const HOUR = 3_600_000;
@@ -69,6 +74,8 @@ let notices: Record<Dev, Notice>;
 let lose: boolean;
 /** The instant mirror: one per device (made with its rig), the fake line between them, the account's key and who holds it. */
 let mirrors: Partial<Record<Dev, Mirror>>;
+/** Change notes: one runtime per device (made with its rig), on the same fake line. */
+let notesOf: Partial<Record<Dev, Notes>>;
 let line: ReturnType<typeof makeLine>;
 let accountKey: KeyDeps;
 let keyOf: Record<Dev, KeyDeps>;
@@ -109,7 +116,7 @@ async function rigOf(d: Dev) {
     setTimer: () => 0,
     clearTimer: () => undefined,
     listen: false,
-    restore: restoreHooks(d),
+    restore: { ...restoreHooks(d), ...(NOTES ? { skipKnownVersion: () => true } : {}) },
     onSent: () => void (notices[d].general = true),
     onSentCase: (n) => void notices[d].cases.push(n),
     onSentLibrary: () => void (notices[d].library = true),
@@ -145,6 +152,41 @@ async function rigOf(d: Dev) {
     line.join({ id: d, receive: (m) => mirror.receive(m), idle: () => mirror.idle() });
     mirror.setLine(true, true);
   }
+  if (NOTES) {
+    drive.noteClock = () => Date.now();
+    const notes = createNotes({
+      getDb: () => database,
+      now: () => Date.now(),
+      // (the sending is done by hand right after each edit: no waiting here)
+      setTimer: (fn) => {
+        queueMicrotask(fn);
+        return 0;
+      },
+      clearTimer: () => undefined,
+      deviceId: async () => `device${d}00001`,
+      lock: (k) => keyOf[d].lock(k),
+      unlock: (b) => keyOf[d].unlock(b),
+      hasKey: () => keyOf[d].hasKey(),
+      sendFrame: (frame) => line.send(d, frame),
+      enabled: () => !offline.has(d),
+      editor: () => ({
+        openId: () => [...openOn[d]][0] ?? null,
+        current: () => null,
+        replaceOpen: () => false,
+      }),
+      askDrive: (cases) => {
+        if (engine.lookNow({ targets: { cases, library: false } })) {
+          notices[d] = noNotice();
+          looks.push(engine.runPass().then(() => deliver(d)));
+        }
+      },
+      segments: () => ({ put: (seg, json) => drive.putNoteSegment(seg, json), list: () => drive.listNoteSegments(), get: (id) => drive.getNoteSegment(id), remove: (ids) => drive.deleteNoteSegments(ids) }),
+      store: createNotesStore(),
+    });
+    notesOf[d] = notes;
+    line.join({ id: d, receive: (m) => notes.receive(m as never), idle: () => notes.idle() });
+    notes.setLine(true, true);
+  }
   return (rigs[d] = { database, engine });
 }
 
@@ -154,6 +196,17 @@ async function mirrorOut(d: Dev, id: string): Promise<void> {
   await rigOf(d);
   line.lose = lose;
   mirrors[d]!.afterSave(id);
+  await new Promise<void>((r) => setTimeout(r, 0));
+  await line.idle();
+  await Promise.all(looks.splice(0));
+}
+
+/** The dentist's save just happened on device `d`: change notes carry it (and the other devices apply it) before anything else runs. */
+async function notesOut(d: Dev): Promise<void> {
+  if (!NOTES) return;
+  await rigOf(d);
+  line.lose = lose;
+  await notesOf[d]!.idle();
   await new Promise<void>((r) => setTimeout(r, 0));
   await line.idle();
   await Promise.all(looks.splice(0));
@@ -224,11 +277,23 @@ const chips = (names: string[]): Tag[] => names.map((text) => ({ text, hl: false
 /** The dentist's edit on one device: the case as it is there, changed, saved (like the editor's autosave). */
 async function edit(d: Dev, change: (c: CaseRecord) => void, id = 'c1', opts: { automatic?: boolean } = {}): Promise<void> {
   await on(d);
-  const c = structuredClone((await caseOn(d, id))!);
+  const before = (await caseOn(d, id))!;
+  const c = structuredClone(before);
   change(c);
+  // (Change notes are made from the case before and after, the moment the dentist acts; the save follows.)
+  if (NOTES && !opts.automatic && !offline.has(d)) {
+    await rigOf(d);
+    notesOf[d]!.changed(before, c);
+  }
   await saveCase(c);
   // (A save made by a service is not the dentist's own action: the mirror is not told, as in the app.)
-  if (!opts.automatic) await mirrorOut(d, id);
+  if (!opts.automatic) {
+    if (NOTES && !offline.has(d) && notesOf[d]!.coversSave(id)) await notesOut(d);
+    else {
+      if (NOTES) await notesOut(d);
+      await mirrorOut(d, id);
+    }
+  }
 }
 const tickStep = (c: CaseRecord, slot: string, text: string) => writeJourney(c, cycleMark(c.journey, `p:${slot}`, text, Date.now()));
 
@@ -246,6 +311,7 @@ beforeEach(async () => {
   lose = false;
   vi.stubGlobal('crypto', webcrypto);
   mirrors = {};
+  notesOf = {};
   line = makeLine();
   looks = [];
   offline = new Set();
@@ -374,7 +440,7 @@ describe('both devices tick (and un-tick) steps', () => {
       expect(view(c).stepsDone, `ticked on ${d}`).toBe(0);
       // typed words follow the newer save, as they always did
       // (With the instant mirror B had A's typing before it un-ticked, so its newer save carries it.)
-      expect(c.doctor, `typing on ${d}`).toBe(MIRROR || last === 'A' ? 'Dr Typed on A' : '');
+      expect(c.doctor, `typing on ${d}`).toBe(INSTANT || last === 'A' ? 'Dr Typed on A' : '');
     }
     const before = drive.count('putCase:c1');
     await settle(2);
@@ -461,7 +527,7 @@ describe('a photo added on one device while another edits text', () => {
     for (const d of DEVICES) {
       expect((await photosOn(d)).map((p) => p.id).sort(), `photos on ${d}`).toEqual(['c1-p0', 'c1-p1']);
       // (With the instant mirror A had B's typing before it added the picture, so its newer save carries it.)
-      expect((await caseOn(d)).doctor, `typing on ${d}`).toBe(MIRROR || last === 'B' ? 'Dr B' : '');
+      expect((await caseOn(d)).doctor, `typing on ${d}`).toBe(INSTANT || last === 'B' ? 'Dr B' : '');
     }
     expect(drive.fulls.has('c1/c1-p1')).toBe(true);
     const file = JSON.parse(drive.cases.get('c1')!.json) as { photos: { id: string }[] };
@@ -588,7 +654,7 @@ describe('rules that keep actions of the other device safe', () => {
 
   it('a case that is open on the device that would keep its copy is held (nothing lost, nothing sent) until "Update now"; then the actions of both sides are in it', async () => {
     // (With the instant mirror A's tick reaches B at once, so the case is already open on B when it does: it is held there the same way.)
-    if (MIRROR) openOn.B.add('c1');
+    if (INSTANT) openOn.B.add('c1');
     later();
     await edit('A', (c) => tickStep(c, '0', 's01'));
     later();
@@ -600,7 +666,7 @@ describe('rules that keep actions of the other device safe', () => {
     await pass('B');
     // held: B's copy is as it was, A's tick is not in it, and B did not send over A's version
     expect(Object.keys((await caseOn('B')).journey?.marks ?? {})).toEqual([]);
-    expect(JSON.parse(drive.cases.get('c1')!.json).case.steps['1']).toHaveLength(MIRROR ? 6 : 5); // (with the instant mirror A already has B's new step, and sends it merged)
+    expect(JSON.parse(drive.cases.get('c1')!.json).case.steps['1']).toHaveLength(INSTANT ? 6 : 5); // (with the instant mirror A already has B's new step, and sends it merged)
     expect(reloaded).toEqual([]);
     later();
     await pass('B');

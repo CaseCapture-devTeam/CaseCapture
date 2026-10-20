@@ -280,6 +280,7 @@ export function heavyCase(base: Record<string, unknown>): Record<string, unknown
   const teeth = ((d.widgets.teeth ??= { formatVersion: 1, teeth: {} }).teeth ??= {});
   for (const f of FDI) teeth[f] = { status: [...new Set([STATUS[Math.floor(r() * STATUS.length)]!, STATUS[Math.floor(r() * STATUS.length)]!])] };
   d.widgets.notes = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`n${i}`, `Note ${i}: ${'lorem ipsum dolor sit amet '.repeat(12)}`]));
+  d.widgets.bigNotes = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`b${i}`, `Long note ${i}: ${'the patient reported sensitivity on cold drinks in the lower right quadrant '.repeat(9)}`]));
   const j = (d.journey ??= { v: 1 });
   j.added = Array.from({ length: 5 }, (_, i) => ({ id: `x:h${i}`, specialty: 'perio', title: `Added stage ${i}`, steps: Array.from({ length: 12 }, (_, k) => ({ text: `Added ${i}.${k} ${WORDS[k % WORDS.length]}`, hl: false })) }));
   j.marks ??= {};
@@ -425,6 +426,8 @@ export interface WorldOptions {
   secondCase: boolean;
   /** Share of Drive requests (segment write / listing / read) that fail. */
   driveFail: number;
+  /** At the end everything is delivered and every device catches up (false: the judge is shown what happens WITHOUT that, to prove it can fail). */
+  repair: boolean;
 }
 
 export const defaultOptions = (over: Partial<WorldOptions> = {}): WorldOptions => ({
@@ -445,6 +448,7 @@ export const defaultOptions = (over: Partial<WorldOptions> = {}): WorldOptions =
   coalesce: 0,
   secondCase: false,
   driveFail: 0,
+  repair: true,
   ...over,
 });
 
@@ -931,6 +935,10 @@ export class World {
     const o = this.o;
     this.flushing = true;
     // Everybody is online and Drive works.
+    if (!o.repair) {
+      this.judge();
+      return { ok: this.problems.length === 0, problems: this.problems, stats: { ...this.stats, devices: this.devs.length, edits: o.edits }, kinds: this.kinds };
+    }
     this.now += 3_600_000;
     (this.o as WorldOptions).driveFail = 0;
     (this.o as WorldOptions).lose = 0;

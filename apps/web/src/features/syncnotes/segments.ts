@@ -1,4 +1,4 @@
-import { isObj, type Batch, type WireNote } from './model';
+import { isObj, safePath, type Batch, type WireNote } from './model';
 
 /**
  * CATCH-UP SEGMENTS. A device that was off (or whose live line dropped) gets what it missed from small files in the dentist's own Google Drive: every device writes the notes it made into
@@ -83,7 +83,7 @@ export function parseBatch(raw: unknown): Batch | null {
   if (typeof d !== 'string' || typeof c !== 'string' || typeof at !== 'number' || typeof first !== 'number' || typeof last !== 'number' || typeof dg !== 'number') return null;
   if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first || !isObj(vv) || !Array.isArray(n) || !n.every(isWireNote)) return null;
   if (n.length !== last - first + 1) return null;
-  for (const w of n) if (w.n < first || w.n > last) return null;
+  for (const w of n) if (w.n < first || w.n > last || !safePath(w.p)) return null;
   const clean: Record<string, number> = {};
   for (const [k, v] of Object.entries(vv)) if (typeof v === 'number' && Number.isInteger(v) && v >= 0) clean[k] = v;
   return { v: 1, d, c, at, first, last, vv: clean, dg, n: n as WireNote[] };

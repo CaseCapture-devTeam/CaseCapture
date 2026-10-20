@@ -36,6 +36,11 @@ export function noteStamp(caseId: string, at: number): void {
   stamps.set(caseId, Math.max(stamps.get(caseId) ?? 0, at));
 }
 
+/** The save of this case has changes notes did not carry: it is stamped by the clock as always, never with the notes' time. */
+export function dropStamp(caseId: string): void {
+  stamps.delete(caseId);
+}
+
 /** The version time to save the case with, once (null when no notes were made since the last save). */
 export function takeSaveStamp(caseId: string): number | null {
   const at = stamps.get(caseId);

@@ -5,7 +5,7 @@ import { MIRROR_CONFIRM_GRACE_MS, demoteUnconfirmed, noteMirrorApplied } from '@
 import { lockWith, openWith } from '@/features/live/mirror';
 import type { CaseCaptureDB, NoteClockRow, NoteLogRow } from '@/storage/db';
 import { applyWrites, materialize, refreshWrites } from './apply';
-import { editorAccess, noteStamp, setCoverCheck, setEditorChangeListener, setFlushListener, type EditorAccess } from './bridge';
+import { dropStamp, editorAccess, noteStamp, setCoverCheck, setEditorChangeListener, setFlushListener, type EditorAccess } from './bridge';
 import { NotesDevice, type ReceiveResult } from './device';
 import { SEP, type Batch, type DeviceMeta } from './model';
 import { SEGMENT_RETENTION_MS, SEGMENT_WRITE_AFTER_MS, coalesceBatches, expiredSegments, neededSegments, parseBatch, parseSegment, segmentsOf, type SegmentEntry } from './segments';
@@ -45,6 +45,8 @@ export const NOTES_SEND_BURST = 40;
 export const NOTES_CATCHUP_EVERY_MS = 5 * 60_000;
 /** After a gap showed, the look is made this long afterwards (more messages are probably on their way). */
 export const NOTES_GAP_LOOK_MS = 1_500;
+/** Waits between looks at Google Drive while a gap is still open (the first look is NOTES_GAP_LOOK_MS after the gap showed). */
+export const GAP_RETRY_MS = [20_000, 60_000, 5 * 60_000, 15 * 60_000] as const;
 /** An open case being typed into waits at most this long for a calm moment before a note is written into it. */
 export const NOTES_TYPING_WAIT_MS = 3_000;
 /** Notes older than this are forgotten by the clock table; segments older than this are removed. */
@@ -72,6 +74,8 @@ export interface NotesDeps {
   sendFrame(frame: string): boolean;
   /** Are change notes on for this device (the owner's switch, this device's own switch, and this tab is the one that makes notes)? */
   enabled(): boolean;
+  /** When they are not: why (for the Sync details screen). */
+  disabledWhy?(): NotesState;
   /** The open case (the editor registers it with the bridge). */
   editor?(): EditorAccess | null;
   /** Is the dentist typing right now (the editor holds a change that is not saved yet)? */
@@ -150,6 +154,7 @@ export function createNotes(deps: NotesDeps): Notes {
   let tokens = NOTES_SEND_BURST;
   let tokensAt = deps.now();
   let keyAsked = false;
+  let gapTries = 0;
 
   const patch = (fn: (s: ReturnType<typeof store.getState>) => Partial<ReturnType<typeof store.getState>>): void => store.setState((s) => fn(s));
   const count = (f: (s: NotesStats) => Partial<NotesStats>): void => patch((s) => ({ stats: { ...s.stats, ...f(s.stats) } }));
@@ -179,7 +184,7 @@ export function createNotes(deps: NotesDeps): Notes {
 
   function refreshState(): void {
     let state: NotesState = 'on';
-    if (!deps.enabled()) state = 'off';
+    if (!deps.enabled()) state = deps.disabledWhy?.() ?? 'off';
     else if (!lineOpen) state = 'lineClosed';
     else if (!serverNotes) state = 'oldServer';
     else if (keyAsked) state = 'noKey';
@@ -302,10 +307,14 @@ export function createNotes(deps: NotesDeps): Notes {
   function record(d: NotesDevice, before: CaseRecord, after: CaseRecord, at: number): void {
     const code = after.syncId!;
     const res = d.record(code, before, after, at);
-    if (res.uncovered) cover.set(after.id, false);
+    if (res.uncovered) {
+      // A change notes cannot carry is in this save too: the save is stamped by the clock (newer than the notes), so the whole-case copy is taken as the newer version by the other devices.
+      cover.set(after.id, false);
+      dropStamp(after.id);
+    }
     if (!res.batch) return;
     lastStamp.set(after.id, at);
-    noteStamp(after.id, at);
+    if (!res.uncovered && cover.get(after.id) !== false) noteStamp(after.id, at);
     // A batch too big for one message is still carried (by the segment) but the whole-case copy is sent as well.
     cover.set(after.id, cover.get(after.id) !== false && res.batch.n.length <= 600);
     count((s) => ({ made: s.made + res.batch!.n.length }));
@@ -506,6 +515,11 @@ export function createNotes(deps: NotesDeps): Notes {
       }
     }
     if (need.length > 0) patch(() => ({ lastCatchUp: { at: deps.now(), changes } }));
+    // A gap that is still open (the sending device has not written its segment yet, or Drive was not reachable): looked at again, less and less often.
+    if (d.hasHoles()) {
+      scheduleCatchUp(GAP_RETRY_MS[Math.min(gapTries, GAP_RETRY_MS.length - 1)]!, 'gap');
+      gapTries++;
+    } else gapTries = 0;
   }
 
   function catchUp(why: string): Promise<void> {
@@ -591,8 +605,25 @@ export function createNotes(deps: NotesDeps): Notes {
     }
   }
 
+  /**
+   * A case that should equal the sender's and does not: its version is made one older than Google Drive's copy of the same version, so the next look at Drive takes the whole case (the old way settles
+   * it). A case with work of its own waiting is left as it is (it is sent, and the old way merges it).
+   */
+  async function suspect(code: string): Promise<void> {
+    try {
+      const db = deps.getDb();
+      await db.transaction('rw', db.cases, async () => {
+        const row = await db.cases.where('syncId').equals(code).first();
+        if (!row || row.updatedAt > (row.driveSyncedAt ?? 0)) return;
+        await db.cases.update(row.id, { updatedAt: row.updatedAt - 1, driveSyncedAt: row.updatedAt - 1 });
+      });
+    } catch {
+      /* the look at Drive is still asked for */
+    }
+  }
+
   /** Counters, the fingerprint check and the arrival time after a batch was taken. */
-  function finish(d: NotesDevice, b: Batch, res: ReceiveResult, via: 'live' | 'catchup', code: string): Outcome {
+  async function finish(d: NotesDevice, b: Batch, res: ReceiveResult, via: 'live' | 'catchup', code: string): Promise<Outcome> {
     if (res.gap) {
       count((s) => ({ gaps: s.gaps + 1 }));
       scheduleCatchUp(NOTES_GAP_LOOK_MS, 'gap');
@@ -615,6 +646,7 @@ export function createNotes(deps: NotesDeps): Notes {
           // The two cases should be equal and are not: the whole case is asked for (the old way settles it), and the dentist sees the count.
           count((s) => ({ checked: s.checked + 1, mismatches: s.mismatches + 1, fallbacks: s.fallbacks + 1 }));
           try {
+            await suspect(code);
             deps.askDrive([{ code, at: b.at }]);
           } catch {
             /* the next look at Drive finds it */
@@ -822,13 +854,14 @@ export function createNotes(deps: NotesDeps): Notes {
       sendTimer = null;
     } else {
       keyAsked = false;
-      void device().then((d) => {
-        if (!d) return;
-        // What was made while the line was down goes out now, and what other devices made meanwhile is looked for.
+      // What was made while the line was down goes out now, and what other devices made meanwhile is looked for.
+      const go = (): void => {
         scheduleSend(0);
         scheduleCatchUp(500, 'line');
         scheduleSegments(2_000);
-      });
+      };
+      if (dev) go();
+      else void device().then((d) => (d ? go() : undefined));
     }
     refreshState();
   }

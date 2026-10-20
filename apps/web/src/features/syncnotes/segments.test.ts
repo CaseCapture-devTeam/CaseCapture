@@ -62,6 +62,7 @@ describe('catch-up segments', () => {
     expect(parseBatch({ ...good[0]!, n: [{ n: 99, t: [1, 1], p: ['.x'], v: 1 }] })).toBeNull();
     expect(parseBatch({ ...good[0]!, n: [{ n: 1, t: [1], p: ['.x'], v: 1 }] })).toBeNull();
     expect(parseBatch({ ...good[0]!, v: 2 })).toBeNull();
+    expect(parseBatch({ ...good[0]!, n: [{ n: 1, t: [1, 0], p: ['.__proto__', '.x'], v: 1 }] })).toBeNull();
     expect(parseBatch('text')).toBeNull();
     const seg = parseSegment({ v: 1, d: 'A', at: 1, batches: [good[0], { junk: true }, { ...good[1]!, d: 'B' }] });
     expect(seg?.batches).toHaveLength(1);

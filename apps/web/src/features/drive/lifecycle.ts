@@ -12,7 +12,7 @@ import { clearDriveHint, reportDriveHint, reportDriveHintOnce } from './account'
 import { recordMirror } from './offer';
 import { resetBeat, setDriveLook, tellDriveChanged } from './beat';
 import { setMirrorApplier } from '@/features/live/mirror';
-import { setNotesSegmentPort } from '@/features/syncnotes/appRuntime';
+import { notesActive, setNotesSegmentPort } from '@/features/syncnotes/appRuntime';
 import { isRightMoment, readMoment, watchActivity } from './moment';
 import { KV, createKvIdCache, prepareAccount } from './bookkeeping';
 import { driveAvailableNow } from './available';
@@ -377,6 +377,8 @@ function startEngine(r: Running) {
       isOpen: (caseId) => useEditor.getState().c?.id === caseId,
       // ...unless it is safe: nothing of its own waiting here and a calm moment, or the dentist said "Update now" (see `mayReplaceOpen`).
       mayReplaceOpen,
+      // Change notes: a version this device already holds from the notes is not downloaded again.
+      skipKnownVersion: notesActive,
       onOpenReplaced,
       // ...but a removal on the other device (deleted for good, or in the trash) is never held back: the editor lets go and the dentist is told.
       onOpenGone,

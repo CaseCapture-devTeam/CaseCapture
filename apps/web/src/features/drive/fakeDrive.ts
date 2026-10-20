@@ -206,9 +206,11 @@ export class FakeDrive implements BackupProvider, ExportProvider {
 
   /** Change notes: the catch-up segments (see features/syncnotes/segments.ts), by the provider's file id. */
   noteSegments = new Map<string, { d: string; first: number; last: number; at: number; json: string }>();
+  /** The time a segment is written at (a test can give its own clock). */
+  noteClock: () => number = () => Date.now();
   async putNoteSegment(seg: { d: string; first: number; last: number }, json: string) {
     await this.enter(`putNoteSegment:${seg.d}-${seg.first}-${seg.last}`);
-    this.noteSegments.set(`${seg.d}-${seg.first}-${seg.last}`, { ...seg, at: Date.now(), json });
+    this.noteSegments.set(`${seg.d}-${seg.first}-${seg.last}`, { ...seg, at: this.noteClock(), json });
   }
   async listNoteSegments() {
     await this.enter('listNoteSegments');

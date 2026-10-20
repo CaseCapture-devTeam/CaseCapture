@@ -9,6 +9,7 @@ import { MIRROR_SKIPS } from '@/features/live/mirror';
 import { TABLE_GROUPS, type StorageKind, type TableGroup } from '@/features/drive/diag/storageTiming';
 import type { StorageStep, StorageTestResult, StorageVerdict } from './storageTest';
 import { sizeText } from '@/features/drive/diag/deviceInfo';
+import { NOTES_SKIPS, type Arrival, type NotesState, type NotesStats } from '@/features/syncnotes/store';
 
 /**
  * The "Sync details" screen as plain data, and the same as text for "Copy details". The text is for the people who help (support): it is always in
@@ -50,6 +51,8 @@ export interface SyncDetailsInput {
   live?: { state: string; since: number | null; lastMessageAt: number | null; tries: number; lastClose: { code: number; at: number } | null };
   /** The instant mirror (features/live/mirror.ts): whether it is on or why not, and the last change that came through it. */
   mirror?: { state: MirrorState; lastArrival: { afterMs: number; at: number } | null; stats?: MirrorStats };
+  /** Change notes (features/syncnotes): whether they work on this device, what they did since the app opened, and how the last changes arrived (by note or by the whole case). */
+  notes?: { state: NotesState; deviceOff: boolean; stats: NotesStats; arrivals: Arrival[]; lastCatchUp: { at: number; changes: number } | null; waiting: { drive: number; line: number } };
   /** What kind of device this is and how its storage and service worker stand (read by the screen; see features/drive/diag). */
   device?: DeviceFacts;
   passes: PassReport[];
@@ -216,6 +219,43 @@ function passNotes(p: PassReport): string[] {
   return out;
 }
 
+const NOTES_TEXT: Record<NotesState, string> = {
+  on: 'on',
+  off: 'off: switched off for everyone by the owner',
+  deviceOff: 'off: switched off on this device',
+  otherTab: 'off here: another window of this browser handles it',
+  noKey: 'off: this device has no account key',
+  lineClosed: 'waiting: the live line is closed (Google Drive carries the changes)',
+  oldServer: 'off: our server does not carry it yet',
+};
+const NOTES_SKIP_TEXT: Record<(typeof NOTES_SKIPS)[number], string> = {
+  tooBig: 'too big for one message, left to Google Drive',
+  rateCap: 'over the rate cap, sent a moment later',
+  noKey: 'this device has no account key',
+  failed: 'could not be written down on this device, the whole case went instead',
+  cannotOpen: "could not open it (this device's account key differs)",
+  unusable: 'damaged or not the case it said',
+  quarantined: 'dated more than a day ahead (the other device clock is wrong)',
+};
+const ARRIVAL_TEXT: Record<Arrival['how'], string> = { note: 'by note', catchup: 'by note from Google Drive', mirror: 'by the whole case (instant mirror)', drive: 'by the whole case (Google Drive)' };
+
+/** The lines about change notes: state, counts, the last arrivals by note and by whole case, the catch-up. */
+function notesLines(i: SyncDetailsInput): string[] {
+  const n = i.notes;
+  if (!n) return [];
+  const st = n.stats;
+  const out: string[] = [];
+  out.push(`  Change notes: ${NOTES_TEXT[n.deviceOff ? 'deviceOff' : n.state]}`);
+  out.push(`  Change notes since the app opened: made here ${st.made}; sent ${st.sent}; received ${st.received}; written here ${st.applied}; already known ${st.duplicates}; for a case not on this device ${st.unknownCase}; missed messages noticed ${st.gaps}`);
+  out.push(`  Change notes checked against the sender: ${st.checked - st.mismatches} equal; ${st.mismatches} different; ${st.unchecked} not comparable; whole case asked for again from Google Drive ${st.fallbacks} times`);
+  out.push(`  Change notes waiting: ${n.waiting.line} to send; ${n.waiting.drive} to put in Google Drive. Catch-up: looks ${st.catchUps}; files read ${st.segmentsRead}; files written ${st.segmentsWritten}; notes taken from Google Drive ${st.fromDrive}; last catch-up: ${n.lastCatchUp ? `${n.lastCatchUp.changes} changes, ${ago(i.now, n.lastCatchUp.at)}` : 'never'}`);
+  const why = NOTES_SKIPS.filter((k) => st.skipped[k] > 0).map((k) => `${NOTES_SKIP_TEXT[k]}: ${st.skipped[k]}`);
+  out.push(`  Change notes, not sent or not written: ${why.length ? why.join('; ') : 'none'}`);
+  if (n.arrivals.length === 0) out.push('  Last changes from other devices: none yet');
+  else for (const a of n.arrivals) out.push(`  Change from another device: arrived in ${formatMs(a.afterMs)} ${ARRIVAL_TEXT[a.how]} (${ago(i.now, a.at)})`);
+  return out;
+}
+
 /** The lines about what the instant mirror did since the app opened. */
 function mirrorStatsLines(i: SyncDetailsInput): string[] {
   const st = i.mirror?.stats;
@@ -336,6 +376,7 @@ export function syncDetailsText(i: SyncDetailsInput): string {
   }
   if (i.mirror) lines.push(`  Instant mirror: ${MIRROR_TEXT[i.mirror.state]}`);
   lines.push(...mirrorStatsLines(i));
+  lines.push(...notesLines(i));
   lines.push('');
   lines.push(`Last ${i.passes.length} pass${i.passes.length === 1 ? '' : 'es'} (newest first)`);
   if (i.passes.length === 0) lines.push('  none since the app opened');

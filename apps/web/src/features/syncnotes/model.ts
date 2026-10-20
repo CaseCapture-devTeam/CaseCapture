@@ -23,6 +23,10 @@ export const isMemberSeg = (s: Seg): boolean => s.startsWith('[') && s.endsWith(
 export const fieldOf = (s: Seg): string => s.slice(1);
 export const memberOf = (s: Seg): string => s.slice(1, -1);
 
+/** Field names that must never be written by a note (they would reach the prototype of every object). */
+export const FORBIDDEN_FIELDS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+export const safePath = (p: readonly Seg[]): boolean => p.length > 0 && p.every((s) => !(s.startsWith('.') && FORBIDDEN_FIELDS.has(s.slice(1))));
+
 export const pathKey = (p: readonly Seg[]): string => p.join(SEP);
 
 /** A hybrid logical clock reading: wall milliseconds `l` (never behind anything the device has seen) and a counter `c` for the same millisecond. */
