@@ -67,13 +67,12 @@ describe('a version this device already holds is not downloaded again', () => {
     await db.cases.put(mine);
     drive.seedCase(makeCase('c1', 8000, { syncId: 'code-1', patient: { ...mine.patient, name: 'Newer' } }));
     engine.lookNow({ targets: { cases: [{ code: 'code-1', at: 8000 }], library: false } });
-    await settle();
-    expect((await db.cases.get('c1'))!.patient.name).toBe('Newer');
+    // waits for the result itself, not a fixed moment (a busy machine runs the pass later)
+    await vi.waitFor(async () => expect((await db.cases.get('c1'))!.patient.name).toBe('Newer'), { timeout: 5000, interval: 20 });
     // the switch off: the same version is read (and found to be the same)
     skip = false;
     const reads = drive.count('getCaseKnown');
     engine.lookNow({ targets: { cases: [{ code: 'code-1', at: 8000 }], library: false } });
-    await settle();
-    expect(drive.count('getCaseKnown')).toBeGreaterThan(reads);
+    await vi.waitFor(() => expect(drive.count('getCaseKnown')).toBeGreaterThan(reads), { timeout: 5000, interval: 20 });
   });
 });
