@@ -20,7 +20,7 @@ describe('share constants', () => {
     expect(SHARE_DAILY_CREATE_LIMIT).toBe(10);
     expect(SHARE_FOLLOWERS_MAX).toBe(500);
     expect(SHARE_FOLLOWS_MAX).toBe(200);
-    expect(SHARE_TTL_SECONDS).toBe(9 * 86400);
+    expect(SHARE_TTL_SECONDS).toBe(10 * 86400); // 7 promised + 1 day of room + 2 more, so the bytes always outlive the link
     // The store's backstop outlives the link: a renewal is at most a day before the last open, and the expiry is counted from the renewal.
     expect(SHARE_TTL_RENEW_MS).toBe(DAY);
     expect(SHARE_TTL_SECONDS * 1000 - SHARE_TTL_RENEW_MS).toBeGreaterThan(SHARE_IDLE_DAYS * DAY);

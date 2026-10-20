@@ -18,7 +18,7 @@ import type { Config } from '../config.js';
 import type { Db } from '../db/client.js';
 import { guard, queryRows, runAtomic, runAtomicProbe, type BatchItem } from '../db/atomic.js';
 import { ApiError } from '../lib/errors.js';
-import { DEFAULT_TIMEZONE, HOUR_MS, isSunday8, sundayWeek } from '../lib/insightsTime.js';
+import { DEFAULT_TIMEZONE, isSunday8, sundayWeek } from '../lib/insightsTime.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 import { getInsights, type InsightsBody } from './adminInsights.js';
 import type { MailMessage, Mailer } from './mailer.js';
@@ -40,7 +40,6 @@ export const DIGEST_KEY = 'insights_digest';
 const AUDIT_TARGET = { type: 'settings', id: DIGEST_KEY } as const;
 /** The e-mail covers the same 30 days as the console's default view. */
 const DIGEST_RANGE = 30;
-const DAY_MS = 24 * HOUR_MS;
 
 /** The subject: English first, Arabic after the slash (the convention of every account e-mail). */
 export const DIGEST_SUBJECT = 'CaseCapture this week / كيس كابتشر هذا الأسبوع';
