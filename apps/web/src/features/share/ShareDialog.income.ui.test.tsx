@@ -7,7 +7,7 @@ import i18n from '@/i18n';
 import { getSpecialty } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
 import { makeCase } from '@/features/drive/fakeDrive';
-import { closeUserDb, deleteUserDb, openUserDb } from '@/storage/db';
+import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import type { CaseRecord } from '@/domain/types';
 
 const mocks = vi.hoisted(() => ({
@@ -157,6 +157,19 @@ describe('how many live links', () => {
     expect(q('[data-testid="share-extra-open"]')!.textContent).toContain('One more link · 1 credit for 30 days');
     expect(all('[data-testid="share-limit-list"] li[data-share-id]')).toHaveLength(5);
     expect(create().disabled).toBe(true);
+  });
+
+  it('a link made on another device shows the name of its case when the case is on this device ("Made on another device" only when it is not)', async () => {
+    const REF = '7d0f0c1e-5b7a-4b3e-9a55-0a1b2c3d4e5f';
+    await db.cases.put({ ...makeCase('case-2', 5000, {}), syncId: REF, patient: { ...makeCase('case-2', 5000, {}).patient, name: 'Layla Hassan' } });
+    const links = five();
+    links[0] = { ...links[0]!, caseRef: REF };
+    mocks.listShares.mockImplementation(async () => list({ shares: links, active: 5 }));
+    await render();
+    const rows = all('[data-testid="share-limit-list"] li[data-share-id]');
+    expect(rows[0]!.textContent).toContain('Layla Hassan');
+    expect(rows[0]!.textContent).not.toContain('Made on another device');
+    expect(rows.slice(1).every((r) => r.textContent!.includes('Made on another device'))).toBe(true);
   });
 
   it('the same in Arabic, right to left numbers kept left to right', async () => {

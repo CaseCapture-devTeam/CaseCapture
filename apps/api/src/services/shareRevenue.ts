@@ -192,8 +192,6 @@ export async function registerShareExtra(deps: ShareDeps, userId: string, body: 
 
 // ---------------------------------------------------------------- Pro: insights
 
-const DEVICE_LABELS = ['phone', 'tablet', 'pc'] as const;
-
 /**
  * `GET /share/:id/insights` (Pro): the numbers of ONE link, in ONE batch. People are the distinct browsers that opened it; places come from Cloudflare's own facts about the first request (city, else region, with the
  * country; never an IP address, which is not stored anywhere); the device kind is what the visitor's browser reported; "read to the end" is a scroll of 90% or more; the pictures opened full screen are plain group names;
@@ -222,7 +220,7 @@ export async function shareInsights(deps: ShareDeps, userId: string, id: string,
     const d = num(r.d);
     if (d >= 0 && d < SHARE_INSIGHT_DAYS) days[d] = num(r.n);
   }
-  const devices = { phone: num(stats.phone), tablet: num(stats.tablet), pc: num(stats.pc) } satisfies Record<(typeof DEVICE_LABELS)[number], number>;
+  const devices = { phone: num(stats.phone), tablet: num(stats.tablet), pc: num(stats.pc) };
   return {
     opens: Math.max(num(head.opens), num(stats.people)),
     people: num(stats.people),
