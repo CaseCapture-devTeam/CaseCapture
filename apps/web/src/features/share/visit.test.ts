@@ -8,6 +8,7 @@ import {
   END_HOW_HREF,
   END_WORDS,
   LIGHTBOX_PROBE,
+  POSITION_KEEP,
   SCROLL_PROBE,
   SHARE_BAR_STYLE,
   VISITOR_STORAGE_KEY,
@@ -25,6 +26,7 @@ import {
   makeVisitorId,
   pageLang,
   readVisitorId,
+  positionFromMessage,
   scrollFromMessage,
 } from './visit';
 import { HOW_RING_STYLE } from './howGlyph';
@@ -224,8 +226,23 @@ describe('what the share page adds to the case frame', () => {
   it('adds the scroll counter, the closing card, the top row moved below the bar and the picture notice, just before the end of the page', () => {
     const page = '<!doctype html><html><body><h1>x</h1></body></html>';
     const out = injectShareFrame(page);
-    expect(out).toBe(`<!doctype html><html><body><h1>x</h1><script>${SCROLL_PROBE}</script>${endCardHtml('en', '')}<style>${SHARE_BAR_STYLE}</style><script>${LIGHTBOX_PROBE}</script></body></html>`);
+    expect(out).toBe(`<!doctype html><html><body><h1>x</h1><script>${SCROLL_PROBE}</script>${endCardHtml('en', '')}<style>${SHARE_BAR_STYLE}</style><script>${LIGHTBOX_PROBE}</script><script>${POSITION_KEEP}</script></body></html>`);
     expect(SHARE_BAR_STYLE).toContain('.topbar{top:calc(56px');
+  });
+
+  it('the position keeper tells the parent where the reader is and scrolls back only on the parent’s word (so a newer copy can be swapped in at the same place)', () => {
+    expect(() => new Function(POSITION_KEEP)).not.toThrow();
+    for (const banned of ['fetch', 'XMLHttpRequest', 'localStorage', 'cookie', 'eval', 'location']) expect(POSITION_KEEP, banned).not.toContain(banned);
+    expect(POSITION_KEEP).toContain('ev.source!==P');
+    expect(positionFromMessage({ t: 'cc-pos', x: 0.4, y: 640.6 })).toEqual({ x: 0, y: 641 });
+    expect(positionFromMessage({ t: 'cc-pos', x: -300, y: -5 })).toEqual({ x: -300, y: 0 });
+    expect(positionFromMessage({ t: 'cc-pos', x: 0, y: 1e12 })!.y).toBe(10_000_000);
+    expect(positionFromMessage({ t: 'cc-scroll', x: 0, y: 5 })).toBeNull();
+    expect(positionFromMessage({ t: 'cc-pos', x: '0', y: 5 })).toBeNull();
+    expect(positionFromMessage({ t: 'cc-pos', x: 0, y: Number.NaN })).toBeNull();
+    expect(positionFromMessage(null)).toBeNull();
+    // and it is in the page the viewer shows, once
+    expect(injectShareFrame('<html><body></body></html>').split(POSITION_KEEP)).toHaveLength(2);
   });
 
   it('every section leaves room for the moved top row, so "Presented by" never sits over a cover photo (112 px wide screens, 132 px phones, plus the notch)', () => {

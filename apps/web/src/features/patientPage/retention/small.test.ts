@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { aftercareKindOf, stepKindOf } from './stepKinds';
 import { buildIcs } from './ics';
 import { FRAME_SCRIPT } from './frameScript';
-import { FRAME_ACTS, parseFrameMessage } from './messages';
+import { FRAME_ACTS, parseFrameMessage, parseFramePosition } from './messages';
 import { formatTimeLabel } from './time';
 import { readMemory, writeMemory } from './memory';
 import { pageManifest, supportOf, isIos, type PushEnv } from './patientPush';
@@ -151,6 +151,58 @@ describe('the script the parent adds to the page', () => {
     expect(card('visit').getAttribute('data-pick')).toBe('later');
     expect(seen).toContainEqual({ cc: 1, act: 'rate', card: 'rate', v: '2' });
     expect(seen).toContainEqual({ cc: 1, act: 'note', card: 'rate', v: '', note: 'keep it private' });
+  });
+});
+
+describe('keeping the place when a newer copy of the page is swapped in', () => {
+  const frame = { id: 'frame-window' };
+
+  it('the parent believes only its own frame, and only a plain position and language', () => {
+    expect(parseFramePosition({ cc: 3, y: 420.4, lg: 'ar' }, frame, frame)).toEqual({ y: 420, lg: 'ar' });
+    expect(parseFramePosition({ cc: 3, y: -5, lg: 'en' }, frame, frame)).toEqual({ y: 0, lg: 'en' });
+    expect(parseFramePosition({ cc: 3, y: 1e12, lg: 'en' }, frame, frame)!.y).toBe(10_000_000);
+    expect(parseFramePosition({ cc: 3, y: 5, lg: 'en' }, { id: 'other' }, frame)).toBeNull();
+    expect(parseFramePosition({ cc: 3, y: 5, lg: 'en' }, null, frame)).toBeNull();
+    expect(parseFramePosition({ cc: 1, y: 5, lg: 'en' }, frame, frame)).toBeNull();
+    expect(parseFramePosition({ cc: 3, y: '5', lg: 'en' }, frame, frame)).toBeNull();
+    expect(parseFramePosition({ cc: 3, y: Number.NaN, lg: 'en' }, frame, frame)).toBeNull();
+    expect(parseFramePosition({ cc: 3, y: 5, lg: 'fr' }, frame, frame)).toBeNull();
+    expect(parseFramePosition('x', frame, frame)).toBeNull();
+    // a position report is not a card tap
+    expect(parseFrameMessage({ cc: 3, y: 5, lg: 'en' }, frame, frame)).toBeNull();
+  });
+
+  it('the page’s script reports the scroll (after the reader stops) and the language, and scrolls back only when its parent says so', () => {
+    vi.useFakeTimers();
+    try {
+      document.body.innerHTML = '<input type="radio" id="lg-en"><input type="radio" id="lg-ar" checked>';
+      let top = 0;
+      Object.defineProperty(document.documentElement, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => void (top = v) });
+      const seen: unknown[] = [];
+      const parent = { postMessage: (m: unknown) => seen.push(m) };
+      const on: Record<string, Array<(e: unknown) => void>> = {};
+      const win = { parent, addEventListener: (t: string, fn: (e: unknown) => void) => void (on[t] ??= []).push(fn) };
+      new Function('window', 'document', FRAME_SCRIPT)(win, document);
+      top = 640;
+      on.scroll!.forEach((fn) => fn({}));
+      on.scroll!.forEach((fn) => fn({})); // a burst is one report
+      expect(seen.filter((m) => (m as { cc: number }).cc === 3)).toEqual([]);
+      vi.advanceTimersByTime(250);
+      expect(seen).toEqual([{ cc: 3, y: 640, lg: 'ar' }]);
+      // the new copy has loaded: a message from the parent scrolls it back; one from anywhere else does nothing
+      top = 0;
+      on.message!.forEach((fn) => fn({ source: { other: true }, data: { cc: 4, y: 640 } }));
+      vi.advanceTimersByTime(700);
+      expect(top).toBe(0);
+      on.message!.forEach((fn) => fn({ source: parent, data: { cc: 4, y: 640 } }));
+      expect(top).toBe(640);
+      top = 0;
+      vi.advanceTimersByTime(700); // (images that land late move the page: it settles again)
+      expect(top).toBe(640);
+    } finally {
+      Reflect.deleteProperty(document.documentElement, 'scrollTop');
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -5,6 +5,7 @@ import type { ShareDto } from '@casecapture/shared';
 import i18n from '@/i18n';
 import { ShareLinkCard } from './ShareLinkCard';
 import { useAutoTrouble } from '@/features/pages/trouble';
+import { useAutoStatus } from '@/features/pages/autoStatus';
 import type { ShareLocal } from './store';
 
 const KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
@@ -69,7 +70,13 @@ describe('the link card: followers and updating the shared copy', () => {
     const sw = host!.querySelector<HTMLElement>('#share-auto-AbCdEfGhIjKlMnOp')!;
     expect(sw.getAttribute('aria-checked')).toBe('true');
     expect(host!.querySelector('[data-testid="share-auto-status"]')!.textContent).toMatch(/^Updates by itself · last updated /);
-    expect(host!.querySelector('[data-testid="share-update"]')!.textContent).toContain('goes out by itself in about a minute');
+    expect(host!.querySelector('[data-testid="share-update"]')!.textContent).toContain('goes out by itself in a moment');
+    expect(host!.querySelector('[data-testid="share-update"]')!.textContent).not.toContain('minute');
+    // while the updater counts down, the card says so (the truth of the moment, never a guess)
+    await act(async () => useAutoStatus.getState().setDue('c', Date.now() + 9_000));
+    expect(host!.querySelector('[data-testid="share-update-live"]')!.textContent).toMatch(/^Sending in [89] s… Or tap Update the shared copy to send it now\.$/);
+    expect(host!.querySelector('[data-testid="share-auto-status"]')!.textContent).toMatch(/^Updates by itself · sending in [89] s…$/);
+    await act(async () => useAutoStatus.getState().clear());
     // the instant update stays
     expect(host!.querySelector('[data-testid="share-update-button"]')).not.toBeNull();
     await act(async () => void sw.click());
