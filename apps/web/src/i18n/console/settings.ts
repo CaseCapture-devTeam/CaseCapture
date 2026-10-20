@@ -118,7 +118,7 @@ const en = {
 
   featuresTitle: 'Features for everyone',
   featuresHint: 'Turning a switch off disables that feature for every dentist, whatever their plan. Use it if something breaks.',
-  feature: { ocr: 'Read patient details from X-rays (OCR)', htmlExport: 'Interactive web-page export', templates: 'Templates', backup: 'Backup and restore', driveBackup: 'Google Drive backup', journey: 'Treatment journey', patientPage: 'Patient page', teams: 'Team cases', cycle: 'Connected case flow (Diagnose, Plan, Track)', portfolio: 'Public portfolio', portfolioIndexable: 'Portfolios may appear on Google' },
+  feature: { ocr: 'Read patient details from X-rays (OCR)', htmlExport: 'Interactive web-page export', templates: 'Templates', backup: 'Backup and restore', driveBackup: 'Google Drive backup', journey: 'Treatment journey', patientPage: 'Patient page', teams: 'Team cases', cycle: 'Connected case flow (Diagnose, Plan, Track)', portfolio: 'Public portfolio', portfolioIndexable: 'Portfolios may appear on Google', syncNotes: 'Change notes (fast sync of small changes)' },
   featureHelp: {
     ocr: 'The “Auto-fill from X-ray” button in the patient step.',
     htmlExport: 'The interactive web page format in the export step.',
@@ -131,6 +131,7 @@ const en = {
     cycle: 'Off = the earlier ten separate steps.',
     portfolio: 'A dentist with 10 finished cases can put the highlights of finished cases on a public page. Off: every portfolio page answers "not available".',
     portfolioIndexable: 'Off (recommended for now): portfolio pages ask search engines not to list them. On: search engines may list them.',
+    syncNotes: 'A tick or a typed word travels between a dentist’s own devices as a few small locked notes instead of the whole case, and a device that was off catches up from small files in the dentist’s own Google Drive. Off: exactly the earlier way (the whole case through the instant mirror and Google Drive).',
   },
   featuresOffWarning: 'Switched off for everyone: {{list}}.',
 
@@ -310,7 +311,7 @@ const ar = {
 
   featuresTitle: 'المزايا لدى الجميع',
   featuresHint: 'إيقاف أي مفتاح يعطّل الميزة لدى كل الأطباء مهما كانت باقتهم. استخدمه إذا تعطّل شيء ما.',
-  feature: { ocr: 'قراءة بيانات المريض من الأشعة (OCR)', htmlExport: 'تصدير صفحة الويب التفاعلية', templates: 'القوالب', backup: 'النسخ الاحتياطي والاستعادة', driveBackup: 'نسخ جوجل درايف الاحتياطي', journey: 'رحلة العلاج', patientPage: 'صفحة المريض', teams: 'حالات الفريق', cycle: 'مسار الحالة المتصل (التشخيص، الخطة، المتابعة)', portfolio: 'معرض الأعمال العام', portfolioIndexable: 'يمكن ظهور المعارض في جوجل' },
+  feature: { ocr: 'قراءة بيانات المريض من الأشعة (OCR)', htmlExport: 'تصدير صفحة الويب التفاعلية', templates: 'القوالب', backup: 'النسخ الاحتياطي والاستعادة', driveBackup: 'نسخ جوجل درايف الاحتياطي', journey: 'رحلة العلاج', patientPage: 'صفحة المريض', teams: 'حالات الفريق', cycle: 'مسار الحالة المتصل (التشخيص، الخطة، المتابعة)', portfolio: 'معرض الأعمال العام', portfolioIndexable: 'يمكن ظهور المعارض في جوجل', syncNotes: 'ملاحظات التغيير (مزامنة سريعة للتغييرات الصغيرة)' },
   featureHelp: {
     ocr: 'زر «تعبئة تلقائية من الأشعة» في خطوة بيانات المريض.',
     htmlExport: 'صيغة صفحة الويب التفاعلية في خطوة التصدير.',
@@ -323,6 +324,7 @@ const ar = {
     cycle: 'عند الإيقاف: الخطوات العشر المنفصلة السابقة.',
     portfolio: 'يمكن للطبيب الذي أنهى 10 حالات وضع أبرز الحالات المنتهية في صفحة عامة. عند الإيقاف: كل صفحات المعرض تعرض "غير متاحة".',
     portfolioIndexable: 'متوقف (موصى به حاليًا): صفحات المعرض تطلب من محركات البحث عدم عرضها. مفعّل: يمكن لمحركات البحث عرضها.',
+    syncNotes: 'تنتقل علامة صح أو كلمة مكتوبة بين أجهزة الطبيب نفسه كملاحظات صغيرة مقفلة بدل الحالة كاملة، ويلحق الجهاز الذي كان مغلقًا بالتغييرات من ملفات صغيرة في جوجل درايف الخاص بالطبيب. إيقاف: الطريقة السابقة تمامًا (الحالة كاملة عبر المرآة الفورية وجوجل درايف).',
   },
   featuresOffWarning: 'موقوفة لدى الجميع: {{list}}.',
 

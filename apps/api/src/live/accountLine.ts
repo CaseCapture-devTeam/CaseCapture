@@ -5,12 +5,15 @@ import {
   LIVE_MIRROR_BURST,
   LIVE_MIRROR_MAX_FRAME_CHARS,
   LIVE_MIRROR_PER_MINUTE,
+  LIVE_NOTES_BURST,
+  LIVE_NOTES_PER_MINUTE,
   LIVE_PING_TEXT,
   LIVE_PONG_TEXT,
   LIVE_SAFETY_EVERY_MS,
   liveCaseSignalSchema,
   liveIdentifySchema,
   liveMirrorSchema,
+  liveNotesSchema,
   liveNudgeSchema,
   type LiveMessage,
 } from '@casecapture/shared';
@@ -33,6 +36,9 @@ import {
  * THE INSTANT MIRROR (a message a device sends over its own line, see packages/shared/src/live.ts): the object hands the validated message, unchanged, to every OTHER open
  * socket of this account and does NOTHING else with it: no storage write, no log line, no alarm, no memory kept (only a counter of how many messages one socket sent
  * lately, to cap them). What it relays is locked on the sending device with the account's key; the object cannot open it.
+ *
+ * CHANGE NOTES (the fast lane): a `notes` message is relayed exactly like a mirror (handed, unchanged, to every OTHER open socket; nothing stored, logged or kept) but on a bucket of its own, because a busy minute of typing
+ * is many small messages. The batch inside is locked on the sending device with the account's key; the object cannot open it.
  *
  * The Cloudflare types are described here in the few members used, so this file (and its tests) needs no Workers type package and no `cloudflare:workers` import.
  */
@@ -141,8 +147,8 @@ export class AccountLine {
     const { client, server } = this.platform.newPair();
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({} satisfies Attachment);
-    // `mirror: true`: this object relays the instant mirror (a device sends mirrors only to a server that says so).
-    const hello: LiveMessage = { type: 'hello', at: this.platform.now(), everyMs: LIVE_SAFETY_EVERY_MS, mirror: true, ...(this.build ? { build: this.build } : {}) };
+    // `mirror: true` / `notes: true`: this object relays the instant mirror and change notes (a device sends them only to a server that says so).
+    const hello: LiveMessage = { type: 'hello', at: this.platform.now(), everyMs: LIVE_SAFETY_EVERY_MS, mirror: true, notes: true, ...(this.build ? { build: this.build } : {}) };
     server.send(JSON.stringify(hello));
     return this.platform.upgradeResponse(client);
   }
@@ -206,16 +212,26 @@ export class AccountLine {
   private readonly buckets = new WeakMap<LineSocket, { tokens: number; at: number }>();
   dropped = 0;
 
-  private allow(socket: LineSocket): boolean {
+  private readonly noteBuckets = new WeakMap<LineSocket, { tokens: number; at: number }>();
+
+  private take(buckets: WeakMap<LineSocket, { tokens: number; at: number }>, socket: LineSocket, burst: number, perMinute: number): boolean {
     const now = this.platform.now();
-    const have = this.buckets.get(socket) ?? { tokens: LIVE_MIRROR_BURST, at: now };
-    const refilled = Math.min(LIVE_MIRROR_BURST, have.tokens + (Math.max(0, now - have.at) * LIVE_MIRROR_PER_MINUTE) / 60_000);
+    const have = buckets.get(socket) ?? { tokens: burst, at: now };
+    const refilled = Math.min(burst, have.tokens + (Math.max(0, now - have.at) * perMinute) / 60_000);
     if (refilled < 1) {
-      this.buckets.set(socket, { tokens: refilled, at: now });
+      buckets.set(socket, { tokens: refilled, at: now });
       return false;
     }
-    this.buckets.set(socket, { tokens: refilled - 1, at: now });
+    buckets.set(socket, { tokens: refilled - 1, at: now });
     return true;
+  }
+
+  private allow(socket: LineSocket): boolean {
+    return this.take(this.buckets, socket, LIVE_MIRROR_BURST, LIVE_MIRROR_PER_MINUTE);
+  }
+
+  private allowNotes(socket: LineSocket): boolean {
+    return this.take(this.noteBuckets, socket, LIVE_NOTES_BURST, LIVE_NOTES_PER_MINUTE);
   }
 
   /** Called by the runtime for each text/binary message a device sends (`ping` never gets here: it is auto-answered). */
@@ -235,6 +251,7 @@ export class AccountLine {
     const type = body !== null && typeof body === 'object' ? (body as { type?: unknown }).type : undefined;
     if (typeof type !== 'string') return closeQuietly(socket, LIVE_CLOSE_INVALID_MESSAGE, 'invalid message');
     if (type === 'mirror') return this.relayMirror(socket, body);
+    if (type === 'notes') return this.relayNotes(socket, body);
     if (type !== 'identify') return; // a message type this server does not know (a newer app): ignored, the line stays
     const parsed = message.length > MAX_CLIENT_MESSAGE_CHARS ? null : liveIdentifySchema.safeParse(body);
     if (!parsed || !parsed.success) return closeQuietly(socket, LIVE_CLOSE_INVALID_MESSAGE, 'invalid message');
@@ -253,6 +270,28 @@ export class AccountLine {
   private relayMirror(from: LineSocket, body: unknown): void {
     const parsed = liveMirrorSchema.safeParse(body);
     if (!parsed.success || !this.allow(from)) {
+      this.dropped++;
+      return;
+    }
+    // Built from the validated fields only (a strict schema: nothing else can ride along).
+    const text = JSON.stringify(parsed.data);
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket === from) continue;
+      try {
+        socket.send(text);
+      } catch {
+        // A socket that is already gone: the runtime reports it through webSocketClose / webSocketError.
+      }
+    }
+  }
+
+  /**
+   * Change notes: hand a valid message, as it is, to every OTHER open socket of this account. Nothing is stored, logged, counted by case or kept. A message that is not valid, or that comes faster
+   * than the cap, is dropped without a word (the line is never closed for it: the sending device keeps the batch and Google Drive carries it).
+   */
+  private relayNotes(from: LineSocket, body: unknown): void {
+    const parsed = liveNotesSchema.safeParse(body);
+    if (!parsed.success || !this.allowNotes(from)) {
       this.dropped++;
       return;
     }

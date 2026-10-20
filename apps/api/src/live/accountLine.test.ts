@@ -59,14 +59,14 @@ describe('AccountLine (the per-account object)', () => {
     expect(accepted[0]!.attachment).toEqual({});
     expect(accepted[0]!.sent).toHaveLength(1);
     const hello = liveMessageSchema.parse(JSON.parse(accepted[0]!.sent[0]!));
-    expect(hello).toEqual({ type: 'hello', at: 1_700_000_000_000, everyMs: LIVE_SAFETY_EVERY_MS, mirror: true });
+    expect(hello).toEqual({ type: 'hello', at: 1_700_000_000_000, everyMs: LIVE_SAFETY_EVERY_MS, mirror: true, notes: true });
   });
 
   it('hello tells which deployment runs the line (BUILD_ID), so a device that is behind learns it the moment it reconnects after a deploy', async () => {
     const { connect, accepted } = setup({ BUILD_ID: '71c7232a-mgq8x1k2' });
     await connect();
     const hello = liveMessageSchema.parse(JSON.parse(accepted[0]!.sent[0]!));
-    expect(hello).toEqual({ type: 'hello', at: 1_700_000_000_000, everyMs: LIVE_SAFETY_EVERY_MS, mirror: true, build: '71c7232a-mgq8x1k2' });
+    expect(hello).toEqual({ type: 'hello', at: 1_700_000_000_000, everyMs: LIVE_SAFETY_EVERY_MS, mirror: true, notes: true, build: '71c7232a-mgq8x1k2' });
   });
 
   it.each([{}, undefined, { BUILD_ID: 'dev' }, { BUILD_ID: '' }, { BUILD_ID: 5 }, { BUILD_ID: 'x'.repeat(81) }])('no usable BUILD_ID (%j): hello carries no build', async (env) => {
