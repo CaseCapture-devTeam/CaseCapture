@@ -97,6 +97,13 @@ export interface RetentionWords {
     placeholder: string;
     send: string;
     private: string;
+    /** The optional few words after a good rating (4 or 5 stars). */
+    goodNote: string;
+    goodPlaceholder: string;
+    goodSend: string;
+    /** "The doctor may show my words on their public page, without my name": the patient's own tick (off by default). */
+    shareTick: string;
+    shareHint: string;
     thanksTitle: string;
     thanksBody: string;
   };
@@ -257,7 +264,12 @@ const EN: RetentionWords = {
     lowBody: (doctor) => `We are sorry your visit was not what you hoped for. Tell the clinic what happened. Only ${doctor || 'the clinic'} reads this.`,
     placeholder: 'What could we do better?',
     send: 'Send privately',
-    private: 'This stays between you and the clinic.',
+    private: 'This stays between you and the clinic, unless you tick the box above.',
+    goodNote: 'Want to say a few words? It is up to you.',
+    goodPlaceholder: 'What did you like?',
+    goodSend: 'Send my words',
+    shareTick: 'The doctor may show my words on their public page, without my name',
+    shareHint: 'Leave this box empty and only the clinic reads your words.',
     thanksTitle: 'Thank you',
     thanksBody: 'The clinic will read your note and learn from it.',
   },
@@ -448,7 +460,12 @@ const AR: RetentionWords = {
     lowBody: (doctor) => `نأسف لأن زيارتك لم تكن كما تمنّيت. أخبر العيادة بما حدث. ${doctor || 'العيادة'} وحده من يقرأ هذا.`,
     placeholder: 'ماذا يمكننا أن نفعل بشكل أفضل؟',
     send: 'أرسل بسرّية',
-    private: 'يبقى هذا بينك وبين العيادة.',
+    private: 'يبقى هذا بينك وبين العيادة، إلا إذا وضعت علامة في المربع أعلاه.',
+    goodNote: 'هل تريد أن تكتب بعض الكلمات؟ الأمر لك.',
+    goodPlaceholder: 'ما الذي أعجبك؟',
+    goodSend: 'أرسل كلماتي',
+    shareTick: 'يمكن للطبيب عرض كلماتي في صفحته العامة دون ذكر اسمي',
+    shareHint: 'اترك المربع فارغًا وستقرأ العيادة كلماتك وحدها.',
     thanksTitle: 'شكرًا لك',
     thanksBody: 'ستقرأ العيادة ملاحظتك وتتعلم منها.',
   },

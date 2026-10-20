@@ -61,6 +61,9 @@ const pageDto = (over: Partial<PortfolioPageDto> = {}): PortfolioPageDto => ({
   updatedAt: 1,
   handleChangeableAt: null,
   cases: [caseDto(1), caseDto(2), caseDto(3)],
+  ratingOn: false,
+  rating: null,
+  testimonials: [],
   ...over,
 });
 const mineOf = (page: PortfolioPageDto | null, done = 12): PortfolioMineResponse => ({ enabled: true, unlock: { done, need: 10, open: done >= 10 }, page });

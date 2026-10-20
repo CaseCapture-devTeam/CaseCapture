@@ -336,3 +336,29 @@ describe('the "a case you follow was updated" notice', () => {
     expect(changesEntitlement({ type: 'share_updated' })).toBe(false);
   });
 });
+
+describe('the "a patient needs your attention" notice', () => {
+  const say = async (lang: 'en' | 'ar', data: Record<string, unknown> = {}) => {
+    const { default: i18n } = await import('@/i18n');
+    await i18n.changeLanguage(lang);
+    const out = notificationText({ type: 'patient_low' as const, data }, i18n.t.bind(i18n) as never, lang);
+    await i18n.changeLanguage('en');
+    return out;
+  };
+
+  it('says it in English and Arabic with no word about the patient, whatever the stored notice carries', async () => {
+    expect(await say('en')).toEqual({ title: 'A patient needs your attention', body: '' });
+    expect(await say('ar')).toEqual({ title: 'مريض يحتاج إلى اهتمامك', body: '' });
+    const noisy = JSON.stringify(await say('en', { patient: 'Nour Hassan', stars: 1, note: 'rude', caseId: 'abc' }));
+    for (const word of ['Nour', 'Hassan', 'rude', 'abc']) expect(noisy).not.toContain(word);
+  });
+
+  it('opens Home (where "Patient ratings" lists who needs a look), the same place the phone notice opens, and does not change what the dentist can do', async () => {
+    expect(describeNotification({ type: 'patient_low', data: { patient: 'x' } }, 'en')).toEqual({ kind: 'patient_low' });
+    expect(noticeTarget(describeNotification({ type: 'patient_low', data: {} }, 'en'))).toBe('/');
+    const { pushLink } = await import('@casecapture/shared');
+    expect(pushLink({ type: 'patient_low' })).toBe('/');
+    expect(changesEntitlement({ type: 'patient_low' })).toBe(false);
+    for (const lang of ['en', 'ar'] as const) expect((await say(lang)).title).not.toContain('—');
+  });
+});

@@ -76,6 +76,7 @@ const PatientViewPage = lazy(() => import('./features/patientPage/PatientViewPag
 const PublicPortfolioPage = lazy(() => import('./features/portfolio/PublicPortfolioPage'));
 // The dentist's own portfolio screen (inside the app).
 const PortfolioScreen = lazy(() => import('./features/portfolio/PortfolioScreen'));
+const FeedbackPage = lazy(() => import('./features/feedback/FeedbackPage'));
 // Team cases (hidden behind the owner's `teams` switch, off by default): their own chunks, fetched only when one of these screens is opened.
 const SharedWithMe = lazy(() => import('./features/team/SharedWithMe'));
 const SharedCaseView = lazy(() => import('./features/team/SharedCaseView'));
@@ -238,6 +239,8 @@ function routes(): RouteObject[] {
           { path: '/export-check', element: page(<ExportCheckPage />) },
           { path: '/subscription', element: page(<SubscriptionPage />) },
           { path: '/portfolio', element: page(<PortfolioScreen />) },
+          // What the dentist's patients said about their visits (stars, words, early warnings), worked out on this device. Opened from Home's "Patient ratings" card and from Settings -> Patient reminders.
+          { path: '/feedback', element: page(<FeedbackPage />) },
           { path: '/how-it-works', element: page(<HowItWorksPage />) },
         ],
       },

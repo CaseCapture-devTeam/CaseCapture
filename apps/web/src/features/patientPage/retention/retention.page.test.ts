@@ -215,6 +215,26 @@ describe('the cards in the page', () => {
     expect(JSON.stringify(parseFacts(html))).not.toMatch(/stars|rating/i);
   });
 
+  it('lets the patient leave a few words after a GOOD rating too, with their own tick "the doctor may show my words, without my name" (empty by default), in both panes and both languages', () => {
+    const html = page(ortho({ done: [['Extractions', 1]] }), withLinks, true);
+    for (const lang of ['en', 'ar'] as const) {
+      const rate = /<section class="cc" data-cc="rate"[^]*?<\/section>/.exec(copyOf(html, lang))![0];
+      const good = /<div data-p="good">[^]*?(?=<div data-p="low">)/.exec(rate)?.[0] ?? '';
+      const low = /<div data-p="low">[^]*?(?=<div data-p="thanks">)/.exec(rate)?.[0] ?? '';
+      for (const pane of [good, low]) {
+        expect(pane, lang).toContain('<textarea class="cn"');
+        // a tick that is never ticked for the patient, with the sentence beside it
+        expect(pane, lang).toMatch(/<input type="checkbox" class="cs">/);
+        expect(pane, lang).not.toContain('checked');
+        expect(pane, lang).toContain('data-a="note"');
+      }
+      expect(rate, lang).toContain(lang === 'en' ? 'The doctor may show my words on their public page, without my name' : 'يمكن للطبيب عرض كلماتي في صفحته العامة دون ذكر اسمي');
+      expect(rate, lang).toContain(lang === 'en' ? 'Leave this box empty and only the clinic reads your words.' : 'اترك المربع فارغًا وستقرأ العيادة كلماتك وحدها.');
+    }
+    // the public review buttons stay out of the private card
+    expect(/<section class="cc" data-cc="rate"[^]*?<\/section>/.exec(copyOf(html, 'en'))![0]).not.toContain('review');
+  });
+
   it('gives gentle starter phrases the patient taps to copy and finishes in their own words (never a ready-made review), and a way to tell the doctor privately first', () => {
     const en = copyOf(page(finished(), withLinks, true), 'en');
     const prompts = [...en.matchAll(/data-a="prompt" data-v="(\d)">([^<]+)</g)].map((m) => m[2]);

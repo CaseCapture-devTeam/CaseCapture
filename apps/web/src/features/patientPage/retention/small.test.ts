@@ -114,6 +114,14 @@ describe('what the frame may say to its parent', () => {
     expect(ok([1])).toBeNull();
   });
 
+  it('carries the patient own tick with a note only, and only when it is on; anything else about it is dropped', () => {
+    expect(ok({ cc: 1, act: 'note', card: 'rate', v: '', note: 'Lovely', share: true })).toEqual({ act: 'note', card: 'rate', v: '', note: 'Lovely', share: true });
+    expect(ok({ cc: 1, act: 'note', card: 'rate', v: '', note: 'Private', share: false })).toEqual({ act: 'note', card: 'rate', v: '', note: 'Private' });
+    expect(ok({ cc: 1, act: 'note', card: 'rate', v: '', note: 'x', share: 'yes' })).toBeNull();
+    expect(ok({ cc: 1, act: 'rate', card: 'rate', v: '4', share: true })).toBeNull();
+    expect(ok({ cc: 1, act: 'note', card: 'rate', v: '', share: true })).toEqual({ act: 'note', card: 'rate', v: '' });
+  });
+
   it('cuts a note to 400 characters', () => {
     expect(ok({ cc: 1, act: 'note', card: 'rate', v: '', note: 'a'.repeat(900) })!.note).toHaveLength(400);
   });
@@ -150,7 +158,22 @@ describe('the script the parent adds to the page', () => {
     (document.getElementById('p') as HTMLElement).click();
     expect(card('visit').getAttribute('data-pick')).toBe('later');
     expect(seen).toContainEqual({ cc: 1, act: 'rate', card: 'rate', v: '2' });
-    expect(seen).toContainEqual({ cc: 1, act: 'note', card: 'rate', v: '', note: 'keep it private' });
+    expect(seen).toContainEqual({ cc: 1, act: 'note', card: 'rate', v: '', note: 'keep it private', share: false });
+  });
+
+  it('reads the words and the tick from the pane that was tapped, not from another pane of the card (a good and a low pane each hold a box)', () => {
+    document.body.innerHTML =
+      '<section data-cc="rate" data-s="good">' +
+      '<div data-p="good"><textarea id="tg">Lovely visit</textarea><input type="checkbox" id="cg"><button data-a="note" data-to="thanks" id="ng"></button></div>' +
+      '<div data-p="low"><textarea id="tl">Private words</textarea><input type="checkbox" id="cl"><button data-a="note" data-to="thanks" id="nl"></button></div>' +
+      '</section>';
+    const seen: unknown[] = [];
+    new Function('window', 'document', FRAME_SCRIPT)({ parent: { postMessage: (m: unknown) => seen.push(m) }, addEventListener: () => undefined }, document);
+    (document.getElementById('cg') as HTMLInputElement).checked = true;
+    (document.getElementById('ng') as HTMLElement).click();
+    (document.getElementById('nl') as HTMLElement).click();
+    expect(seen).toContainEqual({ cc: 1, act: 'note', card: 'rate', v: '', note: 'Lovely visit', share: true });
+    expect(seen).toContainEqual({ cc: 1, act: 'note', card: 'rate', v: '', note: 'Private words', share: false });
   });
 });
 

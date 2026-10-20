@@ -1,7 +1,7 @@
 /**
  * THE ONE SCRIPT THE PATIENT PAGE'S PARENT ADDS to the page it shows (the page itself has no script). It runs in a frame that can neither reach the app (the sandbox has `allow-scripts` and NOT
  * `allow-same-origin`) nor read anything but its own page, and it does only two things:
- *  - a tap on something with `data-a` (a card button) is REPORTED to the parent with `postMessage` ({cc:1, act, card, v, note?}), and the card shows the pane named by `data-to` at once;
+ *  - a tap on something with `data-a` (a card button) is REPORTED to the parent with `postMessage` ({cc:1, act, card, v, note?, share?}), and the card shows the pane named by `data-to` at once;
  *  - the parent can set a card's pane afterwards ({cc:2, card, s}), only from the parent window itself.
  * Stars set `data-r` (how many are lit) and go to the "good" or "low" pane; "pick" only remembers the choice on the card (`data-pick`). Written in plain ES5, as one string.
  */
@@ -12,7 +12,7 @@ export const FRAME_SCRIPT = [
   'document.addEventListener("click",function(ev){var t=ev.target;if(!t||!t.closest)return;var b=t.closest("[data-a]");if(!b)return;',
   'var c=b.closest("[data-cc]");var card=c?c.getAttribute("data-cc"):"";var act=b.getAttribute("data-a")||"";var v=b.getAttribute("data-v")||"";',
   'var m={cc:1,act:act,card:card,v:v};',
-  'if(act==="note"&&c){var n=c.querySelector("textarea");m.note=n?String(n.value).slice(0,400):""}',
+  'if(act==="note"&&c){var pn=b.closest("[data-p]")||c;var n=pn.querySelector("textarea");m.note=n?String(n.value).slice(0,400):"";var k=pn.querySelector("input[type=checkbox]");m.share=!!(k&&k.checked)}',
   'if(c){if(act==="pick"){put(card,"data-pick",v)}',
   'else if(act==="rate"){put(card,"data-r",v);put(card,"data-s",Number(v)>=4?"good":"low")}',
   'else{var to=b.getAttribute("data-to");if(to)put(card,"data-s",to)}}',

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Minus, Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Minus, Plus, Star } from 'lucide-react';
 import { PATIENT_REMINDER_TIMES, PATIENT_RHYTHM_GROUPS, patientFacebookLinkSchema, patientReviewLinkSchema, type PatientReminders, type PatientRhythmGroup } from '@casecapture/shared';
 import { useSettings } from '@/app/stores';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -154,6 +155,11 @@ export function PatientRemindersTab() {
           <Switch id="reminders-main" checked={prefs.on} onChange={(v) => save({ ...prefs, on: v })} label={t('patientRetention.settings.mainLabel')} />
           <p className="ms-[52px] text-[12.5px] leading-snug text-ink-3">{t('patientRetention.settings.mainHint')}</p>
         </div>
+
+        <Link to="/feedback" className="mt-3 inline-flex min-h-11 items-center gap-2 text-[13.5px] font-semibold text-accent-text underline-offset-2 hover:underline" data-testid="reminders-feedback-link">
+          <Star className="size-4" aria-hidden />
+          {t('feedback.seeAll')}
+        </Link>
 
         <fieldset disabled={off} className={cx('m-0 mt-5 min-w-0 border-0 p-0 transition-opacity duration-150', off && 'opacity-55')}>
           <legend className="mb-2 p-0 text-[13px] font-semibold text-ink-2">{t('patientRetention.settings.tableTitle')}</legend>

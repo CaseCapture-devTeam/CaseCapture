@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Languages, MapPin, MessageCircle, ShieldCheck, Stethoscope, Images } from 'lucide-react';
-import type { PortfolioLine, PublicPortfolioCase, PublicPortfolioResponse } from '@casecapture/shared';
+import { ChevronRight, Languages, MapPin, MessageCircle, Quote, ShieldCheck, Stethoscope, Images } from 'lucide-react';
+import { formatPortfolioRating, type PortfolioLine, type PublicPortfolioCase, type PublicPortfolioResponse } from '@casecapture/shared';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { Dialog } from '@/ui/overlays';
 import { cx } from '@/ui/primitives';
@@ -193,6 +193,12 @@ export function PublicPortfolioView({ data, pic, lang, chrome = null, signupHref
           </div>
         </div>
 
+        {data.rating && (
+          <p className="m-0 mt-4 inline-flex min-h-11 items-center rounded-xl border border-line bg-surface px-4 text-[16px] font-bold text-ink" data-testid="portfolio-rating" title={t('portfolio.pubRatingLabel')}>
+            {t('portfolio.pubRating', { avg: formatPortfolioRating(data.rating.average), count: data.rating.count })}
+          </p>
+        )}
+
         <p className="m-0 mt-5 flex items-start gap-2 rounded-xl bg-accent-soft px-3.5 py-3 text-[13.5px] font-medium leading-snug text-accent-text">
           <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
           {t('portfolio.pubConsent')}
@@ -218,6 +224,26 @@ export function PublicPortfolioView({ data, pic, lang, chrome = null, signupHref
             data.cases.map((c) => <CaseCard key={c.id} c={c} pic={pic} lang={lang} onOpen={() => setOpenId(c.id)} />)
           )}
         </div>
+
+        {data.testimonials.length > 0 && (
+          <section className="mt-8" aria-labelledby="pf-say" data-testid="portfolio-testimonials">
+            <h2 id="pf-say" className="m-0 text-[18px] font-bold text-ink">
+              {t('portfolio.pubSay')}
+            </h2>
+            <p className="m-0 mt-1 text-[13px] text-ink-3">{t('portfolio.pubSayHint')}</p>
+            <ul className="m-0 mt-3 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-2">
+              {data.testimonials.map((q) => (
+                <li key={q.id} className="rounded-2xl border border-line bg-surface p-4" data-testid="portfolio-testimonial">
+                  <Quote className="size-5 text-accent" aria-hidden />
+                  <p dir="auto" className="m-0 mt-2 whitespace-pre-line break-words text-[15px] leading-relaxed text-ink">
+                    {q.text}
+                  </p>
+                  <p className="m-0 mt-2 text-[12.5px] text-ink-3">{t('portfolio.pubPatient', { month: monthLabel(q.month, lang) })}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {chrome && (
           <footer className="mt-10 border-t border-line pt-5 text-center">

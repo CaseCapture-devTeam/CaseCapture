@@ -29,6 +29,7 @@ import { casesTabsI18n } from '@/features/cases/tabs.i18n';
 import { rewardsI18n } from '@/features/hero/i18n';
 import { shareI18n } from '@/features/share/i18n';
 import { portfolioI18n } from '@/features/portfolio/i18n';
+import { feedbackI18n } from '@/features/feedback/i18n';
 import { caseVideoI18n } from '@/features/caseVideo/i18n';
 import { patientPageI18n } from '@/features/patientPage/i18n';
 import { patientRetentionI18n } from '@/features/patientPage/retention/i18nDentist';
@@ -648,6 +649,7 @@ const ar = {
   rewards: rewardsI18n.ar,
   share: shareI18n.ar,
   portfolio: portfolioI18n.ar,
+  feedback: feedbackI18n.ar,
   caseVideo: caseVideoI18n.ar,
   patientPage: patientPageI18n.ar,
   patientRetention: patientRetentionI18n.ar,

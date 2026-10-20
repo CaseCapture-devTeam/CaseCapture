@@ -41,6 +41,19 @@ describe('a locked answer', () => {
     expect((await openAnswer(box))?.note).toBe(note);
   });
 
+  it('carries the patient own tick (the doctor may show my words) INSIDE the lock with the note, and nowhere else', async () => {
+    const box = await sealAnswer(publicKey, { kind: 'rating', value: '5', ref: 'v2', note: 'Gentle and kind', share: true, at: 5 });
+    expect(await openAnswer(box)).toEqual({ kind: 'rating', value: '5', ref: 'v2', note: 'Gentle and kind', share: true, at: 5 });
+    for (const piece of box.split('.')) {
+      const decoded = Buffer.from(piece.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('latin1');
+      for (const needle of ['share', 'true', 'Gentle']) expect(box.includes(needle) || decoded.includes(needle), needle).toBe(false);
+    }
+    // the tick is only ever `true`, only with a note on a rating: any other shape cannot be sealed
+    await expect(sealAnswer(publicKey, { kind: 'rating', value: '5', ref: 'v2', share: true, at: 5 })).rejects.toThrow();
+    await expect(sealAnswer(publicKey, { kind: 'feel', value: 'pain', ref: 'd1', note: 'x', share: true, at: 5 } as never)).rejects.toThrow();
+    await expect(sealAnswer(publicKey, { kind: 'rating', value: '5', note: 'x', share: false as never, at: 5 })).rejects.toThrow();
+  });
+
   it('is ciphertext only: nothing the patient said, no date and no word of the answer is readable in what is sent', async () => {
     const secret = 'The nurse was rude about my mother, Fatima Hassan';
     const box = await sealAnswer(publicKey, { kind: 'rating', value: '1', ref: '2026-11-17', note: secret, at: 1_792_000_000_000 });
