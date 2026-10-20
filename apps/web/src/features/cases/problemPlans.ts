@@ -91,6 +91,26 @@ export function setProblemItems(pp: unknown, key: string, items: readonly Proble
   return d;
 }
 
+/**
+ * A step was renamed (`from` -> `to`): every treatment that named it follows, so the link between a problem and its step never breaks on a rename. Only the problems that name the step are
+ * written again (a new `at`, so the change travels to the other devices). The same value when no treatment named the step.
+ */
+export function renamePlanStep(pp: unknown, from: string, to: string, at: number): ProblemPlans | undefined {
+  const d = parseProblemPlans(pp);
+  if (!d || chipKeyOf(from) === chipKeyOf(to)) return d ?? undefined;
+  let moved = false;
+  const out: ProblemPlans = {};
+  for (const [key, p] of Object.entries(d)) {
+    if (!p.items.some((i) => i.step && sameChip(i.step, from))) {
+      out[key] = p;
+      continue;
+    }
+    moved = true;
+    out[key] = { ...p, at: Math.max(at, p.at + 1), items: p.items.map((i) => (i.step && sameChip(i.step, from) ? { ...i, step: to } : i)) };
+  }
+  return moved ? out : d;
+}
+
 /** Is the plan line `row` + `value` the treatment of any problem other than `except`? */
 export function usedByOther(pp: unknown, row: string, value: string, except: string): boolean {
   return Object.entries(parseProblemPlans(pp) ?? {}).some(([key, p]) => key !== except && p.items.some((i) => sameChip(i.row, row) && sameChip(i.value, value)));

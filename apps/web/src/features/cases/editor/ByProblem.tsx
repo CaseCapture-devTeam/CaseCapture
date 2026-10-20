@@ -7,9 +7,9 @@ import { Card, cx } from '@/ui/primitives';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
 import type { MenuItem } from '@/ui/overlays';
 import { STEP_FOR_WHOLE, type JourneyView, type StepView } from '../journey';
-import { Dot } from '../cycle/ProblemDot';
+import { ProblemMark, Ring } from '../cycle/ProblemDot';
 import { StepForRow, type StepForCtx } from '../cycle/StepFor';
-import { groupByProblem, problemDot, type ProblemGroup, type ProblemGroupStep } from '../cycle/stepLinks';
+import { groupByProblem, type ProblemGroup, type ProblemGroupStep } from '../cycle/stepLinks';
 import { setStageChips, stageChips, tapStep } from './journeyActions';
 import { StepPhotoSheet } from './StepPhotos';
 import { StepTeethDialog, useCaseTeeth } from './StepTeeth';
@@ -71,7 +71,6 @@ function ProblemCard({ group: g, ctx, kit, open, onToggle, system, dentition, on
   const bodyId = useId();
   const loose = g.key === '';
   const title = g.key === STEP_FOR_WHOLE ? t('stepFor.wholeCard') : loose ? t('stepFor.notLinked') : ctx.nameOf(g.key);
-  const dot = g.row ? problemDot(g.key, ctx.order) : null;
   const pct = g.total ? g.done / g.total : 0;
   const progress = t('stepFor.progress', { done: g.done, total: g.total });
 
@@ -96,7 +95,7 @@ function ProblemCard({ group: g, ctx, kit, open, onToggle, system, dentition, on
               <span>{t('stepFor.alsoIn')}</span>
               {also.map((k) => (
                 <span key={k} data-step-also={k} className="inline-flex min-w-0 items-center gap-1.5">
-                  <Dot n={problemDot(k, ctx.order)} />
+                  <ProblemMark k={k} order={ctx.order} name={ctx.nameOf(k)} />
                   <bdi className="min-w-0 break-words font-semibold text-ink-2">{ctx.nameOf(k)}</bdi>
                 </span>
               ))}
@@ -140,7 +139,7 @@ function ProblemCard({ group: g, ctx, kit, open, onToggle, system, dentition, on
         onClick={onToggle}
         className="-m-1 flex min-h-11 w-[calc(100%+0.5rem)] items-center gap-2.5 rounded-lg p-1 text-start outline-none focus-visible:ring-[3px] focus-visible:ring-accent/40"
       >
-        {dot ? <Dot n={dot} className="size-3" /> : <span aria-hidden className="inline-block size-3 shrink-0 rounded-full border-2 border-ink-3" />}
+        {g.row ? <ProblemMark k={g.key} order={ctx.order} name={title} className="size-3" /> : <Ring name={title} className="size-3" />}
         <h3 id={`${bodyId}-h`} className="min-w-0 flex-1 break-words text-[15px] font-bold text-ink">
           <bdi>{title}</bdi>
         </h3>

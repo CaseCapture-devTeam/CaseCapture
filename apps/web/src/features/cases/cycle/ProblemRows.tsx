@@ -109,7 +109,7 @@ function ProblemRow({ row, words, onPlan, onAlso, onOpenTeeth, waiting, say, dec
           </span>
         )}
         <span className="min-w-0 flex-1 basis-32 break-words text-[14px] font-semibold text-ink">
-          <ProblemDot k={row.key} order={order} className="me-2" />
+          <ProblemDot k={row.key} order={order} name={label} className="me-2" />
           {label}
         </span>
         <ArrowRight aria-hidden className="size-4 shrink-0 text-ink-3 rtl:rotate-180 max-sm:hidden" />

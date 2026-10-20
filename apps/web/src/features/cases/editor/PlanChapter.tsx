@@ -22,6 +22,7 @@ import { firstOpenProblem } from '../cycle/nextProblem';
 import { foldOfHash, type FoldName } from '../cycle/planFold';
 import { FindingsFold } from '../cycle/FindingsFold';
 import { ProblemRows } from '../cycle/ProblemRows';
+import { DotsNote } from '../cycle/DotsNote';
 import { OtherPlanDialog } from '../cycle/OtherPlanDialog';
 import { OtherProblems } from '../cycle/OtherProblems';
 import { useOtherAsk } from '../cycle/useOtherAsk';
@@ -148,6 +149,7 @@ function ProblemsAndTreatment({ chart, bare }: { chart: boolean; bare?: boolean 
           </h3>
         )}
       </div>
+      <DotsNote show={!!order && order.size > 0} />
       {groups.dialog}
       <OtherPlanDialog />
       {rows.length === 0 ? (

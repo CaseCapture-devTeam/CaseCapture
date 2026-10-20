@@ -14,7 +14,7 @@ import { moveStep } from '../planDecide';
 import { writePlanStepCase } from '../planSteps';
 import { itemsOfAny, usedByOther, writeProblemPlans } from '../problemPlans';
 import type { CoverageRow } from './coverage';
-import { chooseOther, confirmOtherStage, defaultStage, dropLine, foldOther, locateStep, setOtherReasons, unchooseOther, writeTreatment, type OtherPick } from './otherPlan';
+import { allPlanItems, chooseOther, confirmOtherStage, defaultStage, dropLine, findStep, foldOther, setOtherReasons, unchooseOther, writeTreatment, type OtherPick } from './otherPlan';
 
 /**
  * What the pop-up of "Choose a treatment" does to the case open in the editor, for ONE problem or for several ticked together. Every change is ONE editor update (so one Undo takes it
@@ -149,7 +149,7 @@ export function changeOtherStageNow(targets: readonly OtherTarget[], pick: Other
   const at = Date.now();
   const run = (x: CaseRecord): CaseRecord => {
     const item = targets.flatMap((t) => itemsOfAny(x.problemPlans, [t.key, ...(t.also ?? [])])).find((i) => sameChip(i.row, pick.row) && sameChip(i.value, pick.value));
-    const here = item ? locateStep(deriveJourney(x, sp).stages, item) : undefined;
+    const here = item ? findStep(deriveJourney(x, sp).stages, item, allPlanItems(x.problemPlans)) : undefined;
     let next = here ? moveStep(x, sp, tree, { stageId: here.stage.id, text: here.step.text }, toStageId) : x;
     for (const t of targets) next = confirmOtherStage(foldOther(next, t.key, t.also, at), t.key, pick, at);
     return next;

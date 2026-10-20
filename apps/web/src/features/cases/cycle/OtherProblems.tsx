@@ -189,7 +189,7 @@ function CalmRow({ row, say, order }: { row: CoverageRow; say: (text: string) =>
               <span className="sr-only">{t('cycle.other.keyPoint')}</span>
             </>
           )}
-          {order && <ProblemDot k={row.key} order={order} className="mt-1.5" />}
+          {order && <ProblemDot k={row.key} order={order} name={said} className="mt-1.5" />}
           <bdi className="min-w-0 break-words">{said}</bdi>
         </span>
         {source && (
@@ -229,7 +229,7 @@ function OtherRow({ row, say, order, interactive, selecting, on, onToggle, onPla
               <span className="sr-only">{t('cycle.other.keyPoint')}</span>
             </>
           )}
-          <ProblemDot k={row.key} order={order} className="mt-1.5" />
+          <ProblemDot k={row.key} order={order} name={said} className="mt-1.5" />
           <bdi className="min-w-0 break-words">{said}</bdi>
         </span>
         {source && (

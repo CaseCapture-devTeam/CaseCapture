@@ -41,6 +41,36 @@ export function locateStep(stages: readonly StageView[], item: Pick<ProblemPlanI
   return undefined;
 }
 
+/** The words of a text as lower-case tokens (letters and digits), the way chips are compared. */
+export const tokensOf = (text: string): string[] => chipKey(text).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/** Do the tokens `hay` hold the tokens `needle` as one phrase, whole words in a row? */
+export function holdsPhrase(hay: readonly string[], needle: readonly string[]): boolean {
+  for (let i = 0; i + needle.length <= hay.length; i++) if (needle.every((w, j) => hay[i + j] === w)) return true;
+  return false;
+}
+
+/** Every treatment of every problem (a step another treatment names word for word is that treatment's, see `findStep`). */
+export const allPlanItems = (pp: unknown): ProblemPlanItem[] => Object.values(parseProblemPlans(pp) ?? {}).flatMap((p) => p.items);
+
+/**
+ * The step a treatment made, even when its words have changed since ('Bolton IPR' became 'Bolton IPR for lowers'): the exact step first (see `locateStep`); else the ONE step of the journey whose
+ * words start with the treatment's words, or hold them as a whole-word phrase. Two such steps, or a step another treatment names word for word (`others`), mean no answer: a guess is never a link.
+ */
+export function findStep(stages: readonly StageView[], item: Pick<ProblemPlanItem, 'step'>, others: ReadonlyArray<Pick<ProblemPlanItem, 'step'>> = []): { stage: StageView; step: StepView } | undefined {
+  const exact = locateStep(stages, item);
+  if (exact || !item.step) return exact;
+  const words = tokensOf(item.step);
+  if (!words.length) return undefined;
+  const theirs = others.flatMap((o) => (o.step && o !== item ? [chipKey(o.step)] : []));
+  const named = (key: string) => theirs.some((k) => key === k || key.startsWith(`${k} (`));
+  const found: Array<{ stage: StageView; step: StepView }> = [];
+  for (const stage of stages) {
+    for (const step of stage.steps) if (!named(step.key) && holdsPhrase(tokensOf(step.text), words)) found.push({ stage, step });
+  }
+  return found.length === 1 ? found[0] : undefined;
+}
+
 /** The stage a treatment's step is best suggested for: the stage whose title or preset steps share its words, else a guess by position (`sure: false`). */
 export function defaultStage(stages: readonly StageView[], sp: Pick<Specialty, 'steps'>, specialtyOf: (id: string) => Pick<Specialty, 'steps'>, pick: OtherPick): { stage: StageView; sure: boolean } | undefined {
   return matchStage(stages, 'other', [pick.value, pick.row], (stage) => stagePresets(stage, sp, specialtyOf));
@@ -200,8 +230,9 @@ export function otherSuggestions(sp: Pick<Specialty, 'id' | 'plan'>, problem: st
 
 /** The problem's treatments with the title of the stage each step sits in now (what a row tells: "Planned: RME · Initial"). */
 export function plannedOf(c: Pick<CaseRecord, 'problemPlans'>, key: string | readonly string[], stages: readonly StageView[]): Array<{ row: string; value: string; stage?: string }> {
+  const all = allPlanItems(c.problemPlans);
   return itemsOfAny(c.problemPlans, typeof key === 'string' ? [key] : key).map((i) => {
-    const at = locateStep(stages, i);
+    const at = findStep(stages, i, all);
     return { row: i.row, value: i.value, ...(at ? { stage: at.stage.title } : {}) };
   });
 }
