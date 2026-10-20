@@ -1,7 +1,9 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Camera, Check, CircleCheck, CircleMinus, Circle, Lightbulb, MessageCircle } from 'lucide-react';
-import type { StageView, StepStatus } from '@/features/cases/journey';
+import { markKey, type StageView, type StepStatus } from '@/features/cases/journey';
+import { ForLine, namesOf } from '@/features/cases/cycle/StepFor';
+import { problemOrder, stepProblems, type StepLinks } from '@/features/cases/cycle/stepLinks';
 import { Badge, Button, Card, cx } from '@/ui/primitives';
 import type { StageTeamInfo, TeamView } from '../journal';
 import type { SharedPhoto } from '../store';
@@ -18,7 +20,7 @@ function StatusIcon({ status }: { status: StepStatus }) {
   return <Circle className="size-[22px] text-ink-3" aria-hidden />;
 }
 
-function Step({ stage, step, canEdit, say, onTap }: { stage: StageView; step: StageView['steps'][number]; canEdit: boolean; say: (text: string) => string; onTap: (status: StepStatus) => void }) {
+function Step({ stage, step, canEdit, say, onTap, forLine }: { stage: StageView; step: StageView['steps'][number]; canEdit: boolean; say: (text: string) => string; onTap: (status: StepStatus) => void; forLine?: ReactNode }) {
   const { t, i18n } = useTranslation();
   // printed in the language in use; the tap still acts on the step by its stored text (`step.key`)
   const name = say(step.text);
@@ -49,6 +51,7 @@ function Step({ stage, step, canEdit, say, onTap }: { stage: StageView; step: St
           <span className="sr-only">{word}</span>
         </div>
       )}
+      {forLine}
     </li>
   );
 }
@@ -65,7 +68,7 @@ export interface StageTour {
  * One stage of the journey: its steps (a tap ticks it done, the next takes the tick off, when the viewer may tick them), its pictures, and the three things a colleague can
  * do on it (comment, suggest a change, add a photo). A stage the contributor owns is lit and says so; the others say whose they are.
  */
-export function StageCard({ data, stage, index, mine, tour = {} }: { data: PageData; stage: StageView; index: number; mine: boolean; tour?: StageTour }) {
+export function StageCard({ data, stage, index, mine, tour = {}, forCtx }: { data: PageData; stage: StageView; index: number; mine: boolean; tour?: StageTour; forCtx?: StepForView }) {
   const { t } = useTranslation();
   const { view, c, actions, say } = data;
   const info: StageTeamInfo = view.stages[stage.id]!;
@@ -104,7 +107,15 @@ export function StageCard({ data, stage, index, mine, tour = {} }: { data: PageD
       ) : (
         <ul className="flex flex-col">
           {stage.steps.map((s) => (
-            <Step key={s.key} stage={stage} step={s} canEdit={info.canEdit} say={say} onTap={(status) => void actions.tick(stage, s, status)} />
+            <Step
+              key={s.key}
+              stage={stage}
+              step={s}
+              canEdit={info.canEdit}
+              say={say}
+              onTap={(status) => void actions.tick(stage, s, status)}
+              forLine={forCtx ? <ForLine link={forCtx.links.get(markKey(stage.id, s.text))} ctx={forCtx} className="-mt-1 pb-1.5 ps-10 pe-2" /> : undefined}
+            />
           ))}
         </ul>
       )}
@@ -164,14 +175,32 @@ export function tourFor(stages: readonly StageView[], mineIds: ReadonlySet<strin
   return out;
 }
 
+/** What the steps of the page need to say which problem they are for: the links and the problems' dots and words (read only here). */
+export interface StepForView {
+  links: StepLinks;
+  order: ReturnType<typeof problemOrder>;
+  nameOf: (key: string) => string;
+}
+
+/** Which problem each step of the shared case is for, from the lead's copy and the plan (see cycle/stepLinks.ts). */
+export function useStepForView(data: PageData): StepForView {
+  const { chainBody, view, cycle, sayDerived } = data;
+  const rows = cycle.coverage.rows;
+  return useMemo(() => {
+    const links = stepProblems(chainBody, view.journey, rows);
+    return { links, order: problemOrder(rows), nameOf: namesOf(rows, sayDerived).nameOf };
+  }, [chainBody, view.journey, rows, sayDerived]);
+}
+
 /** A list of stage cards, each with its number in the whole journey. */
 export function StageList({ data, stages, mineIds, className }: { data: PageData; stages: readonly StageView[]; mineIds: ReadonlySet<string>; className?: string }) {
   const all = data.view.journey.stages;
+  const forCtx = useStepForView(data);
   const tours = useMemo(() => tourFor(stages, mineIds, data.view), [stages, mineIds, data.view]);
   return (
     <div className={cx('flex flex-col gap-4', className)}>
       {stages.map((s) => (
-        <StageCard key={s.id} data={data} stage={s} index={all.findIndex((x) => x.id === s.id)} mine={mineIds.has(s.id)} tour={tours.get(s.id)} />
+        <StageCard key={s.id} data={data} stage={s} index={all.findIndex((x) => x.id === s.id)} mine={mineIds.has(s.id)} tour={tours.get(s.id)} forCtx={forCtx} />
       ))}
     </div>
   );

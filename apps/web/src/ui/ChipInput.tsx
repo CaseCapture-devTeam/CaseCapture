@@ -25,6 +25,8 @@ import { useReorderGesture, type AwayOptions } from './useReorderGesture';
 export interface ChipValue {
   text: string;
   hl?: boolean;
+  /** The caller's own tag for a chip (kept as it is by every change; the list never looks at it). A list that holds the steps of several stages tells them apart with it. */
+  ref?: string;
 }
 
 /** The state of a chip that is a step of a treatment journey. */
@@ -130,8 +132,10 @@ interface Props<A = never> {
    * a check for done, a slashed circle for skipped; a tap calls `onStatus` with the chip's text, the caller decides what comes next). Without them
    * the component is exactly what it always was.
    */
-  statusOf?: (text: string) => ChipStatus;
-  onStatus?: (text: string) => void;
+  statusOf?: (text: string, v: ChipValue) => ChipStatus;
+  onStatus?: (text: string, v: ChipValue) => void;
+  /** No text box and no suggestions: a list that only shows its picked rows (the steps under a problem in "By problem"). */
+  noAdd?: boolean;
   /**
    * What a picked chip SHOWS (and what its buttons are called for a screen reader), when that is not the stored text: the name the app wrote in the language in use (see
    * `features/cases/appWords.ts`). Only the print changes: a chip's identity, order, duplicates, learning and every `onChange` value stay the stored text. The pencil starts
@@ -140,7 +144,7 @@ interface Props<A = never> {
   labelOf?: (v: ChipValue) => string;
 }
 
-export function ChipInput<A = never>({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, renderRowBelow, renderChipBelow, chipTone, rows: asRows, noRemove, rowMenu, reorderable, reorderHint, quietHint, away, incoming, register, editable, statusOf, onStatus, labelOf }: Props<A>) {
+export function ChipInput<A = never>({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, renderRowBelow, renderChipBelow, chipTone, rows: asRows, noRemove, rowMenu, reorderable, reorderHint, quietHint, away, incoming, register, editable, statusOf, onStatus, noAdd, labelOf }: Props<A>) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -436,7 +440,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
             const lifted = drag?.from === i;
             // The item that is over another list leaves this one (the gap closes), but its element stays: a touch drag would stop sending its events to a removed element.
             const gone = lifted && drag?.away === true;
-            const status = statusOf && onStatus ? statusOf(v.text) : undefined;
+            const status = statusOf && onStatus ? statusOf(v.text, v) : undefined;
             const below = asRows ? renderRowBelow?.(v, i) : null;
             const body = (
               <>
@@ -498,7 +502,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
                           aria-pressed={status === 'done' ? true : status === 'skipped' ? 'mixed' : false}
                           aria-label={`${t(`journey.chip.${status}`)} · ${shownOf(v)}`}
                           title={t(`journey.chip.${status}`)}
-                          onClick={() => onStatus(v.text)}
+                          onClick={() => onStatus(v.text, v)}
                           className={cx('ms-0.5 grid shrink-0 place-items-center rounded-full hover:bg-black/10 pointer-coarse:size-11', asRows ? 'size-9' : 'size-7')}
                         >
                           {status === 'done' ? (
@@ -609,6 +613,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
           )
         : null}
 
+      {!noAdd && (
       <div ref={fieldRef} className="relative">
         <input
           ref={inputRef}
@@ -663,8 +668,9 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
           </ul>
         )}
       </div>
+      )}
 
-      {shown.length > 0 && (
+      {!noAdd && shown.length > 0 && (
         <div ref={blockRef} className="flex flex-wrap gap-1.5">
           {shown.map((s) => {
             const picked = isPicked(s.value);

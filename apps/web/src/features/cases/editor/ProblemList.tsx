@@ -23,6 +23,8 @@ import { optionOfKey } from '../toothRows';
 import type { PointPhotoUi } from './pointRef';
 import { useEditorWords } from './useEditorWords';
 import { usePlanWords } from './usePlanWords';
+import { ProblemDot } from '../cycle/ProblemDot';
+import { useProblemOrder } from '../cycle/useProblemOrder';
 
 /** How many of the specialty's usual findings are offered under the box. */
 const SUGGESTIONS_SHOWN = 6;
@@ -67,6 +69,7 @@ function Row({ point: p, siblings, numbering, badge, say, typed, slot, onAdd }: 
   const urgent = useEditor((s) => !!s.c?.findings.some((f) => f.flag && eqi(f.text, p.text)));
   const [editing, setEditing] = useState<string | null>(null);
   const [clash, setClash] = useState(false);
+  const order = useProblemOrder();
   const shown = say(p.text);
   // the badge already says which teeth: the name keeps only the problem ("Caries · deep: 16, 26" reads "Caries · deep")
   const name = p.teeth.length ? shown.replace(/:\s[^:]*$/, '') : shown;
@@ -165,6 +168,7 @@ function Row({ point: p, siblings, numbering, badge, say, typed, slot, onAdd }: 
                 )}
               </span>
             )}
+            {isProblem && <ProblemDot k={p.key} order={order} />}
             <span id={nameId} data-problem-name className={cx('min-w-0 break-words text-[14px]', isProblem ? 'font-semibold text-ink' : 'font-normal text-ink-2')}>
               <bdi>{name}</bdi>
               {urgent && <span className="sr-only"> {t('cycle.list.urgentOn')}</span>}

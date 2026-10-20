@@ -63,7 +63,9 @@ import { WalletChip } from '@/features/sync/WalletChip';
 import { InviteChip } from '@/features/referral/InviteChip';
 import { ChargeIssueCard, ExportChargeLine, ReuseDialog, useDuplicateAsNew, type ReuseChoice } from './ExportCharge';
 import { trackCaseExported, trackFeature, trackStatusChanged } from '@/features/sync/caseEvents';
-import { Button, Card, Field, IconButton, Input, Segmented, SectionTitle, cx, inputCls } from '@/ui/primitives';
+import { Button, Card, Field, IconButton, Input, Segmented, SectionTitle, Switch, cx, inputCls } from '@/ui/primitives';
+import { showsFor } from '../journey';
+import { changeShowFor } from './stepForActions';
 import { SectionFold } from '@/ui/fold';
 import { toast } from '@/ui/overlays';
 import { db } from '@/storage/db';
@@ -677,6 +679,12 @@ export function ExportStep() {
               }
             />
             <p className="mb-3 text-[12.5px] font-semibold text-ink-3">{t('exportPage.pages', { count: totalPages })}</p>
+            {globalFeatures.journey && ctx.journey.stepsTotal > 0 && (
+              <div data-show-for className="mb-3 flex flex-col gap-1">
+                <Switch id="export-show-for" checked={showsFor(c.journey)} onChange={changeShowFor} label={t('stepFor.show')} />
+                <p className="ms-[52px] text-[12.5px] leading-snug text-ink-3">{t('stepFor.showHint')}</p>
+              </div>
+            )}
             {preview.status === 'error' && <ErrorLine retry={preview.retry} className="mb-3" />}
             <ul ref={slidesCardRef} className="flex flex-col gap-1.5">
               {plan.map((entry, i) => {

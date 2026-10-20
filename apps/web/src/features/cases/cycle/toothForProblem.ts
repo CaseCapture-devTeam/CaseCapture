@@ -7,6 +7,7 @@ import { planChartContext } from '@/features/specialties/widgets/teeth/planConte
 import { recordUse } from '@/features/specialties/widgets/teeth/usage';
 import { compareFdi, type Dentition, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import type { Lang } from '@/features/specialties/widgets/schema';
+import { addStepFor, writeJourney } from '../journey';
 import { planTreatments } from '../planTreatments';
 import { itemsOf, parseProblemPlans, setProblemItems, writeProblemPlans } from '../problemPlans';
 import type { OtherTarget } from './otherPlanActions';
@@ -76,6 +77,11 @@ export function chooseToothItemNow(targets: readonly OtherTarget[], itemId: stri
       if (fresh.length) pp = setProblemItems(pp, t.key, [...have, ...fresh], at, t.about);
     }
     writeProblemPlans(d, pp);
+    // the steps those treatments made are for these problems: said straight away
+    for (const g of groups) {
+      const step = g.steps[0];
+      if (step) for (const t of targets) writeJourney(d, addStepFor(d.journey, step.stageId, step.text, t.key));
+    }
     changed = true;
   });
   if (changed) recordUse('plan', itemId);
