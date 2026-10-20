@@ -163,7 +163,9 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
     }
   }
 
-  let { ent, current, timeZone } = await getEntitlementDetail(db, userId, now, settings);
+  const detail = await getEntitlementDetail(db, userId, now, settings);
+  let { ent, current } = detail;
+  const { timeZone } = detail;
   // Two rounds at most: the first charges from what the dentist has now; when a paid renewal had to be started first, the second charges from it.
   for (let round = 0; round < 2; round++) {
     const eventId = crypto.randomUUID();
