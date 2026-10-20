@@ -482,16 +482,24 @@ export function createNotes(deps: NotesDeps): Notes {
     const port = deps.segments?.() ?? null;
     if (!d || !port || !deps.enabled()) return 0;
     const now = deps.now();
-    const old = (await port.list()).filter((e) => e.d === d.id && now - e.at > SEGMENT_MERGE_AFTER_MS).sort((a, b) => a.first - b.first);
-    if (old.length < SEGMENT_MERGE_MIN) return 0;
-    const run = old.slice(0, 24);
+    const db = deps.getDb();
+    const mine = (await port.list()).filter((e) => e.d === d.id).sort((a, b) => a.first - b.first);
+    if (mine.length < SEGMENT_MERGE_MIN) return 0;
+    // "Old" is judged by the time of the notes themselves (this device's log), so it does not depend on what Google Drive says about the files.
+    const rows = (await db.noteLog.filter((r) => r.last >= mine[0]!.first && r.first <= mine[mine.length - 1]!.last).toArray()).sort((a, b) => a.first - b.first);
+    const run: SegmentEntry[] = [];
+    for (const e of mine) {
+      const inside = rows.filter((r) => r.first >= e.first && r.last <= e.last);
+      const complete = inside.reduce((n, r) => n + (r.last - r.first + 1), 0) === e.last - e.first + 1;
+      if (!complete || inside.some((r) => now - r.at < SEGMENT_MERGE_AFTER_MS)) break; // only the oldest files, and only those the log holds whole
+      run.push(e);
+      if (run.length >= 24) break;
+    }
+    if (run.length < SEGMENT_MERGE_MIN) return 0;
     const first = run[0]!.first;
     const last = run[run.length - 1]!.last;
-    const db = deps.getDb();
-    const rows = (await db.noteLog.filter((r) => r.first >= first && r.last <= last).toArray()).sort((a, b) => a.first - b.first);
-    // Only when the log holds every note of the run (it keeps them a day): otherwise the files stay as they are.
-    if (rows.reduce((n, r) => n + (r.last - r.first + 1), 0) !== run.reduce((n, e) => n + (e.last - e.first + 1), 0)) return 0;
-    for (const file of segmentsOf(d.id, rows.map((r) => r.batch), now)) await port.put({ d: d.id, first: file.first, last: file.last }, JSON.stringify(file));
+    const batches = rows.filter((r) => r.first >= first && r.last <= last).map((r) => r.batch);
+    for (const file of segmentsOf(d.id, batches, now)) await port.put({ d: d.id, first: file.first, last: file.last }, JSON.stringify(file));
     await port.remove(run.filter((e) => !(e.first === first && e.last === last)).map((e) => e.fileId));
     return run.length;
   }

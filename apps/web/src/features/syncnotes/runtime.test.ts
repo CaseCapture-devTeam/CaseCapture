@@ -84,7 +84,7 @@ function device(id: string, key: KeyDeps, clock: ReturnType<typeof makeClock>, l
       ...over,
       store,
     });
-    line.join({ id, receive: (msg) => notes.receive(msg as LiveNotes), idle: () => notes.idle() });
+    line.join({ id, receive: (msg) => notes.receive(msg as unknown as LiveNotes), idle: () => notes.idle() });
     notes.setLine(true, true);
     return { id, db, notes, store, asked, on, open, keyProblems };
   })();

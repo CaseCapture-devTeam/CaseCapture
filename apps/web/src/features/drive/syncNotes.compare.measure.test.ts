@@ -165,7 +165,7 @@ async function makeDevice(name: string, own: boolean, mode: Mode, line: ReturnTy
       }),
       store: createNotesStore(),
     });
-    line.join({ id: dev.id, receive: (msg) => dev.notes!.receive(msg as LiveNotes), idle: () => dev.notes!.idle() });
+    line.join({ id: dev.id, receive: (msg) => dev.notes!.receive(msg as unknown as LiveNotes), idle: () => dev.notes!.idle() });
     dev.notes.setLine(true, true);
   }
   return dev;

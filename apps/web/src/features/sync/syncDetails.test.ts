@@ -289,3 +289,58 @@ describe('the storage, by table and by test', () => {
     expect(text).toContain("Verdict: the pictures' files answer slowly (about 5.0 s each); the sync avoids them");
   });
 });
+
+describe('the lines about change notes', () => {
+  const stats = (over: Record<string, unknown> = {}) => ({
+    made: 3,
+    sent: 2,
+    sentChars: 1600,
+    received: 5,
+    applied: 4,
+    duplicates: 1,
+    unknownCase: 0,
+    gaps: 1,
+    checked: 4,
+    mismatches: 0,
+    unchecked: 1,
+    fallbacks: 0,
+    catchUps: 2,
+    segmentsRead: 3,
+    fromDrive: 2,
+    segmentsWritten: 1,
+    skipped: { tooBig: 0, rateCap: 0, noKey: 0, failed: 0, cannotOpen: 0, unusable: 0, quarantined: 0 },
+    ...over,
+  });
+  it('say whether they are on, what they did, and how the last changes arrived (by note or by the whole case)', () => {
+    const text = syncDetailsText({
+      ...input,
+      notes: {
+        state: 'on',
+        deviceOff: false,
+        stats: stats({ skipped: { tooBig: 1, rateCap: 0, noKey: 0, failed: 0, cannotOpen: 0, unusable: 0, quarantined: 0 } }),
+        arrivals: [
+          { at: NOW - 5_000, afterMs: 320, how: 'note' },
+          { at: NOW - 60_000, afterMs: 1_400, how: 'mirror' },
+          { at: NOW - 120_000, afterMs: 5_200, how: 'drive' },
+        ],
+        lastCatchUp: { at: NOW - 30_000, changes: 14 },
+        waiting: { drive: 2, line: 0 },
+      },
+    });
+    expect(text).toContain('Change notes: on');
+    expect(text).toContain('made here 3; sent 2; received 5; written here 4; already known 1');
+    expect(text).toContain('4 equal; 0 different; 1 not comparable');
+    expect(text).toContain('0 to send; 2 to put in Google Drive');
+    expect(text).toContain('last catch-up: 14 changes');
+    expect(text).toContain('too big for one message, left to Google Drive: 1');
+    expect(text).toContain('Change from another device: arrived in 320 ms by note');
+    expect(text).toContain('arrived in 1.4 s by the whole case (instant mirror)');
+    expect(text).toContain('arrived in 5.2 s by the whole case (Google Drive)');
+  });
+  it('say why they are off, and print nothing when the caller does not know them', () => {
+    const off = syncDetailsText({ ...input, notes: { state: 'on', deviceOff: true, stats: stats(), arrivals: [], lastCatchUp: null, waiting: { drive: 0, line: 0 } } });
+    expect(off).toContain('Change notes: off: switched off on this device');
+    expect(off).toContain('Last changes from other devices: none yet');
+    expect(syncDetailsText(input)).not.toContain('Change notes');
+  });
+});

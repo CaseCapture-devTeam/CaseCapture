@@ -37,7 +37,7 @@ describe('what one point is (diff.ts)', () => {
     const chip = (text: string) => ({ text, hl: false });
     const added = ops({ findings: [chip('A')] }, { findings: [chip('A'), chip('B')] });
     expect(added.map((o) => o.p)).toEqual(['.findings[b]', '.findings#']);
-    expect(added[1]!.v).toEqual(['a', 'b']);
+    expect((added[1] as { v?: unknown }).v).toEqual(['a', 'b']);
     const removed = ops({ findings: [chip('A'), chip('B')] }, { findings: [chip('A')] });
     expect(removed).toEqual([
       { p: '.findings[b]', x: 1 },

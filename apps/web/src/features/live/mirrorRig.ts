@@ -1,4 +1,4 @@
-import { liveMessageSchema, liveMirrorSchema, liveNotesSchema, type LiveMirror, type LiveNotes } from '@casecapture/shared';
+import { liveMessageSchema, liveMirrorSchema, liveNotesSchema, type LiveMirror } from '@casecapture/shared';
 import { toBase64Url } from '@/features/share/crypto';
 import { boxFor, openSealed } from '@/features/team/device';
 
@@ -77,7 +77,7 @@ export async function settle(turns = 5): Promise<void> {
 
 export interface Member {
   id: string;
-  receive(msg: LiveMirror | LiveNotes): Promise<void>;
+  receive(msg: LiveMirror): Promise<void>;
   /** Resolves when the device has nothing in flight. */
   idle(): Promise<void>;
 }
@@ -107,7 +107,7 @@ export function makeLine() {
     /** Messages to this member are lost while true (a line that dropped them). */
     lose: false,
     /** Hold the relayed messages instead of delivering them, to deliver later in any order. */
-    held: null as { to: Member; msg: LiveMirror | LiveNotes }[] | null,
+    held: null as { to: Member; msg: LiveMirror }[] | null,
     send(from: string, frame: string): boolean {
       if (!open.has(from)) return false;
       frames.push(frame);
@@ -119,7 +119,8 @@ export function makeLine() {
         if (m.id === from || !open.has(m.id)) continue;
         relayed.push(text);
         if (this.lose) continue;
-        const msg = liveMessageSchema.parse(JSON.parse(text)) as LiveMirror | LiveNotes;
+        // (a change-notes message is relayed the same way; the receiving side of those tests reads it as what it is)
+        const msg = liveMessageSchema.parse(JSON.parse(text)) as LiveMirror;
         if (this.held) this.held.push({ to: m, msg });
         else inflight.push(m.receive(msg));
       }
