@@ -1,3 +1,5 @@
+import { userTimeZone } from '@/lib/dates';
+import { localDay, zonedParts } from '@casecapture/shared';
 import {
   AuthExpired,
   Cancelled,
@@ -812,7 +814,10 @@ export class DriveCore {
       return;
     }
     // The time is in the name so two older copies of one file can be told apart.
-    const stamp = new Date(this.env.now()).toISOString().slice(0, 16).replace('T', ' ').replace(':', '-');
+    // The dentist's own day and clock (not UTC), so the name matches what they remember; `HH-mm` because a colon cannot be in a file name.
+    const at = this.env.now();
+    const clock = zonedParts(at, userTimeZone());
+    const stamp = `${localDay(at, userTimeZone())} ${String(clock.hour).padStart(2, '0')}-${String(clock.minute).padStart(2, '0')}`;
     // Two copies set aside in the same minute still get different names (a number after the time).
     const key = `${folderId}/${name}/${stamp}`;
     const n = (this.olderNames.get(key) ?? 0) + 1;

@@ -1,3 +1,4 @@
+import { reportMonthStart } from './localTime.js';
 import type { BillingCycle } from '@casecapture/shared';
 
 /**
@@ -20,10 +21,9 @@ import type { BillingCycle } from '@casecapture/shared';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Start (ms, UTC) of the calendar month that contains `ms`, moved by `offsetMonths` months. */
-export function utcMonthStart(ms: number, offsetMonths = 0): number {
-  const d = new Date(ms);
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + offsetMonths, 1);
+/** Start (ms) of the calendar month that contains `ms` on the OWNER's calendar (Egypt, summer time included), moved by `offsetMonths` months. */
+export function ownerMonthStart(ms: number, offsetMonths = 0): number {
+  return reportMonthStart(ms, offsetMonths);
 }
 
 export function periodDays(billing: BillingCycle): number {

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { SHARE_ID_RE, SHARE_MAX_BYTES, SHARE_TTL_SECONDS } from '@casecapture/shared';
+import { SHARE_ID_RE, shareDiesAt, SHARE_MAX_BYTES, SHARE_TTL_SECONDS } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { json, makeUser, type TestUser } from '../test/adminHelpers.js';
 
@@ -40,7 +40,7 @@ describe('POST /v1/share', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     const { share } = await json(res);
     expect(share.id).toMatch(SHARE_ID_RE);
-    expect(share).toEqual({ id: share.id, createdAt: ctx.now(), firstOpenedAt: null, diesAt: ctx.now() + 7 * DAY, size: 300, openCount: 0, lastOpenedAt: null, caseRef: null, keyBox: null, scope: null, hidePatient: null, updatedAt: null, rev: 0, followers: 0 });
+    expect(share).toEqual({ id: share.id, createdAt: ctx.now(), firstOpenedAt: null, diesAt: shareDiesAt({ createdAt: ctx.now(), lastOpenedAt: null }), size: 300, openCount: 0, lastOpenedAt: null, caseRef: null, keyBox: null, scope: null, hidePatient: null, updatedAt: null, rev: 0, followers: 0 });
 
     const stored = await row(ctx, share.id);
     expect(stored).toMatchObject({ user_id: u.id, size: 300, created_at: ctx.now(), first_opened_at: null, revoked_at: null, open_count: 0, last_opened_at: null });
@@ -49,7 +49,6 @@ describe('POST /v1/share', () => {
     expect(ctx.storage.files.size).toBe(1);
     const file = ctx.storage.files.get(key)!;
     expect([...file.bytes]).toEqual([...bytes]);
-    expect(file.ttlSeconds).toBe(9 * 86400);
     expect(file.ttlSeconds).toBe(SHARE_TTL_SECONDS);
     expect(file.mime).toBe('application/octet-stream');
   });
@@ -192,7 +191,7 @@ describe('GET /v1/share and DELETE /v1/share/:id', () => {
     ctx.advance(HOUR);
     await open(ctx, id, '198.51.100.2');
     const { shares } = await json(await list(ctx, u.token));
-    expect(shares[0]).toMatchObject({ id, createdAt: created, firstOpenedAt: created + 2 * HOUR, lastOpenedAt: created + 3 * HOUR, openCount: 2, diesAt: created + 3 * HOUR + 7 * DAY });
+    expect(shares[0]).toMatchObject({ id, createdAt: created, firstOpenedAt: created + 2 * HOUR, lastOpenedAt: created + 3 * HOUR, openCount: 2, diesAt: shareDiesAt({ createdAt: created, lastOpenedAt: created + 3 * HOUR }) });
   });
 
   it('revoking stops the link at once and removes its bytes; the second revoke and a stranger get 404', async () => {
@@ -306,29 +305,31 @@ describe('GET /v1/public/share/:id', () => {
     expect((await row(ctx, id))!.revoked_at).not.toBeNull();
   });
 
-  it('dies exactly 7 days after the last open', async () => {
+  it('dies 8 days after the last open: the 7 it promises plus a day of room, so it never stops before the date the dentist read', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     const u = await makeUser(ctx);
     const { id } = await create(ctx, u);
     await open(ctx, id, '198.51.100.1');
-    ctx.advance(7 * DAY - 1);
+    ctx.advance(7 * DAY + HOUR); // past 7 x 24 h: a dentist whose clocks went back in between reads an end up to an hour later
+    expect((await json(await list(ctx, u.token))).shares).toHaveLength(1);
+    ctx.advance(DAY - HOUR - 1);
     expect((await json(await list(ctx, u.token))).shares).toHaveLength(1);
     ctx.advance(1);
     expect((await open(ctx, id, '198.51.100.3')).status).toBe(404);
   });
 
-  it('a link nobody opened is alive on day 6 and dead on day 7; the bytes are gone then', async () => {
+  it('a link nobody opened is alive on day 7 and dead on day 8; the bytes are gone then', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     const u = await makeUser(ctx);
     const { id } = await create(ctx, u);
-    ctx.advance(6 * DAY);
-    const day6 = await json(await list(ctx, u.token)); // the owner looking does not open it
-    expect(day6.shares.map((s: { id: string }) => s.id)).toEqual([id]);
-    expect(day6.shares[0].openCount).toBe(0);
+    ctx.advance(7 * DAY);
+    const day7 = await json(await list(ctx, u.token)); // the owner looking does not open it
+    expect(day7.shares.map((s: { id: string }) => s.id)).toEqual([id]);
+    expect(day7.shares[0].openCount).toBe(0);
     ctx.advance(DAY);
     expect(ctx.storage.files.size).toBe(1);
-    const day7 = await open(ctx, id);
-    expect(day7.status).toBe(404);
+    const day8 = await open(ctx, id);
+    expect(day8.status).toBe(404);
     expect(ctx.storage.files.size).toBe(0);
   });
 
@@ -340,7 +341,7 @@ describe('GET /v1/public/share/:id', () => {
     expect((await open(ctx, id, '198.51.100.1')).status).toBe(200);
     ctx.advance(6 * DAY + 23 * HOUR); // day 12 + 23 h: still within 7 days of the day-6 open
     expect((await open(ctx, id, '198.51.100.2')).status).toBe(200); // and that open renews it again
-    ctx.advance(7 * DAY + HOUR);
+    ctx.advance(8 * DAY);
     expect((await open(ctx, id, '198.51.100.3')).status).toBe(404);
   });
 

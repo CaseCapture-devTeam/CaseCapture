@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_TIME_ZONE, addCalendarDays } from './dates.js';
 
 /**
  * Share links: a dentist shares one case as an encrypted web page. The DEVICE builds the page and encrypts it (AES-GCM; the key lives only in the
@@ -11,6 +12,11 @@ import { z } from 'zod';
  * opened it. The owner can stop it any time; deleting the case stops it too.
  */
 export const SHARE_IDLE_DAYS = 7;
+/**
+ * The server keeps a link alive this many days MORE than the 7 it promises. The date the dentist reads is 7 CALENDAR days after the last open at the same clock time in their own
+ * time zone, which is up to an hour later than 7 x 24 hours when the clocks change in between; the link must never stop before the moment the dentist was shown.
+ */
+export const SHARE_SERVER_SLACK_DAYS = 1;
 /** How many dentists may follow one shared case. */
 export const SHARE_FOLLOWERS_MAX = 500;
 /** How many shared cases one dentist may follow. */
@@ -59,18 +65,23 @@ export const SHARE_VISIT_MAX_SECONDS = 86_400;
  * The file store forgets the bytes by itself after this long (a backstop for bytes nobody purged). Every upload and every renewal starts it again, and a renewal happens
  * at most a day after the open that keeps the link alive, so the bytes always outlive the link by at least a day.
  */
-export const SHARE_TTL_SECONDS = 9 * 86400;
+export const SHARE_TTL_SECONDS = (SHARE_IDLE_DAYS + SHARE_SERVER_SLACK_DAYS + 2) * 86400;
 /** An open renews the stored bytes' expiry only when the last renewal is older than this (one store write per link per day at most). */
 export const SHARE_TTL_RENEW_MS = 86_400_000;
 
 const DAY_MS = 86_400_000;
 
 /**
- * When a link stops working (ms epoch): 7 days after its LAST open, or 7 days after creation if nobody ever opened it. Updating the copy does not renew it.
- * (A stopped link is dead earlier; that is stored separately.)
+ * When a link stops working as the DENTIST reads it (ms epoch): 7 calendar days after its LAST open, or after creation if nobody ever opened it, at the same clock time in
+ * the dentist's time zone `tz`. Updating the copy does not renew it. (A stopped link is dead earlier; that is stored separately.)
  */
-export function shareDiesAt(share: { createdAt: number; lastOpenedAt: number | null }): number {
-  return (share.lastOpenedAt ?? share.createdAt) + SHARE_IDLE_DAYS * DAY_MS;
+export function shareDiesAt(share: { createdAt: number; lastOpenedAt: number | null }, tz: string = DEFAULT_TIME_ZONE): number {
+  return addCalendarDays(share.lastOpenedAt ?? share.createdAt, SHARE_IDLE_DAYS, tz);
+}
+
+/** When the SERVER really stops the link (ms epoch): never earlier than {@link shareDiesAt} in any time zone (a day of room, see {@link SHARE_SERVER_SLACK_DAYS}). */
+export function shareStopsAt(share: { createdAt: number; lastOpenedAt: number | null }): number {
+  return (share.lastOpenedAt ?? share.createdAt) + (SHARE_IDLE_DAYS + SHARE_SERVER_SLACK_DAYS) * DAY_MS;
 }
 
 /** What the owner sees of one link. Nothing here describes the case: `caseRef` is its anonymous id and `keyBox` an opaque locked key only the owner's devices can open. */

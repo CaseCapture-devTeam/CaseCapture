@@ -1,3 +1,4 @@
+import { isRealTime } from '@casecapture/shared';
 import type { CaseJourney, CaseRecord, StageSettings, StageSpecialist, Tag } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { compareFdi, isValidFdi } from '@/features/specialties/widgets/teeth/numbering';
@@ -1073,6 +1074,8 @@ export function remapStepPhotos(j: CaseJourney | undefined, src: CaseJourney | u
 const pad = (n: number) => String(n).padStart(2, '0');
 /** A moment as the YYYY-MM-DD an `<input type="date">` uses, in the device's own calendar day. */
 export const toDateInput = (ms: number): string => {
+  // A moment that is not real (0, NaN) gives an empty box, never 1970-01-01.
+  if (!isRealTime(ms)) return '';
   const d = new Date(ms);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };

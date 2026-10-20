@@ -11,7 +11,7 @@ import type { Db } from '../db/client.js';
 import { guard, isGuardFailure, rowsOfBatchEntry, type BatchItem } from '../db/atomic.js';
 import { campaignDeliveries } from '../db/schema.js';
 import { num } from '../db/sql.js';
-import { DAY_MS, utcMonthStart } from '../lib/billingMath.js';
+import { DAY_MS, ownerMonthStart } from '../lib/billingMath.js';
 import type { JsonCache } from './cache.js';
 import { parseMessagingSettings } from './autopilot.js';
 import { isLive, loadActiveCampaigns, type ActiveCampaign } from './campaigns.js';
@@ -240,7 +240,7 @@ export async function deliverAnnouncements(db: Db, cache: JsonCache, userId: str
                 select 1 from campaign_deliveries y where y.campaign_id = c.id and y.user_id = ${userId}
                   and (r.gift_credits > 0 or y.delivered_at > ${now} - r.cooldown_days * ${DAY_MS})))
               and (r.id is null or r.gift_credits = 0 or r.monthly_gift_cap is null
-                or (select count(*) from campaign_deliveries g where g.campaign_id = c.id and g.gifted_at >= ${utcMonthStart(now)}) < r.monthly_gift_cap)
+                or (select count(*) from campaign_deliveries g where g.campaign_id = c.id and g.gifted_at >= ${ownerMonthStart(now)}) < r.monthly_gift_cap)
               and (select count(*) from campaign_deliveries z join campaigns k on k.id = z.campaign_id
                     where z.user_id = ${userId} and z.delivered_at > ${now - windowMs} and k.kind in ${DELIVERY_KINDS}
                       and json_extract(k.content, '$.display') = ${c.content.display}) < ${capFor}

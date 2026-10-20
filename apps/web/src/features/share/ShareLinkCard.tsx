@@ -1,3 +1,5 @@
+import { shareDiesAt } from '@casecapture/shared';
+import { dateTimeText, userTimeZone } from '@/lib/dates';
 import { useTranslation } from 'react-i18next';
 import { Copy, ExternalLink, MessageCircle, RefreshCw, Share2, Trash2 } from 'lucide-react';
 import type { ShareDto } from '@casecapture/shared';
@@ -11,7 +13,10 @@ import { OpenedChip } from '@/ui/OpenedChip';
 import { AutoUpdateSwitch } from '@/features/pages/AutoUpdateSwitch';
 import { shareUrl, type ShareLocal } from './store';
 
-const dateTime = (lang: string, ms: number): string => new Date(ms).toLocaleString(lang, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const dateTime = (lang: string, ms: number): string => dateTimeText(ms, lang);
+
+/** When the link stops, worked out HERE from its last open (7 calendar days at the same clock time on the dentist's own calendar); the server's number is only its own safety rule. */
+const stopsAt = (dto: ShareDto): number => shareDiesAt({ createdAt: dto.createdAt, lastOpenedAt: dto.lastOpenedAt }, userTimeZone());
 
 /** The two halves of a link's status: the open count as the chip's words, and the quieter rest ("first opened … · stops …"). */
 export interface ShareStatusParts {
@@ -27,13 +32,14 @@ export function useShareStatusParts() {
   return (local: Pick<ShareLocal, 'diesAt'> | null, dto: ShareDto | null): ShareStatusParts => {
     const lang = i18n.language;
     if (dto) {
-      const stops = t('share.status.stops', { date: dateTime(lang, dto.diesAt) });
+      const stopsOn = dateTime(lang, stopsAt(dto));
+      const stops = stopsOn ? t('share.status.stops', { date: stopsOn }) : '';
       const followers = dto.followers && dto.followers > 0 ? ` · ${t('share.status.followers', { count: dto.followers })}` : '';
       return dto.firstOpenedAt
-        ? { chip: t('share.status.opened', { count: Math.max(1, dto.openCount) }) + followers, opened: true, rest: [t('share.status.firstOpened', { when: dateTime(lang, dto.firstOpenedAt) }), stops].join(' · ') }
+        ? { chip: t('share.status.opened', { count: Math.max(1, dto.openCount) }) + followers, opened: true, rest: [dateTime(lang, dto.firstOpenedAt) ? t('share.status.firstOpened', { when: dateTime(lang, dto.firstOpenedAt) }) : '', stops].filter(Boolean).join(' · ') }
         : { chip: t('share.status.notOpened') + followers, opened: false, rest: stops };
     }
-    return { chip: null, opened: false, rest: local ? t('share.status.stopsBy', { date: dateTime(lang, local.diesAt) }) : '' };
+    return { chip: null, opened: false, rest: local && dateTime(lang, local.diesAt) ? t('share.status.stopsBy', { date: dateTime(lang, local.diesAt) }) : '' };
   };
 }
 
@@ -52,9 +58,11 @@ export function ShareStatusLine({ local, dto }: { local: Pick<ShareLocal, 'diesA
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="share-status-line">
       {parts.chip && <OpenedChip label={parts.chip} opened={parts.opened} testId="share-opened" />}
-      <p className="min-w-0 text-[12.5px] leading-snug text-ink-3" data-testid="share-status">
-        {parts.rest}
-      </p>
+      {parts.rest ? (
+        <p className="min-w-0 text-[12.5px] leading-snug text-ink-3" data-testid="share-status">
+          {parts.rest}
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { dateText } from '@/lib/dates';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CloudAlert, CloudOff, Download, ExternalLink, FileText, FolderOpen, Globe, LoaderCircle, Presentation } from 'lucide-react';
@@ -83,7 +84,7 @@ export function DriveFilesDialog({ caseId, open, onOpenChange }: { caseId: strin
     }
   };
 
-  const date = (ms: number) => (ms ? new Date(ms).toLocaleDateString(i18n.language, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+  const date = (ms: number) => dateText(ms, i18n.language, { day: 'numeric', month: 'short', year: 'numeric' });
 
   const errorText = (reason: DriveFilesFailure): string => {
     switch (reason) {

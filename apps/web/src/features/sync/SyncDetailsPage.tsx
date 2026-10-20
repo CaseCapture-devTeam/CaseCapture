@@ -1,3 +1,5 @@
+import { isRealTime } from '@casecapture/shared';
+import { dateTimeText } from '@/lib/dates';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -148,8 +150,9 @@ export default function SyncDetailsPage() {
     const s = Math.round((v % 60_000) / 1000);
     return s === 0 ? t('syncDetails.min', { m: num(m) }) : t('syncDetails.minS', { m: num(m), s: num(s) });
   };
-  const when = (at: number) => new Date(at).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'medium' });
-  const ago = (at: number | null) => (at === null ? t('syncDetails.never') : `${when(at)} · ${rel(at)}`);
+  const when = (at: number) => dateTimeText(at, i18n.language, { dateStyle: 'medium', timeStyle: 'medium' });
+  // A moment that is not real (0 / missing) reads "never", never "1 Jan 1970".
+  const ago = (at: number | null) => (at === null || !isRealTime(at) ? t('syncDetails.never') : `${when(at)} · ${rel(at)}`);
 
   const snap = load.state === 'ready' ? load.snap : null;
   const lock: LockState = snap?.lock ?? drive.lock;

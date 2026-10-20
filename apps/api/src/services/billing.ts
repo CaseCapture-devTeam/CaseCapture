@@ -33,6 +33,7 @@ import { getCurrentSubscription, getQueuedSubscriptions, planCasesStartedBefore,
 import { notificationStmt } from './notifications.js';
 import { emitProbe, noticePushStmt, runAtomicPush } from './pushNotify.js';
 import { newStorageKey } from './files.js';
+import { timeZoneValueSql, zoneFromValue } from './timeZone.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 import { getAllRolePermissions } from './permissions.js';
 import { getCreditsSettings, groupGuards } from './consoleSettings.js';
@@ -257,11 +258,13 @@ export interface RequestJoin {
   pack: PackRow | null;
   file: FileRow;
   user: UserRow;
+  /** The dentist's stored time zone (JSON text) or null: dates in the e-mails are written in it. */
+  tz?: string | null;
 }
 
 function selectRequests(conn: Db) {
   return conn
-    .select({ r: paymentRequests, plan: plans, pack: packs, file: files, user: users })
+    .select({ r: paymentRequests, plan: plans, pack: packs, file: files, user: users, tz: sql<string | null>`${timeZoneValueSql(paymentRequests.userId)}` })
     .from(paymentRequests)
     .leftJoin(plans, eq(paymentRequests.planId, plans.id))
     .leftJoin(packs, eq(paymentRequests.packId, packs.id))
@@ -795,6 +798,7 @@ export function emailInfo(join: RequestJoin): RequestEmailInfo {
     nameEn: name.en,
     nameAr: name.ar,
     billing: join.r.billing as BillingCycle | null,
+    timeZone: zoneFromValue(join.tz),
   };
 }
 

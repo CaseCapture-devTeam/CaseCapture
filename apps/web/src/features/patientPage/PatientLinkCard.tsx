@@ -10,11 +10,12 @@ import { canWebShare, whatsappChatUrl } from '@/features/referral/logic';
 import { trackFeature } from '@/features/sync/caseEvents';
 import type { PageContent } from './content';
 import { OpenedChip } from '@/ui/OpenedChip';
+import { dateText, dateTimeText } from '@/lib/dates';
 import { patientPageUrl, pageEndsAt } from './model';
 import { captionPageOf, patientCaption } from './tell';
 
-const dateTime = (lang: string, ms: number): string => new Date(ms).toLocaleString(lang, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-const dateOnly = (lang: string, ms: number): string => new Date(ms).toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' });
+const dateTime = (lang: string, ms: number): string => dateTimeText(ms, lang);
+const dateOnly = (lang: string, ms: number): string => dateText(ms, lang, { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** The two halves of a page's status: the open count as the chip's words (null while the page is switched off or the server could not be asked), and the quieter rest. */
 export interface PageStatusParts {
@@ -32,8 +33,12 @@ export function usePageStatusParts() {
   return (page: Pick<CasePatientPage, 'updatedAt' | 'stoppedAt'>, dto: PatientPageDto | null): PageStatusParts => {
     const lang = i18n.language;
     // A page that is switched off works no more: it says when it was switched off instead of when it works until.
-    if (page.stoppedAt !== undefined) return { chip: null, opened: false, rest: t('patientPage.status.off', { when: dateTime(lang, page.stoppedAt) }) };
-    const rest = [t('patientPage.status.updated', { when: dateTime(lang, dto?.updatedAt ?? page.updatedAt) }), t('patientPage.status.until', { date: dateOnly(lang, dto?.endsAt ?? pageEndsAt(page)) })].join(' · ');
+    if (page.stoppedAt !== undefined) return { chip: null, opened: false, rest: dateTime(lang, page.stoppedAt) ? t('patientPage.status.off', { when: dateTime(lang, page.stoppedAt) }) : '' };
+    // The end is always worked out HERE from the last update, on the dentist's own calendar (90 calendar days at the same clock time, summer time included): the server's
+    // number is only its own safety rule. A moment that is not real (0, missing) hides its part instead of printing 1970.
+    const updated = dateTime(lang, dto?.updatedAt ?? page.updatedAt);
+    const until = dateOnly(lang, pageEndsAt({ updatedAt: dto?.updatedAt ?? page.updatedAt }));
+    const rest = [updated ? t('patientPage.status.updated', { when: updated }) : '', until ? t('patientPage.status.until', { date: until }) : ''].filter(Boolean).join(' · ');
     if (!dto) return { chip: null, opened: false, rest };
     return dto.openCount > 0 ? { chip: t('patientPage.status.openedChip', { count: dto.openCount }), opened: true, rest } : { chip: t('patientPage.status.notOpenedChip'), opened: false, rest };
   };
@@ -108,9 +113,11 @@ export function PatientLinkCard({ page, dto, specialty, phone, caption }: { page
       />
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="pp-status-line">
         {status.chip && <OpenedChip label={status.chip} opened={status.opened} testId="pp-opened" />}
-        <p className="min-w-0 text-[12.5px] leading-snug text-ink-3" data-testid="pp-status">
-          {status.rest}
-        </p>
+        {status.rest ? (
+          <p className="min-w-0 text-[12.5px] leading-snug text-ink-3" data-testid="pp-status">
+            {status.rest}
+          </p>
+        ) : null}
       </div>
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <Button variant="primary" icon={<Copy className="size-4" aria-hidden />} onClick={() => void copy()}>

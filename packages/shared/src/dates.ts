@@ -296,3 +296,52 @@ export function ageInYears(birth: string, today: string): number | null {
   if (today.slice(5) < birth.slice(5)) age -= 1;
   return age;
 }
+
+// ---------------------------------------------------------------- clock changes
+
+export interface ZoneChange {
+  /** The first instant (ms) the new offset is in force. */
+  at: number;
+  /** The offset (ms from UTC) from `at` on. */
+  offset: number;
+}
+
+const changeCache = new Map<string, { from: number; to: number; changes: ZoneChange[]; start: number }>();
+
+/**
+ * Every moment between `fromMs` and `toMs` at which `tz` changes its clock (summer time starts or ends), found to the second, plus the offset in force at `fromMs`.
+ * The server uses it to group rows by the dentist's (or the owner's) own day or month inside the database, which has no time zones of its own.
+ */
+export function zoneChanges(tz: string, fromMs: number, toMs: number): { start: number; changes: ZoneChange[] } {
+  const zone = safeTimeZone(tz);
+  const from = Math.floor(fromMs / DAY_MS_24H) * DAY_MS_24H;
+  const to = Math.ceil(toMs / DAY_MS_24H) * DAY_MS_24H;
+  const key = `${zone}|${from}|${to}`;
+  const hit = changeCache.get(key);
+  if (hit) return { start: hit.start, changes: hit.changes };
+  const step = 5 * DAY_MS_24H;
+  const changes: ZoneChange[] = [];
+  const start = zoneOffsetMs(from, zone);
+  let prev = start;
+  for (let t = from + step; ; t += step) {
+    const at = Math.min(t, to);
+    const here = zoneOffsetMs(at, zone);
+    if (here !== prev) {
+      // bisect between at - step and at to the second
+      let lo = at - step;
+      let hi = at;
+      while (hi - lo > 1000) {
+        const mid = lo + Math.floor((hi - lo) / 2000) * 1000;
+        if (zoneOffsetMs(mid, zone) === prev) lo = mid;
+        else hi = mid;
+        if (mid === lo && mid === hi) break;
+      }
+      changes.push({ at: hi, offset: here });
+      prev = here;
+    }
+    if (at >= to) break;
+  }
+  if (changeCache.size > 200) changeCache.clear();
+  changeCache.set(key, { from, to, changes, start });
+  return { start, changes };
+}

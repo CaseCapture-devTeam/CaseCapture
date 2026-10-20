@@ -1,3 +1,4 @@
+import { dateText } from '@/lib/dates';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Clock, LoaderCircle, ShieldAlert, TriangleAlert, Trash2 } from 'lucide-react';
@@ -437,7 +438,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
             <li key={row.dto.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" data-share-id={row.dto.id}>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[13.5px] font-semibold text-ink" dir="auto">
-                  {row.local ? row.label || t('share.status.made', { date: new Date(row.dto.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) }) : t('share.otherDevice')}
+                  {row.local ? row.label || t('share.status.made', { date: dateText(row.dto.createdAt, undefined, { day: 'numeric', month: 'short' }) }) : t('share.otherDevice')}
                 </div>
                 <div className="text-[12px] text-ink-3">{status(row.local, row.dto)}</div>
               </div>

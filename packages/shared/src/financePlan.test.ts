@@ -65,7 +65,9 @@ describe('when a change may start', () => {
   });
   it('the picker starts at the first midnight that is not too early', () => {
     expect(firstDayAtOrAfter(Date.parse('2026-10-21T13:00:00Z'))).toBe('2026-10-22');
-    expect(firstDayAtOrAfter(Date.parse('2026-10-21T00:00:00Z'))).toBe('2026-10-21');
+    expect(firstDayAtOrAfter(Date.parse('2026-10-20T21:00:00Z'))).toBe('2026-10-21'); // exactly Cairo midnight (UTC+3)
+    expect(firstDayAtOrAfter(Date.parse('2026-10-21T00:00:00Z'))).toBe('2026-10-22'); // 03:00 in Cairo: the first whole day is the next one
+    expect(firstDayAtOrAfter(Date.parse('2026-11-01T22:00:00Z'))).toBe('2026-11-02'); // after the clocks went back (UTC+2): exactly midnight
   });
 });
 

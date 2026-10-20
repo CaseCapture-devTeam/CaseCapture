@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { wallToUtc } from '@casecapture/shared';
 import { sql } from 'drizzle-orm';
 import { files, packs, paymentRequests, plans } from '../db/schema.js';
 import type { TestContext } from './helpers.js';
@@ -7,6 +8,8 @@ import { makeUser } from './adminHelpers.js';
 /** "Now" of the Finance tests: Thursday 15 Oct 2026, 12:00 UTC. The 3-month window is Aug, Sep, Oct 2026. */
 export const NOW = Date.UTC(2026, 9, 15, 12, 0, 0);
 export const at = (month: number, day: number, hour = 12, minute = 0, year = 2026) => Date.UTC(year, month - 1, day, hour, minute);
+/** A moment as the wall clock of Cairo shows it (the owner's calendar: summer time is UTC+3, winter UTC+2). */
+export const cairoAt = (month: number, day: number, hour = 12, minute = 0, year = 2026) => wallToUtc(year, month, day, hour, minute, 0, 0, 'Africa/Cairo');
 
 let serial = 0;
 
@@ -61,8 +64,9 @@ export interface FinanceFixture {
 /**
  * Three dentists and these approved payments (piasters):
  *   Aug: d1 plan 10 000                                             -> 1 payer, 1 new
- *   Sep: d1 plan 10 000, d2 top-up 5 000, d2 pack 3 000 (30 Sep 23:30) -> 2 payers, 1 new (d2)
- *   Oct: d3 plan 20 000 (1 Oct 00:30)                               -> 1 payer, 1 new
+ *   Sep: d1 plan 10 000, d2 top-up 5 000, d2 pack 3 000 (30 Sep 23:30 in Cairo) -> 2 payers, 1 new (d2)
+ *   Oct: d3 plan 20 000 (1 Oct 00:30 in Cairo)                      -> 1 payer, 1 new
+ * (the months are the owner's months, on Egypt's calendar: 23:30 on 30 Sep in Cairo is 20:30 UTC, 00:30 on 1 Oct is 21:30 UTC, which is still 30 Sep in UTC)
  * and ones that must NOT count: a rejected plan (99 999), a pending plan (77 777), an approved one in July (1 111, before the window; d4's first payment).
  * Active dentists: Aug d3 (event); Sep d1 + d2 (events); Oct d1 (signed in).
  * Call BEFORE moving the fake clock (tokens are checked against the real one); the caller then sets the clock to NOW.
@@ -80,8 +84,8 @@ export async function seedFinanceFixture(ctx: TestContext): Promise<FinanceFixtu
   await addPayment(ctx, d1, { kind: 'plan', amount: 10_000, status: 'approved', decidedAt: at(8, 10) });
   await addPayment(ctx, d1, { kind: 'plan', amount: 10_000, status: 'approved', decidedAt: at(9, 10) });
   await addPayment(ctx, d2, { kind: 'topup', amount: 5000, topupBonus: 700, status: 'approved', decidedAt: at(9, 12) });
-  await addPayment(ctx, d2, { kind: 'pack', amount: 3000, status: 'approved', decidedAt: at(9, 30, 23, 30) });
-  await addPayment(ctx, d3, { kind: 'plan', amount: 20_000, status: 'approved', decidedAt: at(10, 1, 0, 30) });
+  await addPayment(ctx, d2, { kind: 'pack', amount: 3000, status: 'approved', decidedAt: cairoAt(9, 30, 23, 30) });
+  await addPayment(ctx, d3, { kind: 'plan', amount: 20_000, status: 'approved', decidedAt: cairoAt(10, 1, 0, 30) });
   await addPayment(ctx, d3, { kind: 'plan', amount: 99_999, status: 'rejected', decidedAt: at(9, 14) });
   await addPayment(ctx, d1, { kind: 'plan', amount: 77_777, status: 'pending' });
   await addPayment(ctx, d4, { kind: 'plan', amount: 1111, status: 'approved', decidedAt: at(7, 20) });

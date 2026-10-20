@@ -20,8 +20,9 @@ import {
 import type { Db } from '../db/client.js';
 import { queryRows, selectBatch } from '../db/atomic.js';
 import { num } from '../db/sql.js';
-import { DAY_MS, utcMonthStart } from '../lib/billingMath.js';
-import { DEFAULT_TIMEZONE, WEEK_MS, WEEK_ORIGIN_MS, buildActivityGrid, weekIndex, weekStartDate } from '../lib/insightsTime.js';
+import { DAY_MS } from '../lib/billingMath.js';
+import { DEFAULT_TIMEZONE, buildActivityGrid, weekIndex, weekStartDate, weekStartMs } from '../lib/insightsTime.js';
+import { localMonthSql, reportMonth, reportMonthStart, weekSql } from '../lib/localTime.js';
 import { DEFAULT_TRIAL_CASES } from './settings.js';
 import { hasCreatedCaseSql, hasExportedSql, opportunityCountsSql, type OpportunityContext } from './insightOpportunities.js';
 import { shareFunnelSql, toShareFunnel } from './shareFunnel.js';
@@ -65,7 +66,7 @@ export async function readInsightSettings(db: Db): Promise<Pick<OpportunityConte
 
 const share = (part: number, whole: number): number | null => (whole > 0 ? Math.round((part / whole) * 10_000) / 10_000 : null);
 
-const monthKey = (ms: number): string => new Date(ms).toISOString().slice(0, 7);
+const monthKey = (ms: number): string => reportMonth(ms);
 
 /**
  * The funnel of the dentists who registered between `lo` and `hi` (both included): registered -> created a case -> exported -> paid
@@ -105,14 +106,14 @@ export async function getInsights(db: Db, now: number, range: InsightRange): Pro
   /** The previous period of the same length (feature adoption, the share funnel and the other period comparisons use it). */
   const prevSince = since - range * DAY_MS;
 
-  // Retention: the last RETENTION_WEEKS signup weeks (ISO weeks, UTC).
+  // Retention: the last RETENTION_WEEKS signup weeks (Monday-first weeks on Egypt's calendar).
   const currentWeek = weekIndex(now);
   const firstWeek = currentWeek - (RETENTION_WEEKS - 1);
-  const cohortStart = WEEK_ORIGIN_MS + firstWeek * WEEK_MS;
-  const week = (column: string) => sql.raw(`((${column} - ${WEEK_ORIGIN_MS}) / ${WEEK_MS})`);
+  const cohortStart = weekStartMs(firstWeek);
+  const week = (column: string) => weekSql(sql.raw(column), now);
 
-  // Revenue: the last REVENUE_MONTHS UTC months.
-  const revenueStart = utcMonthStart(now, -(REVENUE_MONTHS - 1));
+  // Revenue: the last REVENUE_MONTHS months on Egypt's calendar.
+  const revenueStart = reportMonthStart(now, -(REVENUE_MONTHS - 1));
 
   const dentist = sql`u.role = 'user'`;
   const [totals, funnel, cohortSizes, cohortActivity, revenue, specDentists, specCases, formats, features, hours, governorates, clinicTypes, devices, opportunities, shareNow, sharePrev, funnelPrev, activeRows, exportRows, sourceRows] = await selectBatch(db, [
@@ -130,8 +131,8 @@ export async function getInsights(db: Db, now: number, range: InsightRange): Pro
           select u.id as uid, ${week('u.last_login_at')} as aw from users u join c on c.id = u.id where u.last_login_at >= ${cohortStart} and u.last_login_at <= ${now}
         )
         select c.cw as cw, a.aw - c.cw as k, count(distinct c.id) as n from c join a on a.uid = c.id and a.aw >= c.cw group by 1, 2`,
-    // 4 revenue by UTC month and track
-    sql`select strftime('%Y-%m', r.decided_at / 1000, 'unixepoch') as m, r.kind as kind, coalesce(sum(r.amount), 0) as amount
+    // 4 revenue by month (Egypt's calendar) and track
+    sql`select ${localMonthSql(sql.raw('r.decided_at'), now)} as m, r.kind as kind, coalesce(sum(r.amount), 0) as amount
         from payment_requests r where r.status = 'approved' and r.decided_at >= ${revenueStart} and r.decided_at <= ${now} group by 1, 2`,
     // 5 specialties: dentists per main specialty
     sql`select u.main_specialty as s, count(*) as n from users u where ${dentist} and u.main_specialty is not null group by 1`,
@@ -230,7 +231,7 @@ export async function getInsights(db: Db, now: number, range: InsightRange): Pro
     byMonth.set(key, slot);
   }
   const months = Array.from({ length: REVENUE_MONTHS }, (_, i) => {
-    const month = monthKey(utcMonthStart(now, -(REVENUE_MONTHS - 1) + i));
+    const month = monthKey(reportMonthStart(now, -(REVENUE_MONTHS - 1) + i));
     const slot = byMonth.get(month) ?? { plan: 0, topup: 0, pack: 0 };
     return { month, ...slot, total: slot.plan + slot.topup + slot.pack };
   });

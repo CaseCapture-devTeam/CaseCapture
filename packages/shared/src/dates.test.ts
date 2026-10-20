@@ -18,6 +18,7 @@ import {
   startOfNextLocalDay,
   toDateInput,
   wallToUtc,
+  zoneChanges,
   zoneOffsetMs,
   zonedParts,
 } from './dates.js';
@@ -237,5 +238,21 @@ describe('printing an instant', () => {
   });
   it('Arabic with Western digits for files', () => {
     expect(formatInstant(t, 'ar', CAIRO, { day: 'numeric', month: 'long', year: 'numeric' }, true)).toMatch(/20/);
+  });
+});
+
+describe('zoneChanges', () => {
+  it('finds both Cairo clock changes of 2026 to the second', () => {
+    const { start, changes } = zoneChanges(CAIRO, Date.UTC(2026, 0, 1), Date.UTC(2027, 0, 1));
+    expect(start).toBe(2 * H);
+    expect(changes).toEqual([
+      { at: Date.UTC(2026, 3, 23, 22, 0, 0), offset: 3 * H },
+      { at: Date.UTC(2026, 9, 29, 21, 0, 0), offset: 2 * H },
+    ]);
+  });
+  it('Riyadh has none, New York has two, Auckland two', () => {
+    expect(zoneChanges('Asia/Riyadh', Date.UTC(2026, 0, 1), Date.UTC(2027, 0, 1)).changes).toEqual([]);
+    expect(zoneChanges('America/New_York', Date.UTC(2026, 0, 1), Date.UTC(2027, 0, 1)).changes).toHaveLength(2);
+    expect(zoneChanges('Pacific/Auckland', Date.UTC(2026, 0, 1), Date.UTC(2027, 0, 1)).changes).toHaveLength(2);
   });
 });

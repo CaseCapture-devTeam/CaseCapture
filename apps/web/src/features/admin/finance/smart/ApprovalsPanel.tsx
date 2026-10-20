@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Calendar, Check, Clock, Pencil, Undo2, X } from 'lucide-react';
 import {
-  DAY_MS,
+  DEFAULT_TIME_ZONE,
+  daysBetween,
+  localDay,
+  parseDateInput,
   earliestStart,
   firstDayAtOrAfter,
   type FinanceFactsPlan,
@@ -18,12 +21,13 @@ import { formatNumber } from '../../format';
 import { Section } from '../../ui/Section';
 import { Callout } from '../../ui/States';
 import { NoticePanel } from './NoticePanel';
-import { changeLine, defaultNoticeFor, egpRound, formatDayUtc, noticeContextOf, proposalTitle, valueText } from './text';
+import { changeLine, defaultNoticeFor, egpRound, formatDay, noticeContextOf, proposalTitle, startDayText, valueText } from './text';
 
 const BADGE = { proposed: 'warn', scheduled: 'warn', applied: 'ok', cancelled: 'neutral', rejected: 'neutral', undone: 'neutral' } as const;
 
-const isoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-const dayMs = (day: string): number => Date.parse(`${day}T00:00:00Z`);
+/** The day on Egypt's calendar (the prices are for Egypt): a change starts at 00:00 of the day the owner picks, there. */
+const isoDay = (ms: number): string => localDay(ms, DEFAULT_TIME_ZONE);
+const dayMs = (day: string): number => parseDateInput(day, DEFAULT_TIME_ZONE, 'start') ?? Number.NaN;
 
 /** How the step was done: you, another owner or the daily job. */
 function useWho() {
@@ -72,14 +76,14 @@ function ProposalEditor({ p, plans, now, onDone }: { p: FinanceProposalDto; plan
   const effect = p.effect;
   const noEstimate = t('console.finance.smart.approvals.cannotKnow');
   const signed = (n: number) => `${n >= 0 ? '+' : '−'}${egpRound(Math.abs(n), lang)}`;
-  const inDays = Math.max(0, Math.ceil((startMs - now) / DAY_MS));
+  const inDays = Math.max(0, daysBetween(now, startMs, DEFAULT_TIME_ZONE));
 
   const approve = async () => {
     setBusy('approve');
     setProblem(null);
     try {
       const saved = await adminApi.finance.approveProposal(p.id, { startsAt: startsLater ? new Date(startMs).toISOString() : null, noticeOn: noticeOn && startsLater, notice });
-      toast(saved.status === 'applied' ? t('console.finance.smart.approvals.startedToast') : t('console.finance.smart.approvals.approvedToast', { date: formatDayUtc(startMs, lang) }), { tone: 'ok' });
+      toast(saved.status === 'applied' ? t('console.finance.smart.approvals.startedToast') : t('console.finance.smart.approvals.approvedToast', { date: startDayText(startMs, lang) }), { tone: 'ok' });
       onDone();
     } catch (e) {
       setProblem(errorText(t, e));
@@ -106,7 +110,7 @@ function ProposalEditor({ p, plans, now, onDone }: { p: FinanceProposalDto; plan
     <div className="rounded-[var(--radius)] border border-line bg-surface p-4 sm:p-5" data-finance="proposal" data-proposal={p.id}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-[18px] font-bold tracking-[-0.01em] text-ink">{proposalTitle(t, lang, p, plans)}</h3>
-        <span className="text-[13px] text-ink-3">{t('console.finance.smart.approvals.proposedOn', { date: formatDayUtc(p.proposed.at, lang) })}</span>
+        <span className="text-[13px] text-ink-3">{t('console.finance.smart.approvals.proposedOn', { date: formatDay(p.proposed.at, lang) })}</span>
       </div>
       {p.reason && <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">{lang === 'ar' ? p.reason.ar : p.reason.en}</p>}
 
@@ -159,7 +163,7 @@ function ProposalEditor({ p, plans, now, onDone }: { p: FinanceProposalDto; plan
           <p className="mt-2 text-[12.5px] leading-snug text-ink-3">{rise ? t('console.finance.smart.approvals.ruleRise') : t('console.finance.smart.approvals.ruleCut')}</p>
           {tooEarly && (
             <p role="alert" className="mt-1 text-[12.5px] font-semibold text-danger">
-              {t('console.finance.smart.approvals.tooEarly', { date: formatDayUtc(dayMs(minDay), lang) })}
+              {t('console.finance.smart.approvals.tooEarly', { date: startDayText(dayMs(minDay), lang) })}
             </p>
           )}
         </div>
@@ -173,7 +177,7 @@ function ProposalEditor({ p, plans, now, onDone }: { p: FinanceProposalDto; plan
           on={noticeOn}
           onToggle={setNoticeOn}
           canShow={startsLater}
-          from={formatDayUtc(now, lang)}
+          from={formatDay(now, lang)}
         />
       </div>
 
@@ -205,7 +209,7 @@ function ScheduledItem({ p, plans, now, onDone }: { p: FinanceProposalDto; plans
   const [on, setOn] = useState(p.noticeOn);
   const [notice, setNotice] = useState<ProposalNotice>(() => p.notice ?? defaultNoticeFor(p, startMs, plans));
   const [busy, setBusy] = useState(false);
-  const inDays = Math.max(0, Math.ceil((startMs - now) / DAY_MS));
+  const inDays = Math.max(0, daysBetween(now, startMs, DEFAULT_TIME_ZONE));
 
   const cancel = async () => {
     const ok = await confirmDialog({
@@ -249,7 +253,7 @@ function ScheduledItem({ p, plans, now, onDone }: { p: FinanceProposalDto; plans
             {proposalTitle(t, lang, p, plans)}: {changeLine(t, lang, p)}
           </span>
           <span className="block text-[13px] text-ink-3">
-            {t('console.finance.smart.approvals.approvedLine', { date: formatDayUtc(p.decided?.at ?? p.proposed.at, lang), who: who(p.decided?.by ?? null), start: formatDayUtc(startMs, lang), inText: t('console.finance.smart.approvals.inDays', { count: inDays, n: formatNumber(inDays, lang) }) })}{' '}
+            {t('console.finance.smart.approvals.approvedLine', { date: formatDay(p.decided?.at ?? p.proposed.at, lang), who: who(p.decided?.by ?? null), start: startDayText(startMs, lang), inText: t('console.finance.smart.approvals.inDays', { count: inDays, n: formatNumber(inDays, lang) }) })}{' '}
             {p.noticeShowing ? t('console.finance.smart.approvals.noticeShowing') : t('console.finance.smart.approvals.noticeOff')}
           </span>
         </span>
@@ -263,7 +267,7 @@ function ScheduledItem({ p, plans, now, onDone }: { p: FinanceProposalDto; plans
       </div>
       {editing && (
         <div className="mt-3 border-t border-line pt-3">
-          <NoticePanel context={noticeContextOf(p, startMs, plans)} notice={notice} onChange={setNotice} on={on} onToggle={setOn} canShow from={formatDayUtc(p.decided?.at ?? now, lang)} />
+          <NoticePanel context={noticeContextOf(p, startMs, plans)} notice={notice} onChange={setNotice} on={on} onToggle={setOn} canShow from={formatDay(p.decided?.at ?? now, lang)} />
           <div className="mt-3 flex gap-2">
             <Button variant="primary" className="min-h-11" loading={busy} onClick={() => void saveNotice()}>
               {t('console.finance.smart.approvals.saveNotice')}
@@ -309,7 +313,7 @@ function AppliedItem({ p, plans, onDone }: { p: FinanceProposalDto; plans: reado
         <span className="block text-[14.5px] font-semibold text-ink">
           {proposalTitle(t, lang, p, plans)}: {changeLine(t, lang, p)}
         </span>
-        <span className="block text-[13px] text-ink-3">{t('console.finance.smart.approvals.appliedLine', { date: formatDayUtc(a.at, lang), who: who(a.by) })}</span>
+        <span className="block text-[13px] text-ink-3">{t('console.finance.smart.approvals.appliedLine', { date: formatDay(a.at, lang), who: who(a.by) })}</span>
       </span>
       <Badge tone="ok">{t('console.finance.smart.status.applied')}</Badge>
       <Button variant="secondary" className="min-h-11" loading={busy} icon={<Undo2 className="size-4" aria-hidden />} onClick={() => void undo()}>
@@ -409,7 +413,7 @@ export function ApprovalsPanel({
                     <span>
                       {proposalTitle(t, lang, p, plans)}: {changeLine(t, lang, p)}
                     </span>
-                    <span className="text-ink-3">{t('console.finance.smart.approvals.closedLine', { date: formatDayUtc((p.undone ?? p.cancelled ?? p.decided ?? p.proposed).at, lang), who: who((p.undone ?? p.cancelled ?? p.decided ?? p.proposed).by) })}</span>
+                    <span className="text-ink-3">{t('console.finance.smart.approvals.closedLine', { date: formatDay((p.undone ?? p.cancelled ?? p.decided ?? p.proposed).at, lang), who: who((p.undone ?? p.cancelled ?? p.decided ?? p.proposed).by) })}</span>
                   </li>
                 ))}
               </ul>

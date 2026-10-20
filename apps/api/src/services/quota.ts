@@ -1,9 +1,10 @@
+import { addCalendarDaysSql } from '../lib/localTime.js';
 import { sql, type SQL } from 'drizzle-orm';
 import { DEFAULT_CREDITS_SETTINGS, CASE_VIDEO_CLEAN_WALLET_CYCLE, CASE_VIDEO_WALLET_CYCLE, PATIENT_PAGE_WALLET_CYCLE, TEAM_CASE_WALLET_CYCLE, type ChargeReason, type CreditsSettings, type EngagementSettings } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { runAtomic, type BatchItem } from '../db/atomic.js';
 import { bonusCredits, quotaLedger, subscriptions } from '../db/schema.js';
-import { DAY_MS, planCasesCanRunOut } from '../lib/billingMath.js';
+import { planCasesCanRunOut } from '../lib/billingMath.js';
 import type { Entitlement } from './entitlement.js';
 import type { Usage } from './usage.js';
 import { emitNudge } from './live.js';
@@ -277,14 +278,13 @@ export function chargeVideoCleanStmts(db: Db, userId: string, input: { caseUuid:
 export function windowExpiryChargeStmts(db: Db, userId: string, input: { caseUuid: string; eventId: string; checkAt: number }, ctx: ChargeContext): BatchItem<'sqlite'>[] {
   const { ent, now, credits } = ctx;
   const periodStart = ent.isTrial ? sql`null` : sql`case when c.source = 'plan' then ${ent.periodStart} else null end`;
-  const windowMs = credits.freeWindowDays * DAY_MS;
   // With a queued renewal that may start (`startQueuedRenewal`), a deferred charge (`c.defer = 1`) writes nothing, exactly as in `chargeCaseStmts`.
   const deferrable = !!ctx.startQueuedRenewal && canStartQueuedRenewal(ent);
   const insert = sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, period_start, counted_at, overage, cycle, reason, charged, event_at)
     select ${crypto.randomUUID()}, ${userId}, ${input.caseUuid}, ${input.eventId}, c.source, ${periodStart}, ${now}, c.overage, l.cycle + 1, 'window_expired', c.charged, ${input.checkAt}
     from (select cycle, coalesce(event_at, counted_at) as t from quota_ledger where user_id = ${userId} and case_uuid = ${input.caseUuid} and kind = 'export' order by cycle desc limit 1) l,
       (${chargeChoiceSql(userId, ctx)}) c
-    where ${input.checkAt} > l.t + ${windowMs}${deferrable ? sql` and c.defer = 0` : sql``}
+    where ${input.checkAt} > ${addCalendarDaysSql(sql.raw('l.t'), credits.freeWindowDays, now)}${deferrable ? sql` and c.defer = 0` : sql``}
     on conflict (user_id, case_uuid, kind, cycle) do nothing`;
   return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now), ...levelGiftStmts(db, userId, input.eventId, now, ctx)];
 }

@@ -8,6 +8,7 @@ import {
   SHARE_FOLLOWS_MAX,
   SHARE_FOLLOW_ERROR,
   SHARE_IDLE_DAYS,
+  SHARE_SERVER_SLACK_DAYS,
   SHARE_TTL_RENEW_MS,
   SHARE_TTL_SECONDS,
   SHARE_UPDATE_NOTICE_HOURS,
@@ -72,11 +73,11 @@ export function newShareId(): string {
 }
 
 /**
- * The SQL condition "this link is alive at `now`": not stopped, and last opened (created, when never opened) less than 7 days ago. Never NULL (`created_at` is
+ * The SQL condition "this link is alive at `now`": not stopped, and last opened (created, when never opened) less than 7 days (plus a day of room, see SHARE_SERVER_SLACK_DAYS) ago. Never NULL (`created_at` is
  * required), which keeps `not (alive)` a reliable "dead" test.
  */
 export function aliveSql(now: number): SQL {
-  const since = now - SHARE_IDLE_DAYS * DAY_MS;
+  const since = now - (SHARE_IDLE_DAYS + SHARE_SERVER_SLACK_DAYS) * DAY_MS;
   return sql`(${shareLinks.revokedAt} is null and coalesce(${shareLinks.lastOpenedAt}, ${shareLinks.createdAt}) > ${since})`;
 }
 

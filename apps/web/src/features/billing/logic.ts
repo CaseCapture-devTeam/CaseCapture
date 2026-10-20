@@ -1,3 +1,4 @@
+import { dateText, dateTimeText } from '@/lib/dates';
 import {
   CASE_VIDEO_CLEAN_WALLET_CYCLE,
   CASE_VIDEO_WALLET_CYCLE,
@@ -71,12 +72,13 @@ export function parsePounds(text: string): number | null {
 
 export const pick = (text: LocalizedText | null | undefined, lang: string): string => (text ? (lang === 'ar' ? text.ar : text.en) || text.en : '');
 
+/** A date on the dentist's own calendar (their time zone, summer time included). A moment that is not real (0, missing) prints a dash, never "1 January 1970". */
 export function formatDate(iso: string | number, lang: string, withYear = true): string {
-  return new Date(iso).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) });
+  return dateText(iso, lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) }) || '–';
 }
 
 export function formatDateTime(iso: string | number, lang: string): string {
-  return new Date(iso).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return dateTimeText(iso, lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) || '–';
 }
 
 /** Does the plan have a yearly option? (The owner may leave the yearly price out.) */

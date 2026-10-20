@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { PATIENT_PAGE_ID_RE, PATIENT_PAGE_MAX_BYTES, PATIENT_PAGE_TTL_SECONDS } from '@casecapture/shared';
+import { PATIENT_PAGE_ID_RE, PATIENT_PAGE_MAX_BYTES, PATIENT_PAGE_TTL_SECONDS, patientPageEndsAt, patientPageStopsAt } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, makeUser, type TestUser } from '../test/adminHelpers.js';
 
@@ -63,7 +63,7 @@ const row = async (ctx: TestContext, id: string) => (await rows(ctx)).find((r) =
 const setCap = (ctx: TestContext, value: string) => ctx.db.run(sql`insert into app_settings (key, value) values ('patient_pages_max', ${value}) on conflict (key) do update set value = excluded.value`);
 
 describe('POST /v1/patient-pages', () => {
-  it('stores the exact bytes under a random key with the 91-day store expiry and answers the new page', async () => {
+  it('stores the exact bytes under a random key with the 92-day store expiry and answers the new page', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     const u = await dentist(ctx);
     const bytes = Uint8Array.from({ length: 300 }, (_, i) => (i * 7) % 256);
@@ -72,7 +72,7 @@ describe('POST /v1/patient-pages', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     const { page } = await json(res);
     expect(page.id).toMatch(PATIENT_PAGE_ID_RE);
-    expect(page).toEqual({ id: page.id, createdAt: ctx.now(), updatedAt: ctx.now(), endsAt: ctx.now() + 90 * DAY, size: 300, openCount: 0, lastOpenedAt: null, alive: true });
+    expect(page).toEqual({ id: page.id, createdAt: ctx.now(), updatedAt: ctx.now(), endsAt: patientPageEndsAt(ctx.now()), size: 300, openCount: 0, lastOpenedAt: null, alive: true });
 
     const stored = await row(ctx, page.id);
     expect(stored).toMatchObject({ user_id: u.id, size: 300, created_at: ctx.now(), updated_at: ctx.now(), revoked_at: null, open_count: 0, last_opened_at: null });
@@ -81,7 +81,7 @@ describe('POST /v1/patient-pages', () => {
     expect(ctx.storage.files.size).toBe(1);
     const file = ctx.storage.files.get(key)!;
     expect([...file.bytes]).toEqual([...bytes]);
-    expect(file.ttlSeconds).toBe(91 * 86400);
+    expect(file.ttlSeconds).toBe(92 * 86400);
     expect(file.ttlSeconds).toBe(PATIENT_PAGE_TTL_SECONDS);
     expect(file.mime).toBe('application/octet-stream');
   });
@@ -242,7 +242,7 @@ describe('PUT /v1/patient-pages/:id', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     const body = await json(res);
-    expect(body.page).toEqual({ id: page.id, createdAt: page.createdAt, updatedAt: ctx.now(), endsAt: ctx.now() + 90 * DAY, size: 250, openCount: 2, lastOpenedAt: page.createdAt, alive: true });
+    expect(body.page).toEqual({ id: page.id, createdAt: page.createdAt, updatedAt: ctx.now(), endsAt: patientPageEndsAt(ctx.now()), size: 250, openCount: 2, lastOpenedAt: page.createdAt, alive: true });
 
     const stored = (await row(ctx, page.id))!;
     expect(stored).toMatchObject({ size: 250, created_at: page.createdAt, updated_at: ctx.now(), open_count: 2, revoked_at: null });
@@ -252,7 +252,7 @@ describe('PUT /v1/patient-pages/:id', () => {
     expect(ctx.storage.files.has(oldKey)).toBe(false);
     const file = ctx.storage.files.get(newKey)!;
     expect([...file.bytes]).toEqual([...next]);
-    expect(file.ttlSeconds).toBe(91 * 86400);
+    expect(file.ttlSeconds).toBe(92 * 86400);
     expect((await rows(ctx)).length).toBe(1);
 
     const served = await open(ctx, page.id, '198.51.100.3');
@@ -308,7 +308,7 @@ describe('PUT /v1/patient-pages/:id', () => {
     ctx.advance(80 * DAY);
     const updated = await put(ctx, u.token, page.id, bytesOf(32));
     expect(updated.status).toBe(200);
-    expect((await json(updated)).page.endsAt).toBe(ctx.now() + 90 * DAY);
+    expect((await json(updated)).page.endsAt).toBe(patientPageEndsAt(ctx.now()));
     ctx.advance(89 * DAY); // day 169 of the page, 89 days after the update
     expect((await open(ctx, page.id, '198.51.100.1')).status).toBe(200);
     expect((await json(await list(ctx, u.token))).items.map((p: { id: string }) => p.id)).toEqual([page.id]);
@@ -371,7 +371,7 @@ describe('GET /v1/patient-pages and DELETE /v1/patient-pages/:id', () => {
     ctx.advance(HOUR);
     await open(ctx, page.id, '198.51.100.2');
     const { items } = await json(await list(ctx, u.token));
-    expect(items[0]).toMatchObject({ id: page.id, openCount: 2, lastOpenedAt: page.createdAt + 3 * HOUR, updatedAt: page.createdAt, endsAt: page.createdAt + 90 * DAY });
+    expect(items[0]).toMatchObject({ id: page.id, openCount: 2, lastOpenedAt: page.createdAt + 3 * HOUR, updatedAt: page.createdAt, endsAt: patientPageEndsAt(page.createdAt) });
   });
 
   it('stopping ends the page at once and removes its bytes; a second stop, a stranger and an unknown id answer 200 without effect; a malformed id is 404', async () => {
@@ -507,13 +507,32 @@ describe('GET /v1/public/patient-page/:id', () => {
     expect((await row(ctx, id))!.revoked_at).not.toBeNull();
   });
 
-  it('dies exactly 90 days after the last update', async () => {
+  it('is alive for the 90 days it promises plus a day of room, and dead after that (never earlier than the date the dentist read)', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     const u = await dentist(ctx);
     const { id } = await create(ctx, u);
-    ctx.advance(90 * DAY - 1);
+    ctx.advance(90 * DAY + HOUR); // past 90 x 24 h: the end a dentist in a country that put its clocks back reads (calendar days) is up to an hour later
     expect((await open(ctx, id, '198.51.100.1')).status).toBe(200);
+    ctx.advance(DAY - HOUR - 1);
+    expect((await open(ctx, id, '198.51.100.2')).status).toBe(200);
     ctx.advance(1);
+    expect((await open(ctx, id, '198.51.100.3')).status).toBe(404);
+  });
+
+  it('THE OCTOBER BUG: updated 20 Oct 00:35 in Cairo, the page shows 18 Jan 2027 and the server keeps it alive at least until then', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await dentist(ctx);
+    const { id } = await create(ctx, u);
+    const bug = Date.UTC(2026, 9, 19, 21, 35); // 20 Oct 2026 00:35 in Cairo (UTC+3 still)
+    await ctx.db.run(sql`update patient_pages set updated_at = ${bug} where id = ${id}`);
+    const shown = patientPageEndsAt(bug);
+    expect(new Date(shown).toISOString()).toBe('2027-01-17T22:35:00.000Z'); // 18 Jan 2027 00:35 in Cairo (UTC+2)
+    const real = patientPageStopsAt(bug);
+    expect(real).toBeGreaterThanOrEqual(shown);
+    // the server is still serving right before `shown`, and dead after `real`
+    ctx.setNow(shown - 1);
+    expect((await open(ctx, id, '198.51.100.1')).status).toBe(200);
+    ctx.setNow(real);
     expect((await open(ctx, id, '198.51.100.2')).status).toBe(404);
   });
 

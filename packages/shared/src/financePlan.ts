@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_TIME_ZONE, formatInstant, localDay, startOfLocalDay, startOfNextLocalDay, zonedParts } from './dates.js';
 import { FINANCE_CURRENCIES, isFinanceDate } from './finance.js';
 
 /**
@@ -293,11 +294,12 @@ export function startProblem(direction: ProposalDirection, startsAt: number, now
   return null;
 }
 
-/** The first whole UTC day that is not before `ms` (the picker's smallest date), as `YYYY-MM-DD`. */
-export function firstDayAtOrAfter(ms: number): string {
-  const d = new Date(ms);
-  const midnight = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-  return new Date(midnight === ms ? midnight : midnight + DAY_MS).toISOString().slice(0, 10);
+/**
+ * The first whole day (in Egypt, the country the prices are for, with its summer time) that is not before `ms`: the picker's smallest date, as `YYYY-MM-DD`.
+ * A change starts at 00:00 of that day in Egypt, so "from 5 Nov" in the notice is true to the minute for the dentists it is written for.
+ */
+export function firstDayAtOrAfter(ms: number, tz: string = DEFAULT_TIME_ZONE): string {
+  return localDay(startOfLocalDay(ms, tz) === ms ? ms : startOfNextLocalDay(ms, tz), tz);
 }
 
 // ---------------------------------------------------------------- the estimate
@@ -346,8 +348,8 @@ export function estimateEffect(kind: ProposalKind, before: ProposalValue, after:
 
 // ---------------------------------------------------------------- the notice dentists read
 
-const dateText = (ms: number, lang: 'en' | 'ar'): string =>
-  new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(ms));
+/** A day in the notice, in Egypt's calendar (the notice is written for the dentists the prices are for). */
+const dateText = (ms: number, lang: 'en' | 'ar'): string => formatInstant(ms, lang, DEFAULT_TIME_ZONE, { day: 'numeric', month: 'long', year: 'numeric' });
 
 const numText = (n: number, lang: 'en' | 'ar'): string =>
   new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 2 }).format(n);
@@ -461,7 +463,7 @@ export function noticeChecks(c: NoticeContext, notice: ProposalNotice): NoticeCh
   const en = `${notice.titleEn} ${notice.bodyEn}`;
   const ar = `${notice.titleAr} ${notice.bodyAr}`;
   const says = (reEn: RegExp, reAr: RegExp) => reEn.test(en) || reAr.test(ar);
-  const startDay = new Date(c.startsAt).getUTCDate();
+  const startDay = zonedParts(c.startsAt, DEFAULT_TIME_ZONE).day;
   const monthEn = dateText(c.startsAt, 'en').split(' ')[1]!.slice(0, 3).toLowerCase();
   const monthAr = dateText(c.startsAt, 'ar').split(' ')[1] ?? '';
   // the day must be written in BOTH languages (a dentist reads the one of their screen)

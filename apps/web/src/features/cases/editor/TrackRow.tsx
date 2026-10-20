@@ -1,3 +1,4 @@
+import { isRealTime } from '@casecapture/shared';
 import type { ReactNode } from 'react';
 import { useEditor } from '@/app/stores';
 import { toast } from '@/ui/overlays';
@@ -97,7 +98,7 @@ export function DoneDate({ stageId, text, at, label }: { stageId: string; text: 
       </span>
       <input
         type="date"
-        value={at ? toDateInput(at) : ''}
+        value={isRealTime(at) ? toDateInput(at) : ''}
         aria-label={t('journey.doneDateLabel', { step: say(text) })}
         onChange={(e) => changeDoneDate(stageId, text, e.target.value)}
         onClick={(e) => {
@@ -186,7 +187,7 @@ export function trackChipAction(kit: TrackRowKit, resolve: ResolveRow): (v: Chip
       <>
         {step.status === 'done' ? (
           <span data-row-date className="max-sm:order-1 max-sm:basis-full max-sm:ps-11 sm:contents">
-            <DoneDate text={v.text} at={step.doneAt} stageId={r.stageId} label={step.doneAt ? kit.fmt.format(new Date(step.doneAt)) : t('cycle.rowDone')} />
+            <DoneDate text={v.text} at={step.doneAt} stageId={r.stageId} label={isRealTime(step.doneAt) ? kit.fmt.format(new Date(step.doneAt)) : t('cycle.rowDone')} />
           </span>
         ) : word ? (
           <span data-row-word className={cx('shrink-0 text-[12.5px] font-bold max-sm:order-1 max-sm:basis-full max-sm:ps-[3.25rem] sm:me-3', step.status === 'skipped' ? 'text-ink-3' : 'text-accent-text')}>
