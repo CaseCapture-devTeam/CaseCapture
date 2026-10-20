@@ -1,3 +1,5 @@
+import { localDay } from '@casecapture/shared';
+import { userTimeZone } from '@/lib/dates';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { HostingPrices } from '@casecapture/shared';
@@ -34,7 +36,7 @@ export function PricesDialog({ open, prices, onClose, onSaved }: { open: boolean
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    const result = draftToPrices(draft, new Date().toISOString().slice(0, 10));
+    const result = draftToPrices(draft, localDay(Date.now(), userTimeZone()));
     setInvalid(result.invalid);
     if (!result.prices) {
       requestAnimationFrame(() => first.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus());

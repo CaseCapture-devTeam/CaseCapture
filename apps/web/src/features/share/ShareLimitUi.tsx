@@ -1,3 +1,4 @@
+import { dateText } from '@/lib/dates';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Crown, Plus, RefreshCw, TriangleAlert, Trash2 } from 'lucide-react';
@@ -91,7 +92,7 @@ export function LimitMeter({ limits }: { limits: ShareLimits }) {
   );
 }
 
-const dayMonth = (lang: string, ms: number): string => new Date(ms).toLocaleDateString(lang, { day: 'numeric', month: 'short' });
+const dayMonth = (lang: string, ms: number): string => dateText(ms, lang, { day: 'numeric', month: 'short' }) || '–';
 
 /** "Extra · ends 18 Nov · Renew": the mark of a link that rides on a paid extra. */
 export function ExtraTag({ endsAt, onRenew, renewing, lang }: { endsAt: number; onRenew?: () => void; renewing?: boolean; lang: string }) {

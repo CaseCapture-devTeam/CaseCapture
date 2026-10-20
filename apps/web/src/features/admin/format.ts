@@ -3,6 +3,7 @@
 /* ------------------------------ money ------------------------------ */
 
 // Money, number and percent text (and the change between two periods) are written by the shared package, so the weekly e-mail prints the same text.
+import { dateText, dateTimeText, timeText } from '@/lib/dates';
 export { formatEgp, formatNumber, formatPercent, percentChange } from '@casecapture/shared';
 
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
@@ -35,11 +36,12 @@ export function piastersToEgp(piasters: number): string {
 
 const locale = (lang: string) => (lang === 'ar' ? 'ar-EG' : 'en-GB');
 
-export const formatDay = (iso: string | number, lang: string): string => new Date(iso).toLocaleDateString(locale(lang), { day: 'numeric', month: 'short', year: 'numeric' });
-export const formatShortDay = (iso: string | number, lang: string): string => new Date(iso).toLocaleDateString(locale(lang), { day: 'numeric', month: 'short' });
-export const formatTime = (iso: string | number, lang: string): string => new Date(iso).toLocaleTimeString(locale(lang), { hour: '2-digit', minute: '2-digit' });
+/** The console prints moments on the owner's own calendar (the device's time zone, summer time included). A moment that is not real (0, missing, invalid) prints a dash. */
+export const formatDay = (iso: string | number, lang: string): string => dateText(iso, locale(lang), { day: 'numeric', month: 'short', year: 'numeric' }) || '—';
+export const formatShortDay = (iso: string | number, lang: string): string => dateText(iso, locale(lang), { day: 'numeric', month: 'short' }) || '—';
+export const formatTime = (iso: string | number, lang: string): string => timeText(iso, locale(lang), { hour: '2-digit', minute: '2-digit' }) || '—';
 export const formatStamp = (iso: string | number, lang: string): string =>
-  new Date(iso).toLocaleString(locale(lang), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  dateTimeText(iso, locale(lang), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) || '—';
 
 /** "YYYY-MM-DD" in the viewer's own calendar day (used to group a timeline by day). */
 export function dayKey(iso: string | number): string {

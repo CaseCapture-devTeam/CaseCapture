@@ -1,3 +1,5 @@
+import { isRealTime } from '@casecapture/shared';
+import { dateText } from '@/lib/dates';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -31,7 +33,7 @@ export function QuotaDialog() {
   const canBuyPack = reason === 'limit_reached' && !!pack;
   const yearly = q?.period === 'year';
   const title = reason === 'trial_exhausted' ? t('quota.trialTitle', { count: q?.trialLimit ?? 0 }) : t(yearly ? 'quota.limitTitleYear' : 'quota.limitTitle');
-  const renews = q && q.periodEnd > 0 ? new Date(q.periodEnd).toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) : null;
+  const renews = q && isRealTime(q.periodEnd) ? dateText(q.periodEnd, undefined, { day: 'numeric', month: 'long' }) : null;
   const intro =
     reason === 'trial_exhausted'
       ? t('quota.trialBody', { count: q?.trialLimit ?? 0 })

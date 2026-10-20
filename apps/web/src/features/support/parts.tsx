@@ -1,3 +1,4 @@
+import { timeText } from '@/lib/dates';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertCircle, Bot, ChevronDown, RotateCw } from 'lucide-react';
@@ -73,7 +74,7 @@ export function QuickChips({ options, onPick, disabled }: { options: QuickOption
   );
 }
 
-const timeOf = (iso: string, lang: string) => new Date(iso).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' });
+const timeOf = (iso: string, lang: string) => timeText(iso, lang);
 
 function Bubble({
   m,

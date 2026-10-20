@@ -1,3 +1,5 @@
+import { DEFAULT_TIME_ZONE, addCalendarMonths, zonedParts } from '@casecapture/shared';
+
 export interface Period {
   /** ms epoch, inclusive. */
   start: number;
@@ -5,15 +7,12 @@ export interface Period {
   end: number;
 }
 
-/** The instant `k` calendar months after `start` (UTC), clamping the day to the target month's length (Jan 31 + 1 month = Feb 28/29). */
-export function addMonthsClamped(start: number, k: number): number {
-  const d = new Date(start);
-  const total = d.getUTCFullYear() * 12 + d.getUTCMonth() + k;
-  const year = Math.floor(total / 12);
-  const month = total - year * 12;
-  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
-  const day = Math.min(d.getUTCDate(), daysInMonth);
-  return Date.UTC(year, month, day, d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds());
+/**
+ * The instant `k` calendar months after `start`, at the same clock time on Egypt's calendar (summer time included), clamping the day to the target month's length
+ * (Jan 31 + 1 month = Feb 28/29). A subscription bought at 00:35 on the 20th renews at 00:35 on the 20th, also when the clocks changed in between.
+ */
+export function addMonthsClamped(start: number, k: number, tz: string = DEFAULT_TIME_ZONE): number {
+  return addCalendarMonths(start, k, tz);
 }
 
 /**
@@ -22,16 +21,15 @@ export function addMonthsClamped(start: number, k: number): number {
  * start (so a Jan 31 start gives Feb 28, then Mar 31 - not Mar 28). Before `start`, the
  * first window is returned.
  */
-export function monthlyPeriod(start: number, now: number): Period {
-  const s = new Date(start);
-  const n = new Date(now);
-  let k = (n.getUTCFullYear() - s.getUTCFullYear()) * 12 + (n.getUTCMonth() - s.getUTCMonth());
+export function monthlyPeriod(start: number, now: number, tz: string = DEFAULT_TIME_ZONE): Period {
+  const s = zonedParts(start, tz);
+  const n = zonedParts(now, tz);
+  let k = (n.year - s.year) * 12 + (n.month - s.month);
   if (k < 0) k = 0;
-  while (k > 0 && addMonthsClamped(start, k) > now) k -= 1;
-  while (addMonthsClamped(start, k + 1) <= now) k += 1;
-  return { start: addMonthsClamped(start, k), end: addMonthsClamped(start, k + 1) };
+  while (k > 0 && addMonthsClamped(start, k, tz) > now) k -= 1;
+  while (addMonthsClamped(start, k + 1, tz) <= now) k += 1;
+  return { start: addMonthsClamped(start, k, tz), end: addMonthsClamped(start, k + 1, tz) };
 }
-
 /** The part of a subscription the allowance depends on (dates as `Date` or ms epoch). */
 export interface AllowanceSub {
   startsAt: Date | number;

@@ -1,5 +1,6 @@
+import { userTimeZone } from '@/lib/dates';
 import { describe, expect, it } from 'vitest';
-import { creditsOf, nextChargeSource, rewardWeek, type LevelInfo, type LicenceClaims, type LicenceRewards } from '@casecapture/shared';
+import { creditsOf, nextChargeSource, rewardWeek, rewardWeekStart, type LevelInfo, type LicenceClaims, type LicenceRewards } from '@casecapture/shared';
 import { standingFromLicence } from '@/features/billing/logic';
 import { effectiveWalletBalance } from '@/features/sync/wallet';
 import { EXPORT_MILESTONES } from '@/features/engagement/celebrate';
@@ -437,7 +438,7 @@ describe('what the "Your case balance" pop-up reads from the plan source', () =>
 });
 
 /** A licence card's rewards block, signed in the reward week of NOW unless said otherwise. */
-const WEEK = rewardWeek(NOW);
+const WEEK = rewardWeek(NOW, userTimeZone());
 interface RewardsOver {
   weekly?: Partial<LicenceRewards['weekly']>;
   streak?: Partial<LicenceRewards['streak']>;
@@ -503,9 +504,9 @@ describe('the weekly goal and the streak from the licence card', () => {
       expect(run({ plan, rewards: alive }).model.streak).toMatchObject({ weeks: 2 });
     });
 
-    it('weekView reads the week from the clock, edge to edge (Friday 22:00 UTC starts the new week)', () => {
+    it('weekView reads the week from the clock, edge to edge (Saturday 00:00 on the dentist clock starts the new week)', () => {
       const r = rewardsOf({ weekly: { cases: 2 }, streak: { weeks: 1, lastWeek: WEEK } });
-      const start = (WEEK + 1) * 604_800_000 - 439_200_000;
+      const start = rewardWeekStart(WEEK + 1, userTimeZone());
       expect(weekView(r, start - 1)).toMatchObject({ cases: 2, doneThisWeek: true });
       expect(weekView(r, start)).toMatchObject({ cases: 0, doneThisWeek: false, weeks: 1 });
     });

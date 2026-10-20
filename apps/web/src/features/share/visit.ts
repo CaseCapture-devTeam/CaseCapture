@@ -161,10 +161,10 @@ const DOCTOR_MAX = 80;
 const escAttr = (x: string): string => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const unescAttr = (x: string): string => x.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 
-/** The meta tag for a doctor's name, or '' when there is none. */
-export function doctorMeta(name: string): string {
+/** The meta tag for a doctor's name (`lang` 'ar': the Arabic form of it, for a page that exists in both languages), or '' when there is none. */
+export function doctorMeta(name: string, lang?: 'ar'): string {
   const n = name.replace(/\s+/g, ' ').trim().slice(0, DOCTOR_MAX);
-  return n ? `<meta name="${DOCTOR_META}" content="${escAttr(n)}">` : '';
+  return n ? `<meta name="${DOCTOR_META}${lang === 'ar' ? '-ar' : ''}" content="${escAttr(n)}">` : '';
 }
 
 /**
@@ -173,12 +173,14 @@ export function doctorMeta(name: string): string {
  */
 export const TITLE_META = 'cc-title';
 const TITLE_MAX = 80;
-export function titleMeta(title: string): string {
+export function titleMeta(title: string, lang?: 'ar'): string {
   const n = title.replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX);
-  return n ? `<meta name="${TITLE_META}" content="${escAttr(n)}">` : '';
+  return n ? `<meta name="${TITLE_META}${lang === 'ar' ? '-ar' : ''}" content="${escAttr(n)}">` : '';
 }
-export function titleFromHtml(html: string): string {
-  const m = /<meta\s+name="cc-title"\s+content="([^"]*)"/i.exec(html.slice(0, 3000));
+/** The case's short title in the language asked for (the Arabic form when the page has one), else the main one. */
+export function titleFromHtml(html: string, lang: 'en' | 'ar' = 'en'): string {
+  const head = html.slice(0, 3000);
+  const m = (lang === 'ar' ? /<meta\s+name="cc-title-ar"\s+content="([^"]*)"/i.exec(head) : null) ?? /<meta\s+name="cc-title"\s+content="([^"]*)"/i.exec(head);
   return m ? unescAttr(m[1]!).trim().slice(0, TITLE_MAX) : '';
 }
 
@@ -242,8 +244,9 @@ export function clinicFromHtml(html: string): ClinicMeta | null {
 }
 
 /** The doctor's name the decrypted page carries (as the page prints it, e.g. "Dr. Sara Hassan"), or '' when it carries none. */
-export function doctorFromHtml(html: string): string {
-  const m = /<meta\s+name="cc-doctor"\s+content="([^"]*)"/i.exec(html.slice(0, 3000));
+export function doctorFromHtml(html: string, lang: 'en' | 'ar' = 'en'): string {
+  const head = html.slice(0, 3000);
+  const m = (lang === 'ar' ? /<meta\s+name="cc-doctor-ar"\s+content="([^"]*)"/i.exec(head) : null) ?? /<meta\s+name="cc-doctor"\s+content="([^"]*)"/i.exec(head);
   return m ? unescAttr(m[1]!).trim().slice(0, DOCTOR_MAX) : '';
 }
 

@@ -1,3 +1,4 @@
+import { movedEnd } from '../lib/billingMath.js';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { guard, guardExists, selectBatch, type BatchItem } from '../db/atomic.js';
@@ -73,8 +74,7 @@ export async function startQueuedNow(
 
   const startMs = Math.max(now, newest + 1);
   const at = new Date(startMs);
-  const nextLength = next.sub.endsAt.getTime() - next.sub.startsAt.getTime();
-  const nextEnd = startMs + nextLength;
+  const nextEnd = movedEnd(next.sub.startsAt.getTime(), next.sub.endsAt.getTime(), startMs);
 
   const items: BatchItem<'sqlite'>[] = [
     // The dentist's subscriptions are exactly as we read them (nobody approved, cancelled, extended or started anything since).
@@ -109,9 +109,9 @@ export async function startQueuedNow(
   // Renewals that were waiting behind it keep their length and now follow it.
   let cursor = nextEnd;
   for (const q of behind) {
-    const length = q.sub.endsAt.getTime() - q.sub.startsAt.getTime();
-    items.push(db.update(subscriptions).set({ startsAt: new Date(cursor), endsAt: new Date(cursor + length), updatedAt: at }).where(eq(subscriptions.id, q.sub.id)));
-    cursor += length;
+    const end = movedEnd(q.sub.startsAt.getTime(), q.sub.endsAt.getTime(), cursor);
+    items.push(db.update(subscriptions).set({ startsAt: new Date(cursor), endsAt: new Date(end), updatedAt: at }).where(eq(subscriptions.id, q.sub.id)));
+    cursor = end;
   }
   items.push(
     auditStmt(

@@ -3,7 +3,6 @@ import { and, eq, like, sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_ENGAGEMENT_SETTINGS,
-  REWARD_WEEK_MS,
   licenceRewardsSchema,
   rewardWeek,
   rewardWeekIso,
@@ -49,22 +48,28 @@ const countedEvent = () => ({ id: randomUUID(), type: 'case_counted', at: Date.n
 const syncBody = (events: unknown[], deviceId = randomUUID()) => ({ deviceId, events });
 
 describe('the reward week in SQL', () => {
-  it('gives exactly what the shared formula gives, also around the Friday 22:00 UTC edge', async () => {
+  it("gives exactly what the shared formula gives around every Saturday midnight of 2026 (both Cairo clock changes included), in four zones", async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
-    const edge = rewardWeekStart(rewardWeek(Date.UTC(2026, 5, 5, 12))); // a Saturday 00:00 at UTC+2 = Friday 22:00 UTC
-    expect(new Date(edge).toISOString()).toMatch(/T22:00:00\.000Z$/);
-    expect(new Date(edge).getUTCDay()).toBe(5);
-    const samples = [0, 1, edge - 1, edge, edge + 1, edge + REWARD_WEEK_MS - 1, edge + REWARD_WEEK_MS, Date.UTC(2026, 0, 1), Date.UTC(2030, 11, 31, 23, 59, 59, 999)];
-    for (let i = 0; i < 40; i++) samples.push(Math.floor(Math.random() * 2e12));
-    for (const ms of samples) {
-      const [row] = await ctx.db.all<{ w: number }>(sql`select ${rewardWeekSql(sql.raw(String(ms)))} as w`);
-      expect(Number(row!.w), String(ms)).toBe(rewardWeek(ms));
+    const now = Date.UTC(2026, 10, 15, 12);
+    const samples: number[] = [Date.UTC(2026, 0, 1), Date.UTC(2026, 11, 31, 23, 59, 59, 999)];
+    // every Saturday midnight of 2026 (in Cairo): a millisecond before, at, after
+    for (let week = rewardWeek(Date.UTC(2026, 0, 1)); week < rewardWeek(Date.UTC(2027, 0, 1)); week += 1) {
+      const edge = rewardWeekStart(week);
+      samples.push(edge - 1, edge, edge + 1);
+    }
+    for (const tz of ['Africa/Cairo', 'Asia/Riyadh', 'America/New_York', 'Pacific/Auckland']) {
+      for (const ms of samples) {
+        const [row] = await ctx.db.all<{ w: number }>(sql`select ${rewardWeekSql(sql.raw(String(ms)), now, tz)} as w`);
+        expect(Number(row!.w), `${tz} ${new Date(ms).toISOString()}`).toBe(rewardWeek(ms, tz));
+      }
     }
     // And through a real column, with a bound value (the way the ledger rows are read).
     const dentist = await makeUser(ctx, 'user');
+    const edge = rewardWeekStart(rewardWeek(Date.UTC(2026, 5, 5, 12))); // a Saturday 00:00 in Cairo summer time = Friday 21:00 UTC
+    expect(new Date(edge).toISOString()).toMatch(/T21:00:00.000Z$/);
     await ctx.db.insert(quotaLedger).values({ userId: dentist.id, caseUuid: 'a', eventId: 'a', source: 'wallet', countedAt: new Date(edge - 1) });
     await ctx.db.insert(quotaLedger).values({ userId: dentist.id, caseUuid: 'b', eventId: 'b', source: 'wallet', countedAt: new Date(edge) });
-    const rows = await ctx.db.all<{ w: number }>(sql`select ${rewardWeekSql(sql.raw('counted_at'))} as w from quota_ledger order by counted_at`);
+    const rows = await ctx.db.all<{ w: number }>(sql`select ${rewardWeekSql(sql.raw('counted_at'), now)} as w from quota_ledger order by counted_at`);
     expect(rows.map((r) => Number(r.w))).toEqual([rewardWeek(edge) - 1, rewardWeek(edge)]);
     await ctx.close();
   });

@@ -1,3 +1,4 @@
+import { isRealTime, localDay } from '@casecapture/shared';
 import type { MailMessage } from './mailer.js';
 
 /** Escape user-supplied text before it goes into an HTML email. */
@@ -9,8 +10,10 @@ export function formatEgp(piasters: number): string {
   return `${(piasters / 100).toFixed(2)} EGP`;
 }
 
-function formatDate(iso: string | null): string {
-  return iso ? iso.slice(0, 10) : '-';
+/** A day in the e-mail (`YYYY-MM-DD`) as the DENTIST'S calendar shows it (their own time zone, summer time included), not the UTC date of the stored instant. */
+function formatDate(iso: string | null, timeZone?: string): string {
+  const ms = iso ? Date.parse(iso) : Number.NaN;
+  return isRealTime(ms) ? localDay(ms, timeZone) : '-';
 }
 
 type Body = Pick<MailMessage, 'subject' | 'text' | 'html'>;
@@ -31,6 +34,8 @@ export interface RequestEmailInfo {
   nameEn: string;
   nameAr: string;
   billing: 'monthly' | 'yearly' | null;
+  /** The dentist's time zone: the dates in the e-mail are the days it shows (Africa/Cairo when unknown). */
+  timeZone?: string;
 }
 
 const BILLING_AR = { monthly: 'شهري', yearly: 'سنوي' } as const;
@@ -91,11 +96,11 @@ export function userApprovedEmail(
     const pool = info.poolCases ?? null;
     if (info.scheduled) {
       if (info.startsWhenUsedUp) {
-        en.push(`It starts on ${formatDate(info.startsAt)} when your current plan ends, or as soon as the cases of your current plan are used up if that comes first. It runs for the full period from the day it starts.`);
-        ar.push(`تبدأ في ${formatDate(info.startsAt)} عند انتهاء باقتك الحالية، أو فور استخدام كل حالات باقتك الحالية إن حدث ذلك أولاً. وتستمر طوال مدتها الكاملة من يوم بدايتها.`);
+        en.push(`It starts on ${formatDate(info.startsAt, info.timeZone)} when your current plan ends, or as soon as the cases of your current plan are used up if that comes first. It runs for the full period from the day it starts.`);
+        ar.push(`تبدأ في ${formatDate(info.startsAt, info.timeZone)} عند انتهاء باقتك الحالية، أو فور استخدام كل حالات باقتك الحالية إن حدث ذلك أولاً. وتستمر طوال مدتها الكاملة من يوم بدايتها.`);
       } else {
-        en.push(`It starts on ${formatDate(info.startsAt)} when your current plan ends, and runs until ${formatDate(info.endsAt)}.`);
-        ar.push(`تبدأ في ${formatDate(info.startsAt)} عند انتهاء باقتك الحالية، وتستمر حتى ${formatDate(info.endsAt)}.`);
+        en.push(`It starts on ${formatDate(info.startsAt, info.timeZone)} when your current plan ends, and runs until ${formatDate(info.endsAt, info.timeZone)}.`);
+        ar.push(`تبدأ في ${formatDate(info.startsAt, info.timeZone)} عند انتهاء باقتك الحالية، وتستمر حتى ${formatDate(info.endsAt, info.timeZone)}.`);
       }
       if (pool !== null) {
         en.push(`It gives ${enCases(pool)} for the whole year, to use any time. Unused cases end with the year.`);
@@ -104,26 +109,26 @@ export function userApprovedEmail(
     } else if (info.renewedEarly) {
       const cases = info.monthlyCases;
       if (pool !== null) {
-        en.push(`It is active now with ${enCases(pool)} for the whole year, to use any time until ${formatDate(info.endsAt)}. Unused cases end with the year.`);
-        ar.push(`الباقة فعّالة الآن بـ ${arCases(pool)} للسنة كلها، تستخدمها في أي وقت حتى ${formatDate(info.endsAt)}. والحالات غير المستخدمة تنتهي مع نهاية السنة.`);
+        en.push(`It is active now with ${enCases(pool)} for the whole year, to use any time until ${formatDate(info.endsAt, info.timeZone)}. Unused cases end with the year.`);
+        ar.push(`الباقة فعّالة الآن بـ ${arCases(pool)} للسنة كلها، تستخدمها في أي وقت حتى ${formatDate(info.endsAt, info.timeZone)}. والحالات غير المستخدمة تنتهي مع نهاية السنة.`);
         en.push(info.replacedPool ? 'Your previous cases were all used, so your new year starts now.' : 'Your previous month ended today because all its cases were used, so your new year starts now.');
         ar.push(info.replacedPool ? 'استخدمت كل حالاتك السابقة، لذلك تبدأ سنتك الجديدة الآن.' : 'انتهى شهرك السابق اليوم لأنك استخدمت كل حالاته، لذلك تبدأ سنتك الجديدة الآن.');
       } else {
         en.push(
-          `It is active now${cases == null ? ' with unlimited cases' : ` with ${enCases(cases)} ${info.billing === 'yearly' ? 'every month' : 'for this month'}`} and runs until ${formatDate(info.endsAt)}.`,
+          `It is active now${cases == null ? ' with unlimited cases' : ` with ${enCases(cases)} ${info.billing === 'yearly' ? 'every month' : 'for this month'}`} and runs until ${formatDate(info.endsAt, info.timeZone)}.`,
           info.replacedPool ? 'Your previous cases were all used, so your new month starts now.' : 'Your previous month ended today because all its cases were used, so your new month starts now.',
         );
         ar.push(
-          `الباقة فعّالة الآن${cases == null ? ' بحالات غير محدودة' : ` بـ ${arCases(cases)} ${info.billing === 'yearly' ? 'كل شهر' : 'لهذا الشهر'}`} وتستمر حتى ${formatDate(info.endsAt)}.`,
+          `الباقة فعّالة الآن${cases == null ? ' بحالات غير محدودة' : ` بـ ${arCases(cases)} ${info.billing === 'yearly' ? 'كل شهر' : 'لهذا الشهر'}`} وتستمر حتى ${formatDate(info.endsAt, info.timeZone)}.`,
           info.replacedPool ? 'استخدمت كل حالاتك السابقة، لذلك يبدأ شهرك الجديد الآن.' : 'انتهى شهرك السابق اليوم لأنك استخدمت كل حالاته، لذلك يبدأ شهرك الجديد الآن.',
         );
       }
     } else if (pool !== null) {
-      en.push(`It is active now with ${enCases(pool)} for the whole year, to use any time until ${formatDate(info.endsAt)}. Unused cases end with the year.`);
-      ar.push(`الباقة فعّالة الآن بـ ${arCases(pool)} للسنة كلها، تستخدمها في أي وقت حتى ${formatDate(info.endsAt)}. والحالات غير المستخدمة تنتهي مع نهاية السنة.`);
+      en.push(`It is active now with ${enCases(pool)} for the whole year, to use any time until ${formatDate(info.endsAt, info.timeZone)}. Unused cases end with the year.`);
+      ar.push(`الباقة فعّالة الآن بـ ${arCases(pool)} للسنة كلها، تستخدمها في أي وقت حتى ${formatDate(info.endsAt, info.timeZone)}. والحالات غير المستخدمة تنتهي مع نهاية السنة.`);
     } else {
-      en.push(`It is active now and runs until ${formatDate(info.endsAt)}.`);
-      ar.push(`الباقة فعّالة الآن وتستمر حتى ${formatDate(info.endsAt)}.`);
+      en.push(`It is active now and runs until ${formatDate(info.endsAt, info.timeZone)}.`);
+      ar.push(`الباقة فعّالة الآن وتستمر حتى ${formatDate(info.endsAt, info.timeZone)}.`);
     }
     if (info.extraDays > 0) {
       en.push(`Includes ${info.extraDays} extra days from your previous plan.`);

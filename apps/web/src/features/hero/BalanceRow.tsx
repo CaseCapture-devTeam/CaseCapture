@@ -1,3 +1,5 @@
+import { isRealTime, localDay } from '@casecapture/shared';
+import { dateText, userTimeZone } from '@/lib/dates';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Gift, Ticket, TriangleAlert, Zap } from 'lucide-react';
@@ -9,9 +11,10 @@ import { BalanceDetailsDialog } from './BalanceDetailsDialog';
 import { isLowBalance, type DetailPart, type HeroModel } from './heroModel';
 
 export const shortDate = (iso: string, lang: string): string => {
-  const d = new Date(iso);
-  const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
+  const ms = Date.parse(iso);
+  // The year of the date and the year of today are read on the dentist's own calendar (not UTC, not the year of the machine's other zone).
+  const sameYear = isRealTime(ms) && localDay(ms, userTimeZone()).slice(0, 4) === localDay(Date.now(), userTimeZone()).slice(0, 4);
+  return dateText(ms, lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
 };
 
 /** The quiet line's words: "Plan 0 of 5 · renews 30 Oct · Credits 12". Only the parts that apply, in the order the cases are used. */

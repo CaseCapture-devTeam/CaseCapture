@@ -4,6 +4,8 @@
  *   - a way to read a value from ANOTHER tool of the same case (given by the registry, see `registry.ts`).
  * Pure: no React, no storage. Everything here is optional, so a reading made without a context behaves exactly as before.
  */
+import { userTimeZone } from '@/lib/dates';
+import { daysBetweenDateOnly, isDateOnly, localDay } from '@casecapture/shared';
 import type { L10n, Lang, Norm, NormRule, NormTable, NormValue } from './schema';
 
 export type Sex = 'male' | 'female';
@@ -97,9 +99,11 @@ export function ageFromDob(raw: string | undefined | null, now: Date): number | 
       mo = b > 12 ? a : b;
     }
   } else return undefined;
-  const born = new Date(Date.UTC(y, mo - 1, d));
-  if (born.getUTCFullYear() !== y || born.getUTCMonth() !== mo - 1 || born.getUTCDate() !== d) return undefined;
-  const years = (now.getTime() - born.getTime()) / (365.2425 * 86400000);
+  // Calendar maths on two dates (no time zone): the date of birth against the dentist's today.
+  const born = `${String(y).padStart(4, '0')}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  if (!isDateOnly(born)) return undefined;
+  const days = daysBetweenDateOnly(born, localDay(now.getTime(), userTimeZone()));
+  const years = days / 365.2425;
   return years >= 0 && years <= 130 ? years : undefined;
 }
 

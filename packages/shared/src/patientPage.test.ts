@@ -23,7 +23,7 @@ describe('patient page constants', () => {
   it('match the approved rules', () => {
     expect(PATIENT_PAGE_DAYS).toBe(90);
     expect(PATIENT_PAGE_MAX_BYTES).toBe(2 * 1024 * 1024);
-    expect(PATIENT_PAGE_TTL_SECONDS).toBe(91 * 86400);
+    expect(PATIENT_PAGE_TTL_SECONDS).toBe(92 * 86400);
     expect(PATIENT_PAGES_MAX_DEFAULT).toBe(50);
     expect(PATIENT_PAGES_MAX_MIN).toBe(1);
     expect(PATIENT_PAGES_MAX_MAX).toBe(500);

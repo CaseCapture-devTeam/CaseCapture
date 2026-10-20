@@ -14,7 +14,7 @@ import {
 import type { Db } from '../db/client.js';
 import { isUniqueViolation, queryRows, type BatchItem } from '../db/atomic.js';
 import { referralRewards, users } from '../db/schema.js';
-import { utcMonthStart } from '../lib/billingMath.js';
+import { ownerMonthStart } from '../lib/billingMath.js';
 import { decodeOffsetCursor, encodeOffsetCursor } from '../lib/cursor.js';
 import { getCreditsSettings, getEngagementSettings, groupGuards } from './consoleSettings.js';
 import { syncBalanceStmt } from './quota.js';
@@ -82,7 +82,7 @@ export async function getReferral(db: Db, user: { id: string; role: string; refe
   const [rewarded] = await db
     .select({ n: count() })
     .from(referralRewards)
-    .where(and(eq(referralRewards.inviterId, user.id), gt(referralRewards.inviterAmount, 0), gte(referralRewards.createdAt, new Date(utcMonthStart(now)))));
+    .where(and(eq(referralRewards.inviterId, user.id), gt(referralRewards.inviterAmount, 0), gte(referralRewards.createdAt, new Date(ownerMonthStart(now)))));
   const base = {
     inviterCredits: referrals.inviterCredits,
     inviteeCredits: referrals.inviteeCredits,
@@ -162,7 +162,7 @@ async function rewardStmts(db: Db, ev: RewardEvent): Promise<BatchItem<'sqlite'>
 
   const invitee = ev.inviteeId;
   const at = ev.at;
-  const monthStart = utcMonthStart(at);
+  const monthStart = ownerMonthStart(at);
   const rewardId = crypto.randomUUID();
   const capReached =
     referrals.monthlyCap > 0

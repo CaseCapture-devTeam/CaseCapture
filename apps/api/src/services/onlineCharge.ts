@@ -1,9 +1,10 @@
+import { addCalendarDays } from '@casecapture/shared';
+import { REPORT_TIME_ZONE } from '../lib/localTime.js';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { ChargeReason, ChargeRequest, ChargeResponseSource, NoAllowanceReason } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { optimistic, runAtomicProbe, RETRY, type BatchItem } from '../db/atomic.js';
 import { quotaLedger } from '../db/schema.js';
-import { DAY_MS } from '../lib/billingMath.js';
 import { retryClock, type Clock, type RetryClock } from '../lib/clock.js';
 import { getAppSettings } from './settings.js';
 import { getEntitlementDetail } from './entitlement.js';
@@ -113,7 +114,6 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
   const credits = await getCreditsSettings(db);
   const engagement = await getEngagementSettings(db);
   const { levels } = engagement;
-  const windowMs = credits.freeWindowDays * DAY_MS;
   const isPage = input.kind === 'patient_page';
   const isTeam = input.kind === 'team_case';
   const isVideo = input.kind === 'video';
@@ -151,7 +151,7 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
     reason = 'first';
     if (latest) return withFree(toOk(latest, true, now));
   } else if (latest) {
-    const expired = now > (latest.eventAt ?? latest.countedAt).getTime() + windowMs;
+    const expired = now > addCalendarDays((latest.eventAt ?? latest.countedAt).getTime(), credits.freeWindowDays, REPORT_TIME_ZONE);
     if (input.cycle > latest.cycle) {
       if (input.reason === 'window_expired' && !expired) return toOk(latest, true, now);
       cycle = latest.cycle + 1;
@@ -163,7 +163,9 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
     }
   }
 
-  let { ent, current } = await getEntitlementDetail(db, userId, now, settings);
+  const detail = await getEntitlementDetail(db, userId, now, settings);
+  let { ent, current } = detail;
+  const { timeZone } = detail;
   // Two rounds at most: the first charges from what the dentist has now; when a paid renewal had to be started first, the second charges from it.
   for (let round = 0; round < 2; round++) {
     const eventId = crypto.randomUUID();
@@ -187,7 +189,7 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
               ...chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels, startQueuedRenewal: startQueued }),
               ...(await referralRewardOnChargeStmts(db, userId, eventId, now, engagement)),
               // The weekly-goal and streak gifts this charge earned (nothing at all while the owner keeps them at 0).
-              ...rewardGiftStmts(db, userId, { now, credits, engagement }),
+              ...rewardGiftStmts(db, userId, { now, credits, engagement, timeZone }),
             ]),
     ];
     // The probe, LAST: "the plan's cases are all used AND a paid renewal waits", as the batch left it (after our own charge).

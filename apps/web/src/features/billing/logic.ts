@@ -1,3 +1,5 @@
+import { isRealTime, wallDaysUntil } from '@casecapture/shared';
+import { dateText, dateTimeText, userTimeZone } from '@/lib/dates';
 import {
   CASE_VIDEO_CLEAN_WALLET_CYCLE,
   SHARE_DOWNLOAD_WALLET_CYCLE,
@@ -73,12 +75,13 @@ export function parsePounds(text: string): number | null {
 
 export const pick = (text: LocalizedText | null | undefined, lang: string): string => (text ? (lang === 'ar' ? text.ar : text.en) || text.en : '');
 
+/** A date on the dentist's own calendar (their time zone, summer time included). A moment that is not real (0, missing) prints a dash, never "1 January 1970". */
 export function formatDate(iso: string | number, lang: string, withYear = true): string {
-  return new Date(iso).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) });
+  return dateText(iso, lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) }) || '–';
 }
 
 export function formatDateTime(iso: string | number, lang: string): string {
-  return new Date(iso).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return dateTimeText(iso, lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) || '–';
 }
 
 /** Does the plan have a yearly option? (The owner may leave the yearly price out.) */
@@ -151,7 +154,11 @@ export interface Standing {
   period: QuotaPeriod;
 }
 
-export const daysLeftUntil = (endIso: string | null, now: number): number | null => (endIso ? Math.max(0, Math.ceil((new Date(endIso).getTime() - now) / DAY_MS)) : null);
+/** "N days left": whole days on the dentist's own wall clock, rounded up (a clock change in between does not add a day). null when there is no (real) end. */
+export const daysLeftUntil = (endIso: string | null, now: number): number | null => {
+  const end = endIso ? Date.parse(endIso) : Number.NaN;
+  return isRealTime(end) ? Math.max(0, wallDaysUntil(now, end, userTimeZone())) : null;
+};
 
 /** From the server's answer. `pending` = cases counted on this device that the server has not been told about yet. */
 export function standingFromSubscription(sub: SubscriptionResponse, pending: number, now: number): Standing {

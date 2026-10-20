@@ -92,3 +92,27 @@ describe('the blank-page guard', () => {
     expect(getRegistrations).not.toHaveBeenCalled();
   });
 });
+
+describe('the blank-page guard on a link page (the key lives after the #)', () => {
+  /** Run the guard with a made-up `location` (the real one cannot be replaced in a test) and say which way it went back to the page. */
+  async function reloadFrom(where: { pathname: string; search: string; hash: string }) {
+    frameIs(false);
+    const location = { ...where, reload: vi.fn(), replace: vi.fn() };
+    new Function('location', SOURCE)(location);
+    await vi.advanceTimersByTimeAsync(12_100);
+    await vi.advanceTimersByTimeAsync(10);
+    return location;
+  }
+
+  it('reloads the page when its address has a #, so the key is not lost (loading the address without it would drop the key; with it, the browser would only jump to the fragment)', async () => {
+    const l = await reloadFrom({ pathname: '/e/ABCDEFGHIJKLMNOP', search: '?c=1234567890123456', hash: '#KEYKEYKEY' });
+    expect(l.reload).toHaveBeenCalledTimes(1);
+    expect(l.replace).not.toHaveBeenCalled();
+  });
+
+  it('a page with no # is loaded again the way it always was', async () => {
+    const l = await reloadFrom({ pathname: '/cases', search: '?x=1', hash: '' });
+    expect(l.replace).toHaveBeenCalledWith('/cases?x=1');
+    expect(l.reload).not.toHaveBeenCalled();
+  });
+});

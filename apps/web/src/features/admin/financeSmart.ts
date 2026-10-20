@@ -1,7 +1,9 @@
 import {
   DAY_MS,
+  DEFAULT_TIME_ZONE,
   SERVER_CATEGORY_ID,
   estimateEffect,
+  localMonth,
   type EffectBasis,
   type FinanceFactsPlan,
   type FinanceFactsResponse,
@@ -33,8 +35,8 @@ const round1 = (n: number): number => Math.round(n * 10) / 10;
 const categoryOf = (m: FinanceMonthDto, id: string): number => m.expenses.find((e) => e.categoryId === id)?.amount ?? 0;
 const hasData = (m: FinanceMonthDto): boolean => m.available && (m.incomeTotal > 0 || m.expensesTotal > 0);
 
-/** `YYYY-MM` of a moment (UTC). */
-export const monthOfMs = (ms: number): string => new Date(ms).toISOString().slice(0, 7);
+/** `YYYY-MM` of a moment on Egypt's calendar (the owner's books: the server groups the months the same way, summer time included). */
+export const monthOfMs = (ms: number): string => localMonth(ms, DEFAULT_TIME_ZONE);
 
 /** The months that are over (the current month is still filling up, so its totals are not comparable). Oldest first; only months that can be shown and have something in them. */
 export function fullMonths(summary: FinanceSummaryResponse, nowMs: number): FinanceMonthDto[] {

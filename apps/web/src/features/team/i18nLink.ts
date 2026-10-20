@@ -30,6 +30,10 @@ const en = {
     body: 'Your browser does not let this page use your sign-in here. Open the case in CaseCapture itself. Your changes are the same there.',
     open: 'Open in my CaseCapture app',
   },
+  device: {
+    title: 'Open this on a device signed in to your CaseCapture account',
+    body: 'The key to this case is kept for your account, and this device cannot open it here. Open the case in CaseCapture on a device where you are signed in; the link works there too.',
+  },
   page: {
     frame: 'The case',
     updated: 'Updated {{when}}',
@@ -147,6 +151,10 @@ const ar = {
     title: 'لا يستطيع هذا التطبيق عرض CaseCapture بداخله',
     body: 'لا يسمح المتصفح لهذه الصفحة باستخدام تسجيل دخولك هنا. افتح الحالة في CaseCapture نفسه. تغييراتك هي نفسها هناك.',
     open: 'افتح في تطبيق CaseCapture',
+  },
+  device: {
+    title: 'افتح هذا على جهاز مسجَّل الدخول إلى حسابك في CaseCapture',
+    body: 'مفتاح هذه الحالة محفوظ لحسابك، وهذا الجهاز لا يستطيع فتحه هنا. افتح الحالة في CaseCapture على جهاز سجّلت الدخول منه، وسيعمل الرابط هناك أيضًا.',
   },
   page: {
     frame: 'الحالة',

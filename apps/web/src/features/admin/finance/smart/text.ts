@@ -1,6 +1,9 @@
 import type { TFunction } from 'i18next';
 import {
+  DEFAULT_TIME_ZONE,
   defaultNotice,
+  formatDateOnly,
+  formatInstant,
   type FinanceFactsPlan,
   type FinanceProposalDto,
   type NoticeContext,
@@ -11,6 +14,7 @@ import {
   type TrialValue,
   type PricePerCaseValue,
 } from '@casecapture/shared';
+import { dateText } from '@/lib/dates';
 import { formatNumber } from '../../format';
 import { formatMoney, formatMoneyRound } from '../../financeLogic';
 import type { PlanDecision, PriceDecision, SumLine, TrialDecision } from '../../financeSmart';
@@ -19,9 +23,22 @@ import type { PlanDecision, PriceDecision, SumLine, TrialDecision } from '../../
 
 const P = 'console.finance.smart';
 
-/** A day in UTC ("21 Oct 2026"): a change always starts at midnight UTC, so it must read the same wherever the owner sits. */
-export function formatDayUtc(ms: number | string, lang: string): string {
-  return new Date(ms).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+/**
+ * A day for something that HAPPENED or STARTS at an instant ("21 Oct 2026"): the day on the owner's own calendar (the device's time zone, summer time included), never
+ * the UTC day. A change of price starts at 00:00 in Egypt, so its start reads the same for every Egyptian dentist (see {@link startDayText}).
+ */
+export function formatDay(ms: number | string, lang: string): string {
+  return dateText(ms, lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** The day a change of price starts, on Egypt's calendar (the prices are for Egypt). */
+export function startDayText(ms: number | string, lang: string): string {
+  return formatInstant(typeof ms === 'string' ? Date.parse(ms) : ms, lang, DEFAULT_TIME_ZONE, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** A date-only value (`2026-10-21`, e.g. "by this date"): printed as it is, never shifted. */
+export function formatDayOnly(day: string, lang: string): string {
+  return formatDateOnly(day, lang, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export const egp = (minor: number, lang: string): string => formatMoney(minor, 'EGP', lang);

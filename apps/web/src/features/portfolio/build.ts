@@ -1,3 +1,5 @@
+import { userTimeZone } from '@/lib/dates';
+import { isRealTime, localMonth } from '@casecapture/shared';
 import { PORTFOLIO_MAX_PICTURES, PORTFOLIO_TITLE_MAX, portfolioCaseBodySchema, type PortfolioCaseBody, type PortfolioLine } from '@casecapture/shared';
 import type { CaseRecord, Patient } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
@@ -81,16 +83,14 @@ export function leaksPatient(text: string, patient: Pick<Patient, 'name' | 'phon
 
 // ---------------------------------------------------------------- the draft
 
-const monthOf = (ms: number): string => {
-  const d = new Date(ms);
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
-};
+/** The month a moment falls in on the DENTIST'S calendar (their time zone, summer time included): a case finished at 00:30 on 1 November is a November case, not an October one. */
+const monthOf = (ms: number): string => localMonth(isRealTime(ms) ? ms : Date.now(), userTimeZone());
 
 /** The month of the case: when its last step was done, else when it was last exported, else when it was last changed. Never a day. */
 export function caseMonth(c: CaseRecord, sp: Specialty): string {
   const view = deriveJourney(c, sp);
   let at = 0;
-  for (const s of view.stages) for (const x of s.steps) if (x.doneAt && x.doneAt > at) at = x.doneAt;
+  for (const s of view.stages) for (const x of s.steps) if (isRealTime(x.doneAt) && x.doneAt > at) at = x.doneAt;
   return monthOf(at || c.exportedAt || c.updatedAt || Date.now());
 }
 

@@ -8,6 +8,7 @@ import { buildInteractiveHtml } from '@/features/export/html';
 import { deckLabels } from '@/features/export/labels';
 import { formatAge } from '@/lib/text';
 import { addStepPhoto } from '@/features/cases/journey';
+import { pageInLanguage } from '@/features/export/html/langPair';
 import { buildShareHtml, SHARE_PHOTO_MAX, SHARE_PHOTO_QUALITY } from './build';
 import { doctorFromHtml } from './visit';
 
@@ -115,7 +116,10 @@ describe('buildShareHtml: the page for a link', () => {
     // an Arabic page keeps its own title
     const ar = caseWith(2, 'ar');
     ar.c.doctor = 'سارة حسن';
-    expect(doctorFromHtml((await buildShareHtml(ar.c, ar.sp, ar.photos, { hidePatient: true, scope: 'highlights', origin: ORIGIN })).html)).toBe('د. سارة حسن');
+    const arPage = (await buildShareHtml(ar.c, ar.sp, ar.photos, { hidePatient: true, scope: 'highlights', origin: ORIGIN })).html;
+    expect(doctorFromHtml(arPage, 'ar')).toBe('د. سارة حسن');
+    // (the page opens in English: its English form of the name is the one without a lookup)
+    expect(doctorFromHtml(arPage)).toBe('Dr. سارة حسن');
   });
 
   it('reports the size of the page in bytes (UTF-8, not characters)', async () => {
@@ -141,7 +145,7 @@ describe('buildShareHtml: the page for a link', () => {
           expect(html).not.toContain(DOB);
           expect(html).not.toContain(`<b>${age}</b>`);
           expect(html).not.toContain(FILE_NO);
-          const doc = new DOMParser().parseFromString(html, 'text/html');
+          const doc = new DOMParser().parseFromString(pageInLanguage(html, lang), 'text/html');
           expect(doc.title).not.toContain(name);
           expect(doc.title).toBe(`${deckLabels(lang).caseLabel} — CaseCapture`);
           for (const img of doc.querySelectorAll('img')) expect(img.getAttribute('alt') ?? '').not.toContain(name);
@@ -286,10 +290,10 @@ describe('buildShareHtml: the page for a link', () => {
     for (const lang of ['en', 'ar'] as const) {
       it(`(${lang}) the highlights show only the before / after pair of a step; the full page shows all three`, async () => {
         const f = withStepPhotos(lang);
-        const hi = new DOMParser().parseFromString((await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: false, scope: 'highlights', origin: ORIGIN })).html, 'text/html');
+        const hi = new DOMParser().parseFromString(pageInLanguage((await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: false, scope: 'highlights', origin: ORIGIN })).html, lang), 'text/html');
         expect(hi.querySelectorAll('.jr-pair figure')).toHaveLength(2);
         expect(hi.querySelectorAll('.jr-grid figure')).toHaveLength(0);
-        const full = new DOMParser().parseFromString((await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: false, scope: 'full', origin: ORIGIN })).html, 'text/html');
+        const full = new DOMParser().parseFromString(pageInLanguage((await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: false, scope: 'full', origin: ORIGIN })).html, lang), 'text/html');
         expect(full.querySelectorAll('.jr-pair figure')).toHaveLength(2);
         expect(full.querySelectorAll('.jr-grid figure')).toHaveLength(1);
         const words = deckLabels(lang);

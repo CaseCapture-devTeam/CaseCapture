@@ -28,7 +28,7 @@ vi.setConfig({ testTimeout: 20000 });
 
 const ID = 'AbCdEfGhIjKlMnOp';
 const KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
-const PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="cc-doctor" content="Dr. Sara Hassan"><meta name="cc-title" content="Orthodontics · Crowding"></head><body><h1>Case</h1></body></html>';
+const PAGE = '<!doctype html><html><head><meta charset="utf-8"><meta name="cc-doctor" content="Dr. Sara Hassan"><meta name="cc-title" content="Orthodontics · Crowding"></head><body><h1>Case</h1></body></html>';
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -145,7 +145,7 @@ describe('"Follow this case" on the shared page', () => {
   });
 
   it('Arabic: the words are Arabic and the button keeps its 44 px height', async () => {
-    await i18n.changeLanguage('ar');
+    localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
     await render();
     expect(btn()!.textContent).toBe('تابع هذه الحالة');
     expect(btn()!.className).toContain('h-11');
