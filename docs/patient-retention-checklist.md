@@ -19,7 +19,7 @@ Set 4 of the plan, built as in the pictures you chose (`docs/round-37-pictures/s
 - **Settings -> Patient reminders**: one main switch; how often each specialty comes back and after how many weeks of silence the gentle note appears; the five messages (day before, ask to confirm, check-in after surgery, gentle note when late, finished); your Google review link; the time of day.
 - **Next visit** now has an optional **time** next to the date (in the journey step and in the Patient page window). Old dates still work.
 - Your phone gets a short buzz when a patient answers ("A patient answered on their page."), and a different one for "Please call me" ("A patient asked you to call."). Neither has a word about the patient.
-- Your device decides **who is due a reminder** (the day before a visit, the day after surgery, weeks of silence, finished and the 6-month check-up) and asks the server to buzz that patient's phone. At most **one reminder a week** for one patient.
+- Your device decides **who is due a reminder** (the day before a visit, the day after surgery, weeks of silence, finished and the 6-month check-up) and asks the server to buzz that patient's phone. At most **one reminder a week** for one patient, except the short check-ins after surgery (day 1, 3 and 7): up to **three** of those in the first week, on top.
 
 ## What stays private (nothing readable reaches our server)
 
@@ -51,5 +51,5 @@ Use a **test patient** (not a real one). You need the app on the test site, sign
 - A phone that blocks notifications, or an old browser, simply does not show the "Notify me" card.
 - The patient's answers only work when your device has opened your account lock at least once (the dentist's public key is needed to lock an answer); a page without it shows the date and the calendar button only.
 - Reminders are decided when **your app is open** (a few seconds after it opens, then every 30 minutes). If no device of yours is open, no reminder goes out until one is.
-- The server allows **one reminder a week per page** (also if two of your devices are open).
+- The server allows **one reminder a week per page** (also if two of your devices are open), plus up to **three after-surgery check-ins** in a week. Your device tells it only which of the two kinds it is ("check-in" or "reminder"), nothing about the patient.
 - Pages made before this update get the cards after the next update of the page (automatic, a minute after any change, or press Update).
