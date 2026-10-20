@@ -7,6 +7,7 @@ import {
   SHARE_VISIT_RETENTION_DAYS,
   type PatientBeaconBody,
   type PatientPageInsightsDto,
+  type PatientReviewSummaryDto,
   type PatientTap,
 } from '@casecapture/shared';
 import { guard, rowsOfBatchEntry, runAtomic, type BatchItem } from '../db/atomic.js';
@@ -104,4 +105,19 @@ export async function patientPageInsights(db: Db, userId: string, id: string, no
       days,
     },
   };
+}
+
+/**
+ * Review invitations opened since `since`, over all of the owner's patient pages: how many browsers tapped the Google and the Facebook button on a visit last seen since then. ONE statement. Everyone may ask; only a
+ * Pro dentist gets numbers (the patient page offers the buttons only to Pro, and a Basic dentist's pages hold none).
+ */
+export async function patientReviewSummary(db: Db, userId: string, since: number, now: number): Promise<PatientReviewSummaryDto> {
+  const rows = await db.all<Record<string, unknown>>(
+    sql`select ${planKindSql(userId, now)} as kind,
+      coalesce((select sum((v.taps & ${PATIENT_TAP_BITS.review_google}) != 0) from patient_page_visits v join patient_pages p on p.id = v.page_id where p.user_id = ${userId} and v.last_seen_at >= ${since}), 0) as google,
+      coalesce((select sum((v.taps & ${PATIENT_TAP_BITS.review_facebook}) != 0) from patient_page_visits v join patient_pages p on p.id = v.page_id where p.user_id = ${userId} and v.last_seen_at >= ${since}), 0) as facebook`,
+  );
+  const row = rows[0] ?? {};
+  if (row.kind !== 'pro') return { pro: false, google: 0, facebook: 0 };
+  return { pro: true, google: num(row.google), facebook: num(row.facebook) };
 }

@@ -25,6 +25,22 @@ export interface AftercareWords {
   pain: string;
 }
 
+/** The "Share your experience" block of the finished-treatment card: the two public review buttons (a Pro dentist's), starter phrases the patient edits, and the way to tell the doctor privately first. */
+export interface ShareWords {
+  title: string;
+  body: string;
+  google: string;
+  facebook: string;
+  promptsHint: string;
+  /** Starter phrases (at most 4) the patient taps to copy; never a ready-made review. */
+  prompts: string[];
+  copied: string;
+  copyFailed: string;
+  privateFirst: (doctor: string) => string;
+  privateMsg: (doctor: string) => string;
+  noPressure: string;
+}
+
 export interface RetentionWords {
   today: { kicker: string; title: (time: string | null) => string; with: (doctor: string) => string; doing: string; before: string; late: string; lateSent: string; beforeTip: Record<PatientRhythmGroup, string> };
   next: { kicker: string; why: string; what: string; generic: StepWords; byKind: Record<Exclude<StepKind, 'generic'>, StepWords> };
@@ -76,8 +92,6 @@ export interface RetentionWords {
     star: (n: number) => string;
     goodTitle: string;
     goodBody: string;
-    review: string;
-    notNow: string;
     lowTitle: string;
     lowBody: (doctor: string) => string;
     placeholder: string;
@@ -86,7 +100,7 @@ export interface RetentionWords {
     thanksTitle: string;
     thanksBody: string;
   };
-  done: { kicker: string; title: (name: string | null) => string; body: string; before: string; after: string; months: string; visits: string; steps: (done: number, total: number) => string; keep: string; keepBy: Record<PatientRhythmGroup, string>; review: string; reviewHint: string; friend: string; friendBody: string; friendMsg: (clinic: string) => string };
+  done: { kicker: string; title: (name: string | null) => string; body: string; before: string; after: string; months: string; visits: string; steps: (done: number, total: number) => string; keep: string; keepBy: Record<PatientRhythmGroup, string>; share: ShareWords; friend: string; friendBody: string; friendMsg: (clinic: string) => string };
   notify: {
     kicker: string;
     title: string;
@@ -238,9 +252,7 @@ const EN: RetentionWords = {
     veryGood: 'Very good',
     star: (n) => `${n} of 5 stars`,
     goodTitle: 'Thank you!',
-    goodBody: 'We are glad your visit went well. Would you tell other patients about it?',
-    review: 'Leave a Google review',
-    notNow: 'Not now',
+    goodBody: 'We are glad your visit went well. See you at your next visit.',
     lowTitle: 'Thank you for telling us',
     lowBody: (doctor) => `We are sorry your visit was not what you hoped for. Tell the clinic what happened. Only ${doctor || 'the clinic'} reads this.`,
     placeholder: 'What could we do better?',
@@ -266,8 +278,19 @@ const EN: RetentionWords = {
       perio: 'Keep up your daily cleaning. Come for a check-up in 6 months.',
       general: 'Come for a check-up in 6 months.',
     },
-    review: 'Leave a Google review',
-    reviewHint: 'One minute of your time helps other patients find a dentist they can trust.',
+    share: {
+      title: 'Share your experience',
+      body: 'If you are happy with your treatment, a few words about it help other patients find a dentist they can trust. Say it in your own words.',
+      google: 'Review on Google',
+      facebook: 'Review on Facebook',
+      promptsHint: 'Not sure what to write? Tap a phrase to copy it, then finish it yourself:',
+      prompts: ['What I liked most: ', 'The clinic was ', 'My treatment took '],
+      copied: 'Copied. Paste it in your review and finish it in your own words.',
+      copyFailed: 'Could not copy. You can type your own words.',
+      privateFirst: (doctor) => `Something not right? Tell ${doctor || 'the clinic'} privately first`,
+      privateMsg: (doctor) => `Hello ${doctor || ''}, I would like to tell you something about my treatment.`.replace('Hello ,', 'Hello,'),
+      noPressure: 'Only if you want to. It takes about a minute.',
+    },
     friend: 'Send to a friend',
     friendBody: 'Know someone who would love a nicer smile? Send them our clinic page.',
     friendMsg: (clinic) => `I had my dental treatment at ${clinic || 'a wonderful clinic'} and I am very happy with the result. You can message them here:`,
@@ -420,9 +443,7 @@ const AR: RetentionWords = {
     veryGood: 'ممتازة',
     star: (n) => `${n} من 5 نجوم`,
     goodTitle: 'شكرًا لك!',
-    goodBody: 'يسعدنا أن زيارتك كانت جيدة. هل تخبر مرضى آخرين عنها؟',
-    review: 'اكتب تقييمًا على Google',
-    notNow: 'ليس الآن',
+    goodBody: 'يسعدنا أن زيارتك كانت جيدة. نراك في زيارتك القادمة.',
     lowTitle: 'شكرًا لأنك أخبرتنا',
     lowBody: (doctor) => `نأسف لأن زيارتك لم تكن كما تمنّيت. أخبر العيادة بما حدث. ${doctor || 'العيادة'} وحده من يقرأ هذا.`,
     placeholder: 'ماذا يمكننا أن نفعل بشكل أفضل؟',
@@ -448,8 +469,19 @@ const AR: RetentionWords = {
       perio: 'واصل التنظيف اليومي. وعُد للفحص بعد 6 أشهر.',
       general: 'عُد للفحص بعد 6 أشهر.',
     },
-    review: 'اكتب تقييمًا على Google',
-    reviewHint: 'دقيقة من وقتك تساعد مرضى آخرين على إيجاد طبيب يثقون به.',
+    share: {
+      title: 'شاركنا تجربتك',
+      body: 'إن كنت راضيًا عن علاجك، فكلمات قليلة منك تساعد مرضى آخرين على إيجاد طبيب يثقون به. اكتبها بكلماتك أنت.',
+      google: 'قيّمنا على Google',
+      facebook: 'قيّمنا على Facebook',
+      promptsHint: 'لا تعرف ماذا تكتب؟ اضغط على عبارة لنسخها ثم أكملها بنفسك:',
+      prompts: ['أكثر ما أعجبني: ', 'كانت العيادة ', 'استغرق علاجي '],
+      copied: 'تم النسخ. الصقها في تقييمك وأكملها بكلماتك.',
+      copyFailed: 'تعذّر النسخ. يمكنك كتابة كلماتك بنفسك.',
+      privateFirst: (doctor) => `هناك شيء غير مناسب؟ أخبر ${doctor || 'العيادة'} بسرّية أولًا`,
+      privateMsg: (doctor) => `مرحبًا ${doctor || ''}، أودّ أن أخبرك بشيء عن علاجي.`.replace('مرحبًا ،', 'مرحبًا،'),
+      noPressure: 'فقط إن أردت. تستغرق نحو دقيقة.',
+    },
     friend: 'أرسل إلى صديق',
     friendBody: 'هل تعرف من يتمنى ابتسامة أجمل؟ أرسل له صفحة عيادتنا.',
     friendMsg: (clinic) => `أجريت علاج أسناني في ${clinic || 'عيادة رائعة'} وأنا سعيد جدًا بالنتيجة. يمكنك مراسلتهم هنا:`,

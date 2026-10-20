@@ -1,4 +1,4 @@
-import { isUrgentAnswer, type PatientAnswer } from '@casecapture/shared';
+import { isLowAnswer, isUrgentAnswer, type PatientAnswer } from '@casecapture/shared';
 import type { CardName, Decision } from './cards';
 import { buildIcs } from './ics';
 import type { PageMemory } from './memory';
@@ -6,6 +6,7 @@ import type { FrameMessage } from './messages';
 import { retentionWords } from './patientText';
 import type { EnableResult, PatientRecord } from './patientPush';
 import type { RetentionFacts } from './types';
+import { visitRefOf } from './visitRef';
 
 /**
  * WHAT THE PARENT DOES WHEN THE PAGE'S FRAME REPORTS A TAP. Every effect (the network, the phone's notifications, the calendar file, the memory) is passed in, so the logic can be tested with no browser.
@@ -23,7 +24,7 @@ export interface ActionDeps {
   memory: () => PageMemory;
   remember: (patch: Partial<PageMemory>) => void;
   /** Lock and send an answer. True when the server took it. */
-  send: (answer: PatientAnswer, urgent: boolean) => Promise<boolean>;
+  send: (answer: PatientAnswer, urgent: boolean, low?: boolean) => Promise<boolean>;
   /** Show a pane on a card (both copies of the page). */
   show: (card: CardName, state: string) => void;
   /** Say, in one line, that something could not be done. */
@@ -34,6 +35,8 @@ export interface ActionDeps {
   disable: (pageId: string) => Promise<void>;
   /** The address of the page as the patient opened it (with the key). */
   url: string;
+  /** Copy a starter phrase to the phone's clipboard (the patient edits it into their own words). Resolves false when the phone would not. Left out = not offered. */
+  copy?: (text: string) => Promise<boolean>;
 }
 
 /** The answer a tap stands for, or null when the tap is not an answer. */
@@ -50,11 +53,11 @@ export function answerOf(msg: FrameMessage, d: Pick<ActionDeps, 'facts' | 'decis
     case 'feel':
       return { kind: 'feel', value: msg.v, ref: `d${d.decision.careTips ?? 1}`, at };
     case 'rate':
-      return d.facts.lastVisitAt !== null ? { kind: 'rating', value: msg.v, ref: String(d.facts.lastVisitAt), at } : null;
+      return visitRefOf(d.facts) !== null ? { kind: 'rating', value: msg.v, ref: visitRefOf(d.facts)!, at } : null;
     case 'note': {
       const r = d.memory().rating;
       const note = msg.note?.trim();
-      return r && note && d.facts.lastVisitAt !== null ? { kind: 'rating', value: String(r.v), ref: String(d.facts.lastVisitAt), note, at } : null;
+      return r && note && visitRefOf(d.facts) !== null ? { kind: 'rating', value: String(r.v), ref: visitRefOf(d.facts)!, note, at } : null;
     }
     case 'review':
       return { kind: 'review', value: 'sent', ref: msg.card === 'done' ? 'done' : d.facts.lastVisitAt !== null ? String(d.facts.lastVisitAt) : 'done', at };
@@ -88,6 +91,13 @@ export async function handleFrameMessage(msg: FrameMessage, d: ActionDeps): Prom
       d.remember(facts.lastVisitAt !== null ? { booked: facts.lastVisitAt } : {});
       return;
     }
+    // The two public review buttons are plain links: the tap is only COUNTED (by the page, see visits), nothing is sent as an answer and no rating decides who sees them.
+    if (msg.act === 'review_google' || msg.act === 'review_facebook') return;
+    if (msg.act === 'prompt') {
+      const text = w.done.share.prompts[Number(msg.v)];
+      if (text && d.copy) d.say((await d.copy(text)) ? w.done.share.copied : w.done.share.copyFailed);
+      return;
+    }
     if (msg.act === 'notify_later') {
       d.remember({ notNow: d.now() });
       return;
@@ -106,7 +116,7 @@ export async function handleFrameMessage(msg: FrameMessage, d: ActionDeps): Prom
     }
     const answer = answerOf(msg, d);
     if (!answer) return;
-    const ok = await d.send(answer, isUrgentAnswer(answer));
+    const ok = await d.send(answer, isUrgentAnswer(answer), isLowAnswer(answer));
     if (!ok) {
       const back = BACK[msg.act];
       if (back) d.show(msg.card, back);

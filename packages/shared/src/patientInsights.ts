@@ -66,3 +66,13 @@ export interface PatientPageInsightsDto {
   pro: boolean;
   details: PatientPageInsightDetails | null;
 }
+
+/**
+ * `GET /v1/patient-pages/insights/summary?since=<ms>`: how many review invitations were opened across ALL of the dentist's patient pages since a moment (the start of this month on the dentist's device): the
+ * number of patients (browsers) who tapped "Review on Google" / "Review on Facebook". Counted on visits last seen since then. `pro` false = the dentist is not on Pro and the counts are 0 (the app shows a locked teaser).
+ */
+export interface PatientReviewSummaryDto {
+  pro: boolean;
+  google: number;
+  facebook: number;
+}

@@ -4,7 +4,7 @@
  */
 
 export const FRAME_CARDS = ['today', 'visit', 'late', 'care', 'rate', 'notify', 'done', 'next'] as const;
-export const FRAME_ACTS = ['late', 'confirm', 'open_other', 'pick', 'other', 'back', 'calendar', 'book', 'booked', 'feel', 'again', 'care_wa', 'care_call', 'rate', 'note', 'review', 'notify_on', 'notify_off', 'notify_later'] as const;
+export const FRAME_ACTS = ['late', 'confirm', 'open_other', 'pick', 'other', 'back', 'calendar', 'book', 'booked', 'feel', 'again', 'care_wa', 'care_call', 'rate', 'note', 'review', 'review_google', 'review_facebook', 'prompt', 'notify_on', 'notify_off', 'notify_later'] as const;
 export type FrameCard = (typeof FRAME_CARDS)[number];
 export type FrameAct = (typeof FRAME_ACTS)[number];
 
@@ -34,6 +34,9 @@ const VALUE: Record<FrameAct, RegExp> = {
   rate: /^[1-5]$/,
   note: /^$/,
   review: /^$/,
+  review_google: /^$/,
+  review_facebook: /^$/,
+  prompt: /^[0-3]$/,
   notify_on: /^$/,
   notify_off: /^$/,
   notify_later: /^$/,

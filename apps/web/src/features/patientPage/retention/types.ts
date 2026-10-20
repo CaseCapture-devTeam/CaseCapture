@@ -13,8 +13,12 @@ export interface RetentionFacts {
   group: PatientRhythmGroup;
   /** The clinic's name, only for the patient's phone (the notification title and the Home Screen name). */
   clinic: string;
-  /** The clinic's Google review link (https), or ''. */
+  /** The clinic's Google review link (https), or ''. A Pro dentist's only: for anyone else the page is built without it. */
   review: string;
+  /** The clinic's Facebook page review link (https, facebook.com / fb.com), or ''. Pro only, like `review`. Older pages have none. */
+  reviewFb?: string;
+  /** Which visit the last ticked step belongs to: the number of the days a step was ticked on (1, 2, 3 ...). A private star rating is stored per visit under it. Null/missing = no visit yet (older pages). */
+  visitNo?: number | null;
   /** The messages the dentist switched on (Settings -> Patient reminders). `notify` = the "Notify me" card is offered. (The key an answer is locked with is NOT here: the page asks the server for the dentist's public key when it opens, so two devices of one dentist always build the same page.) */
   on: { confirm: boolean; checkin: boolean; late: boolean; finished: boolean; notify: boolean };
   /** The next visit, as the dentist typed it: a date (`YYYY-MM-DD`) and an optional time (`HH:MM`). Null = none (or already past when the page was built). */

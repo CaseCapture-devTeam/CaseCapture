@@ -1,4 +1,5 @@
 import type { PageMemory } from './memory';
+import { visitRefOf } from './visitRef';
 import type { RetentionFacts } from './types';
 
 /**
@@ -91,7 +92,7 @@ export function decideCards(facts: RetentionFacts, env: CardEnv): Decision {
       weeks = w;
     }
   }
-  if (!other && facts.on.confirm && env.answers && !finished && sinceDays !== null && sinceDays >= 0 && sinceDays <= 3 && String(facts.lastVisitAt) !== memory.rating?.ref) other = 'rate';
+  if (!other && facts.on.confirm && env.answers && !finished && sinceDays !== null && sinceDays >= 0 && sinceDays <= 3 && visitRefOf(facts) !== memory.rating?.ref) other = 'rate';
   if (other) reveal.push(other);
 
   if (facts.next !== null && !finished) reveal.push('next');

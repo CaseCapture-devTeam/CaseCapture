@@ -19,6 +19,8 @@ export interface FactsInput {
   clinic: string;
   /** Today, `YYYY-MM-DD` (a next visit before it is dropped). */
   today: string;
+  /** The dentist is on Pro: only then are the Google and Facebook review buttons offered to the patient (no review gating: every patient who finishes sees them). */
+  pro?: boolean;
   /** A before and an after picture are on the page. */
   pair?: boolean;
   /** The page's own lines (one language): the step that is "now" and what follows it in its stage, in the words the patient reads. Left out = nothing is listed for the visit. */
@@ -34,12 +36,21 @@ function doneSteps(view: JourneyView): Array<{ at: number; chip: string; text: s
   return out;
 }
 
+/** When the last step of a FINISHED plan was ticked (ms), or null when the plan is not finished (or has no step). */
+export function finishedAtOf(view: JourneyView): number | null {
+  if (!view.complete || view.stepsTotal <= 0) return null;
+  const dated = doneSteps(view);
+  return dated.length ? Math.max(...dated.map((d) => d.at)) : null;
+}
+
 export function buildFacts(i: FactsInput): RetentionFacts | null {
   const { prefs, view } = i;
   if (!prefs.on) return null;
   const group = rhythmGroupOf(i.c.specialty);
   const dated = doneSteps(view);
   const lastVisitAt = dated.length ? Math.max(...dated.map((d) => d.at)) : null;
+  // The number of the visit the last tick belongs to = how many different days a step was ticked on. Two steps ticked on one day are ONE visit, so the patient is asked once.
+  const visitNo = dated.length ? new Set(dated.map((d) => toDateInput(d.at))).size : null;
 
   // The latest ticked step that needs care at home.
   let aftercare: RetentionFacts['aftercare'] = null;
@@ -70,7 +81,9 @@ export function buildFacts(i: FactsInput): RetentionFacts | null {
     specialty: i.c.specialty,
     group,
     clinic: i.clinic.slice(0, 80),
-    review: prefs.review,
+    review: i.pro ? prefs.review : '',
+    reviewFb: i.pro ? (prefs.reviewFb ?? '') : '',
+    visitNo,
     on: { confirm: prefs.msgs.confirm, checkin: prefs.msgs.checkin, late: prefs.msgs.late, finished: prefs.msgs.finished, notify: true },
     visit,
     lastVisitAt,

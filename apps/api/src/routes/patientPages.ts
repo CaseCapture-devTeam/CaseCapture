@@ -14,7 +14,7 @@ import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { notifyPatientPage } from '../services/patientRetention.js';
-import { patientPageInsights } from '../services/patientVisits.js';
+import { patientPageInsights, patientReviewSummary } from '../services/patientVisits.js';
 import { createPatientPage, getPatientPageForCase, listPatientPages, stopPatientPage, updatePatientPage } from '../services/patientPages.js';
 
 /**
@@ -85,6 +85,13 @@ export function createPatientPageRoutes(deps: AppDeps): Hono {
     const found = await getPatientPageForCase({ db, storage }, getAuth(c).userId, c.req.param('ref'), now());
     if (!found) return sendError(c, 404, 'page_none', 'This case has no patient page.');
     return c.json(found);
+  });
+
+  // Review invitations opened across all pages since the start of the month (the app passes it): Pro gets numbers, everyone else `pro: false`.
+  app.get('/patient-pages/insights/summary', rateLimitMiddleware(insightsLimiter, now, byUser('patient-page-insights')), async (c) => {
+    const raw = Number(c.req.query('since'));
+    const since = Number.isFinite(raw) && raw >= 0 && raw <= now() ? Math.floor(raw) : now() - 31 * 86_400_000;
+    return c.json(await patientReviewSummary(db, getAuth(c).userId, since, now()));
   });
 
   // The numbers of one page: everyone gets the basics, Pro gets the details (services/patientVisits.ts). Not their page: 404 `page_gone`.
