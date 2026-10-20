@@ -4,6 +4,8 @@ import {
   PATIENT_PAGE_ID_RE,
   PUSH_ERROR,
   deletePushBodySchema,
+  patientBeaconBodySchema,
+  patientVisitBodySchema,
   postPatientAnswerBodySchema,
   putPushBodySchema,
   type PatientOwnerKeyResponse,
@@ -12,6 +14,7 @@ import type { AppDeps } from '../app.js';
 import { ApiError, sendError } from '../lib/errors.js';
 import { clientIp, createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { parseJsonBody } from '../lib/validate.js';
+import { recordPatientBeacon, recordPatientVisit, placeOf } from '../services/patientVisits.js';
 import { forgetPatientPhone, getPageOwnerKey, savePatientPhone, storePatientAnswer } from '../services/patientRetention.js';
 import { emitProbe } from '../services/pushNotify.js';
 import { ensureVapid, isPushEndpointAllowed } from '../services/webPush.js';
@@ -22,6 +25,8 @@ import { keysUsable, parsePushJson } from './push.js';
  *
  *   GET    /public/patient-page/:id/owner-key  the dentist's ACCOUNT public key, so the page can lock an answer
  *   POST   /public/patient-page/:id/answer     one locked answer (ciphertext only; the server checks its SHAPE)
+ *   POST   /public/patient-page/:id/visit      the page was opened (a random visit id the browser made; counts only, see services/patientVisits.ts)
+ *   POST   /public/patient-page/:id/beacon     how long, how far, what screen, which card was tapped (counts only; sendBeacon sends text/plain)
  *   GET    /public/push-key                    the server's public push key, for the patient's phone to subscribe
  *   POST   /public/patient-page/:id/push       the patient's phone wants "News about your treatment" for this page
  *   DELETE /public/patient-page/:id/push       the phone does not want it any more (idempotent)
@@ -35,6 +40,8 @@ export function createPublicPatientRoutes(deps: AppDeps): Hono {
   const byIp = (name: string) => (c: Context) => `${name}:${clientIp(c)}`;
   const keyLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 60 });
   const answerLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 40 });
+  const visitLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 120 });
+  const beaconLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 600 });
   const pushKeyLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 30 });
   const pushWriteLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 20 });
 
@@ -63,12 +70,39 @@ export function createPublicPatientRoutes(deps: AppDeps): Hono {
     const id = c.req.param('id');
     if (!PATIENT_PAGE_ID_RE.test(id)) return gone(c);
     const body = await parseJsonBody(c, postPatientAnswerBodySchema);
-    const result = await storePatientAnswer(db, id, body.box, body.urgent === true, now());
+    const result = await storePatientAnswer(db, id, body.box, body.urgent === true, now(), body.low === true);
     if (result.status === 'page_gone') return gone(c);
     if (result.status === 'limit') return sendError(c, 429, 'answers_limit', 'Too many answers today. Please try again tomorrow.');
     // The dentist's phones: `{type, lang}` and nothing about the patient. The rows go to the request's outbox and are sent after the answer.
     emitProbe(result.pushRows);
     return c.json({ ok: true as const });
+  });
+
+  // The anonymous visit counts of the page. Nothing identifies the person (a random id the browser made up), nothing the patient typed ever travels here, and the answers echo nothing.
+  app.post('/public/patient-page/:id/visit', rateLimitMiddleware(visitLimiter, now, byIp('patient-visit')), async (c) => {
+    noStore(c);
+    const id = c.req.param('id');
+    if (!PATIENT_PAGE_ID_RE.test(id)) return gone(c);
+    const body = await parseJsonBody(c, patientVisitBodySchema);
+    if (!(await recordPatientVisit(db, id, body.visitor, now(), placeOf((c.get as (key: string) => unknown)('cf'))))) return gone(c);
+    return c.json({ ok: true as const });
+  });
+
+  // `navigator.sendBeacon` sends text/plain and cannot set headers, so the body is read as text and parsed as JSON whatever the content type says.
+  app.post('/public/patient-page/:id/beacon', rateLimitMiddleware(beaconLimiter, now, byIp('patient-beacon')), async (c) => {
+    noStore(c);
+    const id = c.req.param('id');
+    if (!PATIENT_PAGE_ID_RE.test(id)) return gone(c);
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await c.req.text());
+    } catch {
+      throw new ApiError(422, 'invalid_json', 'The request body must be valid JSON.');
+    }
+    const parsed = patientBeaconBodySchema.safeParse(raw);
+    if (!parsed.success) throw new ApiError(422, 'validation_failed', 'Some fields are invalid.');
+    await recordPatientBeacon(db, id, parsed.data, now());
+    return c.body(null, 204);
   });
 
   app.get('/public/push-key', rateLimitMiddleware(pushKeyLimiter, now, byIp('patient-push-key')), async (c) => {

@@ -1241,6 +1241,42 @@ export const patientPagePush = sqliteTable(
 );
 
 /**
+ * One anonymous visit to a patient's page (migration 0052): a browser (random `visitor` id it made itself, no IP, no account) opened the page. The row says how long it stayed, how far it scrolled
+ * (null = the page cannot measure it), what kind of screen it was, the country and region Cloudflare itself reported for the first request, and WHICH CARDS were tapped (`taps`, one bit per card: the name
+ * of a card, never what the patient typed). It holds nothing about the patient or the case. Rows go with the page (cascade, and when the page is stopped), after 180 days, and beyond 5000 per page they are not added.
+ */
+export const patientPageVisits = sqliteTable(
+  'patient_page_visits',
+  {
+    id: idColumn(),
+    pageId: text('page_id')
+      .notNull()
+      .references(() => patientPages.id, { onDelete: 'cascade' }),
+    /** The random id the visitor's browser made (16-32 URL-safe characters). */
+    visitor: text('visitor').notNull(),
+    openedAt: tsRequired('opened_at'),
+    lastSeenAt: tsRequired('last_seen_at'),
+    seconds: integer('seconds').notNull().default(0),
+    /** How far the page was scrolled (0..100); null when the page runs no script and so cannot say. */
+    scrollPct: integer('scroll_pct'),
+    device: text('device'),
+    /** Cloudflare's own facts about the first request. NEVER an IP address. */
+    country: text('country'),
+    region: text('region'),
+    /** Which cards were tapped: a bit per card (see PATIENT_TAP_BITS). */
+    taps: integer('taps').notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex('patient_page_visits_page_visitor_unique').on(table.pageId, table.visitor),
+    index('patient_page_visits_page_opened_idx').on(table.pageId, table.openedAt),
+    check('patient_page_visits_scroll_check', sql`${table.scrollPct} IS NULL OR ${table.scrollPct} BETWEEN 0 AND 100`),
+    check('patient_page_visits_seconds_check', sql`${table.seconds} >= 0`),
+    check('patient_page_visits_device_check', sql`${table.device} IS NULL OR ${table.device} IN ('phone', 'tablet', 'pc')`),
+    check('patient_page_visits_taps_check', sql`${table.taps} BETWEEN 0 AND 511`),
+  ],
+);
+
+/**
  * One anonymous visit to a share link: a browser (random `visitor` id it made itself, no IP, no account) opened a link. The row says how long it
  * stayed, how far it scrolled, which button it tapped, and which account it went on to create. It holds NOTHING about the case (the server never
  * knows it) and nothing about the person. `owner_user_id` is the dentist who made the link (a dentist id, not case data), copied at the first visit

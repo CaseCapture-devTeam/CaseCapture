@@ -58,11 +58,11 @@ export type AnswerResult = { status: 'ok'; pushRows: Record<string, unknown>[] }
  *  [2] answers older than 180 days go, [3] beyond 200 per page the oldest go,
  *  [4] the dentist's phones (a trailing select; the rows are only for `{type, lang}` pushes, and only when the answer really was stored).
  */
-export async function storePatientAnswer(db: Db, pageId: string, box: string, urgent: boolean, now: number): Promise<AnswerResult> {
+export async function storePatientAnswer(db: Db, pageId: string, box: string, urgent: boolean, now: number, low = false): Promise<AnswerResult> {
   const answerId = crypto.randomUUID();
   const dayStart = Math.floor(now / DAY_MS) * DAY_MS;
   const today = sql`(select count(*) from patient_page_answers where page_id = ${pageId} and created_at >= ${dayStart})`;
-  const type = urgent ? 'patient_call' : 'patient_answer';
+  const type = urgent ? 'patient_call' : low ? 'patient_low' : 'patient_answer';
   const items: BatchItem<'sqlite'>[] = [
     db.all(sql`select (select count(*) from patient_pages where id = ${pageId} and ${aliveSql(now)}) as alive, ${today} as today`),
     db.all(

@@ -161,6 +161,20 @@ describe('POST /v1/public/patient-page/:id/answer', () => {
     }
   });
 
+  it('buzzes with its own generic sentence (patient_low) for a LOW rating or some pain: only the clear `low` bit travels, never the stars; urgent still wins', async () => {
+    const en = await dentistPhone(owner, 'en');
+    expect((await postAnswer(page, { box: answerBox(), low: true })).status).toBe(200);
+    await settle();
+    expect(await sentTo(en)).toEqual([{ type: 'patient_low', lang: 'en' }]);
+    service.clear();
+    ctx.advance(7);
+    expect((await postAnswer(page, { box: answerBox(), low: true, urgent: true })).status).toBe(200);
+    await settle();
+    expect(await sentTo(en)).toEqual([{ type: 'patient_call', lang: 'en' }]);
+    // the stored row holds no trace of the bit: the server only picked the sentence
+    expect(Object.keys((await answerRows())[0]!).sort()).toEqual(['box', 'created_at', 'handled_at', 'id', 'owner_user_id', 'page_id', 'urgent']);
+  });
+
   it('sends nothing when the dentist has no phone, and nothing at all for an answer that was refused', async () => {
     expect((await postAnswer(page, { box: answerBox() })).status).toBe(200);
     await settle();

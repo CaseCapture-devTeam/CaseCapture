@@ -74,6 +74,8 @@ export const postPatientAnswerBodySchema = z
     box: z.string().regex(PATIENT_ANSWER_BOX_RE, 'answer_box_invalid'),
     /** The one clear bit: "Please call me". Lets the server buzz the dentist's phone with a different generic sentence. */
     urgent: z.boolean().optional(),
+    /** The second clear bit: a LOW private rating (1 to 3 stars) or "some pain". Lets the server buzz the dentist's phone with its own generic sentence ("A patient left a low rating or some pain"); the stars themselves stay locked. */
+    low: z.boolean().optional(),
   })
   .strict();
 export type PostPatientAnswerBody = z.infer<typeof postPatientAnswerBodySchema>;
