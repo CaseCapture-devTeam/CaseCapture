@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { BellPlus, BellRing, Link2Off, LoaderCircle, Lock, Share2, ShieldAlert, WifiOff, X } from 'lucide-react';
@@ -8,6 +8,8 @@ import { Button, cx } from '@/ui/primitives';
 import { formatDoctor } from '@/lib/text';
 import { useSession } from '@/features/auth/session';
 import { ShareDecryptError, ShareFormatError, ShareKeyError, hasWebCrypto, importKey } from './crypto';
+import { useLivePage } from './liveMeta';
+import { UpdatedNote } from './UpdatedNote';
 import { fetchPublicShare, postShareVisit, sendShareBeacon, type PublicShareInfo, type ShareRef } from './api';
 import { unwrapKeyWithPassword } from './pwLock';
 import { AskDoctor, ClinicBar, DownloadPdf, PasswordForm } from './ViewerParts';
@@ -17,7 +19,7 @@ import { ForwardSheet } from './ForwardSheet';
 import { forwardLink, isLinkKey, recallKey, rememberKey } from './forward';
 import { stashFollow } from './followStash';
 import { HowItWorksGlyph, HowItWorksRing } from './HowItWorksGlyph';
-import { BEACON_EVERY_MS, beaconBody, clinicFromHtml, ctaPlaceFromMessage, deviceKind, doctorFromHtml, endCardFromMessage, getVisitorId, injectShareFrame, lightboxFromMessage, lightboxLabelFromMessage, scrollFromMessage, titleFromHtml } from './visit';
+import { BEACON_EVERY_MS, beaconBody, clinicFromHtml, ctaPlaceFromMessage, deviceKind, doctorFromHtml, endCardFromMessage, getVisitorId, injectShareFrame, lightboxFromMessage, lightboxLabelFromMessage, positionFromMessage, scrollFromMessage, titleFromHtml } from './visit';
 import { decryptHtml as decryptPageHtml } from './crypto';
 
 /** A page that was opened stays readable for this long after, even when the link has died in the meantime (a refresh, a return from another app). */
@@ -57,8 +59,8 @@ type View =
   | { kind: 'offline' }
   | { kind: 'gone' }
   | { kind: 'badKey' }
-  | { kind: 'password'; shareId: string; pwBox: string; bytes: Uint8Array; hasPdf: boolean }
-  | { kind: 'ready'; html: string; shareId: string; pageKey: string; hasPdf: boolean; pw: boolean };
+  | { kind: 'password'; shareId: string; pwBox: string; bytes: Uint8Array; hasPdf: boolean; rev: number | null }
+  | { kind: 'ready'; html: string; shareId: string; pageKey: string; hasPdf: boolean; pw: boolean; rev: number | null };
 
 /** The page kept for a refresh: its text and, for a readable address, the link's id. */
 function readKept(refKey: string): { html: string; shareId: string | null } | null {
@@ -117,12 +119,12 @@ function open(ref: ShareRef, refKey: string, keyB64: string): Promise<View> {
       if (!shareId) return { kind: 'offline' };
       loaderSet(LOADER_DOWNLOAD_END, 'unlock');
       // No key in the address: a link that asks for a password says so (the page then asks for it); any other link is incomplete.
-      if (!key) return info.pwBox ? { kind: 'password', shareId, pwBox: info.pwBox, bytes, hasPdf: info.hasPdf } : { kind: 'noKey' };
+      if (!key) return info.pwBox ? { kind: 'password', shareId, pwBox: info.pwBox, bytes, hasPdf: info.hasPdf, rev: info.rev ?? null } : { kind: 'noKey' };
       try {
         const html = await decryptPageHtml(bytes, key);
         loaderSet(LOADER_UNLOCK_END, 'almost');
         keep(refKey, html, shareId);
-        return { kind: 'ready', html, shareId, pageKey: keyB64, hasPdf: info.hasPdf, pw: !!info.pwBox };
+        return { kind: 'ready', html, shareId, pageKey: keyB64, hasPdf: info.hasPdf, pw: !!info.pwBox, rev: info.rev ?? null };
       } catch (e) {
         return e instanceof ShareDecryptError || e instanceof ShareFormatError ? { kind: 'badKey' } : { kind: 'offline' };
       }
@@ -353,6 +355,58 @@ export default function SharePage() {
   useEffect(() => {
     if (view.kind !== 'ready') setForwardOpen(false);
   }, [view.kind]);
+
+  // The page on screen asks, every half minute while it is visible, whether a newer copy exists (see liveMeta.ts) and swaps it in at the same place, with a quiet "Updated just now".
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const position = useRef<{ x: number; y: number } | null>(null);
+  const restore = useRef<{ x: number; y: number } | null>(null);
+  const [updatedNote, setUpdatedNote] = useState(false);
+  const doneNote = useCallback(() => setUpdatedNote(false), []);
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow) return;
+      const pos = positionFromMessage(e.data);
+      if (pos) position.current = pos;
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+  const refreshing = useRef(false);
+  const refresh = useCallback(async () => {
+    const cur = viewRef.current;
+    if (refreshing.current || cur.kind !== 'ready') return;
+    const pageKeyNow = cur.pageKey || key || recallKey(cur.shareId);
+    if (!pageKeyNow) return;
+    refreshing.current = true;
+    try {
+      let info: PublicShareInfo = { id: null, pwBox: null, hasPdf: false };
+      const bytes = await fetchPublicShare('id' in ref ? ref.id : ref, undefined, (i) => {
+        info = i;
+      });
+      if (bytes === 'gone') return; // an ended link stays readable on this screen
+      const html = await decryptPageHtml(bytes, await importKey(pageKeyNow));
+      const latest = viewRef.current;
+      if (latest.kind !== 'ready') return;
+      if (html === latest.html) {
+        setView({ ...latest, rev: info.rev ?? latest.rev });
+        return;
+      }
+      keep(refKey, html, latest.shareId);
+      restore.current = position.current;
+      setUpdatedNote(true);
+      setView({ ...latest, html, rev: info.rev ?? null, hasPdf: info.hasPdf, pw: !!info.pwBox });
+    } catch {
+      /* the page on screen stays as it is; the next look tries again */
+    } finally {
+      refreshing.current = false;
+    }
+  }, [ref, refKey, key]);
+  useLivePage({
+    metaUrl: view.kind === 'ready' && (view.pageKey || key || recallKey(view.shareId)) ? (isSlug ? `/v1/public/share/by/${handle}/${slug}/meta` : `/v1/public/share/${view.shareId}/meta`) : null,
+    rev: view.kind === 'ready' ? view.rev : null,
+    onChange: () => void refresh(),
+  });
   useEffect(() => {
     if (pictureOpen) setForwardOpen(false); // never together with an open picture
   }, [pictureOpen]);
@@ -427,7 +481,7 @@ export default function SharePage() {
     else {
       const kept = readKept(refKey);
       const keptId = kept ? kept.shareId ?? (isSlug ? null : idParam) : null;
-      if (kept && keptId) done({ kind: 'ready', html: kept.html, shareId: keptId, pageKey: '', hasPdf: false, pw: false });
+      if (kept && keptId) done({ kind: 'ready', html: kept.html, shareId: keptId, pageKey: '', hasPdf: false, pw: false, rev: null });
       else if (!hasWebCrypto()) done({ kind: 'noCrypto' });
       else void open(ref, refKey, key).then(done);
     }
@@ -447,7 +501,7 @@ export default function SharePage() {
       try {
         const html = await decryptPageHtml(view.bytes, await importKey(opened));
         keep(refKey, html, view.shareId);
-        ok = { kind: 'ready', html, shareId: view.shareId, pageKey: opened, hasPdf: view.hasPdf, pw: true };
+        ok = { kind: 'ready', html, shareId: view.shareId, pageKey: opened, hasPdf: view.hasPdf, pw: true, rev: view.rev };
       } catch {
         ok = null;
       }
@@ -608,7 +662,24 @@ export default function SharePage() {
         </div>
       )}
       {/* allow-popups: the "Made with CaseCapture" link inside the page opens a new tab; the page still cannot reach this app or its origin. */}
-      {view.kind === 'ready' && <iframe ref={frame} title={t('share.page.frame')} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcDoc={probed} className="min-h-0 w-full flex-1 border-0 bg-white" />}
+      {view.kind === 'ready' && (
+        <iframe
+          ref={frame}
+          title={t('share.page.frame')}
+          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+          srcDoc={probed}
+          className="min-h-0 w-full flex-1 border-0 bg-white"
+          onLoad={() => {
+            // A newer copy was just swapped in: the page goes back to where the reader was.
+            const at = restore.current;
+            restore.current = null;
+            if (at && (at.x !== 0 || at.y !== 0)) frame.current?.contentWindow?.postMessage({ t: 'cc-restore', x: at.x, y: at.y }, '*');
+          }}
+        />
+      )}
+      <UpdatedNote show={updatedNote && view.kind === 'ready'} onDone={doneNote} className="absolute bottom-[calc(2.75rem+env(safe-area-inset-bottom,0px))] end-3 z-10">
+        {t('share.page.updated')}
+      </UpdatedNote>
     </div>
   );
 }

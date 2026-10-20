@@ -17,23 +17,30 @@ import { tryPageLock } from './pageLock';
 import { retentionPrefs } from '@/features/patientPage/retention/context';
 import { remindersTick } from '@/features/patientPage/retention/reminders';
 import { useAutoTrouble } from './trouble';
+import { useAutoStatus, type AutoBlock } from './autoStatus';
 
 /**
  * KEEP THE PAGES UP TO DATE BY ITSELF. A case's patient page and its shared-case link are built, locked and sent from the dentist's device (the server never reads them), so the sending has
- * to happen here: a minute after the case last changed, whatever changed it (the dentist's own edit, a colleague's work the lead folded in, a photo, an approved chart batch), the page
+ * to happen here: a few seconds after the case last changed, whatever changed it (the dentist's own edit, a colleague's work the lead folded in, a photo, an approved chart batch), the page
  * is built again and replaced under the SAME link, through the very code of the manual "Update" buttons. Nothing is charged (the page was paid for once, with the case).
  *
  * The rules, in one place:
  *  - Only a case that holds the page (and its key) on THIS device: the lead's devices. A page the dentist switched "Keep this page up to date by itself" off for is left to the buttons.
- *  - Only when something the page shows has changed (the page's own fingerprint; for a shared case, a fingerprint of the case's content and pictures). A burst of ticks is ONE update: every
- *    write of the case moves the timer back to a full minute.
- *  - Never offline (it is tried again when the connection returns), never two uploads of one page at once (a Web Lock per page, shared with the buttons), at most one upload per page per two
- *    minutes, and a longer pause after every failure.
+ *  - Only when something the page shows has changed. Every write of the case is first compared with the last one by a cheap fingerprint of what the pages show (the case's content and the list of
+ *    its pictures, never the app's own bookkeeping: a backup stamp, a charge memory, a sync note). A write that leaves it unchanged does nothing, so the app's own background writes can never push
+ *    the sending back. A burst of ticks is ONE update: each real change moves the timer to QUIET_MS after it, but never later than MAX_WAIT_MS after the first change that is not sent yet.
+ *  - Never offline (it is tried again when the connection returns), never two uploads of one page at once (a Web Lock per page, shared with the buttons), at most one upload per page per
+ *    MIN_GAP_MS, and a longer pause after every failure.
+ *  - What it is doing is told to `autoStatus.ts`, so the dialogs can say "Sending in 12 s…", "Sending…", "Sent 8:06 PM" (or why it cannot) instead of guessing.
  *  - It never makes a page, never charges, never changes a link: `onlyUpdate`. A page it cannot send (a face photo to confirm, too big, ended) is put in `useAutoTrouble`, so the bar asks the dentist.
  */
 
-export const DEBOUNCE_MS = 60_000;
-export const MIN_GAP_MS = 120_000;
+/** The pause after the last real change before the pages are sent. */
+export const QUIET_MS = 15_000;
+/** A burst of changes never holds the sending back longer than this after the first change that is not sent yet. */
+export const MAX_WAIT_MS = 45_000;
+/** At most one upload per page per this long. */
+export const MIN_GAP_MS = 30_000;
 export const BACKOFF_BASE_MS = 60_000;
 export const BACKOFF_MAX_MS = 30 * 60_000;
 /** After this many failures in a row the dentist is told (the bar shows), and the tries go on slowly. */
@@ -60,8 +67,8 @@ export interface AutoDeps {
   brandSig: () => string;
   /** Tell `cb` when those details change. Returns the stop function. */
   watchBrand: (cb: () => void) => () => void;
-  /** The saved case (the open editor's pending change is saved first). */
-  readCase: (caseId: string) => Promise<CaseRecord | undefined>;
+  /** The saved case (the open editor's pending change is saved first, unless `peek`: the cheap look at every write must not save anything). */
+  readCase: (caseId: string, opts?: { peek?: boolean }) => Promise<CaseRecord | undefined>;
   readPhotos: (caseId: string) => Promise<PhotoRecord[]>;
   /** Has the case changed since the patient page was sent? */
   patientBehind: (c: CaseRecord, photos: readonly PhotoRecord[]) => Promise<boolean>;
@@ -94,9 +101,16 @@ interface Failures {
 }
 
 let deps: AutoDeps | null = null;
-/** The pause after the last change (a test shortens it to run against the real database without waiting a minute). */
-let debounceMs = DEBOUNCE_MS;
+/** The pauses (a test shortens them to run against the real database without waiting). */
+let quietMs = QUIET_MS;
+let maxWaitMs = MAX_WAIT_MS;
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+/** When the first change that is not sent yet happened, per case (the longest a burst may be held back is counted from here). */
+const firstChange = new Map<string, number>();
+/** The fingerprint of what the pages show, as last seen for each case (a write that leaves it unchanged is ignored). */
+const seenSig = new Map<string, string>();
+/** Cases whose run left a page waiting for a later look (the minimum gap, a back-off, a busy page): the first-change stamp is kept for them. */
+const held = new Set<string>();
 const running = new Set<string>();
 const again = new Set<string>();
 /** Cases that wanted a look while offline. */
@@ -109,18 +123,70 @@ const seen = new Map<string, Marker>();
 const patientKey = (caseId: string) => `patient:${caseId}`;
 const shareKey = (shareId: string) => `share:${shareId}`;
 
-/** Look at this case in `delay` ms (the default is the minute that makes a burst of changes ONE update). A newer call replaces an older one. */
-export function schedule(caseId: string, delay = debounceMs): void {
-  if (!deps) return;
+/**
+ * Look at this case in `delay` ms (the default is the quiet pause that makes a burst of changes ONE update). A newer call replaces an older one. The dialogs count down to it unless `silent`
+ * (a wait that is not a promise to send, like the long pause after a page that needs the dentist).
+ */
+export function schedule(caseId: string, delay = quietMs, silent = false): void {
+  const d = deps;
+  if (!d) return;
   const old = timers.get(caseId);
   if (old) clearTimeout(old);
+  const wait = Math.max(0, delay);
   timers.set(
     caseId,
     setTimeout(() => {
       timers.delete(caseId);
       void run(caseId);
-    }, Math.max(0, delay)),
+    }, wait),
   );
+  useAutoStatus.getState().setDue(caseId, silent ? null : d.now() + wait);
+}
+
+/**
+ * Something the pages show changed in this case: look at it `quietMs` after this change, but never later than `maxWaitMs` after the first change that is not sent yet (a long run of ticks must not
+ * hold the sending back for ever).
+ */
+export function noteChange(caseId: string): void {
+  const d = deps;
+  if (!d) return;
+  const now = d.now();
+  const first = firstChange.get(caseId) ?? now;
+  firstChange.set(caseId, first);
+  schedule(caseId, Math.min(quietMs, first + maxWaitMs - now));
+}
+
+/** The text that says what the pages of a case show: the case's content and the list of its pictures, plus the few switches that decide whether a page is kept up to date. */
+async function signatureOf(d: AutoDeps, caseId: string): Promise<string | null> {
+  const c = await d.readCase(caseId, { peek: true });
+  if (!c || c.deletedAt) return null;
+  return sigOfCase(c, await d.readPhotos(caseId));
+}
+
+function sigOfCase(c: CaseRecord, photos: readonly PhotoRecord[]): string {
+  const p = c.patientPage;
+  // (the switches count: turning "by itself" back on, or the page back on, must be looked at; a page that only changed because it was just sent must not)
+  const page = p ? `${p.auto === false ? 'o' : 'a'}${p.stoppedAt === undefined ? '' : 's'}${p.hash === '' ? 'h' : ''}` : '-';
+  return `${caseSignature(c, photos)}|${page}|${c.shareAuto === false ? 'o' : 'a'}|${c.team ? 't' : '-'}`;
+}
+
+/**
+ * A case was written (the editor, a colleague's work folded in, Drive, the app's own bookkeeping). Only a write that changes what the pages show moves the timer; the rest are ignored after one
+ * cheap comparison, so a background write can never push the sending back.
+ */
+export async function caseWasWritten(caseId: string): Promise<void> {
+  const d = deps;
+  if (!d) return;
+  let sig: string | null;
+  try {
+    sig = await signatureOf(d, caseId);
+  } catch {
+    sig = null;
+  }
+  if (deps !== d || sig === null) return;
+  if (seenSig.get(caseId) === sig) return;
+  seenSig.set(caseId, sig);
+  noteChange(caseId);
 }
 
 /** Look at this case now (the tests, and the "come online" trigger). */
@@ -148,13 +214,17 @@ function backOff(key: string, caseId: string, kind: AutoKind): void {
   const wait = Math.min(BACKOFF_BASE_MS * 2 ** (n - 1), BACKOFF_MAX_MS);
   failures.set(key, { n, until: d.now() + wait });
   if (n >= TROUBLE_AFTER) useAutoTrouble.getState().set(kind, caseId, true);
-  schedule(caseId, wait);
+  held.add(caseId);
+  useAutoStatus.getState().setKind(kind, caseId, { s: 'blocked', why: 'failed' });
+  // (the dialogs count down to the next try only while it is a short wait; after the third failure they ask the dentist)
+  schedule(caseId, wait, n >= TROUBLE_AFTER);
 }
 
 /** The page cannot be sent without the dentist (retrying would not help): the bar asks, and the next change of the case looks again after a long pause. */
-function needsDentist(key: string, caseId: string, kind: AutoKind): void {
+function needsDentist(key: string, caseId: string, kind: AutoKind, why: AutoBlock): void {
   failures.set(key, { n: TROUBLE_AFTER, until: deps!.now() + BACKOFF_MAX_MS });
   useAutoTrouble.getState().set(kind, caseId, true);
+  useAutoStatus.getState().setKind(kind, caseId, { s: 'blocked', why });
 }
 
 function sent(key: string, caseId: string, kind: AutoKind): void {
@@ -162,7 +232,15 @@ function sent(key: string, caseId: string, kind: AutoKind): void {
   lastUpload.set(key, d.now());
   failures.delete(key);
   useAutoTrouble.getState().set(kind, caseId, false);
+  useAutoStatus.getState().setKind(kind, caseId, { s: 'sent', at: d.now() });
   if (d.visible()) d.toast(kind);
+}
+
+/** The page is in step with the case: whatever the dialogs said about a failure is over. */
+function inStep(caseId: string, kind: AutoKind): void {
+  const st = useAutoStatus.getState();
+  const k = st.kinds[`${kind}:${caseId}`];
+  if (k?.s === 'blocked') st.setKind(kind, caseId, null);
 }
 
 const stampOf = (kind: AutoKind, c: Pick<CaseRecord, 'updatedAt'>): string => (kind === 'patient' ? `${c.updatedAt}|${deps!.brandSig()}` : String(c.updatedAt));
@@ -188,23 +266,38 @@ async function run(caseId: string): Promise<void> {
     again.add(caseId);
     return;
   }
+  const status = useAutoStatus.getState();
   if (!d.online()) {
     waiting.add(caseId);
+    // (what waits for the connection is told to the dialogs; the countdown stops)
+    status.setDue(caseId, null);
+    status.setOffline(caseId, true);
     return;
   }
+  status.setOffline(caseId, false);
+  status.setDue(caseId, null);
   running.add(caseId);
+  held.delete(caseId);
+  // This look takes over the change that was waiting; a change that happens while it runs starts a new stamp.
+  const claimed = firstChange.get(caseId);
+  firstChange.delete(caseId);
   try {
     const c = await d.readCase(caseId);
     if (!c || c.deletedAt || isSample(c)) return;
-    let photos: PhotoRecord[] | null = null;
-    const photosOf = async () => (photos ??= await d.readPhotos(caseId));
+    const loaded: { photos: PhotoRecord[] | null } = { photos: null };
+    const photosOf = async () => (loaded.photos ??= await d.readPhotos(caseId));
     await tryPatient(c, photosOf);
     await tryShare(c, photosOf);
+    // What the pages show now is the new "seen" fingerprint: the writes that follow (the page's own bookkeeping after it was sent) change nothing. (Only when the pictures were read anyway: a look
+    // that the remembered marker answered stays as cheap as it was.)
+    if (loaded.photos) seenSig.set(caseId, sigOfCase(c, loaded.photos));
   } catch {
     // (nothing here may throw: the next change of the case looks again)
   } finally {
     running.delete(caseId);
-    if (again.delete(caseId)) schedule(caseId);
+    // A page that only waits for the minimum gap, a back-off or its turn still has its change unsent: the wait is counted from the first change.
+    if (held.has(caseId) && claimed !== undefined) firstChange.set(caseId, Math.min(claimed, firstChange.get(caseId) ?? claimed));
+    if (again.delete(caseId)) noteChange(caseId);
   }
 }
 
@@ -217,7 +310,8 @@ async function tryPatient(c: CaseRecord, photosOf: () => Promise<PhotoRecord[]>)
   const key = patientKey(c.id);
   const fail = failures.get(key);
   if (fail && fail.until > d.now()) {
-    schedule(c.id, fail.until - d.now());
+    held.add(c.id);
+    schedule(c.id, fail.until - d.now(), fail.n >= TROUBLE_AFTER);
     return 'skipped';
   }
   const stamp = stampOf('patient', c);
@@ -225,13 +319,17 @@ async function tryPatient(c: CaseRecord, photosOf: () => Promise<PhotoRecord[]>)
   if (!(await d.patientBehind(c, await photosOf()))) {
     await remember(c.id, 'patient', stamp);
     useAutoTrouble.getState().set('patient', c.id, false);
+    inStep(c.id, 'patient');
     return 'in_step';
   }
   const due = Math.max(lastUpload.get(key) ?? 0, page.updatedAt) + MIN_GAP_MS;
   if (due > d.now()) {
+    held.add(c.id);
     schedule(c.id, due - d.now());
     return 'skipped';
   }
+  const status = useAutoStatus.getState();
+  status.setKind('patient', c.id, { s: 'sending' });
   try {
     const out = await tryPageLock(key, async () => {
       // The turn is ours: look again at the saved case (another tab may just have sent it).
@@ -243,14 +341,20 @@ async function tryPatient(c: CaseRecord, photosOf: () => Promise<PhotoRecord[]>)
       return 'updated' as const;
     });
     if (out === 'busy') {
+      held.add(c.id);
+      status.setKind('patient', c.id, null);
       schedule(c.id, BUSY_RETRY_MS);
       return 'skipped';
     }
     if (out === 'updated') sent(key, c.id, 'patient');
+    else {
+      status.setKind('patient', c.id, null);
+      inStep(c.id, 'patient');
+    }
     return out;
   } catch (e) {
     // The page is not this dentist's to send from here, or has ended: the dentist decides. Anything else is the connection or the server: again, later.
-    if (e instanceof PatientPageError && (e.reason === 'gone' || e.reason === 'elsewhere' || e.reason === 'too_large' || e.reason === 'limit')) needsDentist(key, c.id, 'patient');
+    if (e instanceof PatientPageError && (e.reason === 'gone' || e.reason === 'elsewhere' || e.reason === 'too_large' || e.reason === 'limit')) needsDentist(key, c.id, 'patient', e.reason === 'gone' ? 'ended' : e.reason);
     else backOff(key, c.id, 'patient');
     return 'skipped';
   }
@@ -270,21 +374,26 @@ async function tryShare(c: CaseRecord, photosOf: () => Promise<PhotoRecord[]>): 
   if (todo.length === 0) {
     await remember(c.id, 'share', stamp);
     useAutoTrouble.getState().set('share', c.id, false);
+    inStep(c.id, 'share');
     return 'in_step';
   }
   let result: AutoResult = 'skipped';
+  const status = useAutoStatus.getState();
   for (const local of todo) {
     const key = shareKey(local.shareId);
     const fail = failures.get(key);
     if (fail && fail.until > d.now()) {
-      schedule(c.id, fail.until - d.now());
+      held.add(c.id);
+      schedule(c.id, fail.until - d.now(), fail.n >= TROUBLE_AFTER);
       continue;
     }
     const due = Math.max(lastUpload.get(key) ?? 0, local.sharedAt ?? local.createdAt) + MIN_GAP_MS;
     if (due > d.now()) {
+      held.add(c.id);
       schedule(c.id, due - d.now());
       continue;
     }
+    status.setKind('share', c.id, { s: 'sending' });
     try {
       const out = await tryPageLock(key, async () => {
         const fresh = await d.readCase(c.id);
@@ -295,19 +404,25 @@ async function tryShare(c: CaseRecord, photosOf: () => Promise<PhotoRecord[]>): 
         return d.sendShare(fresh, mine);
       });
       if (out === 'busy') {
+        held.add(c.id);
+        status.setKind('share', c.id, null);
         schedule(c.id, BUSY_RETRY_MS);
         continue;
       }
-      if (out === 'skipped' || out === 'in_step') continue;
+      if (out === 'skipped' || out === 'in_step') {
+        status.setKind('share', c.id, null);
+        continue;
+      }
       if (out.kind === 'done') {
         sent(key, c.id, 'share');
         result = 'updated';
       } else if (out.kind === 'gone') {
         // (the link ended: the device forgot it; nothing to tell)
+        status.setKind('share', c.id, null);
         continue;
       } else {
         // a face photo the dentist has not confirmed, a case too big for a link, pictures that cannot be read: the bar asks
-        needsDentist(key, c.id, 'share');
+        needsDentist(key, c.id, 'share', out.kind === 'consent' ? 'consent' : out.kind === 'too_large' ? 'too_large' : 'photos');
       }
     } catch {
       backOff(key, c.id, 'share');
@@ -353,10 +468,12 @@ function realDeps(toastFor: (what: 'patient' | 'share') => void): AutoDeps {
         session();
       };
     },
-    readCase: async (id) => {
-      // What the dentist typed a moment ago is saved first, so the page is built from what is on screen.
-      const ed = useEditor.getState();
-      if (ed.c?.id === id) await ed.flush().catch(() => undefined);
+    readCase: async (id, opts) => {
+      // What the dentist typed a moment ago is saved first, so the page is built from what is on screen (the cheap look at every write, `peek`, saves nothing).
+      if (!opts?.peek) {
+        const ed = useEditor.getState();
+        if (ed.c?.id === id) await ed.flush().catch(() => undefined);
+      }
       return getCase(id);
     },
     readPhotos: (id) => listPhotos(id),
@@ -388,21 +505,23 @@ let stopRef: (() => void) | null = null;
  * Start the updater for the signed-in dentist (app start, account switch). It listens to every write of a case, looks at every case that has a page or a link a little after the app opens,
  * and again when the connection returns or the app comes back on screen. Returns the stop function.
  */
-export function startAutoUpdate(toastFor: (what: 'patient' | 'share') => void, override?: Partial<AutoDeps>, opts: { debounceMs?: number } = {}): () => void {
+export function startAutoUpdate(toastFor: (what: 'patient' | 'share') => void, override?: Partial<AutoDeps>, opts: { quietMs?: number; maxWaitMs?: number } = {}): () => void {
   stopAutoUpdate();
-  debounceMs = opts.debounceMs ?? DEBOUNCE_MS;
+  quietMs = opts.quietMs ?? QUIET_MS;
+  maxWaitMs = opts.maxWaitMs ?? MAX_WAIT_MS;
   const d: AutoDeps = { ...realDeps(toastFor), ...override };
   deps = d;
-  const off = onCaseWritten((id) => schedule(id));
+  // (the hook fires INSIDE the database's write, in its transaction context: the look is taken a moment later, outside it, and waits its turn behind the write)
+  const off = onCaseWritten((id) => void setTimeout(() => void caseWasWritten(id), 0));
   // The clinic details changed (name, doctor, logo, WhatsApp number, the plan's branding): the patient pages show them, so every case with a page is looked at again after the usual pause.
-  const offBrand = d.watchBrand(() => lookAll(debounceMs, START_STAGGER_MS));
+  const offBrand = d.watchBrand(() => lookAll(quietMs, START_STAGGER_MS));
 
   const lookAll = (first: number, stagger: number) => {
     void d
       .caseIds()
       .then((ids) => {
         ids.forEach((id, i) => {
-          if (!timers.has(id)) schedule(id, first + i * stagger);
+          if (!timers.has(id)) schedule(id, first + i * stagger, true);
         });
       })
       .catch(() => undefined);
@@ -421,7 +540,10 @@ export function startAutoUpdate(toastFor: (what: 'patient' | 'share') => void, o
   const onOnline = () => {
     const ids = [...waiting];
     waiting.clear();
-    ids.forEach((id, i) => schedule(id, 2_000 + i * 2_000));
+    ids.forEach((id, i) => {
+      useAutoStatus.getState().setOffline(id, false);
+      schedule(id, 2_000 + i * 2_000);
+    });
     // The connection is back: a reminder that could not be asked for is looked at again (the engine tries a page at most once a day).
     remind();
   };
@@ -451,6 +573,10 @@ export function startAutoUpdate(toastFor: (what: 'patient' | 'share') => void, o
     timers.clear();
     waiting.clear();
     again.clear();
+    firstChange.clear();
+    seenSig.clear();
+    held.clear();
+    useAutoStatus.getState().clear();
     // (what it remembers belongs to this dentist)
     lastUpload.clear();
     failures.clear();

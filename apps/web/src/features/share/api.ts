@@ -33,6 +33,7 @@ import {
 } from '@casecapture/shared';
 import { authedCall, authedFile, isApiError, toApiError } from '@/features/auth/api';
 import { readBodyBytes } from '@/lib/bodyProgress';
+import { revFromHeaders } from './liveMeta';
 
 /**
  * The share-link calls of the server (`/v1/share`, `/v1/public/share/:id`). Only the ENCRYPTED page goes up; nothing here carries a case id,
@@ -191,6 +192,8 @@ export interface PublicShareInfo {
   id: string | null;
   pwBox: string | null;
   hasPdf: boolean;
+  /** The version of the page just downloaded (what `.../meta` answers); null when the server did not say. */
+  rev?: number | null;
 }
 
 /** What a page is opened by: its id (`/s/<id>`) or the readable address of a Pro link (`/dr/<handle>/<name>`). */
@@ -211,7 +214,7 @@ export async function fetchPublicShare(ref: string | ShareRef, onProgress?: (fra
   if (!res.ok) throw await toApiError(res);
   const id = res.headers?.get?.(SHARE_ID_HEADER) ?? null;
   const pw = res.headers?.get?.(SHARE_PW_HEADER) ?? null;
-  onInfo?.({ id: id && SHARE_ID_RE.test(id) ? id : null, pwBox: pw && SHARE_PW_BOX_RE.test(pw) ? pw : null, hasPdf: res.headers?.get?.(SHARE_PDF_HEADER) === '1' });
+  onInfo?.({ id: id && SHARE_ID_RE.test(id) ? id : null, pwBox: pw && SHARE_PW_BOX_RE.test(pw) ? pw : null, hasPdf: res.headers?.get?.(SHARE_PDF_HEADER) === '1', rev: revFromHeaders(res.headers) });
   return readBodyBytes(res, onProgress);
 }
 

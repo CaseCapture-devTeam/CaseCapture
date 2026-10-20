@@ -39,6 +39,22 @@ const VALUE: Record<FrameAct, RegExp> = {
   notify_later: /^$/,
 };
 
+/** Where the page's frame is scrolled and which language it shows, kept so a newer copy can be swapped in at the same place (see `frameScript.ts`). */
+export interface FramePosition {
+  y: number;
+  lg: 'en' | 'ar';
+}
+
+/** A position report ({cc:3, y, lg}) from the page's own frame, or null for anything else. */
+export function parseFramePosition(data: unknown, from: unknown, frame: unknown): FramePosition | null {
+  if (!from || from !== frame) return null;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const m = data as Record<string, unknown>;
+  if (m.cc !== 3 || typeof m.y !== 'number' || !Number.isFinite(m.y)) return null;
+  if (m.lg !== 'en' && m.lg !== 'ar') return null;
+  return { y: Math.min(10_000_000, Math.max(0, Math.round(m.y))), lg: m.lg };
+}
+
 /** The message when it is valid, else null. `from` is the window that sent it; `frame` the only window the parent listens to. */
 export function parseFrameMessage(data: unknown, from: unknown, frame: unknown): FrameMessage | null {
   if (!from || from !== frame) return null;

@@ -319,9 +319,24 @@ export async function openShareBySlug(deps: ShareDeps, handle: string, slug: str
   return openWhere(deps, sql`${shareLinks.userId} = (select user_id from portfolio_pages where handle = ${handle}) and ${shareLinks.slug} = ${slug}`, now, opts);
 }
 
+/**
+ * The link's version for an open page that asks "is there a newer one?" (`GET /public/share/:id/meta`, `/public/share/by/:handle/:slug/meta`): the number that goes up by one on every update of
+ * the shared copy, or null for a dead or unknown link. ONE plain statement, no write: a look is not an open (nothing is counted, the link is not renewed).
+ */
+async function peekShareRev(deps: ShareDeps, match: SQL, now: number): Promise<number | null> {
+  const rows = await deps.db.select({ rev: shareLinks.rev }).from(shareLinks).where(and(match, aliveSql(now))!).limit(1);
+  return rows[0] ? num(rows[0].rev) : null;
+}
+
+export const peekShareRevById = (deps: ShareDeps, id: string, now: number): Promise<number | null> => peekShareRev(deps, sql`${shareLinks.id} = ${id}`, now);
+export const peekShareRevBySlug = (deps: ShareDeps, handle: string, slug: string, now: number): Promise<number | null> =>
+  peekShareRev(deps, sql`${shareLinks.userId} = (select user_id from portfolio_pages where handle = ${handle}) and ${shareLinks.slug} = ${slug}`, now);
+
 /** What an open hands out: the page's bytes, the link's id (the address may have named it differently), what the page needs to know before it opens (a password-locked key, a PDF to download). */
 export interface OpenedShare {
   bytes: Uint8Array;
+  /** The link's update counter (the same number the `.../meta` routes answer). */
+  rev: number;
   id: string;
   pwBox: string | null;
   hasPdf: boolean;
@@ -340,8 +355,8 @@ async function openWhere(deps: ShareDeps, match: SQL, now: number, opts: { count
           renewedAt: sql`case when coalesce(${shareLinks.renewedAt}, ${shareLinks.createdAt}) <= ${now - SHARE_TTL_RENEW_MS} then ${now} else ${shareLinks.renewedAt} end`,
         })
         .where(alive)
-        .returning({ id: shareLinks.id, storageKey: shareLinks.storageKey, renewedAt: shareLinks.renewedAt, pwBox: shareLinks.pwBox, pdfKey: shareLinks.pdfKey, noExpiry: shareLinks.noExpiry })
-    : (await db.select({ id: shareLinks.id, storageKey: shareLinks.storageKey, pwBox: shareLinks.pwBox, pdfKey: shareLinks.pdfKey, noExpiry: shareLinks.noExpiry }).from(shareLinks).where(alive).limit(1)).map((r) => ({ ...r, renewedAt: null as Date | null }));
+        .returning({ id: shareLinks.id, storageKey: shareLinks.storageKey, renewedAt: shareLinks.renewedAt, pwBox: shareLinks.pwBox, pdfKey: shareLinks.pdfKey, noExpiry: shareLinks.noExpiry, rev: shareLinks.rev })
+    : (await db.select({ id: shareLinks.id, storageKey: shareLinks.storageKey, pwBox: shareLinks.pwBox, pdfKey: shareLinks.pdfKey, noExpiry: shareLinks.noExpiry, rev: shareLinks.rev }).from(shareLinks).where(alive).limit(1)).map((r) => ({ ...r, renewedAt: null as Date | null }));
 
   const row = rows[0];
   if (row) {
@@ -354,7 +369,7 @@ async function openWhere(deps: ShareDeps, match: SQL, now: number, opts: { count
         /* best effort (a plain folder refuses to overwrite and never expires anything anyway) */
       }
     }
-    return bytes ? { bytes, id: row.id, pwBox: row.pwBox, hasPdf: !!row.pdfKey } : null;
+    return bytes ? { bytes, rev: num(row.rev), id: row.id, pwBox: row.pwBox, hasPdf: !!row.pdfKey } : null;
   }
 
   // Not alive. If the row is still there, finish it off: delete the bytes and mark it revoked (the owner's list and the daily limit read the row as before).

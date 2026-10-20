@@ -220,6 +220,15 @@
 
   /** A patient's "News about your treatment": always shown (the patient page never listens), titled with the clinic's name from this phone, opening the page. */
   async function onPatientPush(payload) {
+    // A copy of this page that is open on the phone learns of the news at once and fetches the newer page (it never needs a reload; the key stays in its address).
+    var open = await windows();
+    open.forEach(function (c) {
+      try {
+        if (String(c.url).indexOf('/p/' + payload.page) >= 0) c.postMessage({ type: 'cc-patient-news', page: payload.page });
+      } catch (e) {
+        ignore(e); // a window that is going away
+      }
+    });
     var rec = await patientRecord(payload.page);
     var clinic = rec && typeof rec.clinic === 'string' ? rec.clinic.slice(0, 60) : '';
     await self.registration.showNotification(clinic || 'CaseCapture', {

@@ -10,7 +10,9 @@ import { parseViewHash, phoneLanguage, pickLanguage, withLanguage } from './view
 import { TranslateControl } from './TranslateControl';
 import { downloadText, handleFrameMessage } from './retention/actions';
 import type { CardName } from './retention/cards';
-import { parseFrameMessage } from './retention/messages';
+import { parseFrameMessage, parseFramePosition, type FramePosition } from './retention/messages';
+import { useLivePage } from '@/features/share/liveMeta';
+import { UpdatedNote } from '@/features/share/UpdatedNote';
 import { readMemory, writeMemory } from './retention/memory';
 import { prepare, resolveRetention, type Retention } from './retention/open';
 import { postAnswer } from './retention/patientApi';
@@ -18,7 +20,30 @@ import { sealAnswer } from './retention/answerBox';
 import { disableNotifications, enableNotifications, isIos, readEnv, refreshRecord, swapManifest } from './retention/patientPush';
 import { LOADER_APP_PCT, LOADER_DOWNLOAD_END, LOADER_UNLOCK_END, afterPaint, downloadMeter, loaderDone, loaderFail, loaderSet } from '@/lib/bootLoader';
 
-type View = { kind: 'loading' } | { kind: 'noKey' } | { kind: 'noCrypto' } | { kind: 'offline' } | { kind: 'gone' } | { kind: 'badKey' } | { kind: 'ready'; html: string; retention: Retention | null };
+type View = { kind: 'loading' } | { kind: 'noKey' } | { kind: 'noCrypto' } | { kind: 'offline' } | { kind: 'gone' } | { kind: 'badKey' } | { kind: 'ready'; html: string; retention: Retention | null; rev: number | null };
+
+/** Download the page, open it with the key and learn what the phone can do for its cards: the same steps for the first open and for a newer copy swapped in later. */
+async function fetchReady(id: string, key: CryptoKey, onProgress?: (fraction: number | null) => void): Promise<View> {
+  let bytes: Uint8Array | 'gone';
+  let rev: number | null = null;
+  try {
+    bytes = await fetchPublicPatientPage(id, onProgress, (i) => {
+      rev = i.rev;
+    });
+  } catch {
+    return { kind: 'offline' };
+  }
+  if (bytes === 'gone') return { kind: 'gone' };
+  loaderSet(LOADER_DOWNLOAD_END, 'unlock');
+  try {
+    const html = await decryptHtml(bytes, key);
+    loaderSet(LOADER_UNLOCK_END, 'almost');
+    // The cards that bring the patient back (only a page that carries them): what this phone can do is learned BEFORE the page is drawn, so nothing jumps afterwards.
+    return { kind: 'ready', html, retention: await resolveRetention(id, html), rev };
+  } catch (e) {
+    return e instanceof ShareDecryptError || e instanceof ShareFormatError ? { kind: 'badKey' } : { kind: 'offline' };
+  }
+}
 
 /**
  * One download per open while the page is on screen (React may run the effect twice in development, and the server counts every download as an
@@ -38,25 +63,12 @@ function open(id: string, keyB64: string): Promise<View> {
       } catch (e) {
         return e instanceof ShareKeyError ? { kind: 'noKey' } : { kind: 'noCrypto' };
       }
-      let bytes: Uint8Array | 'gone';
       // the loading screen of the link (index.html) follows the download: real bytes when the server says the size, else a slow creep
       const meter = downloadMeter();
       try {
-        bytes = await fetchPublicPatientPage(id, meter.onProgress);
-      } catch {
-        return { kind: 'offline' };
+        return await fetchReady(id, key, meter.onProgress);
       } finally {
         meter.stop();
-      }
-      if (bytes === 'gone') return { kind: 'gone' };
-      loaderSet(LOADER_DOWNLOAD_END, 'unlock');
-      try {
-        const html = await decryptHtml(bytes, key);
-        loaderSet(LOADER_UNLOCK_END, 'almost');
-        // The cards that bring the patient back (only a page that carries them): what this phone can do is learned BEFORE the page is drawn, so nothing jumps afterwards.
-        return { kind: 'ready', html, retention: await resolveRetention(id, html) };
-      } catch (e) {
-        return e instanceof ShareDecryptError || e instanceof ShareFormatError ? { kind: 'badKey' } : { kind: 'offline' };
       }
     })().finally(() => inflight.delete(k));
     inflight.set(k, p);
@@ -100,9 +112,14 @@ export default function PatientViewPage() {
   const [attempt, setAttempt] = useState(0);
   // The phone's own translation of the copy being read (the patient's choice, never automatic); null = the page as it was sent.
   const [translated, setTranslated] = useState<string | null>(null);
+  // A newer copy swapped in while the page is open: where the frame was scrolled and which language it showed are kept (the frame's script reports them), and the quiet note says it happened.
+  const [swapLang, setSwapLang] = useState<'en' | 'ar' | null>(null);
+  const position = useRef<FramePosition | null>(null);
+  const restore = useRef<FramePosition | null>(null);
+  const [updatedNote, setUpdatedNote] = useState(false);
   const language = pickLanguage(sentLang, phoneLanguage());
   const prepared = useMemo(() => (view.kind === 'ready' ? (view.retention ? prepare(view.html, view.retention, id) : { html: view.html, decision: null }) : null), [view, id]);
-  const original = useMemo(() => (prepared ? withLanguage(prepared.html, language) : ''), [prepared, language]);
+  const original = useMemo(() => (prepared ? withLanguage(prepared.html, swapLang ?? language) : ''), [prepared, language, swapLang]);
   const retention = view.kind === 'ready' ? view.retention : null;
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -194,11 +211,56 @@ export default function PatientViewPage() {
     };
   }, [retention, id]);
 
+  // Where the page's frame is scrolled and which language it shows (only a page that carries the cards' script can say).
+  useEffect(() => {
+    const onPosition = (e: MessageEvent) => {
+      const pos = parseFramePosition(e.data, e.source, frameRef.current?.contentWindow);
+      if (pos) position.current = pos;
+    };
+    window.addEventListener('message', onPosition);
+    return () => window.removeEventListener('message', onPosition);
+  }, []);
+
+  // The page on screen asks, every half minute while it is visible, whether a newer copy exists (see features/share/liveMeta.ts) and swaps it in without reloading anything.
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const viewRev = view.kind === 'ready' ? view.rev : null;
+  const refreshing = useRef(false);
+  const refresh = useCallback(async () => {
+    if (refreshing.current || !key || !PATIENT_PAGE_ID_RE.test(id)) return;
+    refreshing.current = true;
+    try {
+      const next = await fetchReady(id, await importKey(key));
+      if (next.kind !== 'ready') return; // a hiccup, or the page has gone: the page on screen stays as it is, readable
+      const cur = viewRef.current;
+      if (cur.kind !== 'ready') return;
+      // The same page again (the dentist's device sent it twice): only the version moves.
+      if (cur.html === next.html) {
+        setView({ ...cur, rev: next.rev });
+        return;
+      }
+      restore.current = position.current;
+      setSwapLang(position.current?.lg ?? null);
+      setTranslated(null);
+      setUpdatedNote(true);
+      setView(next);
+    } catch {
+      /* the page on screen stays as it is; the next look tries again */
+    } finally {
+      refreshing.current = false;
+    }
+  }, [id, key]);
+  useLivePage({ metaUrl: view.kind === 'ready' && key ? `/v1/public/patient-page/${id}/meta` : null, rev: viewRev, pageId: id, onChange: () => void refresh() });
+  const doneNote = useCallback(() => setUpdatedNote(false), []);
+
   useEffect(() => {
     let live = true;
     const done = (v: View) => live && setView(v);
     setView({ kind: 'loading' });
     setTranslated(null);
+    setSwapLang(null);
+    restore.current = null;
+    position.current = null;
     if (!PATIENT_PAGE_ID_RE.test(id)) done({ kind: 'gone' });
     else if (!key) done({ kind: 'noKey' });
     else if (!hasWebCrypto()) done({ kind: 'noCrypto' });
@@ -249,7 +311,22 @@ export default function PatientViewPage() {
             referrerPolicy="no-referrer"
             className="size-full border-0 bg-bg"
             data-testid="pv-frame"
+            onLoad={() => {
+              // A newer copy was just swapped in: the page goes back to where the patient was reading.
+              const at = restore.current;
+              restore.current = null;
+              if (at && at.y > 0) frameRef.current?.contentWindow?.postMessage({ cc: 4, y: at.y }, '*');
+            }}
           />
+          <UpdatedNote show={updatedNote} onDone={doneNote} className="absolute bottom-[max(1rem,env(safe-area-inset-bottom))] start-4 z-10">
+            <span lang="ar" dir="rtl">
+              {VIEW_WORDS.updated.ar}
+            </span>
+            {' · '}
+            <span lang="en" dir="ltr">
+              {VIEW_WORDS.updated.en}
+            </span>
+          </UpdatedNote>
           <TranslateControl html={original} source={language} translated={translated !== null} onTranslated={setTranslated} onRestore={() => setTranslated(null)} />
           {notice && (
             <p role="status" className="pointer-events-none absolute inset-x-4 bottom-4 mx-auto max-w-sm rounded-xl bg-ink px-4 py-3 text-center text-[15px] font-semibold text-bg shadow-lg" data-testid="pv-notice">
