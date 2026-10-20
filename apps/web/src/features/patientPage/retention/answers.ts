@@ -28,6 +28,8 @@ export interface AnswerView {
   /** The first name only (for the message). */
   firstName: string;
   specialtyId: string;
+  /** The case's type as the dentist set it ("Class II", "Single implant"), or ''. Only for the breakdowns of the feedback page. */
+  caseType: string;
   kind: PatientAnswerKind;
   value: string;
   /** The visit date (`YYYY-MM-DD`) or the aftercare day (`d1`, `d3`, `d7`) the answer is about. */
@@ -35,10 +37,14 @@ export interface AnswerView {
   group: AnswerGroup;
   createdAt: number;
   handled: boolean;
+  /** When the "Done" mark was made (ms), or null while it is open. A mark made here and not yet confirmed carries this device's time. */
+  handledAt: number | null;
   /** 1 to 5, for a rating. */
   rating?: number;
   /** The patient's private note with a rating. */
   note?: string;
+  /** The patient ticked "the doctor may show my words on their public page, without my name" with this note. */
+  share?: boolean;
   /** The early warning: a private rating of 1 to 3 stars, or some pain. The dentist should look soon (the Home "Patient ratings" card lists it). A "please call me" is the `call` group. */
   low: boolean;
   /** The number of the visit a rating is about (`v3` -> 3), or null (an older rating, or not a rating). */
@@ -53,7 +59,7 @@ export interface AnswerView {
 export interface AnswerEntry {
   row: Pick<PatientAnswerRow, 'id' | 'pageId' | 'createdAt' | 'handledAt'>;
   answer: PatientAnswer;
-  c: Pick<CaseRecord, 'id' | 'specialty' | 'patient'>;
+  c: Pick<CaseRecord, 'id' | 'specialty' | 'patient'> & Partial<Pick<CaseRecord, 'casetype'>>;
 }
 
 /** "Nour Ahmed" -> "Nour A.", "Nour" -> "Nour", "" -> "". */
@@ -114,6 +120,7 @@ export function buildAnswerViews(entries: readonly AnswerEntry[], override: Read
       }
     }
     const handled = override.get(e.row.id) ?? e.row.handledAt !== null;
+    const handledAt = handled ? (e.row.handledAt ?? Date.now()) : null;
     out.push({
       id: e.row.id,
       ids,
@@ -122,16 +129,19 @@ export function buildAnswerViews(entries: readonly AnswerEntry[], override: Read
       patient: label,
       firstName: first,
       specialtyId: e.c.specialty,
+      caseType: (e.c.casetype ?? '').trim(),
       kind: e.answer.kind,
       value: e.answer.value,
       ...(e.answer.ref !== undefined ? { ref: e.answer.ref } : {}),
       group: groupOf(e.answer.kind, e.answer.value),
       createdAt: e.row.createdAt,
       handled,
+      handledAt,
       low: isLowView(e.answer.kind, e.answer.value),
       visit: e.answer.kind === 'rating' ? visitNumberOfRef(e.answer.ref) : null,
       ...(e.answer.kind === 'rating' ? { rating: Number(e.answer.value) } : {}),
       ...(e.answer.note ? { note: e.answer.note } : {}),
+      ...(e.answer.note && e.answer.share === true ? { share: true } : {}),
       sentToReview,
       ...(e.c.patient.phone ? { patientPhone: e.c.patient.phone } : {}),
     });

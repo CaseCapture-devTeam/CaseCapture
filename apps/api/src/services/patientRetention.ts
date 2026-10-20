@@ -49,14 +49,16 @@ export async function getPageOwnerKey(db: Db, pageId: string, now: number): Prom
 
 // ---------------------------------------------------------------- a patient's answer
 
-export type AnswerResult = { status: 'ok'; pushRows: Record<string, unknown>[] } | { status: 'page_gone' } | { status: 'limit' };
+export type AnswerResult = { status: 'ok'; pushRows: Record<string, unknown>[]; /** The dentist who owns the page when a bell row was written (the live line is told to look), else null. */ bellFor: string | null } | { status: 'page_gone' } | { status: 'limit' };
 
 /**
  * Store ONE answer of a patient. ONE guarded batch (one D1 call):
  *  [0] a probe (is the page alive, how many answers came today),
  *  [1] the insert, which is part of the statement itself: it inserts only when the page is alive AND fewer than the day's cap came today (a dead page inserts nothing),
  *  [2] answers older than 180 days go, [3] beyond 200 per page the oldest go,
- *  [4] the dentist's phones (a trailing select; the rows are only for `{type, lang}` pushes, and only when the answer really was stored).
+ *  [4] for a LOW rating, some pain or a call request: ONE bell row `patient_low` ("A patient needs your attention": no word, no number about the patient), written only when the answer really was stored and only when
+ *      the dentist has no unread one already (so a run of low answers makes one row, not a pile),
+ *  [last] the dentist's phones (a trailing select; the rows are only for `{type, lang}` pushes, and only when the answer really was stored).
  */
 export async function storePatientAnswer(db: Db, pageId: string, box: string, urgent: boolean, now: number, low = false): Promise<AnswerResult> {
   const answerId = crypto.randomUUID();
@@ -64,7 +66,7 @@ export async function storePatientAnswer(db: Db, pageId: string, box: string, ur
   const today = sql`(select count(*) from patient_page_answers where page_id = ${pageId} and created_at >= ${dayStart})`;
   const type = urgent ? 'patient_call' : low ? 'patient_low' : 'patient_answer';
   const items: BatchItem<'sqlite'>[] = [
-    db.all(sql`select (select count(*) from patient_pages where id = ${pageId} and ${aliveSql(now)}) as alive, ${today} as today`),
+    db.all(sql`select (select count(*) from patient_pages where id = ${pageId} and ${aliveSql(now)}) as alive, ${today} as today, (select user_id from patient_pages where id = ${pageId}) as owner`),
     db.all(
       sql`insert into patient_page_answers (id, page_id, owner_user_id, box, urgent, created_at, handled_at)
         select ${answerId}, id, user_id, ${box}, ${urgent ? 1 : 0}, ${now}, null from patient_pages
@@ -76,6 +78,16 @@ export async function storePatientAnswer(db: Db, pageId: string, box: string, ur
       sql`delete from patient_page_answers where page_id = ${pageId} and id in (
         select id from patient_page_answers where page_id = ${pageId} order by created_at desc, id desc limit -1 offset ${PATIENT_ANSWERS_PER_PAGE_MAX})`,
     ),
+    ...(urgent || low
+      ? [
+          db.run(
+            sql`insert into notifications (id, user_id, type, data, created_at)
+              select ${crypto.randomUUID()}, p.user_id, 'patient_low', '{}', ${now} from patient_pages p
+              where p.id = ${pageId} and exists (select 1 from patient_page_answers where id = ${answerId})
+                and not exists (select 1 from notifications n where n.user_id = p.user_id and n.type = 'patient_low' and n.read_at is null)`,
+          ),
+        ]
+      : []),
     db.all(
       sql`select ${type} as type, null as team_case_id, null as from_name, null as kind, null as stage_id, ${PUSH_COLUMNS}
         from push_subscriptions s
@@ -91,11 +103,12 @@ export async function storePatientAnswer(db: Db, pageId: string, box: string, ur
   // The phone rows only serve a notification: a result that cannot be read must never fail an answer that is already stored.
   let pushRows: Record<string, unknown>[];
   try {
-    pushRows = rowsOfBatchEntry(raw[4]);
+    pushRows = rowsOfBatchEntry(raw[raw.length - 1]);
   } catch {
     pushRows = [];
   }
-  return { status: 'ok', pushRows };
+  const owner = probe.owner;
+  return { status: 'ok', pushRows, bellFor: (urgent || low) && typeof owner === 'string' ? owner : null };
 }
 
 // ---------------------------------------------------------------- the dentist's list

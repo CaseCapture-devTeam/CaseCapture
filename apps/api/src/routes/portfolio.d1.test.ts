@@ -51,3 +51,18 @@ describe('what the portfolio endpoints cost, in Cloudflare D1 calls', () => {
     expect(await calls(() => api(ctx, u.token, '/v1/portfolio', { method: 'DELETE' }))).toEqual({ calls: 1, status: 200 });
   });
 });
+
+describe('what the patient-feedback endpoint costs, in Cloudflare D1 calls', () => {
+  it('switching it on or off, or sending the numbers again, is 3 calls (read, batch, read back) whatever the number of comments; the public page is still 1', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
+    const u = await dentistWithExports(ctx, 10);
+    await save(ctx, u, 'dr-sara');
+    const put = (body: unknown) => api(ctx, u.token, '/v1/portfolio/feedback', { method: 'PUT', body });
+    const notes = Array.from({ length: 6 }, (_, i) => ({ sourceId: `00000000-0000-4000-8000-00000000000${i}`, text: `Comment ${i}`, month: '2026-10' }));
+    expect(await calls(() => put({ on: true, rating: { average: 4.5, count: 12 }, testimonials: notes }))).toEqual({ calls: 3, status: 200 });
+    expect(await calls(() => put({ on: true, rating: { average: 4.6, count: 13 } }))).toEqual({ calls: 3, status: 200 });
+    expect(await calls(() => open(ctx, 'dr-sara', '198.51.100.9'))).toEqual({ calls: 1, status: 200 });
+    expect(await calls(() => api(ctx, u.token, '/v1/portfolio'))).toEqual({ calls: 1, status: 200 });
+    expect(await calls(() => put({ on: false }))).toEqual({ calls: 3, status: 200 });
+  });
+});

@@ -629,7 +629,7 @@ export const notifications = sqliteTable(
     index('notifications_actor_idx').on(table.actorId, table.type, table.createdAt),
     check(
       'notifications_type_check',
-      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested', 'share_signup', 'portfolio_taken_down', 'share_updated', 'share_ask')`,
+      sql`${table.type} IN ('payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested', 'share_signup', 'portfolio_taken_down', 'share_updated', 'share_ask', 'patient_low')`,
     ),
   ],
 );
@@ -1983,6 +1983,11 @@ export const portfolioPages = sqliteTable(
     handleChangedAt: tsOptional('handle_changed_at'),
     createdAt: tsRequired('created_at'),
     updatedAt: tsRequired('updated_at'),
+    /** "Show my patient rating" (migration 0053): 1 while the dentist's switch is on. Off by default. */
+    ratingOn: integer('rating_on').notNull().default(0),
+    /** The overall rating the dentist's device sent, in tenths (48 = 4.8), and the number of patients behind it. Both null while there is none (or the switch is off). */
+    ratingAvg10: integer('rating_avg10'),
+    ratingCount: integer('rating_count'),
   },
   (table) => [
     uniqueIndex('portfolio_pages_handle_unique').on(table.handle),
@@ -2052,6 +2057,32 @@ export const portfolioPictures = sqliteTable(
     uniqueIndex('portfolio_pictures_case_role_unique').on(table.caseId, table.role).where(sql`${table.role} <> 'other'`),
     index('portfolio_pictures_user_idx').on(table.userId),
     check('portfolio_pictures_check', sql`${table.position} BETWEEN 0 AND 3 AND ${table.role} IN ('before', 'after', 'other') AND ${table.size} BETWEEN 1 AND 358400`),
+  ],
+);
+
+/**
+ * A COMMENT a patient allowed to be shown (migration 0053): the patient ticked "the doctor may show my words on their public page, without my name" on their page, and the dentist chose it. Readable (a stated part of the
+ * portfolio exception); no name, no day (a month only). `source_id` is the random id of the stored answer it came from (it says nothing about the patient) so the dentist's devices can tell which comments are already chosen.
+ * They go at once when the switch is turned off, the page is taken down or deleted, or the account is deleted.
+ */
+export const portfolioTestimonials = sqliteTable(
+  'portfolio_testimonials',
+  {
+    id: idColumn(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => portfolioPages.userId, { onDelete: 'cascade' }),
+    sourceId: text('source_id').notNull(),
+    text: text('text').notNull(),
+    /** `YYYY-MM`. */
+    month: text('month').notNull(),
+    position: integer('position').notNull(),
+    createdAt: tsRequired('created_at'),
+  },
+  (table) => [
+    uniqueIndex('portfolio_testimonials_user_source_unique').on(table.userId, table.sourceId),
+    index('portfolio_testimonials_user_position_idx').on(table.userId, table.position),
+    check('portfolio_testimonials_check', sql`length(${table.text}) BETWEEN 1 AND 280 AND ${table.position} BETWEEN 0 AND 5`),
   ],
 );
 

@@ -242,7 +242,7 @@ describe('what anyone can read', () => {
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('x-robots-tag')).toBe('noindex');
     const body = await json(res);
-    expect(Object.keys(body).sort()).toEqual(['cases', 'city', 'clinic', 'handle', 'indexable', 'name', 'specialty', 'whatsapp']);
+    expect(Object.keys(body).sort()).toEqual(['cases', 'city', 'clinic', 'handle', 'indexable', 'name', 'rating', 'specialty', 'testimonials', 'whatsapp']);
     expect(Object.keys(body.cases[0]).sort()).toEqual(['done', 'id', 'month', 'pictures', 'plan', 'specialty', 'title']);
     expect(body.cases.map((c: { title: string }) => c.title)).toEqual(['Smile makeover 1', 'Smile makeover 2']);
     const text = JSON.stringify(body);
@@ -305,5 +305,143 @@ describe('what anyone can read', () => {
     const stored = await rows(ctx, 'portfolio_reports');
     expect(stored).toHaveLength(1);
     expect(stored[0]).toMatchObject({ reason: 'not_real', case_id: null, dismissed_at: null });
+  });
+});
+
+describe('patient feedback on the page (the rating badge and the comments patients allowed)', () => {
+  const feedback = (ctx: TestContext, u: TestUser | null, body: unknown) => api(ctx, u?.token ?? null, '/v1/portfolio/feedback', { method: 'PUT', body });
+  const SRC1 = '11111111-1111-4111-8111-111111111111';
+  const SRC2 = '22222222-2222-4222-8222-222222222222';
+  const NOTE1 = { sourceId: SRC1, text: 'Gentle and kind. I was not afraid at all.', month: '2026-10' };
+  const NOTE2 = { sourceId: SRC2, text: 'مرتاحة جدًا مع الدكتورة', month: '2026-09' };
+
+  it('is OFF by default: a new page shows no rating and no comment, to anyone', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await ready(ctx);
+    expect((await json(await api(ctx, u.token, '/v1/portfolio'))).page).toMatchObject({ ratingOn: false, rating: null, testimonials: [] });
+    expect(await json(await publicPage(ctx, 'dr-sara'))).toMatchObject({ rating: null, testimonials: [] });
+  });
+
+  it('switched on, it shows the overall rating and the chosen comments on the public page: a month only, no id of an answer, no name', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await ready(ctx);
+    const res = await feedback(ctx, u, { on: true, rating: { average: 4.76, count: 37 }, testimonials: [NOTE1, NOTE2] });
+    expect(res.status).toBe(200);
+    const mine = (await json(res)).page;
+    expect(mine).toMatchObject({ ratingOn: true, rating: { average: 4.8, count: 37 } });
+    expect(mine.testimonials.map((t: { sourceId: string; text: string; month: string }) => [t.sourceId, t.text, t.month])).toEqual([
+      [SRC1, NOTE1.text, '2026-10'],
+      [SRC2, NOTE2.text, '2026-09'],
+    ]);
+    const pub = await json(await publicPage(ctx, 'dr-sara'));
+    expect(pub.rating).toEqual({ average: 4.8, count: 37 });
+    expect(pub.testimonials).toEqual([
+      { id: expect.any(String), text: NOTE1.text, month: '2026-10' },
+      { id: expect.any(String), text: NOTE2.text, month: '2026-09' },
+    ]);
+    const text = JSON.stringify(pub);
+    for (const secret of [SRC1, SRC2, u.id, u.email]) expect(text).not.toContain(secret);
+    expect(Object.keys(pub.testimonials[0]).sort()).toEqual(['id', 'month', 'text']);
+  });
+
+  it('fewer than 5 patients is refused as a rating (a rating can be left out; comments still show)', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await ready(ctx);
+    const few = await feedback(ctx, u, { on: true, rating: { average: 5, count: 4 }, testimonials: [] });
+    expect(few.status).toBe(422);
+    const ok = await feedback(ctx, u, { on: true, rating: null, testimonials: [NOTE1] });
+    expect(ok.status).toBe(200);
+    expect(await json(await publicPage(ctx, 'dr-sara'))).toMatchObject({ rating: null, testimonials: [{ text: NOTE1.text }] });
+  });
+
+  it('checks the shape: a comment of 281 characters, seven comments, the same answer twice, a bad month, a bad average, extra fields, no login', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await ready(ctx);
+    const many = Array.from({ length: 7 }, (_, i) => ({ sourceId: `00000000-0000-4000-8000-00000000000${i}`, text: 'ok', month: '2026-10' }));
+    for (const body of [
+      { on: true, testimonials: [{ ...NOTE1, text: 'x'.repeat(281) }] },
+      { on: true, testimonials: many },
+      { on: true, testimonials: [NOTE1, NOTE1] },
+      { on: true, testimonials: [{ ...NOTE1, month: '2026-13' }] },
+      { on: true, testimonials: [{ ...NOTE1, month: '2026-10-05' }] },
+      { on: true, rating: { average: 5.5, count: 10 } },
+      { on: true, rating: { average: 4.5, count: 10, name: 'x' } },
+      { on: true, testimonials: [{ ...NOTE1, patient: 'Nour' }] },
+      { on: false, rating: { average: 4.5, count: 10 } },
+      { rating: null },
+    ]) {
+      expect((await feedback(ctx, u, body)).status, JSON.stringify(body).slice(0, 60)).toBe(422);
+    }
+    expect((await feedback(ctx, null, { on: false })).status).toBe(401);
+    expect(await rows(ctx, 'portfolio_testimonials')).toHaveLength(0);
+  });
+
+  it('needs a page, and a page that is published', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const none = await dentistWithExports(ctx, 10);
+    const noPage = await feedback(ctx, none, { on: true, rating: null });
+    expect(noPage.status).toBe(404);
+    expect((await json(noPage)).error.code).toBe('portfolio_no_page');
+    const u = await ready(ctx);
+    expect((await savePage(ctx, u, undefined, { published: false })).status).toBe(200);
+    expect((await feedback(ctx, u, { on: true, rating: null })).status).toBe(409);
+  });
+
+  it('the set is replaced as a whole: a comment left out goes at once, the order follows the list, and leaving the list out keeps them', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await ready(ctx);
+    await feedback(ctx, u, { on: true, rating: null, testimonials: [NOTE1, NOTE2] });
+    await feedback(ctx, u, { on: true, rating: { average: 4, count: 9 } });
+    expect(await rows(ctx, 'portfolio_testimonials')).toHaveLength(2);
+    await feedback(ctx, u, { on: true, rating: { average: 4, count: 9 }, testimonials: [NOTE2] });
+    expect((await rows(ctx, 'portfolio_testimonials')).map((r) => r.source_id)).toEqual([SRC2]);
+    const shorter = { ...NOTE2, text: 'مرتاحة جدًا' };
+    const after = await json(await feedback(ctx, u, { on: true, rating: { average: 4, count: 9 }, testimonials: [shorter, NOTE1] }));
+    expect(after.page.testimonials.map((t: { text: string }) => t.text)).toEqual(['مرتاحة جدًا', NOTE1.text]);
+  });
+
+  it('switching OFF removes the rating and every comment at once; it is not shown, and the stored rows are gone', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await ready(ctx);
+    await feedback(ctx, u, { on: true, rating: { average: 4.8, count: 37 }, testimonials: [NOTE1] });
+    const off = await json(await feedback(ctx, u, { on: false }));
+    expect(off.page).toMatchObject({ ratingOn: false, rating: null, testimonials: [] });
+    expect(await json(await publicPage(ctx, 'dr-sara', '203.0.113.50'))).toMatchObject({ rating: null, testimonials: [] });
+    expect(await rows(ctx, 'portfolio_testimonials')).toHaveLength(0);
+    const page = (await rows(ctx, 'portfolio_pages'))[0]!;
+    expect([page.rating_on, page.rating_avg10, page.rating_count]).toEqual([0, null, null]);
+  });
+
+  it('taking the page down (the dentist unpublishes, or the page is deleted) takes the rating and the comments with it', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await ready(ctx);
+    await feedback(ctx, u, { on: true, rating: { average: 4.8, count: 37 }, testimonials: [NOTE1] });
+    expect((await savePage(ctx, u, undefined, { published: false })).status).toBe(200);
+    expect(await rows(ctx, 'portfolio_testimonials')).toHaveLength(0);
+    expect((await json(await api(ctx, u.token, '/v1/portfolio'))).page).toMatchObject({ ratingOn: false, rating: null });
+    // republishing does not bring them back: the switch starts OFF again
+    expect((await savePage(ctx, u, undefined, { published: true })).status).toBe(200);
+    expect(await json(await publicPage(ctx, 'dr-sara', '203.0.113.51'))).toMatchObject({ rating: null, testimonials: [] });
+
+    await feedback(ctx, u, { on: true, rating: { average: 4.8, count: 37 }, testimonials: [NOTE1] });
+    expect((await api(ctx, u.token, '/v1/portfolio', { method: 'DELETE' })).status).toBe(200);
+    expect(await rows(ctx, 'portfolio_testimonials')).toHaveLength(0);
+  });
+
+  it('deleting the dentist removes the comments too', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await ready(ctx);
+    await feedback(ctx, u, { on: true, rating: null, testimonials: [NOTE1] });
+    await ctx.db.run(sql`delete from users where id = ${u.id}`);
+    expect(await rows(ctx, 'portfolio_testimonials')).toHaveLength(0);
+  });
+
+  it('the owner switch turns the rating off for everyone like the rest of the portfolio', async () => {
+    const ctx = await createTestContext({ simpleCatalogue: true });
+    const u = await ready(ctx);
+    await feedback(ctx, u, { on: true, rating: { average: 4.8, count: 37 }, testimonials: [NOTE1] });
+    await ctx.db.run(sql`insert or replace into app_settings (key, value, updated_at) values ('global_features', '{"portfolio":false}', 1)`);
+    expect((await publicPage(ctx, 'dr-sara', '203.0.113.52')).status).toBe(404);
+    expect((await feedback(ctx, u, { on: true, rating: null })).status).toBe(404);
   });
 });

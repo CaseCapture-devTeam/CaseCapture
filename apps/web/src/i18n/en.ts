@@ -798,6 +798,7 @@ const en = {
     stageSpecialist: 'Dr {{name}} named you specialist for the {{stage}} stage of a case. Case sharing is coming soon.',
     shareSignup: 'A colleague joined from a case you shared',
     shareAsk: 'New question about a shared case',
+    patientLow: 'A patient needs your attention',
     shareUpdated: 'Dr {{name}} updated a case you follow',
     shareUpdatedAnon: 'A colleague updated a case you follow',
     stageSpecialistAnon: 'A colleague named you specialist for the {{stage}} stage of a case. Case sharing is coming soon.',

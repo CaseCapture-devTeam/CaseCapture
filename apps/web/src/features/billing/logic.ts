@@ -469,6 +469,8 @@ export type NoticeView =
   | { kind: 'share_signup' }
   /** A viewer asked a question about a shared case (Pro). Carries nothing: the question is locked, and this device opens it. */
   | { kind: 'share_ask' }
+  /** A patient needs a look (a low rating, some pain, a call request). Carries nothing: not a word about the patient; Home's "Patient ratings" card lists who. */
+  | { kind: 'patient_low' }
   /** A dentist this one follows updated the shared case. Carries only the sharer's name (never the case): the title stays on the follower's own device. */
   | { kind: 'share_updated'; fromName: string }
   /**
@@ -520,6 +522,8 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
       return { kind: 'share_signup' };
     case 'share_ask':
       return { kind: 'share_ask' };
+    case 'patient_low':
+      return { kind: 'patient_low' };
     case 'share_updated':
       return { kind: 'share_updated', fromName: (str(d.fromName) ?? '').trim().slice(0, 120) };
     case 'shared_joined':
@@ -571,6 +575,8 @@ export function noticeTarget(view: NoticeView): string {
   if (view.kind === 'share_updated') return '/cases';
   // A viewer's question: the cases list (the question itself is shown in the bell and on the link's card).
   if (view.kind === 'share_ask') return '/cases';
+  // A patient needs a look: Home, where the "Patient ratings" card lists them (the phone notice opens the same place).
+  if (view.kind === 'patient_low') return '/';
   if (view.kind === 'shared') return sharedNoticeLink(view);
   return '/subscription';
 }
