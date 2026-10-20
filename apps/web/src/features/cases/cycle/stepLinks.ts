@@ -3,12 +3,12 @@
  *
  * A step is linked to problems from these places, in this order, and the first one that has an answer for the step wins:
  *  1. `stored`: the dentist said so (`journey.for`, see `setStepFor` in journey.ts): problem keys, or `['*']` for "the whole treatment";
- *  2. `plan`: a treatment chosen for a problem named this step (`problemPlans[problem].items[].step`, found again by its words in any stage);
+ *  2. `plan`: a treatment chosen for a problem named this step (`problemPlans[problem].items[].step`, found again by its words in any stage, even when the step was reworded since: see `findStep`);
  *  3. `chart`: the planned-treatment chart made the step for a treatment that answers the problem, on teeth the problem is about (`CoverageRow.stepKeys`).
  * Nothing else is ever linked by itself. A step the app could only GUESS a problem for (`guessProblem`) stays unlinked until the dentist taps "Link".
  *
- * The dots: every problem has a stable colour from a short palette of tokens (`--pdot-1` .. `--pdot-8` in styles/index.css), by its place in the problem list (`problemOrder`),
- * so the same dot stands in front of the problem on Diagnose, Plan and the team page and under every step that is for it.
+ * The dots: a problem that has a treatment or a linked step wears a colour from a short palette of tokens (`--pdot-1` .. `--pdot-8` in styles/index.css), by its place among those problems in
+ * the problem list's order (`dotOrder`), so the same dot stands in front of the problem on Diagnose, Plan and the team page and under every step that is for it; any other problem wears a hollow ring.
  */
 import type { CaseRecord } from '@/domain/types';
 import { STEP_FOR_WHOLE, type JourneyView, type StepView } from '../journey';

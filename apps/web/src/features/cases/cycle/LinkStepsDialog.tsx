@@ -41,7 +41,7 @@ function Body({ row, onClose }: { row: CoverageRow; onClose: () => void }) {
   const view = useCycleView();
   const { say, sayDerived } = useEditorWords();
   const journey = useMemo(() => deriveJourney(c, sp, { untitled: (n) => t('journey.untitled', { n }) }), [c, sp, t]);
-  const rows = view?.coverage.rows ?? [];
+  const rows = useMemo(() => view?.coverage.rows ?? [], [view]);
   const links = useMemo(() => stepProblems(c, journey, rows), [c, journey, rows]);
   const { nameOf } = useMemo(() => namesOf(rows, sayDerived), [rows, sayDerived]);
   const order = useMemo(() => dotOrder(rows, links), [rows, links]);

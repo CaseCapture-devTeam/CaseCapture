@@ -13,6 +13,7 @@ import { carryStepRename } from '../stepRename';
 import { coverageOf, type CoverageRow } from './coverage';
 import { current, openCase, writeTool } from './cycle.testkit';
 import { chooseOtherNow, targetOf } from './otherPlanActions';
+import { chooseToothItemNow } from './toothForProblem';
 import { findStep } from './otherPlan';
 import { dotOrder, problemDot, stepProblems, suggestProblems } from './stepLinks';
 
@@ -190,5 +191,42 @@ describe('the coloured dots', () => {
     useEditor.getState().update((d) => void (d.journey = { v: 1, for: { [markKey(stage.id, step.text)]: [idle.key] } }));
     const order = dotOrder(rows(), links());
     expect(problemDot(idle.key, order)).toBe(1);
+  });
+});
+
+describe('every way of choosing a treatment says what the step is for, straight away', () => {
+  it("a treatment whose step already exists (typed by hand, open) is that step: no second step is made, and it is for the problem", () => {
+    records();
+    useEditor.getState().update((d) => void (d.steps = { ...d.steps, '0': [{ text: 'Rapid Maxillary Expansion', hl: false }] }));
+    const before = deriveJourney(current(), sp()).stages.flatMap((s) => s.steps).length;
+    const a = rowOf(/gonial/i);
+    expect(chooseOtherNow([targetOf(a)], RME)).toBe(true);
+    expect(deriveJourney(current(), sp()).stages.flatMap((s) => s.steps)).toHaveLength(before);
+    const at = stepNamed('Rapid Maxillary Expansion')!;
+    expect(current().journey!.for![markKey(at.stage.id, at.step.text)]).toEqual([a.key]);
+    expect(links().get(markKey(at.stage.id, at.step.text))).toEqual({ keys: [a.key], source: 'stored' });
+  });
+
+  it('a tooth treatment chosen from the problem\'s pop-up says it too, and survives the step being renamed', () => {
+    openCase('prostho');
+    useEditor.getState().update((d) => void (d.problem = { ...d.problem, '0': [{ text: 'Generalised calculus', hl: false }] }));
+    const row = coverageOf(current(), getSpecialty('prostho'), BUILTIN_TREE, 'en').rows.find((r) => r.text === 'Generalised calculus')!;
+    expect(row).toBeDefined();
+    expect(chooseToothItemNow([targetOf(row)], 'crown', ['16'], { system: 'FDI', dentition: 'permanent', lang: 'en' })).toBe(true);
+    const view = () => deriveJourney(current(), getSpecialty('prostho'));
+    const made = view().stages.flatMap((s) => s.steps.map((step) => ({ stage: s, step }))).find((x) => x.step.teeth.includes('16'))!;
+    expect(made).toBeDefined();
+    const key = markKey(made.stage.id, made.step.text);
+    const rowsNow = () => coverageOf(current(), getSpecialty('prostho'), BUILTIN_TREE, 'en').rows;
+    expect(current().journey!.for![key]).toEqual([row.key]);
+    // reworded: the problem still names it
+    const tags = current().steps[made.stage.id.slice(2)] ?? [];
+    setStageChips(made.stage.id, tags.map((x) => (chipKey(x.text) === made.step.key ? { ...x, text: 'Zirconia crown on 16' } : x)));
+    const renamed = view().stages.flatMap((s) => s.steps.map((step) => ({ stage: s, step }))).find((x) => x.step.text === 'Zirconia crown on 16')!;
+    expect(itemsOf(current().problemPlans, row.key)[0]!.step).toBe('Zirconia crown on 16');
+    expect(stepProblems(current(), view(), rowsNow()).get(markKey(renamed.stage.id, renamed.step.text))?.keys).toEqual([row.key]);
+    // the chart's own memory of the step follows too
+    const records = (current().widgets.teethPlan as { _steps?: Record<string, { text: string }> })._steps ?? {};
+    expect(Object.values(records).map((r) => r.text)).toContain('Zirconia crown on 16');
   });
 });
