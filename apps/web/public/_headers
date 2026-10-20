@@ -26,7 +26,7 @@
 # is the same policy as above with the framing part changed, so the day the policy is enforced this path is already right. "!" takes away the line the "/*" block set.)
 /e/*
   ! Content-Security-Policy-Report-Only
-  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-8wb0kcrb4zEAqN+4exoFf/Pa9+ZP/MdV1AJVr79qzNc=' 'sha256-Ewy6wW95BIWPIk3krCG+UBaW5kc+SlDOQDpzjAYc+eo='; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com; img-src 'self' blob: data:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; manifest-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors *
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-8wb0kcrb4zEAqN+4exoFf/Pa9+ZP/MdV1AJVr79qzNc=' 'sha256-yYdZjEzKPVETlmhv19tMSksSSVzDmgkeRCVcmqsdM/w='; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com; img-src 'self' blob: data:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; manifest-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors *
   Content-Security-Policy: frame-ancestors *
 
 # The service worker and the notification script it loads must always be asked for again (a new version must be found).
