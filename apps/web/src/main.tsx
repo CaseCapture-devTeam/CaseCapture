@@ -196,6 +196,8 @@ function routes(): RouteObject[] {
   { path: '/p/:id', element: page(<PatientViewPage />) },
   // A dentist's public portfolio: opens for anyone, with no sign-in and no app around it.
   { path: '/dr/:handle', element: page(<PublicPortfolioPage />) },
+  // The readable address of a Pro share link: the same page as `/s/:id`, found by the dentist's portfolio address and the link's name.
+  { path: '/dr/:handle/:slug', element: page(<SharePage />) },
   // A team invitation seen by someone with no account: a blurred preview and the sign-up buttons. Says "not available" while the team switch is off.
   { path: '/j/:inviteId', element: page(<TeaserPage />) },
   // The link for another app: opens for anyone with the link and its PIN, with no sign-in, no cookie and no database; meant to sit in a frame of another company's system.

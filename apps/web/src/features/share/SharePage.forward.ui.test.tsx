@@ -240,7 +240,7 @@ describe('the tap is counted as "forward", and only that', () => {
     const last = bodies().at(-1)!;
     expect(last).toMatchObject({ cta: 'forward' });
     expect(shareBeaconBodySchema.safeParse(last).success).toBe(true);
-    expect(Object.keys(last).sort()).toEqual(['cta', 'scroll', 'seconds', 'visitor']);
+    expect(Object.keys(last).sort()).toEqual(['cta', 'device', 'scroll', 'seconds', 'visitor']); // the kind of screen is the one small addition of the Pro insights
   });
 
   it('Copy counts too', async () => {

@@ -61,7 +61,7 @@ export function loaderFail(): void {
 }
 
 /** True for the addresses whose first screen is the loading screen of index.html (a shared case, a patient page, an invitation, an `/e/` page). */
-export const isLinkPath = (path: string): boolean => /^\/(s|p|j|e)\/[^/?#]+/.test(path);
+export const isLinkPath = (path: string): boolean => /^\/(s|p|j|e)\/[^/?#]+/.test(path) || /^\/dr\/[^/?#]+\/[^/?#]+/.test(path);
 
 /**
  * Runs `fn` once the link page has finished (its case is drawn or it showed its own message) plus a short pause, so that what the app does quietly in the

@@ -201,7 +201,8 @@ const DEVICE_LABELS = ['phone', 'tablet', 'pc'] as const;
  */
 export async function shareInsights(deps: ShareDeps, userId: string, id: string, now: number): Promise<ShareInsightsDto> {
   const { db } = deps;
-  const since = now - SHARE_INSIGHT_DAYS * DAY_MS;
+  // 14 buckets of 24 hours ending now: an open at `now` is in the last one, one exactly 14 days ago is gone.
+  const since = now - SHARE_INSIGHT_DAYS * DAY_MS + 1;
   const raw = (await db.batch([
     db.all(sql`select ${planKindSql(userId, now)} as kind, (select open_count from share_links where id = ${id} and user_id = ${userId}) as opens, exists (select 1 from share_links where id = ${id} and user_id = ${userId}) as there`),
     db.all(sql`select count(*) as people, coalesce(sum(device = 'phone'), 0) as phone, coalesce(sum(device = 'tablet'), 0) as tablet, coalesce(sum(device = 'pc'), 0) as pc,

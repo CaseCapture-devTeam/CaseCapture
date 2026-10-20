@@ -24,8 +24,6 @@ import { sendError } from '../lib/errors.js';
 import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { parseJsonBody } from '../lib/validate.js';
-import { issueLicence } from '../lib/licence.js';
-import { findUserById } from '../services/users.js';
 import { deleteShareAsk, deleteSharePdf, listShareAsks, putSharePdf, registerShareExtra, setShareOptions, shareInsights } from '../services/shareRevenue.js';
 import { createShare, followShare, listFollows, listShares, listSharesForCase, revokeShare, setShareKeyBox, unfollowShare, updateShare } from '../services/share.js';
 
@@ -118,10 +116,8 @@ export function createShareRoutes(deps: AppDeps): Hono {
     const { userId } = getAuth(c);
     const body = await parseJsonBody(c, buyShareExtraBodySchema);
     const extra = await registerShareExtra({ db, storage }, userId, body, now());
-    const user = await findUserById(db, userId);
-    const licence = user ? await issueLicence(config, db, { id: user.id, name: user.name }, now()) : null;
     const list = await listShares({ db, storage }, userId, now());
-    const res: BuyShareExtraResponse = { extra, licence, active: list.active, max: list.max };
+    const res: BuyShareExtraResponse = { extra, active: list.active, max: list.max };
     return c.json(res, 201);
   });
 

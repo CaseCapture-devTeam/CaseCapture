@@ -98,7 +98,7 @@ describe('migration 0039 (share counter and medal: users.signup_share_owner and 
     await expect(addNotice(db, 'a', 'u1', 'share_signup')).rejects.toThrow();
     await apply(db, (e) => e.tag === TAG);
     // The portfolio notice came with migration 0040: at this version it is still refused (migration0040.test.ts pins it).
-    for (const [i, type] of NOTIFICATION_TYPES.filter((t) => t !== 'portfolio_taken_down' && t !== 'share_updated').entries()) await addNotice(db, `ok${i}`, 'u1', type);
+    for (const [i, type] of NOTIFICATION_TYPES.filter((t) => t !== 'portfolio_taken_down' && t !== 'share_updated' && t !== 'share_ask').entries()) await addNotice(db, `ok${i}`, 'u1', type);
     expect(NOTIFICATION_TYPES).toContain('share_signup');
     await expect(addNotice(db, 'bad', 'u1', 'share_signups')).rejects.toThrow();
     await expect(addNotice(db, 'bad2', 'u1', '')).rejects.toThrow();

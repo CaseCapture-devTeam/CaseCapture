@@ -428,6 +428,10 @@ function PlanEditor({ target, onClose, onSaved }: { target: AdminPlanDto | 'new'
               <Input id="plan-devices" type="number" min={1} inputMode="numeric" dir="ltr" value={form.maxDevices} onChange={(e) => set('maxDevices', e.target.value)} className={bad('features.maxDevices')} />
               <FieldError code={err('features.maxDevices')} />
             </Field>
+            <Field label={t('console.plans.shareLinks')} htmlFor="plan-share-links" hint={t('console.plans.shareLinksHint')} className="mt-3 max-w-56">
+              <Input id="plan-share-links" type="number" min={1} max={200} inputMode="numeric" dir="ltr" value={form.shareLinks} onChange={(e) => set('shareLinks', e.target.value)} className={bad('features.shareLinks')} />
+              <FieldError code={err('features.shareLinks')} />
+            </Field>
           </fieldset>
         </div>
 

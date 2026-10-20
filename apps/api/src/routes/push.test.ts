@@ -538,7 +538,7 @@ describe('the other team events', () => {
   it('every notice type that buzzes the phone is covered above, and a team with no phone registered makes no request at all', async () => {
     // the seven team types are covered in this file, the ten account types (support reply, payments, plan, rewards, stage naming, staff role) in pushAccount.test.ts
     expect([...PUSH_TEAM_TYPES].sort()).toEqual(['shared_activity', 'shared_invited', 'shared_joined', 'shared_mention', 'shared_removed', 'shared_suggested', 'shared_turn']);
-    expect([...PUSH_ACCOUNT_TYPES].sort()).toEqual(['level_reached', 'payment_approved', 'payment_rejected', 'referral_reward', 'share_signup', 'share_updated', 'stage_specialist', 'subscription_expiring', 'support_reply', 'team_promoted']);
+    expect([...PUSH_ACCOUNT_TYPES].sort()).toEqual(['level_reached', 'payment_approved', 'payment_rejected', 'referral_reward', 'share_ask', 'share_signup', 'share_updated', 'stage_specialist', 'subscription_expiring', 'support_reply', 'team_promoted']);
     expect([...PUSH_NOTICE_TYPES].sort()).toEqual([...PUSH_TEAM_TYPES, ...PUSH_ACCOUNT_TYPES].sort());
     const c = await startCase(ctx);
     const a = await addMember(ctx, c);

@@ -182,6 +182,11 @@
         };
         var m=/^\/(s|p|j|e)\/([^\/?#]+)/.exec(location.pathname);
         if(m&&document.body)start(m[1],m[2].replace(/[^A-Za-z0-9_-]/g,''));
+        else{
+          // the readable address of a Pro share link, /dr/<handle>/<name> (the plain /dr/<handle> portfolio page keeps its own screen)
+          var d=/^\/dr\/[^\/?#]+\/([^\/?#]+)/.exec(location.pathname);
+          if(d&&document.body)start('s',d[1].replace(/[^A-Za-z0-9_-]/g,''));
+        }
       })();
     </script>
     <div id="root"></div>

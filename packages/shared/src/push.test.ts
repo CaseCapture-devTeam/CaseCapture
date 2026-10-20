@@ -31,12 +31,12 @@ describe('the push contract', () => {
     expect(pushKeyResponseSchema.safeParse({ key: key65 }).success).toBe(true);
   });
 
-  it('knows exactly the seven team types and the ten account types, and every one of them but the chat reply is a bell notice', () => {
+  it('knows exactly the seven team types and the eleven account types, and every one of them but the chat reply is a bell notice', () => {
     expect([...PUSH_TEAM_TYPES]).toEqual(['shared_activity', 'shared_mention', 'shared_turn', 'shared_invited', 'shared_joined', 'shared_suggested', 'shared_removed']);
     expect([...PUSH_ACCOUNT_TYPES].sort()).toEqual(
-      ['level_reached', 'payment_approved', 'payment_rejected', 'referral_reward', 'share_signup', 'share_updated', 'stage_specialist', 'subscription_expiring', 'support_reply', 'team_promoted'],
+      ['level_reached', 'payment_approved', 'payment_rejected', 'referral_reward', 'share_ask', 'share_signup', 'share_updated', 'stage_specialist', 'subscription_expiring', 'support_reply', 'team_promoted'],
     );
-    expect(PUSH_NOTICE_TYPES).toHaveLength(17);
+    expect(PUSH_NOTICE_TYPES).toHaveLength(18);
     // `payment_request_submitted` is for staff: it must never buzz a phone
     expect(PUSH_NOTICE_TYPES).not.toContain('payment_request_submitted' as never);
     for (const type of PUSH_NOTICE_TYPES) if (type !== 'support_reply') expect(NOTIFICATION_TYPES).toContain(type);

@@ -86,8 +86,9 @@ describe('migration 0038 (the quiet "Forward" button: share_visits.cta accepts f
 
   it('after it, every word of the shared list is accepted (null too), an unknown word is refused, and the other checks still hold', async () => {
     const { db, close } = await freshAtVersion(39);
-    expect([...SHARE_CTAS]).toEqual(['signup', 'login', 'signup_end', 'signup_nudge', 'forward']);
-    for (const [i, cta] of SHARE_CTAS.entries()) await addVisit(db, `ok${i}`, `visitor-ok-${String(i).padStart(8, '0')}`, { cta });
+    expect([...SHARE_CTAS]).toEqual(['signup', 'login', 'signup_end', 'signup_nudge', 'forward', 'ask', 'download']);
+    // 'ask' and 'download' came with migration 0048: at this version they are still refused (migration0048.test.ts pins it).
+    for (const [i, cta] of SHARE_CTAS.filter((c) => c !== 'ask' && c !== 'download').entries()) await addVisit(db, `ok${i}`, `visitor-ok-${String(i).padStart(8, '0')}`, { cta });
     await addVisit(db, 'null', 'visitor-null-00000000', { cta: null });
     await expect(addVisit(db, 'bad1', 'visitor-bad1-0000000', { cta: 'share' })).rejects.toThrow();
     await expect(addVisit(db, 'bad2', 'visitor-bad2-0000000', { cta: 'Forward' })).rejects.toThrow();

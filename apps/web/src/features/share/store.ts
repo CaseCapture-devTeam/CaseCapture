@@ -35,6 +35,8 @@ export interface ShareLocal {
   sharedSig?: string;
   /** The dentist said the patient agreed to the face photos on this page (when the link was made, or at an update): the automatic update may then send the page again with face photos. Never set otherwise. */
   faceOk?: true;
+  /** The link asks for a password (Pro): its address is given WITHOUT the key part, the viewer types the password. Kept so an offline device still copies the right address. */
+  pw?: true;
 }
 
 interface Row {
@@ -114,6 +116,17 @@ export async function allLocalShares(): Promise<ShareLocal[]> {
 
 /** The address to send: the app's origin, `/s/<id>`, and the key after `#` (a browser never sends the part after `#` to a server). */
 export const shareUrl = (origin: string, id: string, key: string): string => `${origin.replace(/\/+$/, '')}/s/${id}#${key}`;
+
+/**
+ * The address to send for a link, as the dentist's card shows and copies it. A Pro link with a readable name is `/dr/<handle>/<name>`; every other link is `/s/<id>`. The key follows after `#`, unless the link asks
+ * for a password: then the address has NO key part (the password opens it).
+ */
+export function shareUrlFor(origin: string, link: { shareId: string; key: string; pw?: boolean }, dto: { slug?: string | null; handle?: string | null; hasPassword?: boolean } | null): string {
+  const base = origin.replace(/\/+$/, '');
+  const named = dto?.slug && dto.handle ? `${base}/dr/${dto.handle}/${dto.slug}` : `${base}/s/${link.shareId}`;
+  const locked = dto ? dto.hasPassword === true : link.pw === true;
+  return locked ? named : `${named}#${link.key}`;
+}
 
 /** Forget every link on this device (sign-out, wiping the device). The links themselves stay alive on the server until they expire. */
 export async function dropAllShares(): Promise<void> {

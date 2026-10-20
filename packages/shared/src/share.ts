@@ -216,8 +216,6 @@ export interface ShareExtraDto {
 }
 export interface BuyShareExtraResponse {
   extra: ShareExtraDto;
-  /** A fresh licence card (the credit was taken); null when nothing was taken (a repeat). */
-  licence: string | null;
   /** The limits after the purchase. */
   active: number;
   max: number;

@@ -457,7 +457,7 @@ describe('Share a link: when it cannot be made', () => {
     expect(problem()!.textContent).toContain("You have reached today's limit for new links. Try again tomorrow.");
   });
 
-  it('5 live links: says so and lists them, each with Remove, and frees the way once one is removed', async () => {
+  it('5 of 5 live links: the full box is there at once (Create is off), lists them, each with Remove, and frees the way once one is removed', async () => {
     const five = Array.from({ length: 5 }, (_, i) => dto(`LIVELIVELIVELIV${i}`, { createdAt: Date.now() - (i + 1) * 1000 }));
     let live = [...five];
     mocks.listShares.mockImplementation(async () => ({ shares: [...live], active: live.length, max: 5 }));
@@ -465,18 +465,18 @@ describe('Share a link: when it cannot be made', () => {
       live = live.filter((d) => d.id !== id);
       return true;
     });
-    mocks.createShare.mockRejectedValueOnce(new ShareCreateError('limit_active'));
     await render();
-    await click(create());
     await settle();
-    expect(problem()!.textContent).toContain('You have 5 live links. Remove one first.');
+    expect(q('[data-testid="share-full"]')!.textContent).toContain('holds 5 live links. Pro holds 15.');
+    expect(create().disabled).toBe(true); // nothing can be made while the places are used up
     const rows = all('[data-testid="share-limit-list"] li[data-share-id]');
     expect(rows).toHaveLength(5);
     expect(rows.filter((r) => r.textContent!.includes('Made on another device'))).toHaveLength(5);
     await click(rows[1]!.querySelector('button'));
     await settle();
     expect(mocks.revokeShare).toHaveBeenCalledWith('LIVELIVELIVELIV1');
-    expect(problem()).toBeNull();
+    expect(q('[data-testid="share-full"]')).toBeNull();
+    expect(q('[data-testid="share-meter"]')!.textContent).toContain('4 of 5 live links');
     // The way is free again.
     await click(create());
     await settle();

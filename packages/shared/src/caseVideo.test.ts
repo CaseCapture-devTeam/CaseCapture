@@ -31,7 +31,7 @@ describe('the case video contracts', () => {
   });
 
   it('the owner setting rules.videoFree: default 1, whole numbers 0..20, optional only in the PUT schema', () => {
-    const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2, teamCaseFree: 2 } as const;
+    const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2, teamCaseFree: 2, shareLinksTrial: 2, shareLinksWallet: 3 } as const;
     for (const good of [0, 1, 20]) expect(rulesSettingsSchema.safeParse({ ...base, videoFree: good }).success).toBe(true);
     for (const bad of [-1, 21, 1.5, '1', null, Number.NaN]) {
       const parsed = rulesSettingsSchema.safeParse({ ...base, videoFree: bad });

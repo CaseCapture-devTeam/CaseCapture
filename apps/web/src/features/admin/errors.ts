@@ -109,6 +109,7 @@ export const FIELD_ERROR_CODES = [
   'patient_page_free_invalid',
   'team_case_free_invalid',
   'video_free_invalid',
+  'share_links_invalid',
   'help_invalid',
   'legal_invalid',
   'message_invalid',

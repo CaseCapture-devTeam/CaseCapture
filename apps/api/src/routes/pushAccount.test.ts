@@ -486,8 +486,8 @@ describe('what a push may carry: every payload of this file', () => {
     for (const secret of [SECRET_NOTE, STAGE_TITLE, 'Monthly', '10000', '100', 'support']) expect(all).not.toContain(secret);
   });
 
-  it('every account type has a test above that sends it (the list cannot grow without one; `share_signup` is sent and read in shareSignups.test.ts, `share_updated` in shareLiving.test.ts)', () => {
-    const covered: PushNoticeType[] = ['support_reply', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'stage_specialist', 'team_promoted', 'share_signup', 'share_updated'];
+  it('every account type has a test above that sends it (the list cannot grow without one; `share_signup` is sent and read in shareSignups.test.ts, `share_updated` in shareLiving.test.ts, `share_ask` in shareRevenue.test.ts)', () => {
+    const covered: PushNoticeType[] = ['support_reply', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'stage_specialist', 'team_promoted', 'share_signup', 'share_updated', 'share_ask'];
     expect([...covered].sort()).toEqual([...PUSH_ACCOUNT_TYPES].sort());
   });
 });

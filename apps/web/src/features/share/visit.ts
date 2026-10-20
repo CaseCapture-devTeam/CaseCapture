@@ -1,4 +1,4 @@
-import { SHARE_ID_RE, SHARE_VISITOR_RE, SHARE_VISIT_MAX_SECONDS, type ShareBeaconBody, type ShareCta } from '@casecapture/shared';
+import { SHARE_ID_RE, SHARE_VISITOR_RE, SHARE_VISIT_MAX_SECONDS, SHARE_ZOOM_LABEL_MAX, type ShareBeaconBody, type ShareCta, type ShareDevice } from '@casecapture/shared';
 import { formatDoctor } from '@/lib/text';
 import { FIT_CSS } from '@/features/export/html/fitCss';
 import { SHARE_HIDE_BRAND_CSS, WIDE_CSS } from '@/features/export/html/wideCss';
@@ -54,15 +54,33 @@ export function readVisitorId(): string | null {
   }
 }
 
-/** Exactly the fields the server accepts, and nothing else. `cta` is left out unless a button was tapped. */
-export function beaconBody(visitor: string, seconds: number, scroll: number, cta?: ShareCta): ShareBeaconBody {
+/**
+ * Exactly the fields the server accepts, and nothing else. `cta` is left out unless a button was tapped. `device` (what kind of screen this is) and `zoomed` (the picture groups opened full screen since the
+ * last beacon) are the two things a Pro dentist's link insights add: plain words and one small word, never the page's text.
+ */
+export function beaconBody(visitor: string, seconds: number, scroll: number, cta?: ShareCta, extra: { device?: ShareDevice | null; zoomed?: readonly string[] } = {}): ShareBeaconBody {
   const body: ShareBeaconBody = {
     visitor,
     seconds: Math.min(SHARE_VISIT_MAX_SECONDS, Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0))),
     scroll: Math.min(100, Math.max(0, Math.round(Number.isFinite(scroll) ? scroll : 0))),
   };
   if (cta) body.cta = cta;
+  if (extra.device) body.device = extra.device;
+  const zoomed = (extra.zoomed ?? []).map((z) => z.replace(/\s+/g, ' ').trim().slice(0, SHARE_ZOOM_LABEL_MAX)).filter(Boolean).slice(0, 3);
+  if (zoomed.length > 0) body.zoomed = zoomed;
   return body;
+}
+
+/**
+ * What kind of screen the visitor has, from the browser's own report: touch + a narrow screen = phone, touch + a wide one = tablet, otherwise a computer (PC / laptop). Read here, in the visitor's browser; only the
+ * word goes in the beacon. null when the browser says nothing usable.
+ */
+export function deviceKind(env: { width?: number; touch?: boolean } = {}): ShareDevice | null {
+  const width = env.width ?? (typeof window !== 'undefined' ? Math.min(window.screen?.width || window.innerWidth, window.innerWidth || window.screen?.width || 0) : 0);
+  const touch = env.touch ?? (typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0);
+  if (!Number.isFinite(width) || width <= 0) return null;
+  if (touch) return width < 700 ? 'phone' : 'tablet';
+  return 'pc';
 }
 
 /* ------------------------------ how far down the page was read ------------------------------ */
@@ -114,7 +132,7 @@ const SHARE_TOUCH_STYLE = '.js .scroller{touch-action:manipulation}';
  */
 export const SHARE_SECTION_TOP_STYLE = `@media screen{.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${56 + SHARE_BAR_PX}px))!important}}@media screen and (max-width:820px){.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${76 + SHARE_BAR_PX}px))!important}}`;
 export const SHARE_BAR_STYLE = `.topbar{top:calc(${SHARE_BAR_PX}px + env(safe-area-inset-top,0px))!important}` + SHARE_SECTION_TOP_STYLE + SHARE_TOUCH_STYLE + FIT_CSS + WIDE_CSS + SHARE_HIDE_BRAND_CSS;
-export const LIGHTBOX_PROBE = `(function(){try{var lb=document.getElementById('lb');if(!lb||!window.MutationObserver)return;var was=null;function say(){var on=lb.classList.contains('on');if(on===was)return;was=on;parent.postMessage({t:'cc-lb',on:on},'*');}new MutationObserver(say).observe(lb,{attributes:true,attributeFilter:['class']});say();}catch(e){}})();`;
+export const LIGHTBOX_PROBE = `(function(){try{var lb=document.getElementById('lb');if(!lb||!window.MutationObserver)return;var was=null;function lab(){var t='';try{var l=window.__lbList&&window.__lbList();if(l&&l.at>=0)t=l.labels[l.at]||''}catch(e){}return String(t).replace(/\\s+/g,' ').trim().slice(0,${SHARE_ZOOM_LABEL_MAX})}function say(){var on=lb.classList.contains('on');if(on===was)return;was=on;var m={t:'cc-lb',on:on};if(on){var l=lab();if(l)m.label=l}parent.postMessage(m,'*');}new MutationObserver(say).observe(lb,{attributes:true,attributeFilter:['class']});say();}catch(e){}})();`;
 
 /* ------------------------------ the doctor's name, read only here in the browser ------------------------------ */
 
@@ -148,6 +166,65 @@ export function titleMeta(title: string): string {
 export function titleFromHtml(html: string): string {
   const m = /<meta\s+name="cc-title"\s+content="([^"]*)"/i.exec(html.slice(0, 3000));
   return m ? unescAttr(m[1]!).trim().slice(0, TITLE_MAX) : '';
+}
+
+/* ------------------------------ the clinic's own bar (Pro), read only here in the browser ------------------------------ */
+
+/**
+ * A Pro dentist's link opens under the CLINIC'S bar: its logo, its colours, a "Book at <clinic>" button (WhatsApp) beside a small "Made with CaseCapture". All of it is written by the dentist's device into small
+ * `<meta>` tags INSIDE the encrypted page (`cc-clinic`, `cc-logo`, `cc-brand`, `cc-whatsapp`, and `cc-ask` when the dentist can take questions), so it reaches us only as part of the ciphertext and is read
+ * here, from the decrypted text, in the browser. Nothing of it is ever put in a request.
+ */
+export interface ClinicMeta {
+  name: string;
+  /** A small data URL (png / jpeg / webp), '' = none. */
+  logo: string;
+  /** Two colours, `#rrggbb`: the bar and its button. */
+  primary: string;
+  accent: string;
+  /** Digits only (no plus), '' = none: the "Book at ..." button opens this WhatsApp chat. */
+  whatsapp: string;
+  /** The page offers "Ask Dr ... about this case". */
+  ask: boolean;
+}
+const CLINIC_NAME_MAX = 60;
+const LOGO_MAX_CHARS = 60_000;
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const LOGO_RE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+
+export function clinicMetas(m: Partial<ClinicMeta>): string {
+  const name = (m.name ?? '').replace(/\s+/g, ' ').trim().slice(0, CLINIC_NAME_MAX);
+  const tag = (n: string, v: string) => `<meta name="${n}" content="${escAttr(v)}">`;
+  const wa = (m.whatsapp ?? '').replace(/[^0-9]/g, '');
+  return [
+    name ? tag('cc-clinic', name) : '',
+    m.logo && m.logo.length <= LOGO_MAX_CHARS && LOGO_RE.test(m.logo) ? tag('cc-logo', m.logo) : '',
+    m.primary && HEX.test(m.primary) && m.accent && HEX.test(m.accent) ? tag('cc-brand', `${m.primary},${m.accent}`) : '',
+    wa.length >= 8 && wa.length <= 16 ? tag('cc-whatsapp', wa) : '',
+    m.ask ? tag('cc-ask', '1') : '',
+  ].join('');
+}
+
+/** The clinic's bar of a decrypted page, or null when the page carries none (a link that is not a Pro clinic link). */
+export function clinicFromHtml(html: string): ClinicMeta | null {
+  const head = html.slice(0, LOGO_MAX_CHARS + 6000);
+  const read = (n: string): string => {
+    const m = new RegExp(`<meta\\s+name="${n}"\\s+content="([^"]*)"`, 'i').exec(head);
+    return m ? unescAttr(m[1]!).trim() : '';
+  };
+  const name = read('cc-clinic').slice(0, CLINIC_NAME_MAX);
+  if (!name) return null;
+  const logo = read('cc-logo');
+  const [p, a] = read('cc-brand').split(',');
+  const wa = read('cc-whatsapp').replace(/[^0-9]/g, '');
+  return {
+    name,
+    logo: logo.length <= LOGO_MAX_CHARS && LOGO_RE.test(logo) ? logo : '',
+    primary: p && HEX.test(p) ? p : '',
+    accent: a && HEX.test(a) ? a : '',
+    whatsapp: wa.length >= 8 && wa.length <= 16 ? wa : '',
+    ask: read('cc-ask') === '1',
+  };
 }
 
 /** The doctor's name the decrypted page carries (as the page prints it, e.g. "Dr. Sara Hassan"), or '' when it carries none. */
@@ -274,6 +351,15 @@ export function injectLightboxProbe(html: string): string {
   if (at < 0) return html + tag;
   const cut = html.length - tailLen + at;
   return html.slice(0, cut) + tag + html.slice(cut);
+}
+
+/** The picture group's name of a picture just opened full screen in the frame (`{ t: 'cc-lb', on: true, label }`), or null when the message carries none. */
+export function lightboxLabelFromMessage(data: unknown): string | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as { t?: unknown; on?: unknown; label?: unknown };
+  if (d.t !== 'cc-lb' || d.on !== true || typeof d.label !== 'string') return null;
+  const l = d.label.replace(/\s+/g, ' ').trim().slice(0, SHARE_ZOOM_LABEL_MAX);
+  return l || null;
 }
 
 /** Whether a picture is open full screen in the frame, from a message of the frame; null when the message is anything else. */
