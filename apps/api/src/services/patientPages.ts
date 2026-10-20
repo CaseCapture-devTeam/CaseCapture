@@ -70,13 +70,16 @@ const goneKeySql = sql`case when case_ref is not null then ${GONE_PREFIX} || id 
 
 /**
  * The three statements that finish off this dentist's dead rows, in this order (one batch, one D1 call): [0] the keys of the bytes still in the store
- * (read BEFORE anything changes; the caller deletes them afterwards), [1] the rows no case claims are deleted, [2] the rows a case claims are kept and
- * marked bytes-gone, so their bytes are never listed (or deleted) a second time.
+ * (read BEFORE anything changes; the caller deletes them afterwards), [1] the rows no case claims are deleted (their phones and answers go with them by cascade), [2] [3] the phones
+ * and answers of the rows a case claims are deleted (those rows stay), [4] those rows are kept and marked bytes-gone, so their bytes are never listed (or deleted) a second time.
  */
 function purgeItems(db: Db, userId: string, now: number): BatchItem<'sqlite'>[] {
+  const keptDead = sql`select id from patient_pages where ${purgeableSql(userId, now)} and case_ref is not null and ${notGoneSql}`;
   return [
     db.all(sql`select storage_key from patient_pages where ${purgeableSql(userId, now)} and ${notGoneSql}`),
     db.run(sql`delete from patient_pages where ${purgeableSql(userId, now)} and case_ref is null`),
+    db.run(sql`delete from patient_page_push where page_id in (${keptDead})`),
+    db.run(sql`delete from patient_page_answers where page_id in (${keptDead})`),
     db.run(sql`update patient_pages set storage_key = ${goneKeySql} where ${purgeableSql(userId, now)} and case_ref is not null and ${notGoneSql}`),
   ];
 }
@@ -299,8 +302,9 @@ export async function listPatientPages(deps: PatientPageDeps, userId: string, no
     db.all(sql`select value from app_settings where key = ${PATIENT_PAGES_MAX_KEY}`),
   ] as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
   await deleteBlobs(storage, keysOf(rowsOfBatchEntry(raw[0])));
-  const items = rowsOfBatchEntry(raw[3]).map((row) => toPatientPageDto(row as unknown as PageRow, now));
-  return { items, max: capFromRow(rowsOfBatchEntry(raw[4])[0]?.value) };
+  const purged = purgeItems(db, userId, now).length;
+  const items = rowsOfBatchEntry(raw[purged]).map((row) => toPatientPageDto(row as unknown as PageRow, now));
+  return { items, max: capFromRow(rowsOfBatchEntry(raw[purged + 1])[0]?.value) };
 }
 
 /**
@@ -326,6 +330,9 @@ export async function stopPatientPage(deps: PatientPageDeps, userId: string, id:
   const mine = sql`id = ${id} and user_id = ${userId} and revoked_at is null`;
   const raw = (await db.batch([
     db.all(sql`select storage_key from patient_pages where ${mine} and ${notGoneSql}`),
+    // The patients' phones and answers of a stopped page go with it (the row itself may stay for a case that claims it).
+    db.run(sql`delete from patient_page_push where page_id in (select id from patient_pages where ${mine})`),
+    db.run(sql`delete from patient_page_answers where page_id in (select id from patient_pages where ${mine})`),
     db.run(sql`update patient_pages set revoked_at = ${now}, storage_key = ${goneKeySql} where ${mine}`),
   ] as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
   await deleteBlobs(storage, keysOf(rowsOfBatchEntry(raw[0])));
@@ -346,6 +353,8 @@ export async function openPatientPage(deps: PatientPageDeps, id: string, now: nu
       ? db.all(sql`update patient_pages set open_count = open_count + 1, last_opened_at = ${now} where ${alive} returning storage_key`)
       : db.all(sql`select storage_key from patient_pages where ${alive}`),
     db.all(sql`select storage_key from patient_pages where ${dead} and ${notGoneSql}`),
+    db.run(sql`delete from patient_page_push where page_id in (select id from patient_pages where ${dead})`),
+    db.run(sql`delete from patient_page_answers where page_id in (select id from patient_pages where ${dead})`),
     db.run(sql`update patient_pages set revoked_at = ${now}, storage_key = ${goneKeySql} where ${dead}`),
   ] as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
 

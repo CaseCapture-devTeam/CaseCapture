@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, ISSUE_FORM_FACTORS, ISSUE_KINDS, ISSUE_REQUEST_KINDS, ISSUE_STATUSES, LEDGER_KINDS, PAYMENT_KINDS, ROLES, SHARE_CTAS, SYNC_EVENT_TYPES, TEAM_ENTRY_KINDS, TEAM_MEMBER_ROLES, TEAM_SUGGESTION_STATUSES } from '@casecapture/shared';
+import { CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, ISSUE_FORM_FACTORS, ISSUE_KINDS, ISSUE_REQUEST_KINDS, ISSUE_STATUSES, LEDGER_KINDS, PATIENT_ANSWER_BOX_MAX, PAYMENT_KINDS, ROLES, SHARE_CTAS, SYNC_EVENT_TYPES, TEAM_ENTRY_KINDS, TEAM_MEMBER_ROLES, TEAM_SUGGESTION_STATUSES } from '@casecapture/shared';
 
 /**
  * SQLite schema (runs on D1 in the cloud, and on a plain SQLite file on a VPS or a developer's PC).
@@ -1162,12 +1162,71 @@ export const patientPages = sqliteTable(
     caseRef: text('case_ref'),
     /** The page key locked for the dentist's ACCOUNT (an RSA-OAEP box only a device holding the account lock can open): the server keeps it but can never read the key. */
     keyBox: text('key_box'),
+    /** When the page's phones were last sent "News about your treatment" (migration 0049): at most one a week per page. */
+    notifiedAt: tsOptional('notified_at'),
+    /** The start of the page's current week of aftercare check-ins and how many went out in it (migration 0049): at most 3 a week, on top of the one weekly note. */
+    aftercareFrom: tsOptional('aftercare_from'),
+    aftercareN: integer('aftercare_n').notNull().default(0),
   },
   (table) => [
     uniqueIndex('patient_pages_storage_key_unique').on(table.storageKey),
     index('patient_pages_user_updated_idx').on(table.userId, table.updatedAt),
     uniqueIndex('patient_pages_user_case_unique').on(table.userId, table.caseRef).where(sql`${table.caseRef} is not null`),
     check('patient_pages_size_check', sql`${table.size} > 0`),
+  ],
+);
+
+/**
+ * A patient's answer on their page (migration 0049): "Yes, I will come", "I have some pain", five stars. The patient's browser locks the answer with the dentist's ACCOUNT public key and posts only the
+ * box, so `box` is CIPHERTEXT the server cannot open (it checks the shape only). Readable: the page id, the owner, times and ONE clear bit, `urgent` ("Please call me"), so the dentist's phone can be buzzed with
+ * a different generic sentence. `handled_at` is a time the dentist's device set, nothing about the content. Rows go with the page (cascade), after 180 days, and beyond 200 per page (the oldest first).
+ */
+export const patientPageAnswers = sqliteTable(
+  'patient_page_answers',
+  {
+    id: idColumn(),
+    pageId: text('page_id')
+      .notNull()
+      .references(() => patientPages.id, { onDelete: 'cascade' }),
+    ownerUserId: text('owner_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    box: text('box').notNull(),
+    urgent: integer('urgent').notNull().default(0),
+    createdAt: tsRequired('created_at'),
+    handledAt: tsOptional('handled_at'),
+  },
+  (table) => [
+    index('patient_page_answers_owner_idx').on(table.ownerUserId, table.createdAt),
+    index('patient_page_answers_page_idx').on(table.pageId, table.createdAt),
+    check('patient_page_answers_box_check', sql`length(${table.box}) BETWEEN 400 AND ${sql.raw(String(PATIENT_ANSWER_BOX_MAX))}`),
+  ],
+);
+
+/**
+ * A patient's phone that wants "News about your treatment" for ONE page (migration 0049): the phone's Web Push subscription (the same three values as `push_subscriptions`) and the language to word it in.
+ * One phone may follow several pages, so the unique key is page + endpoint (never the endpoint alone). Removed with the page; a page keeps at most 5 phones (the one seen longest ago goes).
+ * `failed_at` is the first time a send failed since the phone last checked in.
+ */
+export const patientPagePush = sqliteTable(
+  'patient_page_push',
+  {
+    id: idColumn(),
+    pageId: text('page_id')
+      .notNull()
+      .references(() => patientPages.id, { onDelete: 'cascade' }),
+    endpoint: text('endpoint').notNull(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    lang: text('lang').notNull(),
+    createdAt: tsRequired('created_at'),
+    seenAt: tsRequired('seen_at'),
+    failedAt: tsOptional('failed_at'),
+  },
+  (table) => [
+    uniqueIndex('patient_page_push_page_endpoint_unique').on(table.pageId, table.endpoint),
+    index('patient_page_push_page_idx').on(table.pageId),
+    check('patient_page_push_lang_check', sql`${table.lang} IN ('en', 'ar')`),
   ],
 );
 

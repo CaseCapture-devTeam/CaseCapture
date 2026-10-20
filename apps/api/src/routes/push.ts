@@ -29,7 +29,7 @@ import { b64urlDecode, ensureVapid, isPushEndpointAllowed } from '../services/we
  */
 
 /** Parse a JSON body; the 422 never repeats what the client sent (an unknown key's own message would quote it). */
-async function parsePushJson<T>(c: Context, schema: ZodType<T>): Promise<T> {
+export async function parsePushJson<T>(c: Context, schema: ZodType<T>): Promise<T> {
   let raw: unknown;
   try {
     raw = await c.req.json();
@@ -45,7 +45,7 @@ async function parsePushJson<T>(c: Context, schema: ZodType<T>): Promise<T> {
 }
 
 /** The device's public key must be a point on the curve, or nothing could ever be encrypted to it. */
-async function keysUsable(p256dh: string): Promise<boolean> {
+export async function keysUsable(p256dh: string): Promise<boolean> {
   try {
     const point = b64urlDecode(p256dh);
     if (point.length !== 65 || point[0] !== 4) return false;

@@ -57,7 +57,9 @@ export const isUrgentAnswer = (a: Pick<PatientAnswer, 'kind' | 'value'>): boolea
  * public key, the same box as a page key); the second is base64url of `iv (12 bytes) + AES-GCM ciphertext` of the answer JSON. The server checks the SHAPE only.
  */
 export const PATIENT_ANSWER_BOX_MAX = 3000;
-export const PATIENT_ANSWER_BOX_RE = new RegExp(`^[A-Za-z0-9_-]{${TEAM_BOX_CHARS}}\\.[A-Za-z0-9_-]{20,${PATIENT_ANSWER_BOX_MAX - TEAM_BOX_CHARS - 1}}$`);
+/** The shortest box the database accepts (its CHECK is 400..3000), so a too-short box is a 422 here and never a database error. */
+export const PATIENT_ANSWER_BOX_MIN = 400;
+export const PATIENT_ANSWER_BOX_RE = new RegExp(`^[A-Za-z0-9_-]{${TEAM_BOX_CHARS}}\\.[A-Za-z0-9_-]{${PATIENT_ANSWER_BOX_MIN - TEAM_BOX_CHARS - 1},${PATIENT_ANSWER_BOX_MAX - TEAM_BOX_CHARS - 1}}$`);
 
 /** Caps: answers kept per page, accepted per page per day, and how long a row lives. */
 export const PATIENT_ANSWERS_PER_PAGE_MAX = 200;
@@ -114,6 +116,15 @@ export type PatientAnswersHandledBody = z.infer<typeof patientAnswersHandledBody
 
 /** `POST /v1/patient-pages/:id/notify`: tell the page's phones "News about your treatment". At most one per page per week (429 `notify_too_soon`, with `retryAt`). */
 export const PATIENT_NOTIFY_INTERVAL_MS = 7 * 86_400_000;
+/**
+ * The optional body of `POST /v1/patient-pages/:id/notify`: a hint of WHAT KIND of reminder this is, and nothing about the patient. `aftercare` (the day 1 / 3 / 7 check-ins after a surgery) may use
+ * more than the weekly allowance, up to {@link PATIENT_AFTERCARE_PER_WEEK} times in seven days; every other reminder is one a week.
+ */
+export const PATIENT_NOTIFY_KINDS = ['aftercare', 'reminder'] as const;
+export type PatientNotifyKind = (typeof PATIENT_NOTIFY_KINDS)[number];
+export const PATIENT_AFTERCARE_PER_WEEK = 3;
+export const patientNotifyBodySchema = z.object({ kind: z.enum(PATIENT_NOTIFY_KINDS).optional() }).strict();
+export type PatientNotifyBody = z.infer<typeof patientNotifyBodySchema>;
 export interface PatientNotifyResponse {
   /** How many phones were sent a notification. 0 when nobody turned notifications on (the week is then not used up). */
   sent: number;

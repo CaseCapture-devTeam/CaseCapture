@@ -242,7 +242,7 @@ export async function pushTopic(key: string): Promise<string> {
  * POST one encrypted push. `'sent'`: the push service took it (2xx). `'gone'`: it answered 404 or 410, the device forgot this subscription, drop the row.
  * `'failed'`: anything else (a refusal, a 5xx, a timeout, a redirect, a bad key, an endpoint we do not allow). NEVER throws and never logs an address or a key.
  */
-export async function sendPush(target: PushTarget, payload: { type: string; teamCaseId?: string | undefined } & Record<string, unknown>, deps: SendDeps): Promise<'sent' | 'gone' | 'failed'> {
+export async function sendPush(target: PushTarget, payload: { type: string; teamCaseId?: string | undefined } & Record<string, unknown>, deps: SendDeps, topicKey?: string): Promise<'sent' | 'gone' | 'failed'> {
   if (!isPushEndpointAllowed(target.endpoint, deps.allowPrivateEndpoints)) return 'failed';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? 8000);
@@ -256,7 +256,7 @@ export async function sendPush(target: PushTarget, payload: { type: string; team
         Authorization: await vapidHeader(target.endpoint, deps.vapid, deps.subject, deps.now()),
         TTL: String(PUSH_TTL_SECONDS),
         Urgency: 'high',
-        Topic: await pushTopic(payload.teamCaseId ?? payload.type),
+        Topic: await pushTopic(topicKey ?? payload.teamCaseId ?? payload.type),
         'Content-Encoding': 'aes128gcm',
         'Content-Type': 'application/octet-stream',
       },
