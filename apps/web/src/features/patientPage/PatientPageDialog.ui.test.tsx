@@ -10,7 +10,7 @@ import { api } from '@/features/auth/api';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import { fixtureCase } from '@/features/export/preview/fixtures';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
-import { addStage, cycleMark, setAddedSteps, setOwner, setStepTeeth, writeJourney } from '@/features/cases/journey';
+import { addStage, cycleMark, setAddedSteps, setOwner, setStepFor, setStepTeeth, writeJourney } from '@/features/cases/journey';
 import { saveCase } from '@/features/cases/repo';
 import { pointKeyOfChip } from '@/features/cases/pointPhotos';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
@@ -1243,5 +1243,56 @@ describe('Patient page: the order and the words under the photos', () => {
     await render();
     expect(pressed()).toEqual([ids[3], ids[1]]);
     expect(orderNow()).toEqual([ids[3], ids[1], ids[0], ids[2], ids[4]]);
+  });
+});
+
+describe('Patient page: "Show what each step is for"', () => {
+  const frameDoc = async () => {
+    await click(q('[data-testid="pp-preview-toggle"]'));
+    await settle(60);
+    return (q('[data-testid="pp-preview-frame"]') as HTMLIFrameElement).getAttribute('srcdoc')!;
+  };
+  const linked = async () => {
+    c.widgets = {};
+    c.journey = setStepFor(setStepFor(undefined, 'p:0', 'Extractions', ['c:mouth breather']), 'p:0', 'Bond upper', ['*']);
+    await saveCase(c);
+  };
+
+  it('is a switch of the case (the same one the export screen has), off at first: the preview names no problem under a step', async () => {
+    await linked();
+    await render();
+    expect(q('#pp-show-for')!.getAttribute('aria-checked')).toBe('false');
+    expect(body()).toContain('Show what each step is for');
+    expect(await frameDoc()).not.toContain('for your whole treatment');
+  });
+
+  it('switched on, the preview says it under the steps in plain words, and the case remembers it in its journey', async () => {
+    await linked();
+    await render();
+    await click(q('#pp-show-for'));
+    expect(q('#pp-show-for')!.getAttribute('aria-checked')).toBe('true');
+    expect(useEditor.getState().c!.journey!.showFor).toBe(true);
+    const doc = await frameDoc();
+    expect(doc).toContain('for your whole treatment');
+    expect(doc).toContain('class="for"');
+  });
+
+  it('is not offered for a case with no steps, and is written in Arabic', async () => {
+    c.steps = { '0': [], '1': [], '2': [] };
+    await saveCase(c);
+    await render();
+    expect(q('#pp-show-for')).toBeNull();
+    await act(async () => root!.unmount());
+    host?.remove();
+    document.body.innerHTML = '';
+    useEditor.setState({ c: null });
+    await linked();
+    c.steps = { '0': [{ text: 'Extractions', hl: false }, { text: 'Bond upper', hl: false }], '1': [], '2': [] };
+    await saveCase(c);
+    await i18n.changeLanguage('ar');
+    document.documentElement.dir = 'rtl';
+    await render();
+    expect(body()).toContain('إظهار سبب كل خطوة');
+    document.documentElement.dir = 'ltr';
   });
 });

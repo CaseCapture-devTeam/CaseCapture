@@ -85,3 +85,30 @@ describe('Export step: the treatment journey in the slide list', () => {
     expect(journeyRow('رحلة العلاج')).toBeTruthy();
   });
 });
+
+describe('Export step: "Show what each step is for"', () => {
+  const sw = () => host!.querySelector<HTMLElement>('#export-show-for');
+
+  it('is a switch of the case, off at first; it is saved in the journey, one undo step, and Arabic has its own words', async () => {
+    await show();
+    expect(sw()).toBeTruthy();
+    expect(sw()!.getAttribute('aria-checked')).toBe('false');
+    expect(host!.querySelector('[data-show-for]')!.textContent).toContain('Show what each step is for');
+    await click(sw());
+    expect(useEditor.getState().c!.journey!.showFor).toBe(true);
+    expect(sw()!.getAttribute('aria-checked')).toBe('true');
+    act(() => useEditor.getState().undo());
+    expect(useEditor.getState().c!.journey?.showFor).toBeUndefined();
+    act(() => root?.unmount());
+    host?.remove();
+    await show({ lang: 'ar' });
+    await i18n.changeLanguage('ar');
+    await act(async () => root!.render(<MemoryRouter><ExportStep /></MemoryRouter>));
+    expect(host!.querySelector('[data-show-for]')!.textContent).toContain('إظهار سبب كل خطوة');
+  });
+
+  it('is not offered when the case has no steps or the owner switched the journey off', async () => {
+    await show({ journeyOn: false });
+    expect(sw()).toBeNull();
+  });
+});

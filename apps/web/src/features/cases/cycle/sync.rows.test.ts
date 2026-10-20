@@ -7,6 +7,7 @@ import { diagnosisPoints } from '../diagnosisPoints';
 import { addPointPhoto } from '../pointPhotos';
 import { setPointKind } from '../pointKinds';
 import { setProblemItems } from '../problemPlans';
+import { markKey, setStepFor } from '../journey';
 import { chartOf, chartPerTooth, current, findingTexts, openCase, problemTexts, writeTool } from './cycle.testkit';
 import { coverageOf } from './coverage';
 import { readAuto, setKeyFinding } from './sync';
@@ -88,6 +89,25 @@ describe('writing the diagnosis: one chip for each row', () => {
       [K(`${PULP}@16,46`), 2],
       [K(`${PULP}@26`), 0],
     ]);
+  });
+
+  it('a tooth added to a chosen group: the steps that were for the row stay for it; a row that is split is for each of its rows', () => {
+    writeTool('teeth', chartOf({ '16': [PULP], '46': [PULP] }));
+    useEditor.getState().update((d) => {
+      d.steps = { '0': [{ text: 'Splint', hl: false }] };
+      d.journey = setStepFor(undefined, 'p:0', 'Splint', [K(PULP), 'c:bruxism']);
+    });
+    writeTool('teeth', chartOf({ '16': [PULP], '46': [PULP], '26': [PULP] }, { _groups: { [PULP]: [['16', '46']] } }));
+    expect(current().journey!.for![markKey('p:0', 'Splint')]).toEqual([K(PULP + '@16,46'), 'c:bruxism']);
+    // chosen one by one the same way: each tooth's row
+    openCase('endo');
+    writeTool('teeth', chartOf({ '16': [PULP], '46': [PULP] }));
+    useEditor.getState().update((d) => {
+      d.steps = { '0': [{ text: 'Splint', hl: false }] };
+      d.journey = setStepFor(undefined, 'p:0', 'Splint', [K(PULP)]);
+    });
+    writeTool('teeth', chartPerTooth({ '16': [PULP], '46': [PULP] }));
+    expect(current().journey!.for![markKey('p:0', 'Splint')]).toEqual([K(PULP + '@16'), K(PULP + '@46')]);
   });
 
   it('a tooth taken off a group: the photos of the tooth that is left follow it; the other tooth\'s stay stored', () => {
