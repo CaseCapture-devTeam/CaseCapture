@@ -22,6 +22,7 @@ import { resetOverlayStores } from './signOutReset';
 import { startContentRefresh, stopContentRefresh } from '@/features/content/store';
 import { kvGet, kvSet } from '@/storage/db';
 import { doctorToSeed } from '@/lib/text';
+import { useAnswers } from '@/features/patientPage/retention/answers';
 
 /** Stops following the other tabs of this browser (see followTabs.ts). */
 let stopCrossTab: (() => void) | null = null;
@@ -118,4 +119,6 @@ export function resetUserState() {
   useSpecialties.setState({ custom: [] });
   useLearning.setState({ ready: false, items: new Map(), pairs: new Map() });
   useToothOptions.getState().clear();
+  // What patients told this dentist (opened on this device, with first names): it belongs to the account that is leaving.
+  useAnswers.getState().reset();
 }

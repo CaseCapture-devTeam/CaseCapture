@@ -411,7 +411,10 @@ export function startAutoUpdate(toastFor: (what: 'patient' | 'share') => void, o
 
   // The patient reminders: a little after the app opens (the cases and the first backup pass go first), then every half hour while it is open, when it comes back on screen and when the connection returns.
   // The engine itself keeps to the dentist's time of day, tries a page once a day, and the server allows one reminder a week per page.
-  const remind = () => void d.remind?.().catch(() => undefined);
+  // (Only while the patient page is switched on for the account; the dentist's own choice "Patient reminders" is checked by the engine itself.)
+  const remind = () => {
+    if (d.patientPageOn()) void d.remind?.().catch(() => undefined);
+  };
   const remindFirst = setTimeout(remind, START_DELAY_MS + 10_000);
   const remindEvery = setInterval(remind, REMIND_EVERY_MS);
 
@@ -419,11 +422,12 @@ export function startAutoUpdate(toastFor: (what: 'patient' | 'share') => void, o
     const ids = [...waiting];
     waiting.clear();
     ids.forEach((id, i) => schedule(id, 2_000 + i * 2_000));
+    // The connection is back: a reminder that could not be asked for is looked at again (the engine tries a page at most once a day).
+    remind();
   };
   const onVisible = () => {
     if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
     onOnline();
-    remind();
   };
   if (typeof window !== 'undefined') window.addEventListener('online', onOnline);
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);

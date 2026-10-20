@@ -7,6 +7,7 @@ import {
   PREF_RECENT_SPECIALTIES_MAX,
   prefValueSchema,
   cleanWhatsAppNumber,
+  PATIENT_REMINDERS_DEFAULT,
   type PrefKey,
   type PrefsAnswer,
   type PrefsChange,
@@ -70,6 +71,7 @@ export const PREF_DEFAULTS: LocalPrefs = {
   teamEmails: true,
   notifySound: true,
   issueReports: true,
+  patientReminders: PATIENT_REMINDERS_DEFAULT,
   driveSyncMode: 'standard',
 };
 
@@ -85,6 +87,7 @@ export function cleanPref<K extends PrefKey>(key: K, value: unknown): Prefs[K] |
   if (key === 'doctor' && typeof v === 'string') v = v.trim().slice(0, PREF_DOCTOR_MAX).trim();
   else if (key === 'clinic' && typeof v === 'string') v = v.trim().slice(0, PREF_CLINIC_MAX).trim();
   else if (key === 'clinicWhatsApp' && typeof v === 'string') v = cleanWhatsAppNumber(v);
+  else if (key === 'patientReminders' && typeof v === 'object' && v !== null && typeof (v as { review?: unknown }).review === 'string') v = { ...(v as object), review: (v as { review: string }).review.trim() };
   else if (key === 'recentSpecialties' && Array.isArray(v)) v = v.slice(0, PREF_RECENT_SPECIALTIES_MAX);
   else if (key === 'defaultFormats' && Array.isArray(v)) v = [...new Set(v)];
   // Same list in the same order everywhere, so "all three" is always the very same value (the default is never mistaken for a choice).
