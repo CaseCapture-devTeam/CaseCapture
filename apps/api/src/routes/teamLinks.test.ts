@@ -1,15 +1,16 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TEAM_ENTRIES_PER_DAY, TEAM_LINK_MAX_WRONG_PINS, openTeamCaseResponseSchema, teamLinkDtoSchema } from '@casecapture/shared';
+import { TEAM_ENTRIES_PER_DAY, openTeamCaseResponseSchema, teamLinkDtoSchema } from '@casecapture/shared';
 import type { D1Meter } from '../db/d1.js';
+import { signAccessToken } from '../lib/tokens.js';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { json, makeUser, type TestUser } from '../test/adminHelpers.js';
 import { DAY, accept, addMember, boxOf, call, ct, ctBytes, entryId, invite, makeLead, rows, seedEntries, startCase, type SharedCase } from '../test/teamHelpers.js';
 
 /**
- * The link for another app: the dentist (lead) makes it, and a browser with the link and the PIN reads the case and writes ticks, comments, plan edits and pictures as a colleague who
- * owns every stage. Nothing here is a real ciphertext: the server never opens one.
+ * The link for another app, version 2: the dentist (lead) makes it, and ONLY a device signed in to the same account reads the case through it and writes ticks, comments, plan edits and
+ * pictures as a colleague who owns every stage. Another account, or no sign-in, gets nothing. Nothing here is a real ciphertext: the server never opens one.
  */
 const meter: D1Meter = { calls: 0 };
 let ctx: TestContext;
@@ -22,29 +23,25 @@ afterEach(async () => {
 });
 
 const b64 = (n: number) => randomBytes(n).toString('base64url');
-const sha = (text: string) => createHash('sha256').update(text).digest('base64url');
 
 interface Link {
   id: string;
-  token: string;
-  proof: string;
   box: string;
 }
-const newLink = (): Link => ({ id: b64(12).padEnd(16, 'A').slice(0, 16), token: b64(32), proof: b64(32), box: boxOf() });
+const newLink = (): Link => ({ id: b64(12).padEnd(16, 'A').slice(0, 16), box: boxOf() });
 const lead = (c: SharedCase, path: string, method: string, body?: unknown, user: TestUser | null = c.lead) => call(ctx, user?.token ?? null, method, `/v1/team-cases/${c.id}/app-link${path}`, body);
-const make = (c: SharedCase, l: Link = newLink(), box: string | null = l.box) =>
-  lead(c, '', 'POST', { linkId: l.id, tokenHash: sha(l.token), pinProof: l.proof, ...(box ? { linkBox: box } : {}) });
-const headers = (l: Link, over: { token?: string | null; proof?: string | null } = {}): Record<string, string> => ({
-  ...(over.token === null ? {} : { 'X-Link-Token': over.token ?? l.token }),
-  ...(over.proof === null ? {} : { 'X-Link-Pin': over.proof ?? l.proof }),
-});
-const via = (l: Link, path = '', method = 'GET', body?: unknown, over: { token?: string | null; proof?: string | null } = {}) =>
-  call(ctx, null, method, `/v1/public/team-link/${l.id}${path}`, body, headers(l, over));
+const make = (c: SharedCase, l: Link = newLink(), box: string | null = l.box) => lead(c, '', 'POST', { linkId: l.id, ...(box ? { linkBox: box } : {}) });
+/** A call on the link's own side, signed in as `user` (default: the case's dentist when given a case; pass null for no sign-in at all). */
+const via = (l: Link, path = '', method = 'GET', body?: unknown, user: TestUser | null = owner, extra: Record<string, string> = {}) =>
+  call(ctx, user?.token ?? null, method, `/v1/team-link/${l.id}${path}`, body, extra);
 const errorOf = async (res: Response) => (await json(res)).error as { code: string; fields?: { path: string; code: string }[] };
 const linkRows = () => rows<Record<string, unknown>>(ctx, sql`select * from team_links order by created_at, id`);
+/** The dentist who made the link in `started()`. */
+let owner: TestUser;
 
 async function started(): Promise<{ c: SharedCase; l: Link }> {
   const c = await startCase(ctx);
+  owner = c.lead;
   const l = newLink();
   expect((await make(c, l)).status).toBe(201);
   return { c, l };
@@ -58,15 +55,10 @@ describe('the lead makes, reads and stops the link', () => {
     expect(res.status).toBe(201);
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     const { link } = await json(res);
-    expect(teamLinkDtoSchema.parse(link)).toEqual({ id: l.id, createdAt: ctx.now(), lastUsedAt: null, lockedAt: null, wrongPins: 0, linkBox: l.box });
+    expect(teamLinkDtoSchema.parse(link)).toEqual({ id: l.id, createdAt: ctx.now(), lastUsedAt: null, linkBox: l.box });
     const [row] = await linkRows();
-    expect(row).toMatchObject({ id: l.id, team_case_id: c.id, lead_id: c.lead.id, token_hash: sha(l.token), link_box: l.box, wrong_pins: 0, revoked_at: null });
-    // The proof is stored only keyed (not the proof itself), and the token and the PIN's proof are in no column.
-    expect(row!.pin_hash).not.toBe(l.proof);
-    expect(String(row!.pin_hash)).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    const everything = JSON.stringify(await linkRows());
-    expect(everything).not.toContain(l.token);
-    expect(everything).not.toContain(l.proof);
+    // Version 2 keeps no token and no PIN: the two old columns stay empty.
+    expect(row).toMatchObject({ id: l.id, team_case_id: c.id, lead_id: c.lead.id, token_hash: '', pin_hash: '', link_box: l.box, wrong_pins: 0, revoked_at: null });
     const got = await lead(c, '', 'GET');
     expect((await json(got)).link).toEqual(link);
   });
@@ -90,19 +82,21 @@ describe('the lead makes, reads and stops the link', () => {
 
   it('is for the lead of a live case only, and wants the exact contract', async () => {
     const c = await startCase(ctx);
+    owner = c.lead;
     const member = await addMember(ctx, c);
     const stranger = await makeUser(ctx);
     const l = newLink();
     expect((await make(c, l)).status).toBe(201);
     for (const who of [member, stranger]) {
-      expect((await lead(c, '', 'POST', { linkId: newLink().id, tokenHash: sha('x'), pinProof: b64(32) }, who)).status).toBe(404);
+      expect((await lead(c, '', 'POST', { linkId: newLink().id }, who)).status).toBe(404);
       expect((await lead(c, '', 'GET', undefined, who)).status).toBe(200);
       expect((await json(await lead(c, '', 'GET', undefined, who))).link).toBeNull();
       await lead(c, '', 'DELETE', undefined, who);
     }
     expect((await via(l)).status).toBe(200); // a colleague's DELETE changed nothing
     expect((await lead(c, '', 'POST', undefined, null)).status).toBe(401);
-    const bad = [{}, { linkId: 'short', tokenHash: sha('t'), pinProof: b64(32) }, { linkId: newLink().id, tokenHash: 'x', pinProof: b64(32) }, { linkId: newLink().id, tokenHash: sha('t'), pinProof: b64(32), extra: 1 }, { linkId: newLink().id, tokenHash: sha('t'), pinProof: b64(32), linkBox: 'nope' }];
+    // (the PIN and the token of version 1 are no longer part of the contract: sending them is a mistake)
+    const bad = [{}, { linkId: 'short' }, { linkId: newLink().id, extra: 1 }, { linkId: newLink().id, tokenHash: b64(32), pinProof: b64(32) }, { linkId: newLink().id, linkBox: 'nope' }];
     for (const body of bad) expect((await lead(c, '', 'POST', body)).status).toBe(422);
     expect((await call(ctx, c.lead.token, 'POST', '/v1/team-cases/not-an-id/app-link', {})).status).toBe(404);
     expect((await linkRows())).toHaveLength(1);
@@ -149,17 +143,17 @@ describe('the link opens the case', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('etag')).toBe(`"${c.rev}"`);
     expect(res.headers.get('cache-control')).toBe('private, no-store');
-    const again = await call(ctx, null, 'GET', `/v1/public/team-link/${l.id}/body`, undefined, { ...headers(l), 'If-None-Match': `"${c.rev}"` });
+    const again = await via(l, '/body', 'GET', undefined, owner, { 'If-None-Match': `"${c.rev}"` });
     expect(again.status).toBe(304);
     const blob = ctBytes(120);
-    const up = await call(ctx, null, 'POST', `/v1/public/team-link/${l.id}/blobs`, blob, headers(l));
+    const up = await call(ctx, owner.token, 'POST', `/v1/team-link/${l.id}/blobs`, blob);
     expect(up.status).toBe(201);
     const blobId = (await json(up)).id as string;
     const down = await via(l, `/blobs/${blobId}`);
     expect(down.status).toBe(200);
     expect([...new Uint8Array(await down.arrayBuffer())]).toEqual([...blob]);
     expect((await via(l, '/blobs/not-an-id')).status).toBe(404);
-    expect((await call(ctx, null, 'POST', `/v1/public/team-link/${l.id}/blobs`, { not: 'bytes' }, headers(l))).status).toBe(415);
+    expect((await call(ctx, owner.token, 'POST', `/v1/team-link/${l.id}/blobs`, { not: 'bytes' })).status).toBe(415);
   });
 
   it('costs two database calls (the check, then the read)', async () => {
@@ -210,74 +204,82 @@ describe('the link writes', () => {
   });
 });
 
-describe('the token and the PIN', () => {
-  it('without the token or the PIN\'s proof, or with a wrong token, it is the same 404 or a counted wrong PIN', async () => {
+
+describe('only the dentist who made the link, signed in', () => {
+  it('without a sign-in every route of the link answers 401 and nothing is read or written', async () => {
     const { l } = await started();
-    expect((await errorOf(await via(l, '', 'GET', undefined, { token: null }))).code).toBe('team_link_gone');
-    expect((await errorOf(await via(l, '', 'GET', undefined, { token: b64(32) }))).code).toBe('team_link_gone');
-    expect((await errorOf(await via(l, '', 'GET', undefined, { token: 'short' }))).code).toBe('team_link_gone');
-    // a wrong token never counts against the real link
-    expect(Number((await linkRows())[0]!.wrong_pins)).toBe(0);
-    // a missing proof counts as a wrong one
-    const missing = await via(l, '', 'GET', undefined, { proof: null });
-    expect(missing.status).toBe(401);
-    expect(Number((await linkRows())[0]!.wrong_pins)).toBe(1);
-    // unknown link id
-    expect((await call(ctx, null, 'GET', `/v1/public/team-link/${newLink().id}`, undefined, headers(l))).status).toBe(404);
-    expect((await call(ctx, null, 'GET', '/v1/public/team-link/short', undefined, headers(l))).status).toBe(404);
+    for (const [path, method, body] of [
+      ['', 'GET', undefined],
+      ['/body', 'GET', undefined],
+      ['/blobs/abcdefghijklmnop', 'GET', undefined],
+      ['/blobs', 'POST', ctBytes(50)],
+      ['/entries', 'POST', { id: entryId(), kind: 'comment', data: ct() }],
+    ] as const) {
+      const res = await via(l, path, method, body, null);
+      expect(res.status, `${method} ${path}`).toBe(401);
+    }
+    expect(await rows(ctx, sql`select * from team_entries`)).toHaveLength(0);
+    // a bad token is as good as none
+    const bad = await call(ctx, 'not.a.token', 'GET', `/v1/team-link/${l.id}`);
+    expect(bad.status).toBe(401);
   });
 
-  it('a wrong PIN counts, says how many tries are left, and five wrong ones lock the link for good - even for the right PIN', async () => {
+  it('another account - a colleague on the case, or a stranger - gets the same 404 as for a link that never was, on every route', async () => {
     const { c, l } = await started();
-    const left: string[] = [];
-    for (let i = 1; i < TEAM_LINK_MAX_WRONG_PINS; i++) {
-      const res = await via(l, '', 'GET', undefined, { proof: b64(32) });
-      expect(res.status).toBe(401);
-      const e = await errorOf(res);
-      expect(e.code).toBe('team_link_pin');
-      left.push(e.fields![0]!.code);
+    const member = await addMember(ctx, c);
+    const stranger = await makeUser(ctx);
+    for (const who of [member, stranger]) {
+      for (const [path, method, body] of [
+        ['', 'GET', undefined],
+        ['/body', 'GET', undefined],
+        ['/blobs/abcdefghijklmnop', 'GET', undefined],
+        ['/blobs', 'POST', ctBytes(50)],
+        ['/entries', 'POST', { id: entryId(), kind: 'comment', data: ct() }],
+      ] as const) {
+        const res = await via(l, path, method, body, who);
+        expect(res.status, `${method} ${path}`).toBe(404);
+        expect((await errorOf(res)).code).toBe('team_link_gone');
+      }
     }
-    expect(left).toEqual(['4', '3', '2', '1']);
-    const fifth = await via(l, '', 'GET', undefined, { proof: b64(32) });
-    expect(fifth.status).toBe(423);
-    expect((await errorOf(fifth)).code).toBe('team_link_locked');
-    expect((await via(l)).status).toBe(423);
-    expect((await via(l, '/body')).status).toBe(423);
-    expect((await via(l, '/entries', 'POST', { id: entryId(), kind: 'comment', data: ct() })).status).toBe(423);
-    const [row] = await linkRows();
-    expect(row).toMatchObject({ wrong_pins: 5, locked_at: ctx.now() });
-    // the lead sees it is locked, and a NEW link works while the old one stays dead
-    const dto = (await json(await lead(c, '', 'GET'))).link;
-    expect(dto).toMatchObject({ id: l.id, wrongPins: 5, lockedAt: ctx.now() });
-    const next = newLink();
-    expect((await make(c, next)).status).toBe(201);
-    expect((await via(next)).status).toBe(200);
+    // the same answer for an id that does not exist
+    const nobody = await via(newLink(), '', 'GET', undefined, stranger);
+    expect(nobody.status).toBe(404);
+    expect((await errorOf(nobody)).code).toBe('team_link_gone');
+    expect(await rows(ctx, sql`select * from team_entries`)).toHaveLength(0);
+    expect(Number((await linkRows())[0]!.last_used_at ?? 0)).toBe(0);
+    // the owner is unaffected, and an id that is not a link id is a 404 too
+    expect((await via(l)).status).toBe(200);
+    expect((await call(ctx, owner.token, 'GET', '/v1/team-link/short')).status).toBe(404);
+  });
+
+  it('works on every device of the owner: any access token of the same account opens it, and no token, PIN or key of the link exists', async () => {
+    const { l } = await started();
+    // a second device signs in on its own and holds its own access token
+    const token2 = await signAccessToken(ctx.config, { sub: owner.id, role: 'user' }, Date.now() + 1000);
+    expect(token2).not.toBe(owner.token);
+    expect((await call(ctx, token2, 'GET', `/v1/team-link/${l.id}`)).status).toBe(200);
+    expect(await linkRows()).toMatchObject([{ token_hash: '', pin_hash: '' }]);
+  });
+
+  it('a suspended account loses the link at once', async () => {
+    const { l } = await started();
+    await ctx.db.run(sql`update users set status = 'suspended' where id = ${owner.id}`);
     expect((await via(l)).status).toBe(404);
   });
 
-  it('a right PIN clears the count, so a few typos over time never lock the link', async () => {
-    const { l } = await started();
-    for (let round = 0; round < 3; round++) {
-      for (let i = 0; i < 3; i++) expect((await via(l, '', 'GET', undefined, { proof: b64(32) })).status).toBe(401);
-      expect((await via(l)).status).toBe(200);
-      expect(Number((await linkRows())[0]!.wrong_pins)).toBe(0);
-    }
+  it('a stopped link, or a new link, kills the old one for its owner too', async () => {
+    const { c, l } = await started();
+    expect((await via(l)).status).toBe(200);
+    expect((await lead(c, '', 'DELETE')).status).toBe(200);
+    expect((await via(l)).status).toBe(404);
   });
 
-  it('many guesses at once cannot get past the fifth wrong one', async () => {
-    const { l } = await started();
-    const guesses = await Promise.all(Array.from({ length: 25 }, () => via(l, '', 'GET', undefined, { proof: b64(32) })));
-    expect(guesses.filter((r) => r.status === 401)).toHaveLength(4);
-    expect(guesses.filter((r) => r.status === 423).length).toBe(21);
-    expect((await via(l)).status).toBe(423);
-  });
-
-  it('a link that is used keeps its case alive (the 180 quiet days start again, once a day), a wrong PIN does not', async () => {
+  it('a link that is used keeps its case alive (the 180 quiet days start again, once a day)', async () => {
     const { c, l } = await started();
     const activeAt = async () => Number((await rows<{ active_at: number }>(ctx, sql`select active_at from team_cases where id = ${c.id}`))[0]!.active_at);
     const first = await activeAt();
     ctx.advance(100 * DAY);
-    expect((await via(l, '', 'GET', undefined, { proof: b64(32) })).status).toBe(401);
+    expect((await via(l, '', 'GET', undefined, null)).status).toBe(401);
     expect(await activeAt()).toBe(first);
     expect((await via(l)).status).toBe(200);
     expect(await activeAt()).toBe(ctx.now());
@@ -304,26 +306,15 @@ describe('the token and the PIN', () => {
     expect((await linkRows())[0]!.last_used_at).toBe(ctx.now());
   });
 
-  it('keeps no token, PIN proof or box in any log line or error', async () => {
+  it('keeps no box or key in any log line or error', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { l } = await started();
     await via(l);
-    await via(l, '', 'GET', undefined, { proof: b64(32) });
+    await via(l, '', 'GET', undefined, null);
     await via(l, '/entries', 'POST', { id: entryId(), kind: 'decision', data: ct() });
     const out = JSON.stringify([...log.mock.calls, ...err.mock.calls]);
-    expect(out).toContain('/v1/public/team-link/');
-    expect(out).not.toContain(l.token);
-    expect(out).not.toContain(l.proof);
+    expect(out).toContain('/v1/team-link/');
     expect(out).not.toContain(l.box);
-  });
-
-  it('is not reachable with a colleague\'s sign-in instead (the link\'s side ignores logins) and a colleague\'s invite does not open a link', async () => {
-    const { c, l } = await started();
-    const member = await addMember(ctx, c);
-    const res = await call(ctx, member.token, 'GET', `/v1/public/team-link/${l.id}`);
-    expect(res.status).toBe(404);
-    const other = await makeLead(ctx);
-    expect((await accept(ctx, other.user, await invite(ctx, c))).status).toBe(200);
   });
 });

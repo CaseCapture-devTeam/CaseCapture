@@ -5,7 +5,8 @@ import { createTestContext, extractRefreshCookie, ADMIN_EMAIL } from '../test/he
 import { api, json, makeUser } from '../test/adminHelpers.js';
 
 function jsonHeaders(cookie?: string): Record<string, string> {
-  return { 'Content-Type': 'application/json', ...(cookie ? { Cookie: `cc_refresh=${cookie}` } : {}) };
+  // (X-CC-Auth: the sign-in cookie's routes want the header our own app sends; see the test at the end for the refusal without it.)
+  return { 'Content-Type': 'application/json', 'X-CC-Auth': '1', ...(cookie ? { Cookie: `cc_refresh=${cookie}` } : {}) };
 }
 
 const VALID_REGISTER = {
@@ -361,7 +362,7 @@ describe('refresh token rotation', () => {
 
   it('rejects refresh with no cookie', async () => {
     const ctx = await createTestContext();
-    const res = await ctx.app.request('/v1/auth/refresh', { method: 'POST' });
+    const res = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'X-CC-Auth': '1' } });
     expect(res.status).toBe(401);
   });
 });
@@ -532,5 +533,57 @@ describe('remember me', () => {
     const second = extractRefreshCookie(rotated)!;
     ctx.advance(11 * 60 * 60 * 1000);
     expect((await refreshWith(ctx, second)).status).toBe(200);
+  });
+});
+
+describe('the sign-in cookie (also used inside a frame of another site)', () => {
+  const errorCode = async (res: Response) => ((await res.json()) as { error: { code: string } }).error.code;
+  it('refresh and logout refuse a call without the X-CC-Auth header and change nothing (a cross-site form or request cannot use the cookie)', async () => {
+    const ctx = await createTestContext();
+    const registerRes = await ctx.app.request('/v1/auth/register', { method: 'POST', headers: jsonHeaders(), body: JSON.stringify(VALID_REGISTER) });
+    const cookie = extractRefreshCookie(registerRes)!;
+    const bare = { Cookie: `cc_refresh=${cookie}` };
+
+    const refused = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: bare });
+    expect(refused.status).toBe(403);
+    expect(await errorCode(refused)).toBe('forbidden_call');
+    expect(refused.headers.get('set-cookie')).toBeNull();
+    const loggedOut = await ctx.app.request('/v1/auth/logout', { method: 'POST', headers: bare });
+    expect(loggedOut.status).toBe(403);
+    // the session is untouched: the same cookie still refreshes when the header is there
+    expect((await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: jsonHeaders(cookie) })).status).toBe(200);
+    // a wrong value is as good as none
+    expect((await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { ...bare, 'X-CC-Auth': '0' } })).status).toBe(403);
+  });
+
+  it('the pre-flight for the header is answered for our own origin only', async () => {
+    const ctx = await createTestContext();
+    const ask = (origin: string) =>
+      ctx.app.request('/v1/auth/refresh', { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'x-cc-auth' } });
+    const ours = await ask('http://localhost:5173');
+    expect(ours.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
+    expect(ours.headers.get('access-control-allow-headers')?.toLowerCase()).toContain('x-cc-auth');
+    // another site is not named in the answer, so the browser never sends the real request
+    const other = await ask('https://clinic-system.example');
+    expect(other.headers.get('access-control-allow-origin')).not.toBe('https://clinic-system.example');
+    expect(other.headers.get('access-control-allow-origin')).not.toBe('*');
+  });
+
+  it('the cookie is SameSite=None; Secure on https and stays Lax on local http', async () => {
+    const secure = await createTestContext({ config: { APP_URL: 'https://casecapture.example' } });
+    const made = await secure.app.request('/v1/auth/register', { method: 'POST', headers: jsonHeaders(), body: JSON.stringify(VALID_REGISTER) });
+    const line = made.headers.get('set-cookie') ?? '';
+    expect(line).toMatch(/SameSite=None/i);
+    expect(line).toMatch(/Secure/);
+    expect(line).toMatch(/HttpOnly/i);
+    // clearing it carries the same attributes (a Secure cookie is not overwritten by a plain one)
+    const out = await secure.app.request('/v1/auth/logout', { method: 'POST', headers: jsonHeaders(extractRefreshCookie(made)!) });
+    expect(out.headers.get('set-cookie')).toMatch(/Secure/);
+
+    const local = await createTestContext();
+    const plain = await local.app.request('/v1/auth/register', { method: 'POST', headers: jsonHeaders(), body: JSON.stringify(VALID_REGISTER) });
+    const plainLine = plain.headers.get('set-cookie') ?? '';
+    expect(plainLine).toMatch(/SameSite=Lax/i);
+    expect(plainLine).not.toMatch(/Secure/);
   });
 });

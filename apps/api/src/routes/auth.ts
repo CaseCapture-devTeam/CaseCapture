@@ -1,6 +1,7 @@
-import { Hono, type Context } from 'hono';
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import {
+  AUTH_CALL_HEADER,
   registerSchema,
   loginSchema,
   forgotSchema,
@@ -62,19 +63,27 @@ export function createAuthRoutes(deps: AppDeps): Hono {
   const inviteLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 10 });
   const confirmEmailLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 20 });
 
-  /** "Remember me" off (and not staff): no maxAge, so the browser forgets the cookie when it closes. */
+  /** Is the cookie sent over https only? (Local http development cannot: a Secure cookie would never be stored.) */
+  const secureCookie = config.NODE_ENV === 'production' || config.APP_URL.startsWith('https:');
+
+  /**
+   * "Remember me" off (and not staff): no maxAge, so the browser forgets the cookie when it closes.
+   * SameSite=None (with Secure) so the sign-in also works inside our own page when another site frames it (the "link for another app"). That makes the cookie travel on cross-site requests,
+   * which is why the two routes that use it (`/refresh`, `/logout`) demand the custom header `X-CC-Auth`: a request with it needs a CORS pre-flight, and our CORS list lets only our own origin
+   * through, so another site can neither call them nor read the answer. In local http development Secure is impossible, so the cookie stays Lax there.
+   */
   function setRefreshCookie(c: Context, token: string, staff: boolean, persistent = true) {
     setCookie(c, REFRESH_COOKIE_NAME, token, {
       httpOnly: true,
-      sameSite: 'Lax',
+      sameSite: secureCookie ? 'None' : 'Lax',
       path: REFRESH_COOKIE_PATH,
-      secure: config.NODE_ENV === 'production' || config.APP_URL.startsWith('https:'),
+      secure: secureCookie,
       ...(persistent || staff ? { maxAge: Math.floor(refreshTtlMs(staff, persistent) / 1000) } : {}),
     });
   }
 
   function clearRefreshCookie(c: Context) {
-    deleteCookie(c, REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH });
+    deleteCookie(c, REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH, secure: secureCookie, sameSite: secureCookie ? 'None' : 'Lax' });
   }
 
   /** Staff who have not switched on two-step login yet get a limited token and must enrol before using the console. */
@@ -248,7 +257,13 @@ export function createAuthRoutes(deps: AppDeps): Hono {
     return c.json(result, 200);
   });
 
-  app.post('/refresh', async (c) => {
+  /** The two routes that read the sign-in cookie must be called by our own app (see `setRefreshCookie`). */
+  const requireOwnCall: MiddlewareHandler = async (c, next) => {
+    if (c.req.header(AUTH_CALL_HEADER) !== '1') throw new ApiError(403, 'forbidden_call', 'This call must come from the CaseCapture app.');
+    await next();
+  };
+
+  app.post('/refresh', requireOwnCall, async (c) => {
     const token = getCookie(c, REFRESH_COOKIE_NAME);
     if (!token) {
       throw new ApiError(401, 'invalid_refresh', 'No refresh token presented.');
@@ -281,13 +296,13 @@ export function createAuthRoutes(deps: AppDeps): Hono {
     return c.json(payload, 200);
   });
 
-  app.post('/logout', async (c) => {
+  app.post('/logout', requireOwnCall, async (c) => {
     const token = getCookie(c, REFRESH_COOKIE_NAME);
     if (token) {
       const userId = await revokeSessionByToken(db, token, new Date(now()));
       if (userId) await logAuthEvent(db, config, { userId, type: 'logout', meta: requestMeta(c), now: now() });
     }
-    deleteCookie(c, REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH });
+    deleteCookie(c, REFRESH_COOKIE_NAME, { path: REFRESH_COOKIE_PATH, secure: secureCookie, sameSite: secureCookie ? 'None' : 'Lax' });
     return c.body(null, 204);
   });
 
