@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PATIENT_PAGE_ID_RE } from './patientPage.js';
 
 /**
  * Phone notifications (Web Push) for every dentist (team cases, support replies, payments and the plan, rewards): the CONTRACT the API and the web app both code against. It imports nothing from either.
@@ -85,6 +86,16 @@ export const isPushTeamType = (type: unknown): type is PushTeamType => (PUSH_TEA
  * patient, an amount, a plan name, the note of a rejected payment, a message of the support chat, a key.
  */
 const lang = z.enum(PUSH_LANGS);
+
+/**
+ * PATIENT PUSHES (see patientRetention.ts). The dentist gets a generic `patient_answer` (an answer arrived on a patient's page) or `patient_call` (a patient asked for a call): the type and the language,
+ * nothing about the patient. A PATIENT's phone gets `patient_news`: the page id (random, the key to nothing) and the language; the service worker words it ("News about your treatment") and finds the clinic's
+ * name and the page's address on the phone itself.
+ */
+export const PUSH_PATIENT_TYPES = ['patient_answer', 'patient_call'] as const;
+export type PushPatientType = (typeof PUSH_PATIENT_TYPES)[number];
+export const patientNewsPayloadSchema = z.object({ type: z.literal('patient_news'), page: z.string().regex(PATIENT_PAGE_ID_RE), lang }).strict();
+export type PatientNewsPayload = z.infer<typeof patientNewsPayloadSchema>;
 const teamPayloadSchema = z
   .object({
     type: z.enum(PUSH_TEAM_TYPES),
@@ -97,14 +108,14 @@ const teamPayloadSchema = z
   .strict();
 const accountPayloadSchema = z
   .object({
-    type: z.enum(PUSH_ACCOUNT_TYPES),
+    type: z.enum([...PUSH_ACCOUNT_TYPES, ...PUSH_PATIENT_TYPES]),
     /** Only on `stage_specialist` ("Dr X named you specialist for a stage") and `share_updated` ("Dr X updated a case you follow"); never on another account type. */
     fromName: z.string().max(120).optional(),
     lang,
   })
   .strict()
   .refine((p) => p.fromName === undefined || p.type === 'stage_specialist' || p.type === 'share_updated', { path: ['fromName'], message: 'push_field_not_allowed' });
-export const pushPayloadSchema = z.union([teamPayloadSchema, accountPayloadSchema]);
+export const pushPayloadSchema = z.union([teamPayloadSchema, accountPayloadSchema, patientNewsPayloadSchema]);
 export type PushPayload = z.infer<typeof pushPayloadSchema>;
 export type TeamPushPayload = z.infer<typeof teamPayloadSchema>;
 export type AccountPushPayload = z.infer<typeof accountPayloadSchema>;
@@ -113,7 +124,7 @@ export type AccountPushPayload = z.infer<typeof accountPayloadSchema>;
  * Where a tap on the notification goes: the same place the bell sends the same notice (NotificationBell.tsx, `noticeTarget` in billing/logic.ts; a test pins
  * that). Pure, so the service worker's copy and the tests agree. A support reply opens Home, which opens the support chat for `?support=1`.
  */
-export function pushLink(p: { type: PushNoticeType; teamCaseId?: string | undefined; stageId?: string | undefined }): string {
+export function pushLink(p: { type: PushNoticeType | PushPatientType; teamCaseId?: string | undefined; stageId?: string | undefined }): string {
   switch (p.type) {
     case 'support_reply':
       return '/?support=1';
@@ -128,6 +139,8 @@ export function pushLink(p: { type: PushNoticeType; teamCaseId?: string | undefi
     case 'share_signup':
       return '/';
     case 'share_updated':
+    case 'patient_answer':
+    case 'patient_call':
       return '/cases';
     case 'team_promoted':
       return '/admin';
