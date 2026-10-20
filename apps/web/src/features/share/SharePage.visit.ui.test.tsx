@@ -229,7 +229,7 @@ describe('privacy: what leaves the browser', () => {
   });
 });
 
-const DOCTOR_PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="cc-doctor" content="Dr. Sara Hassan"></head><body><h1>Ali Hassan</h1></body></html>';
+const DOCTOR_PAGE = '<!doctype html><html><head><meta charset="utf-8"><meta name="cc-doctor" content="Dr. Sara Hassan"></head><body><h1>Ali Hassan</h1></body></html>';
 const nudge = () => host!.querySelector('[data-share-nudge]');
 const nudgeCta = () => host!.querySelector('a[data-share-nudge-cta]') as HTMLElement | null;
 const nudgeClose = () => host!.querySelector('[data-share-nudge-close]') as HTMLElement | null;
@@ -395,7 +395,7 @@ describe('the slide-up bar while reading', () => {
   });
 
   it('the bar and the buttons of the page use the same words in Arabic', async () => {
-    await i18n.changeLanguage('ar');
+    localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
     await render();
     await readHalf();
     expect(nudge()!.getAttribute('aria-label')).toBe('جرّب CaseCapture');

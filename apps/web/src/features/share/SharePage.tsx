@@ -4,6 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { BellPlus, BellRing, Link2Off, LoaderCircle, Lock, Share2, ShieldAlert, WifiOff, X } from 'lucide-react';
 import { PORTFOLIO_HANDLE_RE, SHARE_ID_RE, SHARE_SLUG_RE, type ShareCta, type ShareDevice } from '@casecapture/shared';
 import { BrandLogo } from '@/ui/BrandLogo';
+import { pageInLanguage, pageLanguages } from '@/features/export/html/langPair';
+import { LinkLangGate, LinkLangSwitch, chooseLinkLang } from '@/features/linkLang/LinkLangUi';
+import { applyLinkLang } from '@/features/linkLang/linkLang';
 import { Button, cx } from '@/ui/primitives';
 import { formatDoctor } from '@/lib/text';
 import { useSession } from '@/features/auth/session';
@@ -17,7 +20,7 @@ import { ForwardSheet } from './ForwardSheet';
 import { forwardLink, isLinkKey, recallKey, rememberKey } from './forward';
 import { stashFollow } from './followStash';
 import { HowItWorksGlyph, HowItWorksRing } from './HowItWorksGlyph';
-import { BEACON_EVERY_MS, beaconBody, clinicFromHtml, ctaPlaceFromMessage, deviceKind, doctorFromHtml, endCardFromMessage, getVisitorId, injectShareFrame, lightboxFromMessage, lightboxLabelFromMessage, scrollFromMessage, titleFromHtml } from './visit';
+import { BEACON_EVERY_MS, beaconBody, clinicFromHtml, ctaPlaceFromMessage, deviceKind, doctorFromHtml, endCardFromMessage, getVisitorId, injectShareFrame, lightboxFromMessage, lightboxLabelFromMessage, pageLang, scrollFromMessage, titleFromHtml } from './visit';
 import { decryptHtml as decryptPageHtml } from './crypto';
 
 /** A page that was opened stays readable for this long after, even when the link has died in the meantime (a refresh, a return from another app). */
@@ -246,6 +249,14 @@ function StateScreen({ icon, title, body, action }: { icon: ReactNode; title: st
  * scripts work, but it can never reach this app or anything else on the device. Under a slim bar that invites the viewer to create an account.
  */
 export default function SharePage() {
+  return (
+    <LinkLangGate>
+      <SharedCasePage />
+    </LinkLangGate>
+  );
+}
+
+function SharedCasePage() {
   const { id: idParam = '', handle, slug } = useParams();
   const { hash } = useLocation();
   const { t, i18n } = useTranslation();
@@ -261,7 +272,16 @@ export default function SharePage() {
   const frame = useRef<HTMLIFrameElement>(null);
   const id = view.kind === 'ready' || view.kind === 'password' ? view.shareId : isSlug ? '' : idParam;
   const meter = useVisitMeter(id, view.kind === 'ready', frame);
-  const probed = useMemo(() => (view.kind === 'ready' ? injectShareFrame(view.html, view.shareId) : ''), [view]);
+  // The page holds one language or two (pages made before links came in two languages hold one): with two, the visitor's language picks the copy and the switch shows; with one, the page speaks for itself.
+  const languages = useMemo(() => (view.kind === 'ready' ? pageLanguages(view.html) : null), [view]);
+  const single = view.kind === 'ready' && !languages;
+  // (a one-language page that says which language it is in speaks for the whole page; one that does not leaves the visitor's choice alone)
+  const onlyLang = single && /<html\b[^>]*\blang\s*=/i.test(view.html.slice(0, 1500)) ? pageLang(view.html) : null;
+  const lang = onlyLang ?? (i18n.language === 'ar' ? 'ar' : 'en');
+  useEffect(() => {
+    if (onlyLang) void applyLinkLang(onlyLang);
+  }, [onlyLang]);
+  const probed = useMemo(() => (view.kind === 'ready' ? injectShareFrame(pageInLanguage(view.html, lang), view.shareId) : ''), [view, lang]);
   // Forward: the whole link this page was opened with (the key is the address's `#` part, kept in this tab for a view whose address lost it); never sent anywhere by this page itself.
   // A link that asks for a password is forwarded WITHOUT its key: the friend types the password too.
   const pageKey = view.kind === 'ready' ? key || view.pageKey || recallKey(id) : '';
@@ -278,16 +298,17 @@ export default function SharePage() {
   useEffect(() => {
     if (view.kind === 'ready' && key && id) rememberKey(id, key);
   }, [view.kind, id, key]);
+  // The language switch (EN | العربية): shown unless the page is one that holds a single language.
+  const langSwitchEl = (tone?: 'bar') => (single ? null : <LinkLangSwitch lang={lang} onChange={(l) => void chooseLinkLang(l)} tone={tone} />);
   const [forwardOpen, setForwardOpen] = useState(false);
   const forwardBtn = useRef<HTMLButtonElement>(null);
   // The doctor's name is read from the decrypted page, here in the browser, and goes nowhere else (the beacons never carry it).
-  const lang = i18n.language === 'ar' ? 'ar' : 'en';
-  const doctor = useMemo(() => (view.kind === 'ready' ? formatDoctor(doctorFromHtml(view.html), lang) : ''), [view, lang]);
+  const doctor = useMemo(() => (view.kind === 'ready' ? formatDoctor(doctorFromHtml(view.html, lang), lang) : ''), [view, lang]);
   // "Follow this case": the title is read from the decrypted page, here in the browser, and kept only on the dentist's own device.
   const sessionStatus = useSession((s) => s.status);
   const nav = useNavigate();
   const [followUi, setFollowUi] = useState<FollowUi>({ kind: 'idle' });
-  const caseTitle = useMemo(() => (view.kind === 'ready' ? titleFromHtml(view.html) : ''), [view]);
+  const caseTitle = useMemo(() => (view.kind === 'ready' ? titleFromHtml(view.html, lang) : ''), [view, lang]);
   // The clinic's own bar of a Pro link (and its "Ask Dr ..." flag): read from the decrypted page, here in the browser.
   const clinic = useMemo(() => (view.kind === 'ready' ? clinicFromHtml(view.html) : null), [view]);
   useEffect(() => {
@@ -461,7 +482,7 @@ export default function SharePage() {
     <div ref={root} className="relative flex h-dvh flex-col overflow-x-clip bg-bg" data-share-view={view.kind}>
       {/* A see-through bar that floats over the case: the case fills the whole screen, and the two things a visitor can do next stay in reach. */}
       {clinic && view.kind === 'ready' ? (
-        <ClinicBar clinic={clinic} shareId={id} hidden={pictureOpen} onMadeWith={() => meter.tapped('signup')} />
+        <ClinicBar clinic={clinic} shareId={id} hidden={pictureOpen} onMadeWith={() => meter.tapped('signup')} langSwitch={langSwitchEl('bar')} />
       ) : (
       <header
         data-share-bar
@@ -482,6 +503,7 @@ export default function SharePage() {
             {doctor ? t('share.page.bannerDoctor', { doctor }) : t('share.page.banner')}
           </p>
           <div className="ms-auto flex min-w-0 items-center gap-1 sm:gap-1.5">
+            {langSwitchEl()}
             <Link to="/login" className={cx(linkBtn('quiet'), 'max-sm:hidden')} onClick={() => meter.tapped('login')}>
               {t('share.page.login')}
             </Link>

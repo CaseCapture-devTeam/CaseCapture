@@ -3,6 +3,7 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { beforeAfterPhotos, buildContext, type Branding } from '@/features/export/context';
 import { buildInteractiveHtml } from '@/features/export/html';
+import { packPair, type PageLang } from '@/features/export/html/langPair';
 import { stepPairPhotoIds } from '@/features/export/journeyPhotoPlan';
 import { madeWith } from '@/features/export/madeWith';
 import { shrinkDataUrl } from '@/features/photos/shrink';
@@ -58,21 +59,19 @@ export interface ShareBuild {
  */
 export async function buildShareHtml(c: CaseRecord, sp: Specialty, photos: PhotoRecord[], opts: ShareBuildOptions): Promise<ShareBuild> {
   const origin = opts.origin ?? publicOrigin();
-  const lang = c.output?.lang === 'ar' ? 'ar' : 'en';
   const highlights = opts.scope === 'highlights';
-  const ctx = await buildContext(c, sp, photos, {
-    brand: opts.brand,
-    watermark: opts.watermark ?? null,
-    madeWith: madeWith(lang, origin, 'share'),
-    journey: opts.journey,
-    photoMax: SHARE_PHOTO_MAX,
-    photoQuality: SHARE_PHOTO_QUALITY,
-  });
-  let html = await buildInteractiveHtml(ctx, { hidePatient: opts.hidePatient, compact: true, highlights });
-  // The doctor's name, when the page prints it anyway, goes into one small tag so the share page can greet the visitor with it. It never leaves the browser (see visit.ts).
-  const meta = doctorMeta(ctx.doctor);
+  // The page exists in BOTH languages (see export/html/langPair.ts): English first, because every link opens in English unless the visitor chose Arabic. The pictures are made once and written once.
+  const forLang = (lang: PageLang): CaseRecord => ({ ...c, output: { ...c.output, lang } });
+  const common = { brand: opts.brand, watermark: opts.watermark ?? null, journey: opts.journey, photoMax: SHARE_PHOTO_MAX, photoQuality: SHARE_PHOTO_QUALITY };
+  const ctx = await buildContext(forLang('en'), sp, photos, { ...common, madeWith: madeWith('en', origin, 'share') });
+  const ctxAr = await buildContext(forLang('ar'), sp, photos, { ...common, madeWith: madeWith('ar', origin, 'share'), deckPhotos: ctx.photos });
+  const pageOpts = { hidePatient: opts.hidePatient, compact: true, highlights, bilingual: true };
+  let html = packPair(await buildInteractiveHtml(ctx, pageOpts), await buildInteractiveHtml(ctxAr, pageOpts), { primary: 'en', other: 'ar' });
+  // The doctor's name, when the page prints it anyway, goes into one small tag so the share page can greet the visitor with it (one more for the Arabic form of the title). It never leaves the browser (see visit.ts).
+  const meta = doctorMeta(ctx.doctor) + doctorMeta(ctxAr.doctor, 'ar');
   // A short plain title (specialty and case type, never the patient) for the "Followed cases" list of a dentist who follows the page.
-  const title = titleMeta([lang === 'ar' && sp.nameAr ? sp.nameAr : sp.name, c.casetype].filter(Boolean).join(' · '));
+  const titleOf = (lang: PageLang) => [lang === 'ar' && sp.nameAr ? sp.nameAr : sp.name, c.casetype].filter(Boolean).join(' · ');
+  const title = titleMeta(titleOf('en')) + titleMeta(titleOf('ar'), 'ar');
   // The clinic's own bar (a Pro link): read from the decrypted page in the viewer's browser, nothing new for the server.
   let clinic = '';
   if (opts.pro && opts.brand?.clinic) {

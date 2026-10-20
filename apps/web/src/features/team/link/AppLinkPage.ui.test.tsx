@@ -6,12 +6,14 @@ import { setAccessToken } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
 import { getCase } from '@/features/cases/repo';
 import { chipKey } from '@/lib/chipAlias';
+import { TEAM_BOX_CHARS } from '@casecapture/shared';
 import { sharedWorld } from '../uiWorld';
 import { flush, harness, setLanguage } from '../testKit';
 import { NAME_MARKER, type World } from '../teamHarness';
 import { setTeamStore } from '../useTeam';
 import AppLinkPage, { LINK_POLL_MS, signatureOf } from './AppLinkPage';
 import type { AccessDeps } from './access';
+import { secretsBytes } from './crypto';
 import { emulateLinks } from './linkServer';
 
 /**
@@ -19,8 +21,10 @@ import { emulateLinks } from './linkServer';
  * sandboxed frame; the frame's messages are checked strictly; every failure ends in a calm, worded state.
  */
 
-const mocks = vi.hoisted(() => ({ toast: vi.fn(), confirm: vi.fn(async (_o?: unknown) => true) }));
+const mocks = vi.hoisted(() => ({ toast: vi.fn(), confirm: vi.fn(async (_o?: unknown) => true), openBox: vi.fn(async (_box: string): Promise<Uint8Array | null> => null) }));
 vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast, confirmDialog: mocks.confirm }));
+// The dentist's account lock: a device that holds it opens the link's locked copy of the case key (mocks.openBox); any other cannot.
+vi.mock('../accountBox', async (orig) => ({ ...(await orig<typeof import('../accountBox')>()), openBoxBytes: mocks.openBox }));
 
 vi.setConfig({ testTimeout: 30000 });
 
@@ -74,6 +78,8 @@ beforeEach(async () => {
   await setLanguage('en');
   mocks.toast.mockReset();
   mocks.confirm.mockReset();
+  mocks.openBox.mockReset();
+  mocks.openBox.mockResolvedValue(null);
   localStorage.clear();
   setAccessToken(null);
   const world = await sharedWorld({ as: 'lead', showPatient: true });
@@ -163,14 +169,32 @@ describe('who can open it', () => {
     expect(frame()).toBeNull();
   });
 
-  it('says "incomplete" for an address without its key', async () => {
-    setAddress(null);
-    await open();
+  it('says "incomplete" only for an address without a link id', async () => {
+    window.history.replaceState(null, '', `/e/short#${key}`);
+    await h.mount(
+      <Routes>
+        <Route path="/e/:id" element={<AppLinkPage />} />
+      </Routes>,
+      '/e/short',
+    );
+    await flush(200);
     expect(h.body()).toContain('This link is incomplete');
-    await h.unmount();
-    setAddress('short');
+    expect(frame()).toBeNull();
+  });
+
+  it('opens whatever the other system added after the key (a & glued on, a trailing slash, the # written %23, or folded into the query)', async () => {
+    for (const fragment of [`${key}&utm_source=crm`, `${key}/`, `${key} `, `%23${key}`]) {
+      setAddress(fragment, `?c=${teamId}`);
+      await open();
+      await shownFrame();
+      expect(has(NAME_MARKER), fragment).toBe(true);
+      await h.unmount();
+    }
+    setAddress(null, `?c=${teamId}%23${key}`);
     await open();
-    expect(h.body()).toContain('This link is incomplete');
+    await shownFrame();
+    expect(has(NAME_MARKER)).toBe(true);
+    for (const r of net.seen) expect(r.url).not.toContain(key);
   });
 
   it('an old link of version 1 (key.token) still opens for its owner and the token is ignored', async () => {
@@ -191,6 +215,85 @@ describe('who can open it', () => {
     await h.click(h.btn('Try again'));
     await shownFrame();
     expect(has(NAME_MARKER)).toBe(true);
+  });
+});
+
+describe('the address lost its key', () => {
+  const BOX = 'B'.repeat(TEAM_BOX_CHARS);
+  beforeEach(async () => {
+    net.links.length = 0;
+    net.seedLink({ teamId, linkId: LINK_ID, linkBox: BOX });
+    // a device that is not the one the case was made on: it holds nothing of the case itself (the lead's copy, the link's secrets)
+    const { db } = await import('@/storage/db');
+    await db.cases.clear();
+    await db.kv.clear();
+  });
+
+  it("the owner's device opens the case without any # part: it takes the key from the link's copy locked for the account, and the key is in no address", async () => {
+    mocks.openBox.mockResolvedValue(secretsBytes(key));
+    setAddress(null, `?c=${teamId}`);
+    await open();
+    await shownFrame();
+    expect(has(NAME_MARKER)).toBe(true);
+    expect(mocks.openBox).toHaveBeenCalledWith(BOX);
+    for (const r of net.seen) expect(r.url).not.toContain(key);
+  });
+
+  it('even when the case id is lost too: the link itself tells the owner which case it is', async () => {
+    mocks.openBox.mockResolvedValue(secretsBytes(key));
+    setAddress(null);
+    await open();
+    await shownFrame();
+    expect(has(NAME_MARKER)).toBe(true);
+  });
+
+  it('a damaged key (one that does not open the case) is put right from the account too', async () => {
+    mocks.openBox.mockResolvedValue(secretsBytes(key));
+    setAddress('B'.repeat(42) + 'A', `?c=${teamId}`);
+    await open();
+    await shownFrame();
+    expect(has(NAME_MARKER)).toBe(true);
+  });
+
+  it('a device that cannot open the account copy (no account lock here) is told, in plain words, to use a device signed in to the account, with a way into the app', async () => {
+    const popup = vi.spyOn(window, 'open').mockImplementation(() => null);
+    setAddress(null, `?c=${teamId}`);
+    await open();
+    await until(() => h.body().includes('Open this on a device signed in to your CaseCapture account'));
+    expect(h.body()).toContain('Open this on a device signed in to your CaseCapture account');
+    expect(h.body()).not.toContain('incomplete');
+    expect(frame()).toBeNull();
+    await h.click(h.q('[data-testid="link-open-in-app"]'));
+    expect(popup).toHaveBeenCalledWith(`/cases/shared/${teamId}`, '_blank', 'noopener');
+  });
+
+  it('a link made without a locked copy ends the same way', async () => {
+    net.links.length = 0;
+    net.seedLink({ teamId, linkId: LINK_ID });
+    mocks.openBox.mockResolvedValue(secretsBytes(key));
+    setAddress(null, `?c=${teamId}`);
+    await open();
+    await until(() => h.body().includes('Open this on a device signed in to your CaseCapture account'));
+    expect(frame()).toBeNull();
+  });
+
+  it('another account never gets the key or the case, only the one "does not open on this account" page', async () => {
+    net.signIn('someone-else');
+    mocks.openBox.mockResolvedValue(secretsBytes(key));
+    setAddress(null, `?c=${teamId}`);
+    await open();
+    await until(() => h.body().includes('does not open on this account'));
+    expect(h.body()).toContain('This link does not open on this account');
+    expect(mocks.openBox).not.toHaveBeenCalled();
+    expect(frame()).toBeNull();
+  });
+
+  it('a signed-out device is asked to sign in first (the key is looked for after that)', async () => {
+    net.signIn(null);
+    setAddress(null, `?c=${teamId}`);
+    await open();
+    await until(() => !!h.q('[data-testid="link-signin"]'));
+    expect(mocks.openBox).not.toHaveBeenCalled();
   });
 });
 
@@ -384,6 +487,85 @@ describe('the header line', () => {
     await open();
     await shownFrame();
     expect(typeof signatureOf).toBe('function');
+  });
+});
+
+describe('the language: English first, a switch in the top bar', () => {
+  it('opens in English even when the app on this device is Arabic, with the switch in the top bar (44 px buttons) and English on', async () => {
+    await setLanguage('ar');
+    await open();
+    await shownFrame();
+    expect(i18n.language).toBe('en');
+    expect(document.documentElement.dir).toBe('ltr');
+    expect(has('lang="en"')).toBe(true);
+    const en = h.q('[data-testid="link-lang-en"]') as HTMLButtonElement;
+    const ar = h.q('[data-testid="link-lang-ar"]') as HTMLButtonElement;
+    expect(en.getAttribute('aria-pressed')).toBe('true');
+    expect(ar.getAttribute('aria-pressed')).toBe('false');
+    expect(ar.textContent).toBe('العربية');
+    expect(en.className).toContain('h-11');
+    const bar = h.q('[data-link-bar]')!;
+    expect(bar.contains(en)).toBe(true);
+    expect(bar.contains(h.q('[data-testid="link-refresh"]'))).toBe(true);
+  });
+
+  it('a tap on العربية rebuilds the case page in Arabic (right to left, Arabic button names), turns the whole page around, and remembers the choice in this browser', async () => {
+    await open();
+    await shownFrame();
+    expect(has('aria-label="Mark done: ')).toBe(true);
+    await h.click(h.q('[data-testid="link-lang-ar"]'));
+    await until(() => has('dir="rtl"'));
+    await flush(300);
+    expect(has('aria-label="علّم كمنجز: ')).toBe(true);
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(i18n.language).toBe('ar');
+    expect(localStorage.getItem('cc.linkLang')).toBe('ar');
+    // the choice is for link pages only: the dentist's own app language is not touched
+    expect(localStorage.getItem('cc.lang')).toBeNull();
+    expect((h.q('[data-testid="link-lang-ar"]') as HTMLElement).getAttribute('aria-pressed')).toBe('true');
+    // the same page opened again in this browser: Arabic, until it is switched back
+    await h.unmount();
+    await open();
+    await shownFrame();
+    expect(has('aria-label="علّم كمنجز: ')).toBe(true);
+    await h.click(h.q('[data-testid="link-lang-en"]'));
+    await until(() => has('aria-label="Mark done: '));
+    expect(localStorage.getItem('cc.linkLang')).toBe('en');
+    expect(document.documentElement.dir).toBe('ltr');
+  });
+
+  it('the address wins over the remembered choice, and the switch still works after', async () => {
+    localStorage.setItem('cc.linkLang', 'ar');
+    setAddress(key, `?c=${teamId}&lang=en`);
+    await open();
+    await shownFrame();
+    expect(i18n.language).toBe('en');
+    expect(has('aria-label="Mark done: ')).toBe(true);
+    await h.click(h.q('[data-testid="link-lang-ar"]'));
+    await until(() => has('dir="rtl"'));
+    expect(has('aria-label="علّم كمنجز: ')).toBe(true);
+  });
+
+  it('the calm pages speak the language too: the sign-in page follows the remembered choice', async () => {
+    localStorage.setItem('cc.linkLang', 'ar');
+    net.signIn(null);
+    await open();
+    await until(() => !!h.q('[data-testid="link-signin"]'));
+    expect(h.body()).toContain('سجّل الدخول إلى CaseCapture على هذا الجهاز أولًا');
+    expect(document.documentElement.dir).toBe('rtl');
+  });
+
+  it('when the page is left the app goes back to its own language', async () => {
+    await setLanguage('ar');
+    localStorage.setItem('cc.lang', 'ar');
+    await open();
+    await shownFrame();
+    expect(i18n.language).toBe('en');
+    await h.unmount();
+    await until(() => i18n.language === 'ar');
+    expect(i18n.language).toBe('ar');
+    expect(document.documentElement.dir).toBe('rtl');
+    localStorage.removeItem('cc.lang');
   });
 });
 

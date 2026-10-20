@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AppWindow, ExternalLink, Lock, LogIn, RefreshCw, ShieldCheck, TriangleAlert, WifiOff } from 'lucide-react';
-import { TEAM_LINK_ID_RE } from '@casecapture/shared';
-import i18n, { applyDir, type Lang } from '@/i18n';
+import { AppWindow, ExternalLink, Lock, LogIn, RefreshCw, ShieldCheck, Smartphone, TriangleAlert, WifiOff } from 'lucide-react';
 import { isApiError, refreshSession } from '@/features/auth/api';
+import { ShareDecryptError, ShareFormatError } from '@/features/share/crypto';
+import { LinkLangGate, LinkLangSwitch, chooseLinkLang } from '@/features/linkLang/LinkLangUi';
 import { deriveJourney, type StageView } from '@/features/cases/journey';
 import { isFramed } from '@/app/appUpdate';
 import { LOADER_APP_PCT, LOADER_DOWNLOAD_END, afterPaint, loaderDone, loaderFail, loaderSet } from '@/lib/bootLoader';
@@ -18,9 +18,10 @@ import { AddPhotoSheet } from '../view/AddPhotoSheet';
 import { askForStorage, browserAccessDeps, tryAccess, type AccessDeps, type AccessResult } from './access';
 import { createLinkApi } from './api';
 import { buildLinkPage, changedAtOf, type LinkPageMap } from './buildPage';
-import { parseLinkFragment, teamCaseFromSearch } from './crypto';
+import { readLinkAddress } from './crypto';
 import { inversePlan, planDraft, readEditMessage, readPosMessage, tickDraft, type EditRequest } from './editMessages';
 import { PlanLineSheet } from './PlanLineSheet';
+import { recoverLinkKey } from './service';
 import { LINK_VIEWER, LinkTeamStore } from './store';
 
 /**
@@ -36,16 +37,19 @@ import { LINK_VIEWER, LinkTeamStore } from './store';
  * journal through the link store. The lead's device folds it into the real case. After a change the page is rebuilt (the old one stays on screen until the new one is drawn, and keeps its
  * scroll place), a message offers Undo, and the page looks for news by itself every 20 seconds while it is on screen.
  *
- * `?lang=ar` or `?lang=en` in the address picks the language (the clinic's system can set it); otherwise the browser's own.
+ * LANGUAGE: the page opens in ENGLISH and the top bar has an `EN | العربية` switch (remembered in this browser; see features/linkLang). `?lang=ar` or `?lang=en` in the address wins (the clinic's system can
+ * set it). A switch rebuilds the case page in the other language (the page is made here, on the device, in either).
+ *
+ * THE KEY: it travels after the `#` of the address, but another company's system may store or show the address a little differently (a `&…` glued on, a trailing slash, the `#` written `%23`, or no `#` part at
+ * all). The address is read forgivingly (crypto.ts). When the key still did not arrive, the OWNER'S device finds it itself: the key is also kept locked for the dentist's account, and a device signed in to
+ * that account opens it (service.ts `recoverLinkKey`). Only a device that cannot do that is told, in plain words, to open the case on a device signed in to the account. The address is never rebuilt
+ * without its `#` part by this page, and a link page is never reloaded by an update (appUpdate.ts, boot-guard.js).
  */
 
-type Phase = 'bad' | 'checking' | 'signin' | 'storage' | 'cannot' | 'gone' | 'offline' | 'open';
+type Phase = 'bad' | 'checking' | 'signin' | 'storage' | 'cannot' | 'device' | 'gone' | 'offline' | 'open';
 
-/** The language the address asks for, if any. */
-function langFromAddress(search: string): 'en' | 'ar' | null {
-  const v = new URLSearchParams(search).get('lang');
-  return v === 'ar' || v === 'en' ? v : null;
-}
+/** Is this what a case key that does not open the case looks like (a key with something glued on, a damaged one)? */
+const isWrongKey = (e: unknown): boolean => e instanceof ShareDecryptError || e instanceof ShareFormatError || (e instanceof Error && e.message === 'team_body_unreadable');
 
 /** How often an open page looks for news by itself (the lead's device updates the shared copy within a minute while it is open). */
 export const LINK_POLL_MS = 20_000;
@@ -73,16 +77,32 @@ export interface AppLinkPageProps {
   accessDeps?: AccessDeps;
 }
 
-export default function AppLinkPage({ accessDeps }: AppLinkPageProps = {}) {
-  const { id = '' } = useParams();
+export default function AppLinkPage(props: AppLinkPageProps = {}) {
+  return (
+    <LinkLangGate>
+      <AppLink {...props} />
+    </LinkLangGate>
+  );
+}
+
+function AppLink({ accessDeps }: AppLinkPageProps) {
+  const { id: idParam = '' } = useParams();
   const { t, i18n: i18 } = useTranslation();
   const rel = useRelativeTime();
-  const fragment = useMemo(() => (typeof window === 'undefined' ? null : parseLinkFragment(window.location.hash)), []);
-  const valid = TEAM_LINK_ID_RE.test(id) && fragment !== null;
+  // The address as it arrived: the link's id, the case key if it came with it (it may have to be found, see the note above), and the shared case's id.
+  const address = useMemo(() => (typeof window === 'undefined' ? { linkId: null, caseKey: null, teamCaseId: null } : readLinkAddress(idParam, window.location.search, window.location.hash)), [idParam]);
+  const id = address.linkId ?? '';
+  const valid = address.linkId !== null;
   const lang: 'en' | 'ar' = i18.language.startsWith('ar') ? 'ar' : 'en';
   const [phase, setPhase] = useState<Phase>(valid ? 'checking' : 'bad');
 
-  const store = useMemo(() => (fragment ? new LinkTeamStore({ api: createLinkApi(id), caseKey: fragment.caseKey, linkId: id }) : null), [fragment, id]);
+  const makeStore = useCallback((caseKey: string) => new LinkTeamStore({ api: createLinkApi(id), caseKey, linkId: id }), [id]);
+  /** The store of the case: from the key in the address, or, once the owner's device found it, from the account. */
+  const storeRef = useRef<LinkTeamStore | null>(address.caseKey ? makeStore(address.caseKey) : null);
+  /** Did the key come from the address (so a key that does not open the case may still be put right from the account)? */
+  const keyFromAddress = useRef(!!address.caseKey);
+  /** The shared case's id, from the address or from the server (the link tells it): where "open in my CaseCapture app" goes. */
+  const caseIdRef = useRef<string | null>(address.teamCaseId);
   const deps = useMemo(() => accessDeps ?? browserAccessDeps(() => refreshSession(), isFramed()), [accessDeps]);
 
   const [shared, setShared] = useState<SharedCase | null>(null);
@@ -96,6 +116,8 @@ export default function AppLinkPage({ accessDeps }: AppLinkPageProps = {}) {
   const posRef = useRef<{ top: number; left: number } | null>(null);
   const sigRef = useRef('');
   const buildSeq = useRef(0);
+  /** The language the page on screen was built in: a switch of language builds it again. */
+  const builtLang = useRef<'en' | 'ar' | null>(null);
   const full = useRef(new Map<string, Blob>());
   const mounted = useRef(true);
   const busy = useRef(false);
@@ -108,22 +130,6 @@ export default function AppLinkPage({ accessDeps }: AppLinkPageProps = {}) {
     return () => {
       mounted.current = false;
     };
-  }, []);
-
-  // The language comes first: the page is built in it, so nothing starts before the address's language (if it names one) is in place.
-  const [langReady, setLangReady] = useState(() => {
-    const want = langFromAddress(typeof window === 'undefined' ? '' : window.location.search);
-    return !want || want === i18n.language;
-  });
-  useEffect(() => {
-    const want = langFromAddress(window.location.search);
-    // (Only for this page: nothing is saved and nothing goes to an account - a dentist who happens to be signed in here keeps their own language.)
-    if (want && want !== i18n.language) {
-      void i18n.changeLanguage(want).finally(() => {
-        applyDir(want as Lang);
-        setLangReady(true);
-      });
-    } else setLangReady(true);
   }, []);
 
   // The loading screen of the link pages (index.html) covers this address too: it follows the page, and goes away when the case or a calm message is on screen.
@@ -141,6 +147,7 @@ export default function AppLinkPage({ accessDeps }: AppLinkPageProps = {}) {
   const render = useCallback(
     async (s: SharedCase) => {
       const seq = ++buildSeq.current;
+      builtLang.current = lang;
       const { html, map } = await buildLinkPage({ shared: s, lang, full: (p) => full.current.get(p.id) ?? null, restore: posRef.current });
       if (seq !== buildSeq.current || !mounted.current) return;
       mapRef.current = map;
@@ -152,6 +159,7 @@ export default function AppLinkPage({ accessDeps }: AppLinkPageProps = {}) {
   /** Read the case again; rebuild the page only when something it shows changed (or `force`). Throws what the store throws. */
   const refresh = useCallback(
     async (force = false) => {
+      const store = storeRef.current;
       if (!store) return;
       const s = await store.open(id);
       if (!mounted.current) return;
@@ -162,7 +170,7 @@ export default function AppLinkPage({ accessDeps }: AppLinkPageProps = {}) {
       sigRef.current = sig;
       await render(s);
     },
-    [store, id, render],
+    [id, render],
   );
 
   /** What a failed call means for the page. */
@@ -175,6 +183,7 @@ export default function AppLinkPage({ accessDeps }: AppLinkPageProps = {}) {
   /** The full-size pictures, downloaded a few at a time in the background; the page is rebuilt once with them. */
   const upgradePictures = useCallback(
     async (s: SharedCase) => {
+      const store = storeRef.current;
       if (!store) return;
       const todo = s.photos.filter((p) => !full.current.has(p.id));
       if (!todo.length) return;
@@ -196,19 +205,40 @@ export default function AppLinkPage({ accessDeps }: AppLinkPageProps = {}) {
       await Promise.all(Array.from({ length: Math.min(PICTURE_POOL, queue.length) }, worker));
       if (got && mounted.current && sharedRef.current) await render(sharedRef.current);
     },
-    [store, id, render],
+    [id, render],
   );
 
   /** The case is read for the first time and drawn. */
   const openCase = useCallback(async () => {
     try {
-      await refresh(true);
+      // The key: from the address; when it did not arrive (or does not open the case), this device asks the account for it. Only the owner's device can.
+      const fromAccount = async (): Promise<string | null> => {
+        const got = await recoverLinkKey({ linkId: id, teamCaseId: caseIdRef.current, api: createLinkApi(id) });
+        if (got.teamCaseId) caseIdRef.current = got.teamCaseId;
+        return got.caseKey;
+      };
+      if (!storeRef.current) {
+        const key = await fromAccount();
+        if (!key) return setPhase('device');
+        storeRef.current = makeStore(key);
+        keyFromAddress.current = false;
+      }
+      try {
+        await refresh(true);
+      } catch (e) {
+        if (!keyFromAddress.current || !isWrongKey(e)) throw e;
+        const key = await fromAccount();
+        if (!key) return setPhase('device');
+        storeRef.current = makeStore(key);
+        keyFromAddress.current = false;
+        await refresh(true);
+      }
       setPhase('open');
       if (sharedRef.current) void upgradePictures(sharedRef.current);
     } catch (e) {
       setPhase(fail(e));
     }
-  }, [refresh, fail, upgradePictures]);
+  }, [id, makeStore, refresh, fail, upgradePictures]);
 
   /* ------------------------------ the sign-in ladder ------------------------------ */
 
@@ -229,9 +259,15 @@ export default function AppLinkPage({ accessDeps }: AppLinkPageProps = {}) {
   }, [deps, settle]);
 
   useEffect(() => {
-    if (valid && langReady) void begin();
+    if (valid) void begin();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [valid, langReady]);
+  }, [valid]);
+
+  // A switch of language (the bar's `EN | العربية`) builds the page again in the other language; the old one stays on screen until the new one is drawn.
+  useEffect(() => {
+    if (phase !== 'open' || !sharedRef.current || builtLang.current === lang) return;
+    void render(sharedRef.current);
+  }, [phase, lang, render]);
 
   // A person who signed in in another tab comes back to this one: look again by itself.
   useEffect(() => {
@@ -267,6 +303,7 @@ export default function AppLinkPage({ accessDeps }: AppLinkPageProps = {}) {
   /** Write one entry of the link, then read the case again and redraw. Resolves false (after saying so) when it could not be saved. */
   const commit = useCallback(
     async (draft: EntryDraft): Promise<boolean> => {
+      const store = storeRef.current;
       if (!store) return false;
       busy.current = true;
       try {
@@ -282,7 +319,7 @@ export default function AppLinkPage({ accessDeps }: AppLinkPageProps = {}) {
         busy.current = false;
       }
     },
-    [store, id, refresh, fail, t],
+    [id, refresh, fail, t],
   );
 
   const stepText = useCallback((stage: string, key: string): string => {
@@ -371,6 +408,7 @@ export default function AppLinkPage({ accessDeps }: AppLinkPageProps = {}) {
   };
 
   const sendPhoto = async (input: { stageId: string; stepKey?: string; role: 'before' | 'during' | 'after'; file: File }, pointKey?: string): Promise<void> => {
+    const store = storeRef.current;
     if (!store) return;
     busy.current = true;
     try {
@@ -402,7 +440,7 @@ export default function AppLinkPage({ accessDeps }: AppLinkPageProps = {}) {
     );
   const openTop = (href: string) => window.open(href, '_blank', 'noopener');
   const wholeAddress = (): string => {
-    const c = teamCaseFromSearch(window.location.search);
+    const c = caseIdRef.current;
     return c ? `/cases/shared/${c}` : `${window.location.pathname}${window.location.search}${window.location.hash}`;
   };
 
@@ -459,6 +497,17 @@ export default function AppLinkPage({ accessDeps }: AppLinkPageProps = {}) {
           {t('team.link.cannot.open')}
         </Button>,
       );
+    case 'device':
+      return calm(
+        <Smartphone className="size-7" aria-hidden />,
+        t('team.link.device.title'),
+        t('team.link.device.body'),
+        caseIdRef.current ? (
+          <Button variant="primary" icon={<ExternalLink className="size-4" aria-hidden />} onClick={() => openTop(wholeAddress())} data-testid="link-open-in-app">
+            {t('team.link.cannot.open')}
+          </Button>
+        ) : undefined,
+      );
     case 'checking':
       return shell(
         <div role="status" aria-busy aria-label={t('team.link.checking')} className="grid min-h-dvh place-items-center" data-testid="link-checking">
@@ -469,8 +518,11 @@ export default function AppLinkPage({ accessDeps }: AppLinkPageProps = {}) {
       const changed = shared ? changedAtOf(shared) : null;
       return shell(
         <div className="flex h-dvh flex-col" data-testid="link-frame">
-          <div className="flex min-h-11 items-center justify-between gap-3 border-b border-line bg-surface px-3 text-[13px] text-ink-3">
-            <span data-testid="link-updated">{changed !== null ? t('team.link.page.updated', { when: rel(changed) }) : ''}</span>
+          <div className="flex min-h-11 items-center gap-2 border-b border-line bg-surface ps-3 pe-1 text-[13px] text-ink-3" data-link-bar>
+            <span className="min-w-0 flex-1 truncate" data-testid="link-updated">
+              {changed !== null ? t('team.link.page.updated', { when: rel(changed) }) : ''}
+            </span>
+            <LinkLangSwitch lang={lang} onChange={(l) => void chooseLinkLang(l)} />
             <button
               type="button"
               onClick={() => {
@@ -482,7 +534,7 @@ export default function AppLinkPage({ accessDeps }: AppLinkPageProps = {}) {
               }}
               aria-label={t('team.link.page.refresh')}
               title={t('team.link.page.refresh')}
-              className="grid size-11 place-items-center rounded-lg text-ink-2 hover:bg-surface-2 hover:text-ink"
+              className="grid size-11 shrink-0 place-items-center rounded-lg text-ink-2 hover:bg-surface-2 hover:text-ink"
               data-testid="link-refresh"
             >
               <RefreshCw className="size-4" aria-hidden />

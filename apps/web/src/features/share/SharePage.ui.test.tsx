@@ -381,7 +381,7 @@ describe('the page a share link opens', () => {
   });
 
   it('is Arabic when the browser is', async () => {
-    await i18n.changeLanguage('ar');
+    localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
     await render();
     expect(text()).toContain('حالة تمت مشاركتها معك عبر CaseCapture');
     expect(text()).toContain('اصنع حالة مثل هذه مجانًا');
@@ -390,7 +390,7 @@ describe('the page a share link opens', () => {
   });
 });
 
-const withDoctor = (name: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="cc-doctor" content="${name}"></head><body><h1>Case</h1></body></html>`;
+const withDoctor = (name: string) => `<!doctype html><html><head><meta charset="utf-8"><meta name="cc-doctor" content="${name}"></head><body><h1>Case</h1></body></html>`;
 const banner = () => host!.querySelector('[data-share-banner]')!.textContent;
 
 describe('the bar greets the visitor with the doctor of the shared page', () => {
@@ -412,7 +412,7 @@ describe('the bar greets the visitor with the doctor of the shared page', () => 
   });
 
   it('in Arabic: شارك معك د. … هذه الحالة', async () => {
-    await i18n.changeLanguage('ar');
+    localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
     mocks.decrypt.mockImplementation(async () => withDoctor('Sara Hassan'));
     await render();
     expect(banner()).toBe('شارك معك د. Sara Hassan هذه الحالة');
