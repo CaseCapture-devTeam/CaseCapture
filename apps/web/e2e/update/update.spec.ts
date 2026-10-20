@@ -101,3 +101,31 @@ for (const way of ways) {
     });
   }
 }
+
+test('offline: the installed app still opens from its saved copy (the page from the network first never breaks this)', async ({ browser }, testInfo) => {
+  // Playwright's WebKit cannot open any page offline through a service worker ("WebKit encountered an internal error", the code before this fix too), so
+  // like offline.spec.ts this runs on Chromium only.
+  test.skip(testInfo.project.name !== 'chromium', 'offline with a service worker is driven on Chromium only');
+  const server: UpdateServer = await startUpdateServer();
+  const context = await browser.newContext({ baseURL: server.url, serviceWorkers: 'allow' });
+  const page = await context.newPage();
+  try {
+    await page.goto('/login');
+    await installedAndInCharge(page);
+    await page.reload();
+    await expect.poll(() => running(page)).toBe('e2e-A/A');
+    await context.setOffline(true);
+    // a new publish while offline changes nothing either: the saved copy opens, with its own files
+    server.switchTo('B');
+    await page.goto('/cases');
+    await expect.poll(() => running(page)).toBe('e2e-A/A');
+    await expect(page.locator('#root')).not.toBeEmpty({ timeout: 30_000 });
+    // no update screen left on top of the app
+    await page.waitForTimeout(4000);
+    await expect(page.locator('#cc-boot')).toHaveCount(0);
+  } finally {
+    writeFileSync(testInfo.outputPath('server.log'), server.log.join('\n'));
+    await context.close();
+    await server.close();
+  }
+});

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LOADER_APP_PCT, LOADER_DOWNLOAD_END, afterPaint, downloadMeter, hideUpdateScreen, loaderDone, loaderFail, loaderSet, showUpdateScreen, startCreep } from './bootLoader';
+import { LOADER_APP_PCT, LOADER_DOWNLOAD_END, UPDATE_LATER_MS, afterPaint, downloadMeter, hideUpdateScreen, isUpdateScreenShowing, loaderDone, loaderFail, loaderSet, showUpdateLater, showUpdateScreen, startCreep } from './bootLoader';
 import { readBodyBytes } from './bodyProgress';
 
 type Call = [string, ...unknown[]];
@@ -260,5 +260,42 @@ describe('the update screen ("Updating to the latest version…")', () => {
       throw new Error('x');
     };
     expect(showUpdateScreen()).toBe(false);
+  });
+});
+
+describe('the update could not be done now ("Could not update now. We will try again.")', () => {
+  function screen(kind = 'u') {
+    const box = document.createElement('div');
+    box.id = 'cc-boot';
+    box.setAttribute('data-kind', kind);
+    document.body.append(box);
+    install();
+    return box;
+  }
+  afterEach(() => document.getElementById('cc-boot')?.remove());
+
+  it('knows when the update screen is on (not a link page screen, not one that is fading out)', () => {
+    expect(isUpdateScreenShowing()).toBe(false);
+    const box = screen('p');
+    expect(isUpdateScreenShowing()).toBe(false);
+    box.setAttribute('data-kind', 'u');
+    expect(isUpdateScreenShowing()).toBe(true);
+    box.classList.add('ccb-out');
+    expect(isUpdateScreenShowing()).toBe(false);
+  });
+
+  it('says so, then the screen goes away and the app carries on', () => {
+    screen();
+    showUpdateLater();
+    expect(calls).toContainEqual(['set', 0, 'later']);
+    expect(calls.some((c) => c[0] === 'fail')).toBe(false);
+    vi.advanceTimersByTime(UPDATE_LATER_MS);
+    expect(calls.at(-1)).toEqual(['fail']);
+  });
+
+  it('with no update screen on, it only makes sure nothing is left in the way', () => {
+    install();
+    showUpdateLater();
+    expect(calls).toEqual([['fail']]);
   });
 });

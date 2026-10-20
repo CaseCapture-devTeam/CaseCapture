@@ -10,8 +10,8 @@
 
   /** The page to open afterwards: a path of this site, or "/" for anything else. */
   function safeNext(raw, origin) {
-    if (typeof raw !== 'string' || raw.charAt(0) !== '/' || raw.charAt(1) === '/' || raw.charAt(1) === '\') return '/';
-    if (/[\u0000-\u001f]/.test(raw)) return '/';
+    if (typeof raw !== 'string' || raw.charAt(0) !== '/' || raw.charAt(1) === '/' || raw.charAt(1) === '\\') return '/';
+    for (var i = 0; i < raw.length; i++) if (raw.charCodeAt(i) < 32) return '/';
     try {
       var u = new URL(raw, origin);
       if (u.origin !== origin) return '/';

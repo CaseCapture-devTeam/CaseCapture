@@ -1,4 +1,3 @@
-/* global self, caches, fetch, URL, Response, Promise, Map, setTimeout */
 /*
  * THE APP'S FRONT DOOR IS ALWAYS THE NEWEST ONE. A plain script loaded INTO the generated service worker by `workbox.importScripts` (apps/web/vite.config.ts),
  * BEFORE Workbox sets up its own routes, so it sees every request first. It has no imports and must stay ES2017-safe.

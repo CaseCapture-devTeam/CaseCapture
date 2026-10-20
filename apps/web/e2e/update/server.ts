@@ -30,7 +30,7 @@ export interface UpdateServer {
   close(): Promise<void>;
 }
 
-const DIST = fileURLToPath(new URL('../../dist-update', import.meta.url));
+const DIST = fileURLToPath(new URL(`../../${process.env.UPDATE_E2E_DIST ?? 'dist-update'}`, import.meta.url));
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

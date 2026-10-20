@@ -20,7 +20,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const viteBin = resolve(dirname(createRequire(import.meta.url).resolve('vite/package.json')), 'bin/vite.js');
 const webRoot = resolve(here, '../..');
 const keysFile = resolve(webRoot, 'e2e/.generated/keys.json');
-export const UPDATE_DIST = resolve(webRoot, 'dist-update');
+// UPDATE_E2E_DIST=<folder> builds somewhere else (for example the code before a fix, to show that the test fails on it)
+export const UPDATE_DIST = resolve(webRoot, process.env.UPDATE_E2E_DIST ?? 'dist-update');
 
 if (!existsSync(keysFile)) {
   const { publicKey, privateKey } = await generateKeyPair('EdDSA', { crv: 'Ed25519', extractable: true });
