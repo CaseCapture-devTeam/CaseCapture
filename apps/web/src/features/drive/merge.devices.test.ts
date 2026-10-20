@@ -284,6 +284,7 @@ async function edit(d: Dev, change: (c: CaseRecord) => void, id = 'c1', opts: { 
   if (NOTES && !opts.automatic && !offline.has(d)) {
     await rigOf(d);
     notesOf[d]!.changed(before, c);
+    tick += 600; // (the editor's autosave follows the tap 0.6 s later)
   }
   await saveCase(c);
   // (A save made by a service is not the dentist's own action: the mirror is not told, as in the app.)
@@ -1044,7 +1045,8 @@ describe('the quick way and what is around it', () => {
     const known = drive.count('getCaseKnown');
     await pass('A');
     for (const d of ['B', 'C'] as const) expect((await caseOn(d)).doctor, `on ${d}`).toBe('Dr A');
-    expect(drive.count('getCaseKnown')).toBe(known + 2); // one read for each of the two other devices
+    // one read for each of the two other devices; with change notes they already hold that very version (the notes carried it), so nothing is downloaded
+    expect(drive.count('getCaseKnown')).toBe(NOTES ? known : known + 2);
     expect(drive.count('listCases')).toBe(lists);
     expect(drive.count('getLibrary')).toBe(libs);
     // ...and the three devices are quiet from here on.
@@ -1442,6 +1444,133 @@ describe.runIf(MIRROR)('the instant mirror between the devices', () => {
     expect(drive.count('putCase:c1')).toBe(sent + 1);
     for (const d of ['B', 'C'] as const) expect((await caseOn(d)).doctor).toBe('only on the line');
   });
+});
+
+/* ------------------------------ change notes themselves ------------------------------ */
+
+describe.runIf(NOTES)('change notes between the devices', () => {
+  const puts = () => drive.count('putCase') + drive.count('putPhoto') + drive.count('putLibrary') + drive.count('markDeleted') + drive.count('deletePhoto');
+  const fileDoctor = () => (JSON.parse(drive.cases.get('c1')!.json) as { case: CaseRecord }).case.doctor;
+  const sameVersionEverywhere = async () => {
+    const ats = new Set<number>();
+    for (const d of DEVICES) ats.add((await caseOn(d)).updatedAt);
+    return ats.size === 1;
+  };
+  const senders = () => new Set(line.frames.map((f) => (JSON.parse(f) as { from: string }).from));
+
+  it('a text edit on A is on B and C before any Drive pass, as a version that matches what A will send; then the passes are no-ops for B and C and download nothing', async () => {
+    later();
+    await edit('A', (c) => void (c.doctor = 'Dr A'));
+    for (const d of ['B', 'C'] as const) {
+      const c = await caseOn(d);
+      expect(c.doctor, `on ${d}`).toBe('Dr A');
+      expect(c.driveSyncedAt, `${d} counts it as matching Drive at that version`).toBe(c.updatedAt);
+    }
+    expect(fileDoctor(), 'Drive has nothing of it yet').toBe('');
+    expect(senders()).toEqual(new Set(['deviceA00001'])); // (what B and C received is never sent on)
+    expect(line.frames.every((f) => (JSON.parse(f) as { type: string }).type === 'notes'), 'no whole case on the line').toBe(true);
+    const sent = drive.count('putCase:c1');
+    const reads = drive.count('getCaseKnown');
+    later();
+    await pass('A');
+    expect(drive.count('putCase:c1')).toBe(sent + 1);
+    expect(fileDoctor()).toBe('Dr A');
+    const before = puts();
+    await settle(3);
+    expect(puts(), 'three quiet rounds upload nothing').toBe(before);
+    expect(drive.count('getCaseKnown'), 'B and C already hold that very version: nothing is downloaded').toBe(reads);
+    for (const d of DEVICES) expect((await caseOn(d)).doctor).toBe('Dr A');
+    expect(await sameVersionEverywhere()).toBe(true);
+    for (const d of ['B', 'C'] as const) expect(await (await on(d)).kv.get('drive.mirrorUnconfirmed'), `on ${d}`).toBeUndefined();
+  });
+
+  it('a chain of edits on A (ticks, steps, text) reaches B and C one after another, each time without a pass, and the end state is the same everywhere', async () => {
+    for (let i = 0; i < 4; i++) {
+      later(2);
+      await edit('A', (c) => (i === 3 ? void (c.doctor = 'Dr A') : tickStep(c, String(i % 3), ['s01', 's06', 's11'][i % 3]!)));
+    }
+    for (const d of ['B', 'C'] as const) {
+      const c = await caseOn(d);
+      expect(view(c).stepsDone, `ticked on ${d}`).toBe(3);
+      expect(c.doctor).toBe('Dr A');
+    }
+    expect(await sameVersionEverywhere()).toBe(true);
+    const sent = drive.count('putCase:c1');
+    await settle(3);
+    expect(drive.count('putCase:c1'), 'A sends once; B and C send nothing').toBe(sent + 1);
+  });
+
+  it('a save that holds a change notes cannot carry (the patient link) is a normal newer version for the others, with the notes of the same save already there', async () => {
+    later();
+    await edit('A', (c) => {
+      tickStep(c, '0', 's01');
+      c.patientPage = { id: 'PAGEA00000000001', key: 'k'.repeat(43), lang: 'en', photoIds: [], showName: true, say: {}, createdAt: Date.now(), updatedAt: Date.now(), hash: 'h1' };
+    });
+    for (const d of ['B', 'C'] as const) expect(view(await caseOn(d)).stepsDone, `the tick reached ${d} at once`).toBe(1);
+    later();
+    await pass('A');
+    await settle(3);
+    for (const d of DEVICES) {
+      const c = await caseOn(d);
+      expect(c.patientPage?.id, `link on ${d}`).toBe('PAGEA00000000001');
+      expect(view(c).stepsDone, `tick on ${d}`).toBe(1);
+    }
+    expect(await sameVersionEverywhere()).toBe(true);
+  });
+
+  it('A and B edit different things at once, before either has heard of the other: every device ends with both edits and the same version, and three more rounds upload nothing', async () => {
+    line.held = [];
+    later();
+    await edit('A', (c) => tickStep(c, '0', 's01'));
+    later();
+    await edit('B', (c) => void (c.steps['1'] = [...(c.steps['1'] ?? []), ...chips(['from-B'])]));
+    await line.release();
+    later();
+    await pass('A');
+    later();
+    await pass('B');
+    await settle(3);
+    for (const d of DEVICES) {
+      const c = await caseOn(d);
+      expect(view(c).stepsTotal, `steps on ${d}`).toBe(14);
+      expect(Object.keys(c.journey?.marks ?? {}), `ticks on ${d}`).toEqual(['p:0|s01']);
+    }
+    expect(await sameVersionEverywhere()).toBe(true);
+    const before = puts();
+    await settle(3);
+    expect(puts()).toBe(before);
+  });
+
+  it('every message is lost: Google Drive alone still brings everything, at the next full look (change notes never make the old way worse)', async () => {
+    lose = true;
+    later();
+    await edit('A', (c) => tickStep(c, '0', 's01'));
+    later();
+    await edit('A', (c) => void (c.doctor = 'Dr A'));
+    later();
+    await pass('A');
+    lose = false;
+    later(31 * 60); // (the half hour after which every device makes its full look)
+    await settle(3);
+    for (const d of DEVICES) {
+      const c = await caseOn(d);
+      expect(view(c).stepsDone, `tick on ${d}`).toBe(1);
+      expect(c.doctor, `text on ${d}`).toBe('Dr A');
+    }
+    expect(await sameVersionEverywhere()).toBe(true);
+  });
+
+  it('the case is switched off for change notes on one device: that device works the old way and the others still get its changes through Drive', async () => {
+    offline.add('C'); // (this rig turns notes off for a device that is offline; it also runs no passes)
+    later();
+    await edit('A', (c) => tickStep(c, '0', 's01'));
+    offline.delete('C');
+    later();
+    await pass('A');
+    await settle(3);
+    for (const d of DEVICES) expect(view(await caseOn(d)).stepsDone, `tick on ${d}`).toBe(1);
+  });
+
 });
 
 });

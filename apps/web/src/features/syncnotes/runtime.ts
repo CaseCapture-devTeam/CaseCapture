@@ -7,6 +7,7 @@ import type { CaseCaptureDB, NoteClockRow, NoteLogRow } from '@/storage/db';
 import { applyWrites, materialize, refreshWrites } from './apply';
 import { dropStamp, editorAccess, noteStamp, setCoverCheck, setEditorChangeListener, setFlushListener, type EditorAccess } from './bridge';
 import { NotesDevice, type ReceiveResult } from './device';
+import { excludedChanged } from './diff';
 import { SEP, type Batch, type DeviceMeta } from './model';
 import { SEGMENT_RETENTION_MS, SEGMENT_WRITE_AFTER_MS, coalesceBatches, expiredSegments, neededSegments, parseBatch, parseSegment, segmentsOf, type SegmentEntry } from './segments';
 import { RecTable, type Rec } from './table';
@@ -34,7 +35,7 @@ import { recordArrival, useNotes, type NotesSkip, type NotesState, type NotesSta
  *  Every function the line or the editor calls is guarded and never throws.
  */
 
-export const META_KEY = 'syncnotes.meta';
+export const META_KEY = 'drive.notes.meta';
 export const DEVICE_SWITCH_KEY = 'sync.notes';
 /** Notes made within this long of each other go out in one message. */
 export const NOTES_GAP_MS = 150;
@@ -155,6 +156,8 @@ export function createNotes(deps: NotesDeps): Notes {
   let tokensAt = deps.now();
   let keyAsked = false;
   let gapTries = 0;
+  /** Did the case written last have work of its own waiting for upload (see `settle`)? */
+  let lastWaiting = false;
 
   const patch = (fn: (s: ReturnType<typeof store.getState>) => Partial<ReturnType<typeof store.getState>>): void => store.setState((s) => fn(s));
   const count = (f: (s: NotesStats) => Partial<NotesStats>): void => patch((s) => ({ stats: { ...s.stats, ...f(s.stats) } }));
@@ -306,7 +309,8 @@ export function createNotes(deps: NotesDeps): Notes {
 
   function record(d: NotesDevice, before: CaseRecord, after: CaseRecord, at: number): void {
     const code = after.syncId!;
-    const res = d.record(code, before, after, at);
+    // (A save that holds a change notes cannot carry is stamped by the clock when it is saved, a moment after the tap: the notes' own time stays behind it, never equal to it.)
+    const res = d.record(code, before, after, excludedChanged(before, after) ? at - 1 : at);
     if (res.uncovered) {
       // A change notes cannot carry is in this save too: the save is stamped by the clock (newer than the notes), so the whole-case copy is taken as the newer version by the other devices.
       cover.set(after.id, false);
@@ -550,17 +554,35 @@ export function createNotes(deps: NotesDeps): Notes {
   }
 
   /**
-   * The version bookkeeping after notes were written into a case (see the top of the file): `before` is the stored row as it was, `after` the row with the notes in it.
-   * A case that was waiting for upload here stays waiting (and becomes newer than the sender's version, so the merged copy is the one Drive ends with); a case that matched Drive is stamped as
-   * matching the sender's version and remembered until Drive shows it.
+   * The version bookkeeping after notes were written into a case (see the top of the file). The version number of a case says "this copy holds everything of every older version": so a
+   * device may only take the sender's version number when its case is now EQUAL to the sender's (the fingerprint check said so, with the same notes applied on both sides).
+   *  - Equal, and nothing waiting here: the case is stamped as that version and as matching Drive (the sending device puts the same version there), and remembered until Drive shows it.
+   *  - Anything else (not equal, not comparable because the two devices hold different notes, or work of its own is waiting for upload here, which may hold things notes do not carry): the case holds
+   *    something the sender's version does not, so it is a NEW version, one past both, and it is waiting for upload: the old way (a case file from Drive meeting a case with its own work) merges the
+   *    rest, exactly as it does for two devices that edited at once. Two different case files never carry the same version number.
    */
   function settle(before: Pick<CaseRecord, 'updatedAt' | 'driveSyncedAt'>, after: Record<string, unknown>, batch: Batch, res: ReceiveResult): { stamped: boolean } {
     const waiting = before.updatedAt > (before.driveSyncedAt ?? 0);
-    const updatedAt = waiting && batch.at >= before.updatedAt ? batch.at + 1 : Math.max(before.updatedAt, batch.at);
-    after.updatedAt = updatedAt;
-    if (!waiting) after.driveSyncedAt = updatedAt;
-    void res;
-    return { stamped: !waiting };
+    lastWaiting = waiting;
+    const newest = Math.max(before.updatedAt, batch.at);
+    if (res.check === 'ok' && !waiting) {
+      after.updatedAt = newest;
+      after.driveSyncedAt = newest;
+      return { stamped: true };
+    }
+    after.updatedAt = bumped(newest);
+    return { stamped: false };
+  }
+
+  /**
+   * A version that is NEW (merged here): one past both copies and not behind this device's clock (like the case files the old way merges), plus a few milliseconds that are this device's own (from its id),
+   * so that two devices that merge the same thing at the same moment never end with two different case files under the same version number.
+   */
+  function bumped(newest: number): number {
+    const id = dev?.id ?? '';
+    let spread = 0;
+    for (let i = 0; i < id.length; i++) spread = (spread + id.charCodeAt(i) * (i + 1)) % 61;
+    return Math.max(newest + 1, deps.now()) + spread;
   }
 
   function scheduleDemote(): void {
@@ -605,23 +627,6 @@ export function createNotes(deps: NotesDeps): Notes {
     }
   }
 
-  /**
-   * A case that should equal the sender's and does not: its version is made one older than Google Drive's copy of the same version, so the next look at Drive takes the whole case (the old way settles
-   * it). A case with work of its own waiting is left as it is (it is sent, and the old way merges it).
-   */
-  async function suspect(code: string): Promise<void> {
-    try {
-      const db = deps.getDb();
-      await db.transaction('rw', db.cases, async () => {
-        const row = await db.cases.where('syncId').equals(code).first();
-        if (!row || row.updatedAt > (row.driveSyncedAt ?? 0)) return;
-        await db.cases.update(row.id, { updatedAt: row.updatedAt - 1, driveSyncedAt: row.updatedAt - 1 });
-      });
-    } catch {
-      /* the look at Drive is still asked for */
-    }
-  }
-
   /** Counters, the fingerprint check and the arrival time after a batch was taken. */
   async function finish(d: NotesDevice, b: Batch, res: ReceiveResult, via: 'live' | 'catchup', code: string): Promise<Outcome> {
     if (res.gap) {
@@ -645,11 +650,14 @@ export function createNotes(deps: NotesDeps): Notes {
         else {
           // The two cases should be equal and are not: the whole case is asked for (the old way settles it), and the dentist sees the count.
           count((s) => ({ checked: s.checked + 1, mismatches: s.mismatches + 1, fallbacks: s.fallbacks + 1 }));
-          try {
-            await suspect(code);
-            deps.askDrive([{ code, at: b.at }]);
-          } catch {
-            /* the next look at Drive finds it */
+          // The case is now a new version waiting for upload (see `settle`): its own pass looks at Drive first and merges, as for two devices that edited at once. A quick look is asked for only when nothing
+          // of its own was waiting (a pass that uploads at the same moment as another device's can overwrite its file).
+          if (!lastWaiting) {
+            try {
+              deps.askDrive([{ code, at: b.at }]);
+            } catch {
+              /* the next look at Drive finds it */
+            }
           }
         }
         const now = deps.now();
@@ -705,7 +713,8 @@ export function createNotes(deps: NotesDeps): Notes {
     const res = d.receive(b, doc);
     if (res.status === 'applied') {
       const after = doc as unknown as CaseRecord;
-      after.updatedAt = Math.max(cur.updatedAt, b.at);
+      // (The same rule as the stored copy's, see `settle`: the sender's version only when the two cases are equal.)
+      after.updatedAt = res.check === 'ok' ? Math.max(cur.updatedAt, b.at) : bumped(Math.max(cur.updatedAt, b.at));
       const chips = noteChipChanges(cur, after, res.maxT || deps.now());
       if (chips) after.chipLog = chips;
       else delete after.chipLog;
