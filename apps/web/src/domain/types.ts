@@ -411,6 +411,8 @@ export interface CaseRecord {
   notes: NotesConfig;
   /** Specialty clinical widgets (tooth chart, ceph table…), keyed by widget id. */
   widgets: Record<string, unknown>;
+  /** The visits the dentist named or created by hand; the other visits are found by the day of their photos (see features/photos/phase). Missing = none. */
+  visits?: CaseVisit[];
   heroId: string | null;
   beforeIds: string[];
   afterIds: string[];
@@ -487,6 +489,16 @@ export interface ChipLog {
   gone?: Record<string, number>;
 }
 
+/** When in the treatment a photo was taken: at the start (records), during (a visit), or the final records. */
+export type PhotoPhase = 's' | 'd' | 'f';
+
+/** One visit of a case (the photos of a "During" phase are grouped by it). `label` is an optional name ('' = just "Visit N"); `date` is the day of the visit (ms, local midnight). */
+export interface CaseVisit {
+  id: string;
+  label: string;
+  date: number;
+}
+
 export interface PhotoRecord {
   id: string;
   caseId: string;
@@ -502,6 +514,12 @@ export interface PhotoRecord {
   thumb: Blob;
   mime: string;
   createdAt: number;
+  /** When the picture was TAKEN (ms), read from the camera's own date inside the file; missing = unknown (never the file's "last modified", which chat apps rewrite). */
+  takenAt?: number;
+  /** Start, during or final records. Missing = not placed yet (the Photos step asks once). With `visit` for 'd' (see `CaseRecord.visits`). */
+  phase?: PhotoPhase;
+  /** The visit (a `CaseVisit` id, or the automatic id of a day, `d:YYYY-MM-DD`) of a photo whose phase is 'd'. */
+  visit?: string;
   /** Pixel features used by the classifier (kept so corrections can be learned). */
   features?: number[] | null;
   /** Category the classifier originally suggested. */

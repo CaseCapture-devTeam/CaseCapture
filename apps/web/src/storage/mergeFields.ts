@@ -10,6 +10,7 @@ import { mergeOrthoGrowth } from '@/features/cases/orthoGrowth';
 import { mergeTeam, mergeTeamCharge } from '@/features/team/model';
 import { mergeVideoCharge, mergeVideoStudio } from '@/features/caseVideo/model';
 import { chipKey } from '@/lib/chipAlias';
+import { mergeVisits } from '@/features/photos/phase/phases';
 import { mergePatientPageCharge, mergeTrash } from './merge';
 
 /**
@@ -414,6 +415,10 @@ export function mergeCaseFields(winner: CaseRecord, loser: CaseRecord): CaseReco
   }
 
   if (out.heroId == null && loser.heroId) out.heroId = loser.heroId;
+  // The visits made by hand or named on either device are all kept (by id; the winner's name for a visit both have). Where each photo sits travels with the photo (see mergePhoto).
+  const visits = mergeVisits(winner.visits, loser.visits);
+  if (visits) out.visits = visits;
+  else delete out.visits;
   // What was exported: the later of the two.
   const exportedAt = Math.max(num(winner.exportedAt), num(loser.exportedAt));
   out.exportedAt = exportedAt > 0 ? exportedAt : (winner.exportedAt ?? null);

@@ -1,4 +1,5 @@
-import type { CaseRecord, PhotoRecord, Tag } from '@/domain/types';
+import type { CaseRecord, PhotoPhase, PhotoRecord, Tag } from '@/domain/types';
+import { phasePair } from '@/features/photos/phase/pairs';
 import { photoCategoriesFor, type PhotoCategory, type Specialty } from '@/features/specialties/catalog';
 import type { DeckDesign, DeckTheme, WebStyle } from './styles';
 import { resolveLook, type Look } from './looks/exportStyles';
@@ -45,6 +46,8 @@ export interface DeckPhoto {
   w: number;
   h: number;
   dataUrl: string;
+  /** Start, during or final records (the photo phases), when the photo has been placed. */
+  phase?: PhotoPhase;
 }
 
 export interface Branding {
@@ -202,7 +205,7 @@ export async function buildContext(
     const category = valid.has(p.category) ? p.category : 'unused';
     if (category === 'unused' && !p.cover && !named.has(p.id)) continue;
     const small = opts.photoMax ? await shrinkImage(p.blob, opts.photoMax, opts.photoQuality ?? 0.72) : null;
-    deckPhotos.push({ id: p.id, name: p.name, category, cover: p.cover, w: small?.w ?? p.w, h: small?.h ?? p.h, dataUrl: await blobToDataUrl(small?.blob ?? p.blob) });
+    deckPhotos.push({ id: p.id, name: p.name, category, cover: p.cover, w: small?.w ?? p.w, h: small?.h ?? p.h, dataUrl: await blobToDataUrl(small?.blob ?? p.blob), ...(p.phase ? { phase: p.phase } : {}) });
   }
   const [cap, capCard] = await Promise.all([assetDataUrl('/brand/wordmark-color.png'), assetDataUrl('/brand/wordmark-color-dark.png')]);
   const doctor = formatDoctor(c.doctor || opts.brand?.doctor || '', c.output.lang);
@@ -435,6 +438,7 @@ export function buildPreviewContext(saved: CaseRecord, sp: Specialty, photos: Ph
       w: p.w,
       h: p.h,
       dataUrl: '',
+      ...(p.phase ? { phase: p.phase } : {}),
     }));
   const doctor = formatDoctor(c.doctor, c.output.lang);
   const rl = resolveLook(c.output, { palette: opts.palette });
@@ -467,7 +471,8 @@ export function buildPreviewContext(saved: CaseRecord, sp: Specialty, photos: Ph
 }
 
 /**
- * The pictures for the before / after of a case: the ones the dentist picked on the photos step, else the first face (or intra-oral,
+ * The pictures for the before / after of a case: the ones the dentist picked on the photos step (confirmed pairs are exactly that), else the start-records photo of the lead view and the final
+ * photo of the same view (photos that have been placed in a phase), else the first face (or intra-oral,
  * or during-treatment) photo as "before" and the first final-result photo as "after". Shared by the web page, the patient-friendly
  * deck and the story pictures, so all three show the same pair.
  */
@@ -481,8 +486,10 @@ export function beforeAfterPhotos(ctx: DeckContext): { before: DeckPhoto[]; afte
   const intraP = cats.filter((x) => x.kind === 'intra').flatMap((x) => catPhotos(ctx, x.id));
   const beforeSel = pick(c.beforeIds);
   const afterSel = pick(c.afterIds);
-  const autoBefore = faceP[0] || intraP[0] || (dCat ? catPhotos(ctx, dCat.id)[0] : undefined);
-  const autoAfter = fCat ? catPhotos(ctx, fCat.id)[0] : undefined;
+  const phased = phasePair(ctx.photos.map((p, i) => ({ ...p, order: i, composite: undefined })), cats, beforeSel[0]?.category);
+  const phasedPhoto = (id: string | undefined) => (id ? byId(id) : undefined);
+  const autoBefore = phasedPhoto(phased.before?.id) || faceP[0] || intraP[0] || (dCat ? catPhotos(ctx, dCat.id)[0] : undefined);
+  const autoAfter = phasedPhoto(phased.after?.id) || (fCat ? catPhotos(ctx, fCat.id)[0] : undefined);
   return {
     before: beforeSel.length ? beforeSel : autoBefore ? [autoBefore] : [],
     after: afterSel.length ? afterSel : autoAfter ? [autoAfter] : [],

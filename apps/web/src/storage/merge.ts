@@ -63,7 +63,7 @@ export function mergeCase(existing: CaseRecord | undefined, incoming: CaseRecord
 
 /**
  * A photo. A photo that is not on the device yet is added. For one that is: a copy with a newer `updatedAt` replaces its details
- * (name, category, order, cover), and a missing fingerprint is filled in; the full image on the device is never replaced by a
+ * (name, category, order, cover, and where it sits in the treatment: phase, visit, camera date), and a missing fingerprint is filled in; the full image on the device is never replaced by a
  * `pending` copy (one whose full image has not been downloaded), while a full image does replace a `pending` one.
  */
 export function mergePhoto(existing: PhotoRecord | undefined, incoming: PhotoRecord): PhotoRecord | null {
@@ -76,6 +76,14 @@ export function mergePhoto(existing: PhotoRecord | undefined, incoming: PhotoRec
     next.category = incoming.category;
     next.order = incoming.order;
     next.cover = incoming.cover;
+    // Where the photo sits in the treatment travels with its other details. A copy that says nothing about it (an older app version never writes it) leaves the answer as it is;
+    // a copy that places the photo replaces the whole answer (a photo moved from a visit to the final records has no visit any more).
+    if (incoming.phase) {
+      next.phase = incoming.phase;
+      if (incoming.visit) next.visit = incoming.visit;
+      else delete next.visit;
+    }
+    if (typeof incoming.takenAt === 'number') next.takenAt = incoming.takenAt;
     next.updatedAt = photoStamp(incoming);
     changed = true;
   }
