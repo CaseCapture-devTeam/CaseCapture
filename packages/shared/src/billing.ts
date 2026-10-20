@@ -45,7 +45,7 @@ export function yearlyPoolCases(casesPerMonth: number | null | undefined, bonus?
   return casesPerMonth * 12 + extra;
 }
 
-export const NOTIFICATION_TYPES = ['payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested', 'share_signup', 'portfolio_taken_down', 'share_updated'] as const;
+export const NOTIFICATION_TYPES = ['payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested', 'share_signup', 'portfolio_taken_down', 'share_updated', 'share_ask'] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 /** Receipt uploads: at most 8 MB; JPG, PNG, WebP or PDF, decided by the file's real bytes. */
@@ -176,6 +176,8 @@ export const planFeaturesSchema = z.strictObject({
   templates: z.boolean(),
   maxDevices: z.number().int().min(1).max(100),
   prioritySupport: z.boolean(),
+  /** How many share links may be alive at once on this plan (blank = the default for the plan's code: Basic 5, Pro 15). */
+  shareLinks: z.number().int().min(1).max(200).optional(),
 });
 export interface PlanFeatures {
   formats: LicenceFormat[];
@@ -185,6 +187,8 @@ export interface PlanFeatures {
   templates: boolean;
   maxDevices: number;
   prioritySupport: boolean;
+  /** Live share links at once; missing = the default for the plan's code. */
+  shareLinks?: number;
 }
 
 // ---------------------------------------------------------------- DTOs

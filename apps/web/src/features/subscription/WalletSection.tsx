@@ -15,7 +15,7 @@ const KIND_ICON: Record<LedgerKind, LucideIcon> = { topup: Plus, bonus: Gift, ch
  * A patient page or a shared case that cost no credits: "Free patient page" / "Free shared case" (one of the first free ones) or "Patient page" / "Shared case" with
  * the case it used.
  */
-function PageRow({ at, source, what, lang }: { at: number; source: WalletPageEntryDto['source']; what: 'patient_page' | 'team_case' | 'video' | 'video_clean'; lang: string }) {
+function PageRow({ at, source, what, lang }: { at: number; source: WalletPageEntryDto['source']; what: 'patient_page' | 'team_case' | 'video' | 'video_clean' | 'share_extra' | 'share_download'; lang: string }) {
   const { t } = useTranslation();
   const team = what === 'team_case';
   const video = what === 'video';
@@ -27,7 +27,7 @@ function PageRow({ at, source, what, lang }: { at: number; source: WalletPageEnt
         <Ticket className="size-4" aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[14.5px] font-semibold text-ink">{t(free ? (video ? 'wallet.videoFree' : team ? 'wallet.teamFree' : 'wallet.pageFree') : videoClean ? 'wallet.kind.videoClean' : video ? 'wallet.kind.video' : team ? 'wallet.kind.team' : 'wallet.kind.page')}</div>
+        <div className="truncate text-[14.5px] font-semibold text-ink">{t(free ? (video ? 'wallet.videoFree' : team ? 'wallet.teamFree' : 'wallet.pageFree') : what === 'share_extra' ? 'wallet.kind.shareExtra' : what === 'share_download' ? 'wallet.kind.shareDownload' : videoClean ? 'wallet.kind.videoClean' : video ? 'wallet.kind.video' : team ? 'wallet.kind.team' : 'wallet.kind.page')}</div>
         <div className="text-[12.5px] text-ink-3 tnum">
           {formatDateTime(new Date(at).toISOString(), lang)} · {t(`wallet.pageHint.${source}`)}
         </div>

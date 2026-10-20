@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PrefsChange } from '@casecapture/shared';
+import { PATIENT_REMINDERS_DEFAULT, type PrefsChange } from '@casecapture/shared';
 import {
   HANDLED_PREF_KEYS,
   PREF_DEFAULTS,
@@ -371,5 +371,30 @@ describe('teamTour (the quick tour of a shared case) is handled like profileProm
     expect(cleanPref('teamTour', { lead: 'later' })).toBeUndefined();
     expect(cleanPref('teamTour', 'seen')).toBeUndefined();
     expect(cleanPref('teamTour', { lead: '2026-10-09T10:00:00.000Z', colleague: seen.colleague })).toEqual({ colleague: seen.colleague, lead: '2026-10-09T10:00:00.000Z' });
+  });
+});
+
+describe('patientReminders (Settings -> Patient reminders)', () => {
+  const chosen = { ...PATIENT_REMINDERS_DEFAULT, on: false, time: 'morning' as const };
+
+  it('a fresh device holds the defaults and does not upload them as a choice', () => {
+    expect(freshDevice.patientReminders).toEqual(PATIENT_REMINDERS_DEFAULT);
+    expect(planPull(freshDevice, emptyMeta(), server({}), NOW).push).toEqual([]);
+  });
+
+  it('a choice on the account is adopted by a fresh device; a choice made here is seeded', () => {
+    expect(planPull(freshDevice, emptyMeta(), server({ patientReminders: { value: chosen, at: 500 } }), NOW)).toMatchObject({ adopt: { patientReminders: chosen }, push: [] });
+    expect(planPull({ ...freshDevice, patientReminders: chosen }, emptyMeta(), server({}), NOW).push).toEqual(['patientReminders']);
+    expect(changesToPush(markDirty(emptyMeta(), 'patientReminders', NOW), { ...freshDevice, patientReminders: chosen }, NOW)).toEqual([{ key: 'patientReminders', value: chosen, agoMs: 0 }]);
+  });
+
+  it('trims the review link, and refuses an address that is not https or a value of the wrong shape', () => {
+    const ok = cleanPref('patientReminders', { ...PATIENT_REMINDERS_DEFAULT, review: '  https://g.page/r/abc/review  ' });
+    expect(ok?.review).toBe('https://g.page/r/abc/review');
+    expect(cleanPref('patientReminders', { ...PATIENT_REMINDERS_DEFAULT, review: 'http://g.page/r/abc' })).toBeUndefined();
+    expect(cleanPref('patientReminders', { ...PATIENT_REMINDERS_DEFAULT, review: 'javascript:alert(1)' })).toBeUndefined();
+    expect(cleanPref('patientReminders', { ...PATIENT_REMINDERS_DEFAULT, time: 'night' })).toBeUndefined();
+    expect(cleanPref('patientReminders', 'on')).toBeUndefined();
+    expect(cleanPref('patientReminders', { ...PATIENT_REMINDERS_DEFAULT, rhythm: { ...PATIENT_REMINDERS_DEFAULT.rhythm, ortho: { every: 0, after: 5, on: true } } })).toBeUndefined();
   });
 });

@@ -1,4 +1,5 @@
-import { cannotSelfReload, forceUpdate } from './appUpdate';
+import { hideUpdateScreen, isUpdateScreenShowing, showUpdateLater } from '@/lib/bootLoader';
+import { RELOAD_WATCHDOG_MS, cannotSelfReload, forceUpdate, verifyAfterUpdate, type VerifyOutcome } from './appUpdate';
 import { ownBuildId } from './buildId';
 import { OPEN_CHECK_MS, fetchLiveBuild } from './liveBuild';
 
@@ -10,6 +11,9 @@ import { OPEN_CHECK_MS, fetchLiveBuild } from './liveBuild';
  *     the page reloads onto it (this function then never returns: the page is replaced);
  *   - the same build, no answer (offline, slow, file missing), a link page, a development build -> returns at once and the saved version opens, as it always did;
  *   - the update was tried and could not finish -> returns, the saved version opens (the next check tries again).
+ * FIRST, when the page comes back from an update reload, it checks that it really is the new build (verifyAfterUpdate in appUpdate.ts): still the old one ->
+ * the hard recovery (the offline copy is dropped and the page loads from the network), once per build; offline or still old after that -> "Could not update
+ * now. We will try again." and the app opens as it is. The "Updating…" ring that index.html put back on such a page stays until this is decided.
  */
 let early: Promise<string | null> | null = null;
 
@@ -24,13 +28,29 @@ export function beginOpenFetch(): Promise<string | null> {
 
 /** Waits for the answer and, when a newer build is live, updates NOW. Returns only when the app should open as it is. Never throws. */
 export async function openUpdateCheck(): Promise<void> {
+  let outcome: VerifyOutcome = 'none';
+  /** forceUpdate already took care of the screen (it says "will try again" itself). */
+  let screenDone = false;
   try {
+    outcome = await verifyAfterUpdate(beginOpenFetch);
+    if (outcome === 'recovering') {
+      // the page is being replaced by the one from the network; a page that is still here after a while opens as it is
+      await new Promise((resolve) => setTimeout(resolve, RELOAD_WATCHDOG_MS));
+      return;
+    }
+    if (outcome === 'later') return;
     const own = ownBuildId();
     const live = await beginOpenFetch();
     if (!own || !live || live === own) return;
-    await forceUpdate('open', live);
+    screenDone = (await forceUpdate('open', live)) === 'failed';
   } catch {
     /* whatever goes wrong here, the saved version opens */
+  } finally {
+    // The ring that index.html put back on a page that came back from an update reload: "will try again" when it could not be done, else it simply goes.
+    if (!screenDone && isUpdateScreenShowing()) {
+      if (outcome === 'later' || outcome === 'recovering') showUpdateLater();
+      else hideUpdateScreen();
+    }
   }
 }
 

@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { Camera, Check, CircleCheck, CircleMinus, Circle, Lightbulb, MessageCircle } from 'lucide-react';
 import { markKey, type StageView, type StepStatus } from '@/features/cases/journey';
 import { ForLine, namesOf } from '@/features/cases/cycle/StepFor';
-import { problemOrder, stepProblems, type StepLinks } from '@/features/cases/cycle/stepLinks';
+import { dotOrder, stepProblems, type StepLinks } from '@/features/cases/cycle/stepLinks';
+import { DotsNote } from '@/features/cases/cycle/DotsNote';
 import { SectionFold } from '@/ui/fold';
 import { Badge, Button, cx } from '@/ui/primitives';
 import type { StageTeamInfo, TeamView } from '../journal';
@@ -231,7 +232,7 @@ export function tourFor(stages: readonly StageView[], mineIds: ReadonlySet<strin
 /** What the steps of the page need to say which problem they are for: the links and the problems' dots and words (read only here). */
 export interface StepForView {
   links: StepLinks;
-  order: ReturnType<typeof problemOrder>;
+  order: ReturnType<typeof dotOrder>;
   nameOf: (key: string) => string;
 }
 
@@ -241,7 +242,7 @@ export function useStepForView(data: PageData): StepForView {
   const rows = cycle.coverage.rows;
   return useMemo(() => {
     const links = stepProblems(chainBody, view.journey, rows);
-    return { links, order: problemOrder(rows), nameOf: namesOf(rows, sayDerived).nameOf };
+    return { links, order: dotOrder(rows, links), nameOf: namesOf(rows, sayDerived).nameOf };
   }, [chainBody, view.journey, rows, sayDerived]);
 }
 
@@ -252,6 +253,7 @@ export function StageList({ data, stages, mineIds, className }: { data: PageData
   const tours = useMemo(() => tourFor(stages, mineIds, data.view), [stages, mineIds, data.view]);
   return (
     <div className={cx('flex flex-col gap-4', className)}>
+      <DotsNote show={forCtx.order.size > 0} />
       {stages.map((s) => (
         <StageCard key={s.id} data={data} stage={s} index={all.findIndex((x) => x.id === s.id)} mine={mineIds.has(s.id)} tour={tours.get(s.id)} forCtx={forCtx} />
       ))}

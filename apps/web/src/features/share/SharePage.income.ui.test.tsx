@@ -1,0 +1,326 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import i18n from '@/i18n';
+import { useSession } from '@/features/auth/session';
+
+const mocks = vi.hoisted(() => ({
+  fetch: vi.fn(),
+  pdf: vi.fn(),
+  askKey: vi.fn(),
+  ask: vi.fn(),
+  visit: vi.fn(),
+  beacon: vi.fn(),
+  importKey: vi.fn(),
+  decrypt: vi.fn(),
+  decryptBytes: vi.fn(),
+  unwrap: vi.fn(),
+  lock: vi.fn(),
+}));
+vi.mock('./api', async (orig) => ({
+  ...(await orig<typeof import('./api')>()),
+  fetchPublicShare: mocks.fetch,
+  fetchPublicSharePdf: mocks.pdf,
+  fetchShareAskKey: mocks.askKey,
+  postShareAsk: mocks.ask,
+  postShareVisit: mocks.visit,
+  sendShareBeacon: mocks.beacon,
+}));
+vi.mock('./crypto', async (orig) => ({ ...(await orig<typeof import('./crypto')>()), hasWebCrypto: () => true, importKey: mocks.importKey, decryptHtml: mocks.decrypt, decryptBytes: mocks.decryptBytes }));
+vi.mock('./pwLock', () => ({ unwrapKeyWithPassword: mocks.unwrap, wrapKeyWithPassword: vi.fn() }));
+vi.mock('./leads', async (orig) => ({ ...(await orig<typeof import('./leads')>()), lockQuestion: mocks.lock }));
+vi.mock('@/features/team/device', () => ({ boxBytesFor: vi.fn() }));
+
+import SharePage from './SharePage';
+import { clinicMetas } from './visit';
+
+vi.setConfig({ testTimeout: 20000 });
+
+const ID = 'AbCdEfGhIjKlMnOp';
+const KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
+const PW_BOX = `v1.310000.${'a'.repeat(22)}.${'b'.repeat(86)}`;
+const LOGO = 'data:image/png;base64,iVBORw0KGgo=';
+const pageWith = (metas: string) => `<!doctype html><html><head><meta charset="utf-8">${metas}</head><body><h1>Case</h1></body></html>`;
+const CLINIC = pageWith(clinicMetas({ name: 'Noor Dental', logo: LOGO, primary: '#0f5c4d', accent: '#f2c14e', whatsapp: '+201012345678', ask: true }));
+
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+
+async function render(path: string) {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () =>
+    root!.render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/s/:id" element={<SharePage />} />
+          <Route path="/dr/:handle/:slug" element={<SharePage />} />
+        </Routes>
+      </MemoryRouter>,
+    ),
+  );
+  await settle();
+}
+const settle = (ms = 30) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+const q = (sel: string) => document.body.querySelector<HTMLElement>(sel);
+const text = () => document.body.textContent ?? '';
+const click = (el: Element | null | undefined) => act(async () => void (el as HTMLElement).click());
+const view = () => q('[data-share-view]')!.getAttribute('data-share-view');
+const setValue = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+  await act(async () => {
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
+
+/** What the server's headers say about the link. */
+const serves = (info: { id?: string; pwBox?: string; hasPdf?: boolean }) =>
+  mocks.fetch.mockImplementation(async (_ref: unknown, _p: unknown, onInfo?: (i: unknown) => void) => {
+    onInfo?.({ id: info.id ?? ID, pwBox: info.pwBox ?? null, hasPdf: info.hasPdf ?? false });
+    return new Uint8Array([1, 2, 3]);
+  });
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
+beforeEach(async () => {
+  await i18n.changeLanguage('en');
+  sessionStorage.clear();
+  Object.values(mocks).forEach((m) => m.mockReset());
+  serves({});
+  mocks.importKey.mockImplementation(async () => ({}) as CryptoKey);
+  mocks.decrypt.mockImplementation(async () => pageWith(''));
+  mocks.decryptBytes.mockImplementation(async () => new Uint8Array([37, 80, 68, 70]));
+  mocks.askKey.mockImplementation(async () => null);
+  mocks.pdf.mockImplementation(async () => new Uint8Array([7, 7]));
+  mocks.ask.mockImplementation(async () => 'sent');
+  mocks.lock.mockImplementation(async () => `${'A'.repeat(342)}.${'B'.repeat(60)}`);
+  useSession.setState({ status: 'signedOut', licence: null });
+});
+afterEach(async () => {
+  if (root) await act(async () => root!.unmount());
+  host?.remove();
+  root = host = null;
+  document.body.innerHTML = '';
+  sessionStorage.clear();
+  await i18n.changeLanguage('en');
+});
+
+describe('a Pro clinic link', () => {
+  it('opens under the clinic bar: its logo and name, "Made with CaseCapture" and "Book at <clinic>" (a WhatsApp chat)', async () => {
+    mocks.decrypt.mockImplementation(async () => CLINIC);
+    await render(`/s/${ID}#${KEY}`);
+    expect(view()).toBe('ready');
+    const bar = q('[data-share-clinic-bar]')!;
+    expect(bar.querySelector('[data-share-clinic-name]')!.textContent).toBe('Noor Dental');
+    expect((bar.querySelector('[data-share-clinic-logo]') as HTMLImageElement).src).toBe(LOGO);
+    expect(bar.textContent).toContain('Made with CaseCapture');
+    const book = bar.querySelector('[data-share-book]') as HTMLAnchorElement;
+    expect(book.textContent).toBe('Book at Noor Dental');
+    expect(book.href).toBe('https://wa.me/201012345678');
+    expect(book.target).toBe('_blank');
+    expect(bar.style.backgroundColor).not.toBe('');
+    expect(q('a[data-share-cta]')).toBeNull(); // the plain bar's sign-up button is not here: the end card keeps the invitation
+  });
+
+  it('a page with no clinic tags keeps the plain bar', async () => {
+    await render(`/s/${ID}#${KEY}`);
+    expect(q('[data-share-clinic-bar]')).toBeNull();
+    expect(q('a[data-share-cta]')).not.toBeNull();
+  });
+
+  it('no WhatsApp number: no Book button; the clinic name is shown in Arabic text too', async () => {
+    await i18n.changeLanguage('ar');
+    mocks.decrypt.mockImplementation(async () => pageWith(clinicMetas({ name: 'عيادة النور', primary: '#0f5c4d', accent: '#f2c14e' })));
+    await render(`/s/${ID}#${KEY}`);
+    expect(q('[data-share-clinic-name]')!.textContent).toBe('عيادة النور');
+    expect(q('[data-share-book]')).toBeNull();
+    expect(text()).toContain('صُنع بواسطة CaseCapture');
+  });
+
+  it('the clinic bar, the number and the name are in no request: only the id and the usual taps go to the server', async () => {
+    mocks.decrypt.mockImplementation(async () => CLINIC);
+    await render(`/s/${ID}#${KEY}`);
+    const sent = JSON.stringify([mocks.visit.mock.calls, mocks.beacon.mock.calls]);
+    for (const secret of ['Noor', '201012345678', LOGO, KEY]) expect(sent).not.toContain(secret);
+  });
+});
+
+describe('the readable address', () => {
+  it('/dr/<handle>/<name> opens the same page; the link id comes from the answer and is what the visit and the beacons use', async () => {
+    serves({ id: 'REALIDREALIDREAL' });
+    await render(`/dr/yousef/class-ii-case#${KEY}`);
+    expect(view()).toBe('ready');
+    expect(mocks.fetch).toHaveBeenCalledWith({ handle: 'yousef', slug: 'class-ii-case' }, expect.any(Function), expect.any(Function));
+    expect(mocks.visit.mock.calls[0]![0]).toBe('REALIDREALIDREAL');
+  });
+
+  it('a name that is not a name is "no longer shared" without asking the server', async () => {
+    await render(`/dr/yousef/Bad_Name#${KEY}`);
+    expect(view()).toBe('gone');
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it('a dead link says so', async () => {
+    mocks.fetch.mockResolvedValue('gone');
+    await render(`/dr/yousef/class-ii-case#${KEY}`);
+    expect(view()).toBe('gone');
+  });
+});
+
+describe('a link with a password', () => {
+  beforeEach(() => serves({ pwBox: PW_BOX }));
+
+  it('without the key part the page is fetched and the password is asked; the wrong one says so, the right one opens the case', async () => {
+    mocks.unwrap.mockImplementation(async (_box: string, pw: string) => (pw === 'secret1' ? KEY : null));
+    await render(`/s/${ID}`);
+    expect(view()).toBe('password');
+    expect(q('[data-share-password]')).not.toBeNull();
+    await setValue(q('[data-share-password-input]') as HTMLInputElement, 'nope');
+    await click(q('[data-share-password] button[type="submit"]'));
+    await settle();
+    expect(q('[data-share-password-wrong]')!.textContent).toBe('That is not the password. Try again.');
+    expect(view()).toBe('password');
+    await setValue(q('[data-share-password-input]') as HTMLInputElement, 'secret1');
+    await click(q('[data-share-password] button[type="submit"]'));
+    await settle();
+    expect(view()).toBe('ready');
+    expect(mocks.unwrap).toHaveBeenLastCalledWith(PW_BOX, 'secret1');
+    expect(mocks.importKey).toHaveBeenCalledWith(KEY);
+    expect(mocks.visit).toHaveBeenCalledTimes(1); // counted once the case is shown
+  });
+
+  it('the password and the key are in no request', async () => {
+    mocks.unwrap.mockImplementation(async () => KEY);
+    await render(`/s/${ID}`);
+    await setValue(q('[data-share-password-input]') as HTMLInputElement, 'secret1');
+    await click(q('[data-share-password] button[type="submit"]'));
+    await settle();
+    const sent = JSON.stringify([mocks.visit.mock.calls, mocks.beacon.mock.calls, mocks.fetch.mock.calls.map((c) => c[0])]);
+    expect(sent).not.toContain('secret1');
+    expect(sent).not.toContain(KEY);
+  });
+
+  it('in Arabic the form reads right to left words', async () => {
+    await i18n.changeLanguage('ar');
+    await render(`/s/${ID}`);
+    expect(text()).toContain('هذه الحالة محمية');
+    expect(text()).toContain('فتح الحالة');
+  });
+
+  it('with the key in the address (an old copy) the page opens at once, and Forward gives the address WITHOUT the key', async () => {
+    await render(`/s/${ID}#${KEY}`);
+    expect(view()).toBe('ready');
+    await click(q('[data-share-forward]'));
+    expect(document.body.textContent).not.toContain(KEY);
+  });
+});
+
+describe('Ask the doctor', () => {
+  beforeEach(() => {
+    mocks.decrypt.mockImplementation(async () => CLINIC);
+    mocks.askKey.mockImplementation(async () => 'K'.repeat(400));
+  });
+
+  it('shows the button when the link can take questions, and sends the question LOCKED, then counts the tap', async () => {
+    await render(`/s/${ID}#${KEY}`);
+    const button = q('[data-share-ask]')!;
+    expect(button.textContent).toContain('Ask the doctor about this case');
+    await click(button);
+    await setValue(q('[data-share-ask-question]') as HTMLTextAreaElement, 'Is it painful?');
+    await setValue(q('[data-share-ask-phone]') as HTMLInputElement, '+20 10 1234 5678');
+    await click(q('[data-share-ask-consent]'));
+    await click(q('[data-share-ask-send]'));
+    await settle();
+    expect(mocks.lock).toHaveBeenCalledWith({ v: 1, q: 'Is it painful?', phone: '+201012345678', consent: true, at: expect.any(Number) }, 'K'.repeat(400), expect.any(Function));
+    // only the locked text went to the server
+    expect(mocks.ask).toHaveBeenCalledWith(ID, expect.any(String), `${'A'.repeat(342)}.${'B'.repeat(60)}`);
+    expect(JSON.stringify(mocks.ask.mock.calls)).not.toContain('painful');
+    expect(q('[data-share-ask-sent]')).not.toBeNull();
+    expect(mocks.beacon.mock.calls.some((c) => (c[1] as { cta?: string }).cta === 'ask')).toBe(true);
+  });
+
+  it('needs the question, the number and the tick: nothing is sent without them', async () => {
+    await render(`/s/${ID}#${KEY}`);
+    await click(q('[data-share-ask]'));
+    await click(q('[data-share-ask-send]'));
+    await settle();
+    expect(mocks.lock).not.toHaveBeenCalled();
+    expect(text()).toContain('Please write your question');
+    await setValue(q('[data-share-ask-question]') as HTMLTextAreaElement, 'Hi');
+    await click(q('[data-share-ask-send]'));
+    await settle();
+    expect(mocks.ask).not.toHaveBeenCalled();
+  });
+
+  it('no button when the link cannot take questions (no key from the server)', async () => {
+    mocks.askKey.mockImplementation(async () => null);
+    await render(`/s/${ID}#${KEY}`);
+    expect(q('[data-share-ask]')).toBeNull();
+  });
+
+  it('a refusal or a network failure is said in plain words, in Arabic too', async () => {
+    await i18n.changeLanguage('ar');
+    mocks.ask.mockImplementation(async () => 'failed');
+    await render(`/s/${ID}#${KEY}`);
+    await click(q('[data-share-ask]'));
+    await setValue(q('[data-share-ask-question]') as HTMLTextAreaElement, 'سؤال');
+    await setValue(q('[data-share-ask-phone]') as HTMLInputElement, '+20 10 1234 5678');
+    await click(q('[data-share-ask-consent]'));
+    await click(q('[data-share-ask-send]'));
+    await settle();
+    expect(text()).toContain('تعذّر إرسال السؤال');
+  });
+});
+
+describe('Download this case (PDF)', () => {
+  it('shows only when the link has a PDF; fetches it, opens it with the page key and saves it, and counts the tap', async () => {
+    serves({ hasPdf: true });
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:pdf');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    await render(`/s/${ID}#${KEY}`);
+    const button = q('[data-share-download]')!;
+    expect(button.textContent).toContain('Download this case (PDF)');
+    await act(async () => void button.click());
+    await settle();
+    expect(mocks.pdf).toHaveBeenCalledWith(ID);
+    expect(mocks.decryptBytes).toHaveBeenCalledWith(new Uint8Array([7, 7]), expect.anything());
+    expect(create).toHaveBeenCalled();
+    expect(click).toHaveBeenCalled();
+    expect(mocks.beacon.mock.calls.some((c) => (c[1] as { cta?: string }).cta === 'download')).toBe(true);
+  });
+
+  it('no button without a PDF; a failure is said', async () => {
+    await render(`/s/${ID}#${KEY}`);
+    expect(q('[data-share-download]')).toBeNull();
+    await act(async () => root!.unmount());
+    host!.remove();
+    sessionStorage.clear(); // the page kept for a refresh would hide what the server says now
+    serves({ hasPdf: true });
+    mocks.pdf.mockResolvedValue('gone');
+    await render(`/s/${ID}#${KEY}`);
+    await act(async () => void q('[data-share-download]')!.click());
+    await settle();
+    expect(q('[data-share-download-error]')!.textContent).toContain('could not be downloaded');
+  });
+});
+
+describe('what the page reports about the visit', () => {
+  it('the beacon says what kind of screen it is and the picture group opened full screen, once', async () => {
+    mocks.decrypt.mockImplementation(async () => pageWith(''));
+    await render(`/s/${ID}#${KEY}`);
+    const frame = document.querySelector('iframe')!;
+    await act(async () => void window.dispatchEvent(new MessageEvent('message', { data: { t: 'cc-lb', on: true, label: 'Frontal smile' }, source: frame.contentWindow as MessageEventSource })));
+    await act(async () => void window.dispatchEvent(new Event('pagehide')));
+    const bodies = mocks.beacon.mock.calls.map((c) => c[1] as { device?: string; zoomed?: string[] });
+    expect(bodies.some((b) => b.zoomed?.[0] === 'Frontal smile')).toBe(true);
+    expect(bodies.every((b) => b.device === 'pc')).toBe(true);
+    // told once: a later beacon carries none
+    await act(async () => void window.dispatchEvent(new Event('pagehide')));
+    expect(bodies.filter((b) => b.zoomed).length).toBe(1);
+  });
+});

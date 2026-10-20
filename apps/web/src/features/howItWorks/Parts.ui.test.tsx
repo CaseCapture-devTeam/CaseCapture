@@ -189,7 +189,7 @@ describe('the parts the dentist has watched (a device note in their own database
     await settle();
     expect(await kvGet<number[]>(WATCHED_PARTS_KEY, [])).toEqual([1, 2, 3]);
     // Version 9 for the common scenes; the team-only scenes (not on offer without Team cases) stay where they were, so switching Team cases on later still offers them.
-    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(9);
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(10);
     expect(await kvGet<number>(SEEN_TEAM_SCENES_KEY, 0)).toBe(1);
   });
 });
@@ -211,17 +211,17 @@ describe('a new dentist and the "What’s new" chip land inside the parts', () =
     expect(pressed()).toEqual(['1']);
   });
 
-  it('the chip plays what was added since the seen version (3: scenes 18 to 21, 23 to 25, 27 to 30), then the whole story', async () => {
+  it('the chip plays what was added since the seen version (3: scenes 18 to 21, 23 to 25, 27 to 31), then the whole story', async () => {
     await kvSet(SEEN_STORY_VERSION_KEY, 3);
     await mount('/', 2);
     click(host!.querySelector('[data-testid="whats-new"] button'));
     await settle();
     expect(host!.querySelector('[data-testid="where"]')!.textContent).toBe('/how-it-works?since=3');
     expect(host!.querySelector('[data-testid="story-news-tag"]')!.textContent).toBe('What’s new');
-    expect(segments()).toEqual(['23', '24', '18', '19', '20', '30', '25', '28', '21', '27', '29']);
-    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(9);
+    expect(segments()).toEqual(['23', '24', '18', '19', '20', '31', '30', '25', '28', '21', '27', '29']);
+    expect(await kvGet<number>(SEEN_STORY_VERSION_KEY, 0)).toBe(10);
     click(btn('Pause'));
-    click(btn(/^Go to scene 11:/));
+    click(btn(/^Go to scene 12:/));
     click(btn('Next scene'));
     await settle();
     await headline('That’s what’s new');
@@ -230,12 +230,12 @@ describe('a new dentist and the "What’s new" chip land inside the parts', () =
   });
 
   it.each([
-    { seen: 1, expected: ['23', '14', '24', '18', '19', '20', '15', '10', '30', '11', '25', '16', '28', '17', '12', '21', '13', '27', '29'] },
-    { seen: 2, expected: ['23', '14', '24', '18', '19', '20', '15', '30', '25', '16', '28', '17', '21', '27', '29'] },
-    { seen: 3, expected: ['23', '24', '18', '19', '20', '30', '25', '28', '21', '27', '29'] },
-    { seen: 4, expected: ['23', '24', '30', '25', '28', '27', '29'] },
-    // The dentist who had seen everything up to version 6 gets exactly the four new scenes.
-    { seen: 6, expected: ['30', '28', '27', '29'] },
+    { seen: 1, expected: ['23', '14', '24', '18', '19', '20', '15', '31', '10', '30', '11', '25', '16', '28', '17', '12', '21', '13', '27', '29'] },
+    { seen: 2, expected: ['23', '14', '24', '18', '19', '20', '15', '31', '30', '25', '16', '28', '17', '21', '27', '29'] },
+    { seen: 3, expected: ['23', '24', '18', '19', '20', '31', '30', '25', '28', '21', '27', '29'] },
+    { seen: 4, expected: ['23', '24', '31', '30', '25', '28', '27', '29'] },
+    // The dentist who had seen everything up to version 6 gets exactly the five new scenes.
+    { seen: 6, expected: ['31', '30', '28', '27', '29'] },
   ])('seen version $seen: exactly its new scenes, in part order', async ({ seen, expected }) => {
     await kvSet(SEEN_STORY_VERSION_KEY, seen);
     await mount('/', 2);
@@ -255,7 +255,7 @@ describe('the How it works page has no dated list any more', () => {
     host!.remove();
     await mount('/how-it-works?since=3');
     expect(host!.querySelector('[data-testid="story-news-tag"]')!.textContent).toBe('What’s new');
-    expect(segments()).toEqual(['23', '24', '18', '19', '20', '30', '25', '28', '21', '27', '29']);
+    expect(segments()).toEqual(['23', '24', '18', '19', '20', '31', '30', '25', '28', '21', '27', '29']);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });

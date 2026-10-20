@@ -7,17 +7,24 @@ import {
   SHARE_KEY_BOX_HEADER,
   SHARE_REPLACE_HEADER,
   SHARE_SCOPE_HEADER,
+  buyShareExtraBodySchema,
+  shareOptionsBodySchema,
+  type BuyShareExtraResponse,
   type CreateShareResponse,
   type ListSharesResponse,
   type ShareFollowResponse,
   type ShareFollowsResponse,
   type ShareForCaseResponse,
+  type ShareAsksResponse,
+  type SharePdfResponse,
   type UpdateShareResponse,
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { sendError } from '../lib/errors.js';
 import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
+import { parseJsonBody } from '../lib/validate.js';
+import { deleteShareAsk, deleteSharePdf, listShareAsks, putSharePdf, registerShareExtra, setShareOptions, shareInsights } from '../services/shareRevenue.js';
 import { createShare, followShare, listFollows, listShares, listSharesForCase, revokeShare, setShareKeyBox, unfollowShare, updateShare } from '../services/share.js';
 
 /**
@@ -39,6 +46,10 @@ export function createShareRoutes(deps: AppDeps): Hono {
   const updateLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 30 });
   const followLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 60 });
   const followsLimiter = createRateLimiter({ windowMs: 60_000, max: 60 });
+  const optionsLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 60 });
+  const pdfLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 20 });
+  const extraLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 30 });
+  const insightsLimiter = createRateLimiter({ windowMs: 60_000, max: 60 });
   const byUser = (name: string) => (c: Parameters<typeof getAuth>[0]) => `${name}:${getAuth(c).userId}`;
 
   const noStore = (c: Parameters<typeof getAuth>[0], next: () => Promise<void>) => {
@@ -98,6 +109,59 @@ export function createShareRoutes(deps: AppDeps): Hono {
     if (!share) return sendError(c, 404, 'not_found', 'Share link not found.');
     const body: UpdateShareResponse = { share };
     return c.json(body);
+  });
+
+  // "One more link": register the extra the device just paid for (the charge itself is `POST /v1/charges`, kind `share_extra`). Registered before the `:id` routes.
+  app.post('/share/extras', rateLimitMiddleware(extraLimiter, now, byUser('share-extra')), async (c) => {
+    const { userId } = getAuth(c);
+    const body = await parseJsonBody(c, buyShareExtraBodySchema);
+    const extra = await registerShareExtra({ db, storage }, userId, body, now());
+    const list = await listShares({ db, storage }, userId, now());
+    const res: BuyShareExtraResponse = { extra, active: list.active, max: list.max };
+    return c.json(res, 201);
+  });
+
+  // The questions viewers asked about the dentist's shared cases (locked in the viewer's browser: the dentist's device opens them).
+  app.get('/share/asks', rateLimitMiddleware(insightsLimiter, now, byUser('share-asks')), async (c) => {
+    const body: ShareAsksResponse = { asks: await listShareAsks({ db, storage }, getAuth(c).userId, now()) };
+    return c.json(body);
+  });
+  app.delete('/share/asks/:id', rateLimitMiddleware(insightsLimiter, now, byUser('share-asks')), async (c) => {
+    await deleteShareAsk({ db, storage }, getAuth(c).userId, c.req.param('id'));
+    return c.json({ ok: true });
+  });
+
+  // Pro: the numbers of one link.
+  app.get('/share/:id/insights', rateLimitMiddleware(insightsLimiter, now, byUser('share-insights')), async (c) => {
+    const id = c.req.param('id');
+    if (!SHARE_ID_RE.test(id)) return sendError(c, 404, 'not_found', 'Share link not found.');
+    return c.json(await shareInsights({ db, storage }, getAuth(c).userId, id, now()));
+  });
+
+  // Pro: readable name, no expiry, password.
+  app.put('/share/:id/options', rateLimitMiddleware(optionsLimiter, now, byUser('share-options')), async (c) => {
+    const id = c.req.param('id');
+    if (!SHARE_ID_RE.test(id)) return sendError(c, 404, 'not_found', 'Share link not found.');
+    const body = await parseJsonBody(c, shareOptionsBodySchema);
+    const res: UpdateShareResponse = { share: await setShareOptions({ db, storage }, getAuth(c).userId, id, body, now()) };
+    return c.json(res);
+  });
+
+  // The viewer's PDF: a second encrypted file (Pro: included; another dentist: the device charged one credit first).
+  app.put('/share/:id/pdf', rateLimitMiddleware(pdfLimiter, now, byUser('share-pdf')), async (c) => {
+    const id = c.req.param('id');
+    if (!SHARE_ID_RE.test(id)) return sendError(c, 404, 'not_found', 'Share link not found.');
+    if ((c.req.header('content-type') ?? '').split(';')[0]!.trim().toLowerCase() !== 'application/octet-stream') {
+      return sendError(c, 415, 'unsupported_media_type', 'The PDF must be sent as application/octet-stream.');
+    }
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    const res: SharePdfResponse = { share: await putSharePdf({ db, storage }, getAuth(c).userId, id, bytes, now()) };
+    return c.json(res);
+  });
+  app.delete('/share/:id/pdf', rateLimitMiddleware(pdfLimiter, now, byUser('share-pdf')), async (c) => {
+    const id = c.req.param('id');
+    if (!SHARE_ID_RE.test(id) || !(await deleteSharePdf({ db, storage }, getAuth(c).userId, id, now()))) return sendError(c, 404, 'not_found', 'Share link not found.');
+    return c.json({ ok: true });
   });
 
   // The signed-in dentist's follows (registered before the `:id` routes).

@@ -58,6 +58,8 @@ export interface RestoreDeps {
    * always held. It is asked again inside the write, so a moment that turned wrong while the pictures were coming holds the case back.
    */
   mayReplaceOpen?: (caseId: string, kind: 'newer' | 'conflict') => boolean;
+  /** Change notes: a version the notice names that this device already holds is not downloaded again (see `RestoreHooks.skipKnownVersion`). */
+  skipKnownVersion?: () => boolean;
   /** Called right after an open case was replaced (before anything else is done), so the editor can load the new copy at once. */
   onReplacedOpen?: (caseId: string) => void;
   /**
@@ -286,9 +288,27 @@ export async function runTargetedRestore(deps: RestoreDeps, items: readonly Targ
   const out = emptyOutcome();
   if (items.length === 0 && !opts.library) return { ok: true, out };
 
+  // 0. Change notes: a version the notice names that this device already holds (the notes carried it here, stamped with the very same time) is not downloaded. Drive has shown it,
+  // so the mirror book forgets it (nothing is handed back to the upload). Every other case is read as always.
+  const known: [string, number][] = [];
+  const skip = new Set<string>();
+  if (deps.skipKnownVersion?.() === true) {
+    const here = await db.cases.bulkGet(items.map((i) => i.caseId));
+    items.forEach((item, i) => {
+      const local = here[i];
+      if (!item.file && local && local.updatedAt === item.at && item.at > 0) {
+        skip.add(item.caseId);
+        known.push([item.caseId, item.at]);
+      }
+    });
+    if (known.length) await confirmMirrors(db, known);
+    if (skip.size === items.length && !opts.library) return { ok: true, out };
+  }
+
   // 1. Read every case file first: nothing is written unless all of them can be read.
   const read: { item: TargetItem; file: CaseFileRead }[] = [];
   for (const item of items) {
+    if (skip.has(item.caseId)) continue;
     deps.check();
     let file = item.file;
     if (!file) {

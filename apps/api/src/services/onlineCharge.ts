@@ -10,7 +10,7 @@ import { getAppSettings } from './settings.js';
 import { getEntitlementDetail } from './entitlement.js';
 import { entitlementStillHolds } from './entitlementGuard.js';
 import { getCreditsSettings, getEngagementSettings, getPatientPageFree, getTeamCaseFree, getVideoFree } from './consoleSettings.js';
-import { canStartQueuedRenewal, chargeCaseStmts, chargePageStmts, chargeTeamStmts, chargeVideoCleanStmts, chargeVideoStmts, queuedStartDeferSql, type ChargeContext } from './quota.js';
+import { canStartQueuedRenewal, chargeCaseStmts, chargePageStmts, chargeShareStmts, chargeTeamStmts, chargeVideoCleanStmts, chargeVideoStmts, queuedStartDeferSql, type ChargeContext } from './quota.js';
 import { startQueuedNow, startRenewalAfterLastCase } from './queuedStart.js';
 import { noticePushStmt } from './pushNotify.js';
 import { emitPush } from './pushOutbox.js';
@@ -118,8 +118,9 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
   const isTeam = input.kind === 'team_case';
   const isVideo = input.kind === 'video';
   const isVideoClean = input.kind === 'video_clean';
-  const once = isPage || isTeam || isVideo || isVideoClean; // charged once per case, no cycles, no free window
-  const kind = isPage ? 'patient_page' : isTeam ? 'team_case' : isVideo ? 'video' : isVideoClean ? 'video_clean' : 'export';
+  const isShare = input.kind === 'share_extra' || input.kind === 'share_download';
+  const once = isPage || isTeam || isVideo || isVideoClean || isShare; // charged once per case (an extra link: once per its own id; a download: once per link), no cycles, no free window
+  const kind = isPage ? 'patient_page' : isTeam ? 'team_case' : isVideo ? 'video' : isVideoClean ? 'video_clean' : isShare ? input.kind! : 'export';
   // Only a patient page, a team case or a case video charge needs the owner's number of free first ones (its own row: no other charge pays a call for it).
   const free: ChargeContext['free'] | undefined = isPage
     ? { source: 'free_page', limit: await getPatientPageFree(db) }
@@ -179,7 +180,10 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
             : isVideoClean
               ? // no `free`: removing the line has no free first one
                 chargeVideoCleanStmts(db, userId, { caseUuid: input.caseRef, eventId }, { ent, credits, now, requireAllowance: true, startQueuedRenewal: startQueued })
-              : [
+              : isShare
+                ? // no `free`: an extra share link and a PDF download have no free first one
+                  chargeShareStmts(db, userId, input.kind as 'share_extra' | 'share_download', { caseUuid: input.caseRef, eventId }, { ent, credits, now, requireAllowance: true, startQueuedRenewal: startQueued })
+                : [
               ...chargeCaseStmts(db, userId, { caseUuid: input.caseRef, eventId, cycle, reason, at: now }, { ent, credits, now, requireAllowance: true, levels, startQueuedRenewal: startQueued }),
               ...(await referralRewardOnChargeStmts(db, userId, eventId, now, engagement)),
               // The weekly-goal and streak gifts this charge earned (nothing at all while the owner keeps them at 0).

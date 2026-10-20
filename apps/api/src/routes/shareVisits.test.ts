@@ -158,7 +158,7 @@ describe('POST /v1/public/share/:id/beacon', () => {
   });
 
   it('every place is stored as it is: signup (top bar), signup_end (end card), signup_nudge (slide-up bar), login and forward', async () => {
-    expect([...SHARE_CTAS]).toEqual(['signup', 'login', 'signup_end', 'signup_nudge', 'forward']);
+    expect([...SHARE_CTAS]).toEqual(['signup', 'login', 'signup_end', 'signup_nudge', 'forward', 'ask', 'download']);
     for (const cta of SHARE_CTAS) {
       const { ctx, shareId, visitor } = await visited();
       expect((await postBeacon(ctx, shareId, { visitor, seconds: 1, scroll: 1, cta })).status, cta).toBe(204);
@@ -281,7 +281,8 @@ describe('privacy of the visit funnel', () => {
     for (const needle of [ip, 'secret-agent', 'wa.me', visitor, shareId]) expect(headerDump, needle).not.toContain(needle);
 
     const [row] = await visitRows(ctx);
-    expect(Object.keys(row!).sort()).toEqual(['cta', 'id', 'last_seen_at', 'opened_at', 'owner_user_id', 'scroll_pct', 'seconds', 'share_id', 'signup_user_id', 'visitor']);
+    // besides the funnel's own columns: the kind of screen, Cloudflare's country / region / city (never an address) and two flags (asked, downloaded)
+    expect(Object.keys(row!).sort()).toEqual(['asked', 'city', 'country', 'cta', 'device', 'downloaded', 'id', 'last_seen_at', 'opened_at', 'owner_user_id', 'region', 'scroll_pct', 'seconds', 'share_id', 'signup_user_id', 'visitor']);
     const dump = JSON.stringify(row);
     for (const needle of [ip, 'secret-agent', 'wa.me', '@', 'example.com']) expect(dump, needle).not.toContain(needle);
     ctx.close();

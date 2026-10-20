@@ -154,7 +154,7 @@ function Row({ point: p, siblings, numbering, badge, say, typed, slot, onAdd }: 
           {clash && <p role="alert" className="mt-1 text-[12.5px] text-danger">{t('cycle.list.exists')}</p>}
         </div>
       ) : (
-        <DiagnosisMain badge={badge} name={name} nameId={nameId} isProblem={isProblem} {...(isProblem ? { lead: <ProblemDot k={p.key} order={order} className="me-2" /> } : {})} {...(urgent ? { srUrgent: t('cycle.list.urgentOn') } : {})} />
+        <DiagnosisMain badge={badge} name={name} nameId={nameId} isProblem={isProblem} {...(isProblem ? { lead: <ProblemDot k={p.key} order={order} name={name} className="me-2" /> } : {})} {...(urgent ? { srUrgent: t('cycle.list.urgentOn') } : {})} />
       )}
       <PointCameraButton point={p} onOpen={onAdd} className="ms-auto" />
       <KeyStar slot={slot} text={p.text} large />

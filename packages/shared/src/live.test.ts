@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DRIVE_BEAT_MAX_CASES, LIVE_MIRROR_MAX_BOX_CHARS, LIVE_MIRROR_MAX_CHUNKS, LIVE_MIRROR_MAX_FRAME_CHARS, LIVE_PING_EVERY_MS, LIVE_TICKET_TTL_S, caseSignalSchema, driveBeatBodySchema, liveCaseSignalSchema, liveClientMessageSchema, liveMessageSchema, liveMirrorSchema, liveNudgeSchema, liveTicketResponseSchema } from './live.js';
+import { DRIVE_BEAT_MAX_CASES, LIVE_MIRROR_BURST, LIVE_MIRROR_PER_MINUTE, LIVE_NOTES_BURST, LIVE_NOTES_MAX_BOX_CHARS, LIVE_NOTES_PER_MINUTE, liveNotesSchema, LIVE_MIRROR_MAX_BOX_CHARS, LIVE_MIRROR_MAX_CHUNKS, LIVE_MIRROR_MAX_FRAME_CHARS, LIVE_PING_EVERY_MS, LIVE_TICKET_TTL_S, caseSignalSchema, driveBeatBodySchema, liveCaseSignalSchema, liveClientMessageSchema, liveMessageSchema, liveMirrorSchema, liveNudgeSchema, liveTicketResponseSchema } from './live.js';
 import { PULSE_PART_NAMES } from './pulse.js';
 
 describe('live line contract', () => {
@@ -118,5 +118,35 @@ describe('the instant mirror message', () => {
   it('identify is unchanged and an unknown client message type is refused by the schema (the server ignores it, see the object)', () => {
     expect(liveClientMessageSchema.safeParse({ type: 'identify', deviceId: 'abc' }).success).toBe(true);
     expect(liveClientMessageSchema.safeParse({ type: 'future' }).success).toBe(false);
+  });
+});
+
+describe('the change-notes message', () => {
+  const code = '3b1f2c4e-5d6a-4b7c-8d9e-0f1a2b3c4d5e';
+  const ok = { type: 'notes', box: 'QUJD-_xyz0123', code, from: 'abcdef123456', first: 7, last: 9 };
+
+  it('has room for its biggest box in one frame, and limits of its own', () => {
+    expect(JSON.stringify({ ...ok, box: 'A'.repeat(LIVE_NOTES_MAX_BOX_CHARS) }).length).toBeLessThan(LIVE_MIRROR_MAX_FRAME_CHARS);
+    expect(LIVE_NOTES_PER_MINUTE).toBeGreaterThan(LIVE_MIRROR_PER_MINUTE);
+    expect(LIVE_NOTES_BURST).toBeGreaterThan(LIVE_MIRROR_BURST);
+  });
+
+  it('a device may send it; it is strict, so nothing else can ride along', () => {
+    expect(liveClientMessageSchema.safeParse(ok).success).toBe(true);
+    expect(liveNotesSchema.safeParse(ok).success).toBe(true);
+    expect(liveNotesSchema.safeParse({ ...ok, first: 9, last: 9 }).success).toBe(true);
+    for (const bad of [{ patient: 'Mona' }, { code: 'case-1' }, { box: '' }, { box: 'has space' }, { box: 'A'.repeat(LIVE_NOTES_MAX_BOX_CHARS + 1) }, { from: 'has space' }, { first: 0 }, { first: 10, last: 9 }, { first: 1.5 }, { last: -1 }]) {
+      expect(liveNotesSchema.safeParse({ ...ok, ...bad }).success, JSON.stringify(bad)).toBe(false);
+    }
+    expect(liveNotesSchema.safeParse({ ...ok, first: undefined }).success).toBe(false);
+  });
+
+  it('a device receives it (a newer server may add fields), and the hello may say the server relays it', () => {
+    expect(liveMessageSchema.safeParse(ok).success).toBe(true);
+    expect(liveMessageSchema.safeParse({ ...ok, future: 1 }).success).toBe(true);
+    expect(liveMessageSchema.safeParse({ ...ok, first: 5, last: 2 }).success).toBe(false);
+    expect(liveMessageSchema.safeParse({ type: 'hello', at: 1, everyMs: 300_000, mirror: true, notes: true }).success).toBe(true);
+    expect(liveMessageSchema.safeParse({ type: 'hello', at: 1, everyMs: 300_000, mirror: true }).success).toBe(true); // (an older server)
+    expect(liveMessageSchema.safeParse({ type: 'hello', at: 1, everyMs: 300_000, notes: 'yes' }).success).toBe(false);
   });
 });

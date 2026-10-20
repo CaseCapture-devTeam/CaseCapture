@@ -28,6 +28,8 @@ export async function seedLegacyTestCatalog(handle: Pick<DbHandle, 'db'>): Promi
   await handle.db.delete(plans).where(inArray(plans.code, ['basic', 'pro', 'monthly']));
   // The old tests were written for a 3-case trial; the real default is now 1 (tests with `simpleCatalogue: true` see the real default).
   await handle.db.update(appSettings).set({ value: 3 }).where(eq(appSettings.key, 'trial_cases'));
+  // The older share tests make up to five links for one dentist who has no plan: the free trial and the wallet hold five here (the real defaults are 2 and 3, pinned in shareRevenue.test.ts with the Egypt catalogue).
+  for (const key of ['share_links_trial', 'share_links_wallet']) await handle.db.insert(appSettings).values({ key, value: 5 }).onConflictDoUpdate({ target: appSettings.key, set: { value: 5 } });
   await handle.db.insert(appSettings).values({ key: 'credits', value: LEGACY_CREDITS }).onConflictDoNothing({ target: appSettings.key });
   await handle.db
     .insert(plans)

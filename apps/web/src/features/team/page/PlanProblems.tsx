@@ -6,7 +6,8 @@ import { keepRowSteady, planTeeth } from '@/features/cases/cycle/askPlan';
 import { FindingsFold } from '@/features/cases/cycle/FindingsFold';
 import { OtherProblems } from '@/features/cases/cycle/OtherProblems';
 import { ProblemRows, type RowWaiting } from '@/features/cases/cycle/ProblemRows';
-import { problemOrder } from '@/features/cases/cycle/stepLinks';
+import { DotsNote } from '@/features/cases/cycle/DotsNote';
+import { dotOrder, stepProblems } from '@/features/cases/cycle/stepLinks';
 import { problemWords } from '@/features/cases/cycle/problemWords';
 import { showsPlanChart } from '@/features/cases/editor/PlanChartCard';
 import { askPlanChart, dropPlanChartAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
@@ -85,12 +86,12 @@ export function PlanProblems({ data, team }: { data: PageData; team?: ChartsCtx 
         }
       : {};
   const { rows, planned, toPlan } = data.cycle.coverage;
+  const order = useMemo(() => dotOrder(rows, stepProblems(data.chainBody, data.view.journey, rows)), [rows, data.chainBody, data.view.journey]);
   if (rows.length === 0) return null;
   const linked = rows.filter((r) => r.kind === 'problem' && r.status);
   const other = rows.filter((r) => r.kind === 'problem' && !r.status);
   const findings = rows.filter((r) => r.kind === 'finding');
   const total = planned + toPlan;
-  const order = problemOrder(rows);
 
   const pct = total > 0 ? Math.round((planned / total) * 100) : 0;
   const coverageWords = t('cycle.coverage', { done: planned, total });
@@ -117,6 +118,7 @@ export function PlanProblems({ data, team }: { data: PageData; team?: ChartsCtx 
             </h3>
             <p className="mt-0.5 text-[13px] text-ink-3">{t('cycle.problemsHint')}</p>
           </div>
+          <DotsNote show={order.size > 0} />
           <ProblemRows rows={linked} words={words} waitingOf={waitingOf} say={data.sayDerived} order={order} {...buttons} />
         </Card>
       )}

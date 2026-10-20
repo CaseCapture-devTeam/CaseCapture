@@ -39,6 +39,7 @@ import {
   type StepPhotoRole,
 } from '../journey';
 import { setCaseStatus } from '../status';
+import { carryStepRenameOnDraft } from '../stepRename';
 import { toothJourney } from '../toothJourney';
 import type { Specialty } from '@/features/specialties/catalog';
 import type { Lang } from '@/features/specialties/widgets/schema';
@@ -123,7 +124,11 @@ export function setStageChips(stageId: string, next: Tag[]): void {
       // Nothing is ever typed into a stage that is not shown: writing steps into a removed phase brings it back.
       if (next.length) j = restoreSlots(j, [stageId.slice(2)]);
     }
-    if (rename) j = carryRename(j, stageId, rename.from, rename.to);
+    if (rename) {
+      j = carryRename(j, stageId, rename.from, rename.to);
+      // the treatments of the problems (and the chart's memory of the step) follow the new words: a link never breaks on a rename
+      carryStepRenameOnDraft(d, stageId, rename.from, rename.to);
+    }
     writeJourney(d, pruneMarks({ steps: d.steps, specialty: d.specialty, journey: j }, sp));
   });
 }

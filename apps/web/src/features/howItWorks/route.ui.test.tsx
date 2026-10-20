@@ -103,13 +103,13 @@ describe('the /how-it-works route', () => {
     expect(h.querySelector('[aria-current="step"]')!.getAttribute('data-segment')).toBe('4');
   });
 
-  it('works signed out with the deep link to the first added scene (?scene=10): it opens inside its part (Part 2, eight scenes without Team cases)', () => {
+  it('works signed out with the deep link to the first added scene (?scene=10): it opens inside its part (Part 2, nine scenes without Team cases)', () => {
     const h = mountApp('/how-it-works?scene=10');
     expect(h.querySelector('[aria-current="step"]')!.getAttribute('data-segment')).toBe('10');
     expect(h.querySelector('h2')!.textContent).toBe('Share a link, not a file');
-    expect(h.querySelectorAll('[data-segment]')).toHaveLength(8);
+    expect(h.querySelectorAll('[data-segment]')).toHaveLength(9);
     expect(h.querySelector('[data-part="2"]')!.getAttribute('aria-pressed')).toBe('true');
-    expect(h.querySelector('[data-testid="story-counter"]')!.textContent).toBe('7 / 8');
+    expect(h.querySelector('[data-testid="story-counter"]')!.textContent).toBe('8 / 9');
   });
 
   it('works signed out with ?part=3 and shows the three part cards', () => {

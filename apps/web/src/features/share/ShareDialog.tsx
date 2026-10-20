@@ -1,8 +1,7 @@
-import { dateText } from '@/lib/dates';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Clock, LoaderCircle, ShieldAlert, TriangleAlert, Trash2 } from 'lucide-react';
-import { SHARE_MAX_ACTIVE, SHARE_MAX_BYTES, type ShareDto } from '@casecapture/shared';
+import { Clock, LoaderCircle, ShieldAlert, TriangleAlert } from 'lucide-react';
+import { SHARE_MAX_BYTES, shareSlugFrom, type ShareDto } from '@casecapture/shared';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { db } from '@/storage/db';
@@ -20,7 +19,13 @@ import { buildShareHtml, type ShareBuildOptions, type ShareScope } from './build
 import { encryptHtml, generateKey, hasWebCrypto } from './crypto';
 import { beginBusy } from '@/app/busy';
 import { PicturesUnreadableError, assertAllReadable } from '@/features/photos/health/guard';
-import { ShareCreateError, createShare, listShares, revokeShare } from './api';
+import { ShareCreateError, createShare, listShares, putShareOptions, putSharePdf, registerShareExtra, revokeShare } from './api';
+import { isApiError } from '@/features/auth/api';
+import { ExtraSheet, FullBox, LimitMeter, limitsFrom, type LimitRowData, type ShareLimits } from './ShareLimitUi';
+import { DEFAULT_OPTIONS, ShareOptionsPanel, passwordOk, useHandle, type LinkOptions } from './ShareOptionsPanel';
+import { chargeShareDownload, chargeShareExtra, newExtraId } from './credits';
+import { wrapKeyWithPassword } from './pwLock';
+import { buildLockedSharePdf } from './pdf';
 import { allLocalShares, forgetShare, rememberShare, type ShareLocal } from './store';
 import { caseAndBox, syncCaseLinks, type CaseLink } from './known';
 import { AppLinkSection } from '@/features/team/link/AppLinkSection';
@@ -29,7 +34,7 @@ import { useWhileOpen } from '@/lib/useWhileOpen';
 import { ShareLockedCard } from './ShareLockedCard';
 import { ensureShareCharged, useShareCost } from './charge';
 import { ShareCostLine } from './ShareCostLine';
-import { shareBuildExtras } from './buildExtras';
+import { isProPlan, refreshAskAvailable, shareBuildExtras } from './buildExtras';
 import { shareIsStale, updateSharedCopy } from './update';
 import { caseSignature } from './signature';
 import { commitShareAuto } from '@/features/pages/commit';
@@ -38,17 +43,13 @@ import { useUpdateMessage } from './ShareUpdateBar';
 /** The encrypted page is this much larger than the page itself: "CCS1" (4) + iv (12) + tag (16). */
 const ENCRYPTION_OVERHEAD = 32;
 
-type Step = 'photos' | 'building' | 'encrypting' | 'charging' | 'uploading';
+type Step = 'photos' | 'building' | 'encrypting' | 'charging' | 'uploading' | 'options' | 'pdf';
 type Phase = { kind: 'form' } | { kind: 'busy'; step: Step; progress?: string } | { kind: 'done'; share: ShareLocal; dto: ShareDto; saved: boolean };
 type Problem = { kind: 'too_large'; size?: number } | { kind: 'limit_active' } | { kind: 'limit_daily' } | { kind: 'crypto' } | { kind: 'consent' } | { kind: 'photos'; message: string } | { kind: 'failed' }
   /** The case's first link could not be paid for (nothing was charged, nothing was uploaded): no connection, a server problem, or nothing left to pay with. */
   | { kind: 'charge_offline' } | { kind: 'charge_error' } | { kind: 'blocked'; reason: BlockReason };
 type Preview = { status: 'building' } | { status: 'ready'; bytes: number; hasFacePhotos: boolean } | { status: 'error' };
-interface LimitRow {
-  dto: ShareDto;
-  local: ShareLocal | null;
-  label: string;
-}
+type LimitRow = LimitRowData;
 
 class Cancelled extends Error {}
 
@@ -76,7 +77,7 @@ function CheckRow({ checked, onChange, children, testId }: { checked: boolean; o
  * one unless "Keep the old link too" is ticked.
  */
 export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boolean; onOpenChange: (open: boolean) => void; c: CaseRecord; sp: Specialty; photos: PhotoRecord[] }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const online = useSession((s) => s.online);
   const status = useShareStatus();
   const lang: 'en' | 'ar' = c.output?.lang === 'ar' ? 'ar' : 'en';
@@ -92,9 +93,19 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   const [links, setLinks] = useState<CaseLink[]>([]);
   const [linksLoading, setLinksLoading] = useState(true);
   const [limitRows, setLimitRows] = useState<LimitRow[] | null>(null);
+  const [limits, setLimits] = useState<ShareLimits | null>(null);
+  const [options, setOptions] = useState<LinkOptions>(DEFAULT_OPTIONS);
+  const [extraSheet, setExtraSheet] = useState<{ renew: LimitRow | null } | null>(null);
+  const [extraBusy, setExtraBusy] = useState(false);
+  const [extraError, setExtraError] = useState<string | null>(null);
+  const [renewing, setRenewing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [updating, setUpdating] = useState<string | null>(null);
   const updateMessage = useUpdateMessage();
+
+  // What the dentist pays for decides what the dialog offers: the server's list says (before it answers, the licence card's plan stands in).
+  const pro = limits ? limits.pro : isProPlan();
+  const { handle: ownHandle, set: setOwnHandle } = useHandle(pro, open);
 
   const alive = useRef(true);
   const gen = useRef(0);
@@ -179,8 +190,13 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
     setPreviews({});
     setLinks([]);
     setLimitRows(null);
+    setLimits(null);
+    setOptions(DEFAULT_OPTIONS);
+    setExtraSheet(null);
+    setExtraError(null);
     setLinksLoading(true);
     void refresh();
+    if (useSession.getState().online) void loadLimits();
     startPreview('highlights');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, c.id]);
@@ -192,7 +208,9 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   // What the first link of a never-charged case uses (nothing for a charged case). A used-up free trial is a local stop; a used-up plan still asks the server.
   const cost = useShareCost(c);
   // A link of this case that is waiting on another device must be shown BEFORE a new one can be made, so nothing is offered while the case is being looked up.
-  const canCreate = online && !busy && !linksLoading && (!showConsent || consent) && !(cost.kind === 'blocked' && cost.reason === 'trial_exhausted');
+  // The places are used up when the links that stay (the case's own link is replaced by a new one unless the old one is kept) fill what the plan and the paid extras hold.
+  const full = !!limits && limits.active - (keepOld ? 0 : links.length) >= limits.max;
+  const canCreate = online && !busy && !linksLoading && !full && (!showConsent || consent) && passwordOk(options) && !(cost.kind === 'blocked' && cost.reason === 'trial_exhausted');
 
   const handleOpenChange = (o: boolean) => {
     // Closing while the page is being made stops it; once the upload has started it cannot be taken back (see `create`).
@@ -207,8 +225,11 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
     startPreview(s);
   };
 
-  const loadLimitRows = async () => {
-    await refresh();
+  /**
+   * What the dentist can hold (the plan, the paid extras, how many links are alive) and the rows of those links for the "full" box. Names come from the cases this device knows (the link's case id on the server
+   * names a case by its anonymous sync id, so a link made on another device still shows the case's name here when the case is on this device). Quiet when the server cannot be asked.
+   */
+  const loadLimits = async () => {
     let list: Awaited<ReturnType<typeof listShares>>;
     try {
       list = await listShares();
@@ -216,12 +237,18 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       return;
     }
     if (!alive.current) return;
+    setLimits(limitsFrom(list));
     const locals = await allLocalShares(); // never throws
     const byId = new Map(locals.map((l) => [l.shareId, l]));
     const names = new Map<string, string>();
+    const bySync = new Map<string, string>();
     try {
-      const cases = await db.cases.bulkGet([...new Set(locals.map((l) => l.caseId))]);
-      for (const k of cases) if (k) names.set(k.id, k.patient.name || k.casetype || '');
+      const cases = await db.cases.toArray();
+      for (const k of cases) {
+        const label = k.patient.name || k.casetype || '';
+        names.set(k.id, label);
+        if (k.syncId) bySync.set(k.syncId.toLowerCase(), label);
+      }
     } catch {
       /* the names are only a help */
     }
@@ -229,7 +256,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
     setLimitRows(
       list.shares.map((dto) => {
         const local = byId.get(dto.id) ?? null;
-        return { dto, local, label: local ? names.get(local.caseId) ?? '' : '' };
+        return { dto, local, label: (local ? names.get(local.caseId) : undefined) ?? (dto.caseRef ? bySync.get(dto.caseRef.toLowerCase()) : undefined) ?? '' };
       }),
     );
   };
@@ -239,7 +266,6 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
     const mine = { cancelled: false };
     run.current = mine;
     setProblem(null);
-    setLimitRows(null);
     const guard = () => {
       if (mine.cancelled || !alive.current) throw new Cancelled();
     };
@@ -265,6 +291,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       // A stuck picture reader makes the build hang or fail with nothing to show: say so before anything is built, charged or uploaded.
       await assertAllReadable(fresh);
       guard();
+      await refreshAskAvailable(); // a Pro page offers "Ask Dr ..." only when this device can open the questions
       setPhase({ kind: 'busy', step: 'building' });
       const builtAt = Date.now();
       const built = await buildShareHtml(c, sp, fresh, { hidePatient: !showPatient, scope, ...extras() });
@@ -319,20 +346,63 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
         saved = false;
       }
       void trackFeature('share_link', c.specialty);
+
+      // The choices of the link that are not part of the page itself, made once the link exists: a Pro link's readable name, its "no expiry" and its password; the viewer's PDF. The link is made either way:
+      // a choice that could not be saved is said in a toast and can be tried again from the card.
+      let finalDto = dto;
+      let finalShare = share;
+      if (!mine.cancelled && alive.current && pro && (options.noExpiry || (options.password && options.pw) || ownHandle)) {
+        setPhase({ kind: 'busy', step: 'options' });
+        try {
+          const wrapped = options.password && options.pw ? await wrapKeyWithPassword(keyB64, options.pw) : null;
+          const base = ownHandle ? shareSlugFrom(c.casetype || sp.name) || 'case' : null;
+          for (let n = 1; n <= 6; n++) {
+            const slug = base ? (n === 1 ? base : `${base}-${n}`) : undefined;
+            try {
+              finalDto = await putShareOptions(dto.id, { ...(options.noExpiry ? { noExpiry: true } : {}), ...(wrapped ? { pwBox: wrapped } : {}), ...(slug ? { slug } : {}) });
+              break;
+            } catch (e) {
+              if (!(isApiError(e) && e.code === 'share_slug_taken' && n < 6)) throw e;
+            }
+          }
+          if (wrapped) {
+            finalShare = { ...finalShare, pw: true };
+            await rememberShare(finalShare).catch(() => undefined);
+          }
+        } catch {
+          if (alive.current) toast(t('share.income.options.failedSome'), { tone: 'error' });
+        }
+      }
+      if (!mine.cancelled && alive.current && options.download) {
+        setPhase({ kind: 'busy', step: 'pdf' });
+        try {
+          // Pro: included. Anyone else pays one credit for this link first (once per link, on every device).
+          const credit = pro ? ({ ok: true } as const) : await chargeShareDownload(dto.id);
+          if (!credit.ok) toast(credit.why === 'no_allowance' ? t('share.income.options.downloadNoCredit') : t('share.income.options.downloadFailed'), { tone: 'error' });
+          else {
+            const pdf = await buildLockedSharePdf(c, sp, fresh, { hidePatient: !showPatient, scope, keyB64, lang, extras: extras() });
+            if (pdf === 'too_large') toast(t('share.income.options.downloadTooLarge'), { tone: 'error' });
+            else finalDto = await putSharePdf(dto.id, pdf);
+          }
+        } catch {
+          if (alive.current) toast(t('share.income.options.downloadFailed'), { tone: 'error' });
+        }
+      }
+      void loadLimits();
       if (mine.cancelled || !alive.current) {
         // The dentist closed the dialog while the bytes were already on their way: the link exists and its key is kept.
         toast(t('share.cancelledLate'));
         return;
       }
-      setPhase({ kind: 'done', share, dto, saved });
-      setLinks([{ id: dto.id, local: share, dto }, ...(keepOld ? links : [])]);
+      setPhase({ kind: 'done', share: finalShare, dto: finalDto, saved });
+      setLinks([{ id: dto.id, local: finalShare, dto: finalDto }, ...(keepOld ? links : [])]);
     } catch (e) {
       if (e instanceof Cancelled) return;
       if (e instanceof PicturesUnreadableError) return back({ kind: 'photos', message: t('photoHealth.shareBlocked') });
       if (e instanceof ShareCreateError) {
         if (e.reason === 'limit_active') {
           back({ kind: 'limit_active' });
-          void loadLimitRows();
+          void loadLimits();
         } else back(e.reason === 'limit_daily' ? { kind: 'limit_daily' } : { kind: 'too_large' });
         return;
       }
@@ -391,11 +461,38 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   const removeFromLimit = async (row: LimitRow) => {
     if (!(await removeLink(row.dto.id, row.local?.caseId ?? null)) || !alive.current) return;
     await refresh();
-    const list = await listShares().catch(() => null);
-    if (list && list.active < list.max) {
+    setProblem((p) => (p?.kind === 'limit_active' ? null : p));
+    await loadLimits();
+  };
+
+  /** "One more link" (or its renewal): charge one credit, then register the extra. The same reference is used until it is registered, so a retry never charges twice. */
+  const extraRef = useRef<string | null>(null);
+  const buyExtra = async (renew: LimitRow | null) => {
+    setExtraBusy(true);
+    setExtraError(null);
+    try {
+      const id = (extraRef.current ??= newExtraId());
+      const paid = await chargeShareExtra(id);
+      if (!paid.ok) {
+        extraRef.current = paid.why === 'no_allowance' ? null : extraRef.current;
+        setExtraError(paid.why === 'no_allowance' ? t('share.income.noCredit') : paid.why === 'offline' ? t('share.income.extraOffline') : t('share.income.extraFailed'));
+        return;
+      }
+      await registerShareExtra(id, renew?.dto.id);
+      extraRef.current = null;
+      if (!alive.current) return;
+      setExtraSheet(null);
+      toast(t(renew ? 'share.income.extraRenewed' : 'share.income.extraBought'), { tone: 'ok' });
       setProblem(null);
-      setLimitRows(null);
-    } else await loadLimitRows();
+      await Promise.all([loadLimits(), refresh()]);
+    } catch {
+      if (alive.current) setExtraError(t('share.income.extraFailed'));
+    } finally {
+      if (alive.current) {
+        setExtraBusy(false);
+        setRenewing(null);
+      }
+    }
   };
 
   /* ------------------------------ pieces ------------------------------ */
@@ -408,7 +505,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
         <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
         <span>
           {problem.kind === 'too_large' && (problem.size ? t('share.error.tooLarge', { size: plainSize(problem.size), max: plainSize(SHARE_MAX_BYTES) }) : t('share.error.tooLargeServer'))}
-          {problem.kind === 'limit_active' && t('share.error.limitActive', { count: SHARE_MAX_ACTIVE })}
+          {problem.kind === 'limit_active' && t('share.error.limitActive', { count: limits?.max ?? limits?.active ?? 0 })}
           {problem.kind === 'limit_daily' && t('share.error.limitDaily')}
           {problem.kind === 'crypto' && t('share.error.crypto')}
           {problem.kind === 'consent' && t('share.error.consent')}
@@ -431,29 +528,6 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
             {t('share.error.retry')}
           </Button>
         </div>
-      )}
-      {problem.kind === 'limit_active' && (
-        <ul className="flex flex-col divide-y divide-line rounded-lg bg-surface" data-testid="share-limit-list">
-          {(limitRows ?? []).map((row) => (
-            <li key={row.dto.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" data-share-id={row.dto.id}>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[13.5px] font-semibold text-ink" dir="auto">
-                  {row.local ? row.label || t('share.status.made', { date: dateText(row.dto.createdAt, undefined, { day: 'numeric', month: 'short' }) }) : t('share.otherDevice')}
-                </div>
-                <div className="text-[12px] text-ink-3">{status(row.local, row.dto)}</div>
-              </div>
-              <Button size="sm" variant="ghost" className="text-danger hover:text-danger" icon={<Trash2 className="size-4" aria-hidden />} loading={removing === row.dto.id} onClick={() => void removeFromLimit(row)}>
-                {t('share.link.remove')}
-              </Button>
-            </li>
-          ))}
-          {limitRows === null && (
-            <li className="flex items-center gap-2 px-3 py-2 text-[13px] text-ink-3" role="status">
-              <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
-              {t('share.checking')}
-            </li>
-          )}
-        </ul>
       )}
     </div>
   );
@@ -504,7 +578,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
             {t('share.link.notSaved')}
           </p>
         )}
-        <ShareLinkCard share={phase.share} dto={phase.dto} lang={lang} specialty={c.specialty} removing={removing === phase.share.shareId} onRemove={() => void removeOfThisCase({ id: phase.share.shareId, local: phase.share, dto: phase.dto })} />
+        <ShareLinkCard share={phase.share} dto={phase.dto} lang={lang} specialty={c.specialty} pro={pro} onDtoChange={(d) => setPhase((p) => (p.kind === 'done' ? { ...p, dto: d } : p))} removing={removing === phase.share.shareId} onRemove={() => void removeOfThisCase({ id: phase.share.shareId, local: phase.share, dto: phase.dto })} />
         <p className="flex items-start gap-2 text-[12.5px] leading-snug text-ink-3">
           <Clock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           {t('share.lifetime')}
@@ -527,7 +601,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
             <section className="flex flex-col gap-2.5" aria-label={t('share.existingTitle')} data-testid="share-existing">
               {links.map((l) =>
                 l.local ? (
-                  <ShareLinkCard key={l.id} share={l.local} dto={l.dto} lang={lang} specialty={c.specialty} title={t('share.existingTitle')} removing={removing === l.id} onRemove={() => void removeOfThisCase(l)} update={online ? { stale: shareIsStale(c, l.local), busy: updating === l.id, onUpdate: () => void updateCopy(l), auto: { on: c.shareAuto !== false, onChange: (on) => void commitShareAuto(c.id, on) } } : undefined} />
+                  <ShareLinkCard key={l.id} share={l.local} dto={l.dto} lang={lang} specialty={c.specialty} title={t('share.existingTitle')} pro={pro} insights onDtoChange={(d) => setLinks((all) => all.map((x) => (x.id === l.id ? { ...x, dto: d } : x)))} onRenewExtra={() => setExtraSheet({ renew: { dto: l.dto!, local: l.local, label: '' } })} renewing={renewing === l.id} removing={removing === l.id} onRemove={() => void removeOfThisCase(l)} update={online ? { stale: shareIsStale(c, l.local), busy: updating === l.id, onUpdate: () => void updateCopy(l), auto: { on: c.shareAuto !== false, onChange: (on) => void commitShareAuto(c.id, on) } } : undefined} />
                 ) : l.dto ? (
                   <ShareLockedCard key={l.id} dto={l.dto} removing={removing === l.id} onRemove={() => void removeOfThisCase(l)} onUnlocked={() => void refresh()} />
                 ) : null,
@@ -538,6 +612,28 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
               </CheckRow>
             </section>
           )
+        )}
+
+        {limits && !full && <LimitMeter limits={limits} />}
+        {limits && full && (
+          <FullBox
+            limits={limits}
+            rows={limitRows}
+            lang={i18n.language}
+            status={(row) => status(row.local, row.dto)}
+            rowName={(row) => (row.label || (row.local ? t('share.status.made', { date: new Date(row.dto.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) }) : t('share.otherDevice')))}
+            removing={removing}
+            renewing={renewing}
+            onRemove={(row) => void removeFromLimit(row)}
+            onExtra={() => {
+              setExtraError(null);
+              setExtraSheet({ renew: null });
+            }}
+            onRenew={(row) => {
+              setExtraError(null);
+              setExtraSheet({ renew: row });
+            }}
+          />
         )}
 
         <fieldset className="min-w-0" disabled={busy}>
@@ -552,6 +648,8 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
           <Switch checked={showPatient} onChange={setShowPatient} label={t('share.showPatient')} disabled={busy} />
           <p className="ms-[52px] text-[12.5px] leading-snug text-ink-3">{t('share.showPatientHint')}</p>
         </div>
+
+        <ShareOptionsPanel value={options} onChange={setOptions} pro={pro} disabled={busy} hasHandle={ownHandle === undefined ? undefined : ownHandle !== null} onHandle={setOwnHandle} />
 
         {showConsent && (
           <div className="rounded-xl border border-warn/30 bg-warn-soft p-3" data-testid="share-consent">
@@ -613,6 +711,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       {body}
       {/* The editable link for another company's system, at the bottom (only where team cases are switched on). */}
       <AppLinkSection c={c} />
+      <ExtraSheet open={!!extraSheet} onOpenChange={(o) => !o && !extraBusy && setExtraSheet(null)} renew={!!extraSheet?.renew} busy={extraBusy} error={extraError} onConfirm={() => void buyExtra(extraSheet?.renew ?? null)} />
     </Dialog>
   );
 }

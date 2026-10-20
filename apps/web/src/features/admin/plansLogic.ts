@@ -23,6 +23,8 @@ export interface PlanForm {
   templates: boolean;
   prioritySupport: boolean;
   maxDevices: string;
+  /** Live share links at once on this plan (text the person typed; blank = the default for the plan: Basic 5, Pro 15). */
+  shareLinks: string;
   popular: boolean;
 }
 
@@ -45,6 +47,7 @@ export const emptyPlanForm = (): PlanForm => ({
   templates: false,
   prioritySupport: false,
   maxDevices: '2',
+  shareLinks: '',
   popular: false,
 });
 
@@ -69,6 +72,7 @@ export function planToForm(p: AdminPlanDto): PlanForm {
     templates: p.features.templates,
     prioritySupport: p.features.prioritySupport,
     maxDevices: String(p.features.maxDevices),
+    shareLinks: typeof p.features.shareLinks === 'number' ? String(p.features.shareLinks) : '',
     popular: p.badge === 'popular',
   };
 }
@@ -103,6 +107,7 @@ export function planFormToInput(f: PlanForm): PlanCreateInput {
       templates: f.templates,
       maxDevices: num(f.maxDevices),
       prioritySupport: f.prioritySupport,
+      ...(f.shareLinks.trim() ? { shareLinks: num(f.shareLinks) } : {}),
     },
     badge: f.popular ? 'popular' : null,
   };

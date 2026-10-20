@@ -9,6 +9,7 @@ import { startDrive, stopDrive } from '@/features/drive/lifecycle';
 import { startPrefs, stopPrefs } from '@/features/prefs/sync';
 import { startTimeZoneReport, stopTimeZoneReport } from '@/features/prefs/timeZone';
 import { startLive, stopLive } from '@/features/live/line';
+import { startNotes, stopNotes } from '@/features/syncnotes/appRuntime';
 import { startPulse, stopPulse } from '@/features/pulse/start';
 import { startPush, stopPush } from '@/features/push/start';
 import { startDeviceCheck, stopDeviceCheck } from '@/features/deviceCheck/store';
@@ -23,6 +24,7 @@ import { resetOverlayStores } from './signOutReset';
 import { startContentRefresh, stopContentRefresh } from '@/features/content/store';
 import { kvGet, kvSet } from '@/storage/db';
 import { doctorToSeed } from '@/lib/text';
+import { useAnswers } from '@/features/patientPage/retention/answers';
 
 /** Stops following the other tabs of this browser (see followTabs.ts). */
 let stopCrossTab: (() => void) | null = null;
@@ -52,6 +54,8 @@ export function loadUserState() {
     // Automatic backup to the dentist's own Google Drive (only runs when it is available and connected). FIRST of everything that starts here: on a slow tablet
     // the first pass is the one that matters, so picture health and the thumbnail filler wait for it (or 20 seconds): a calm start (see calmStart.ts).
     startDrive(userId);
+    // Change notes (the fast lane of sync): small locked notes between the dentist's own devices, with catch-up segments in the dentist's own Drive. Does nothing when the owner's switch or this device's switch is off.
+    startNotes(userId);
     const calm = afterFirstDrivePass();
     // Background sync of anonymous usage (one engine per signed-in dentist).
     startSync(userId);
@@ -101,6 +105,7 @@ export function resetUserState() {
   resetOverlayStores();
   stopSync();
   stopLive();
+  stopNotes();
   stopPulse();
   stopPush();
   stopDeviceCheck();
@@ -122,4 +127,6 @@ export function resetUserState() {
   useSpecialties.setState({ custom: [] });
   useLearning.setState({ ready: false, items: new Map(), pairs: new Map() });
   useToothOptions.getState().clear();
+  // What patients told this dentist (opened on this device, with first names): it belongs to the account that is leaving.
+  useAnswers.getState().reset();
 }

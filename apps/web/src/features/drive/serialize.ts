@@ -10,6 +10,7 @@ import { parsePatientPage, parsePatientPageCharge } from '@/features/patientPage
 import { parseCaseTeam, parseCaseTeamCharge } from '@/features/team/model';
 import { parseCaseVideoCharge, parseCaseVideoStudio } from '@/features/caseVideo/model';
 import { TINY_KEYS } from '@/features/photos/tiny';
+import { cleanPlaceFields, parseVisits } from '@/features/photos/phase/phases';
 
 /**
  * What is written to the backup, as plain JSON. The case file holds the whole case AND the details (never the pictures) of its
@@ -116,6 +117,12 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
     if (pointKinds && Object.keys(pointKinds.k).length) c.pointKinds = pointKinds;
     else delete c.pointKinds;
   }
+  // The visits of the photo phases (start, during, final) are optional too: a damaged entry is dropped, the rest kept.
+  if ('visits' in c) {
+    const visits = parseVisits(c.visits);
+    if (visits) c.visits = visits;
+    else delete c.visits;
+  }
   // The treatments chosen for problems that are not tied to a tooth are optional too (a damaged entry is dropped, the rest kept).
   if ('problemPlans' in c) {
     const problemPlans = parseProblemPlans(c.problemPlans);
@@ -173,6 +180,8 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
     ids.add(p.id);
     // The device-only display copy of a thumbnail never comes in from a file (it would belong to another device's thumbnail).
     for (const k of TINY_KEYS) delete p[k];
+    // Where the photo sits in the treatment (start, during with its visit, final) and the camera's date: optional, a damaged value is dropped (the photo is then "not placed yet").
+    cleanPlaceFields(p);
     // How a photo was edited and what a before/after picture is made from: read tolerantly (a value from a newer app version, or a
     // damaged one, is repaired or dropped: the photo then simply has no edit history).
     if ('edit' in p) {

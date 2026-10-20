@@ -1,13 +1,14 @@
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { photoCategoriesFor, type Specialty } from '@/features/specialties/catalog';
 import { parseJourney } from '@/features/cases/journey';
+import { phasePair } from '@/features/photos/phase/pairs';
 
 /**
  * Which photos the patient page offers and starts with. Pure, and works on the photo RECORDS (no picture is read): the dialog needs the
  * suggestion before anything is built.
  */
 
-export type PhotoMeta = Pick<PhotoRecord, 'id' | 'category' | 'cover' | 'order'>;
+export type PhotoMeta = Pick<PhotoRecord, 'id' | 'category' | 'cover' | 'order'> & Partial<Pick<PhotoRecord, 'phase' | 'composite'>>;
 
 /** The picture a case card shows: the chosen hero photo, else the first photo marked as cover. */
 export function coverOf(c: Pick<CaseRecord, 'heroId'>, photos: readonly PhotoMeta[]): PhotoMeta | undefined {
@@ -25,10 +26,13 @@ export function pairOf(c: Pick<CaseRecord, 'beforeIds' | 'afterIds'>, sp: Specia
   const has = (id: string) => sorted.some((p) => p.id === id);
   const cats = photoCategoriesFor(sp);
   const ofKind = (kind: string) => sorted.filter((p) => cats.find((x) => x.id === p.category)?.kind === kind);
-  const autoBefore = ofKind('face')[0] ?? ofKind('intra')[0] ?? ofKind('during')[0];
-  const autoAfter = ofKind('final')[0];
+  const chosenBefore = c.beforeIds.find(has);
+  // photos placed in a phase: the start records of the lead view and the final photo of the same view
+  const phased = phasePair(sorted, cats, sorted.find((p) => p.id === chosenBefore)?.category);
+  const autoBefore = phased.before ?? ofKind('face')[0] ?? ofKind('intra')[0] ?? ofKind('during')[0];
+  const autoAfter = phased.after ?? ofKind('final')[0];
   return {
-    before: c.beforeIds.find(has) ?? autoBefore?.id ?? null,
+    before: chosenBefore ?? autoBefore?.id ?? null,
     after: c.afterIds.find(has) ?? autoAfter?.id ?? null,
   };
 }

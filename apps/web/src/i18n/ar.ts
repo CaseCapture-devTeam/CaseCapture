@@ -16,6 +16,7 @@ import { cephReaderI18n } from '@/features/photos/ceph/i18n';
 import { patientReadI18n } from '@/features/cases/editor/patientRead.i18n';
 import { photoTileI18n } from '@/features/cases/editor/photoTile.i18n';
 import { pointPhotosI18n } from '@/features/cases/pointPhotos.i18n';
+import { photoPhaseI18n } from '@/features/photos/phase/phase.i18n';
 import { stepForI18n } from '@/features/cases/stepFor.i18n';
 import { exportDeliveryI18n } from '@/features/export/delivery.i18n';
 import { toothOptionsI18n } from '@/features/specialties/widgets/teeth/options.i18n';
@@ -29,6 +30,7 @@ import { shareI18n } from '@/features/share/i18n';
 import { portfolioI18n } from '@/features/portfolio/i18n';
 import { caseVideoI18n } from '@/features/caseVideo/i18n';
 import { patientPageI18n } from '@/features/patientPage/i18n';
+import { patientRetentionI18n } from '@/features/patientPage/retention/i18nDentist';
 import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
 import { pushI18n } from '@/features/push/i18n';
@@ -524,9 +526,9 @@ const ar = {
     consentTitle: 'قبل أن تشارك', consentBody: 'تأكد من موافقة مريضك قبل مشاركة صوره.', consentContinue: 'وافق مريضي', consentCancel: 'إلغاء',
   },
   settings: {
-    title: 'الإعدادات', account: 'الحساب', profile: 'الملف والهوية', defaults: 'الافتراضيات', learning: 'ما تعلّمه كيس كابتشر', appearance: 'المظهر', data: 'البيانات والخصوصية', templates: 'قوالب تخصصي',
+    title: 'الإعدادات', account: 'الحساب', profile: 'الملف والهوية', defaults: 'الافتراضيات', learning: 'ما تعلّمه كيس كابتشر', reminders: 'تذكيرات المرضى', appearance: 'المظهر', data: 'البيانات والخصوصية', templates: 'قوالب تخصصي',
     back: 'العودة إلى الإعدادات',
-    sectionHint: { account: 'تسجيل دخولك وباقتك وأجهزتك', profile: 'اسمك وعيادتك وشعارك واللغة والمظهر', defaults: 'الصيغ التي تبدأ بها الحالات الجديدة', templates: 'أعمدتك وخططك وصياغتك الخاصة لكل تخصص', learning: 'ما يقترحه كيس كابتشر بناءً على عاداتك', data: 'التخزين وجوجل درايف والنسخ الاحتياطي وحذف البيانات' },
+    sectionHint: { account: 'تسجيل دخولك وباقتك وأجهزتك', profile: 'اسمك وعيادتك وشعارك واللغة والمظهر', defaults: 'الصيغ التي تبدأ بها الحالات الجديدة', templates: 'أعمدتك وخططك وصياغتك الخاصة لكل تخصص', reminders: 'متى يُذكَّر مرضاك وما الذي يصلهم', learning: 'ما يقترحه كيس كابتشر بناءً على عاداتك', data: 'التخزين وجوجل درايف والنسخ الاحتياطي وحذف البيانات' },
     madeWith: 'أظهر «صُنع بواسطة CaseCapture» في ملفاتي', madeWithHint: 'سطر صغير فيه رابط للتسجيل في نهاية ملفات باوربوينت وPDF وصفحة الويب وصور القصص.', madeWithTrialHint: 'مشمول مع النسخة التجريبية المجانية. يمكن للخطط المدفوعة إيقافه.',
     doctor: 'اسمك', doctorHint: 'يُستخدم في «تقديم» للحالات الجديدة.', clinic: 'اسم العيادة', clinicHint: 'يُطبع في تذييل كل شريحة.', clinicWhatsApp: 'رقم واتساب العيادة', clinicWhatsAppHint: 'يُستخدم في زر «عندي سؤال» بصفحات مرضاك.', clinicWhatsAppPh: '+20 100 123 4567', logo: 'شعار العيادة', logoHint: 'يظهر في شريحة الغلاف بدلًا من شعار كيس كابتشر.', uploadLogo: 'رفع الشعار', removeLogo: 'إزالة',
     defaultSpecialty: 'التخصص الافتراضي', defaultFormats: 'الصيغ الافتراضية', theme: 'السمة', light: 'فاتح', dark: 'داكن', system: 'تلقائي', language: 'اللغة',
@@ -632,6 +634,7 @@ const ar = {
   patientRead: patientReadI18n.ar,
   photoTile: photoTileI18n.ar,
   pointPhotos: pointPhotosI18n.ar,
+  photoPhase: photoPhaseI18n.ar,
   stepFor: stepForI18n.ar,
   exportDelivery: exportDeliveryI18n.ar,
   toothPlan: toothPlanI18n.ar,
@@ -645,6 +648,7 @@ const ar = {
   portfolio: portfolioI18n.ar,
   caseVideo: caseVideoI18n.ar,
   patientPage: patientPageI18n.ar,
+  patientRetention: patientRetentionI18n.ar,
   team: teamI18n.ar,
   teamTour: teamTourI18n.ar,
   push: pushI18n.ar,
@@ -837,6 +841,7 @@ const ar = {
     teamPromoted: 'تمت إضافتك إلى لوحة تحكم CaseCapture بدور {{role}}', teamPromotedPlain: 'تمت إضافتك إلى لوحة تحكم CaseCapture', teamPromotedBody: 'اضغط لفتح لوحة التحكم. سيُطلب منك إعداد التحقق بخطوتين.',
     stageSpecialist: 'د. {{name}} اختارك أخصائيًا لمرحلة {{stage}} في إحدى الحالات. مشاركة الحالات قادمة قريبًا.',
     shareSignup: 'انضم زميل من حالة شاركتها',
+    shareAsk: 'سؤال جديد عن حالة مشاركة',
     shareUpdated: 'د. {{name}} حدّث حالة تتابعها',
     shareUpdatedAnon: 'زميل حدّث حالة تتابعها',
     stageSpecialistAnon: 'زميل اختارك أخصائيًا لمرحلة {{stage}} في إحدى الحالات. مشاركة الحالات قادمة قريبًا.',
@@ -851,7 +856,7 @@ const ar = {
     negativeShort: 'أقل من صفر', negativeNote: 'رصيدك أقل من صفر. اشحن رصيدك لتواصل التصدير.',
     history: 'آخر الحركات', seeAll: 'عرض الكل', showLess: 'عرض أقل', empty: 'لا حركات بعد. اشحن رصيدك لتبدأ.',
     historyUnavailable: 'تعذّر تحميل حركاتك الآن.', loadFailed: 'تعذّر تحميل رصيدك.',
-    kind: { topup: 'شحن رصيد', bonus: 'رصيد مجاني', charge: 'تصدير حالة', page: 'صفحة مريض', team: 'حالة مشتركة', video: 'فيديو حالة', videoClean: 'فيديو حالة بدون سطر CaseCapture', adjustment: 'تعديل', refund: 'استرداد', other: 'حركة' }, newCycle: '(حالة جديدة)',
+    kind: { topup: 'شحن رصيد', bonus: 'رصيد مجاني', charge: 'تصدير حالة', page: 'صفحة مريض', team: 'حالة مشتركة', video: 'فيديو حالة', videoClean: 'فيديو حالة بدون سطر CaseCapture', shareExtra: 'رابط مشاركة إضافي', shareDownload: 'تنزيل PDF لرابط مشارَك', adjustment: 'تعديل', refund: 'استرداد', other: 'حركة' }, newCycle: '(حالة جديدة)',
     pageFree: 'صفحة مريض مجانية', teamFree: 'حالة مشتركة مجانية', videoFree: 'فيديو حالة مجاني', pageFreeAmount: 'مجانًا', pageCase: 'حالة واحدة', pageHint: { trial: 'حالة من التجربة المجانية', plan: 'حالة من باقتك', bonus: 'حالة إضافية', free_page: 'إحدى صفحاتك الأولى المجانية', free_team: 'إحدى حالاتك المشتركة الأولى المجانية', free_video: 'أول فيديو حالة لك مجانًا' },
     chipEquals_zero: '= {{count}} حالة', chipEquals_one: '= حالة واحدة', chipEquals_two: '= حالتان', chipEquals_few: '= {{count}} حالات', chipEquals_many: '= {{count}} حالة', chipEquals_other: '= {{count}} حالة',
     chipHint: 'رصيدك من الحالات', chipNegativeHint: 'رصيدك أقل من صفر. اشحن لتواصل.',

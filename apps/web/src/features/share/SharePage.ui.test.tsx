@@ -86,7 +86,7 @@ describe('the page a share link opens', () => {
     expect(text()).toContain('A case shared with you via CaseCapture');
     // The key from the address is what opens it, and only the encrypted bytes were downloaded.
     expect(mocks.importKey).toHaveBeenCalledWith(KEY);
-    expect(mocks.fetch).toHaveBeenCalledWith(ID, expect.any(Function));
+    expect(mocks.fetch).toHaveBeenCalledWith(ID, expect.any(Function), expect.any(Function)); // progress, and what the answer's headers say about the link
     expect(mocks.decrypt).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]), expect.anything());
   });
 
@@ -311,12 +311,13 @@ describe('the page a share link opens', () => {
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
-  it('a link without its key says it is incomplete, without asking the server', async () => {
+  it('a link without its key and without a password says it is incomplete (the page is fetched once, because a link that asks for a password has none in its address either)', async () => {
     await render(`/s/${ID}`);
     expect(view()).toBe('noKey');
     expect(text()).toContain('This link is incomplete');
     expect(text()).toContain('Ask for the whole link, or copy it again from the app it was sent in.');
-    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(mocks.importKey).not.toHaveBeenCalled();
+    expect(mocks.decrypt).not.toHaveBeenCalled();
   });
 
   it('a key that is not a key counts as incomplete, and does not use up the first open', async () => {

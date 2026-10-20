@@ -369,7 +369,7 @@ export function toSharedBody(c: CaseRecord, sp: Specialty, photos: readonly Body
   if (pointPhotos) content.pointPhotos = pointPhotos;
   const findingWords = cleanFindingWords(opts.findingWords);
   if (findingWords.length) content.findingWords = findingWords;
-  const problemPlans = liveProblemPlans(c.problemPlans);
+  const problemPlans = liveProblemPlans(c.problemPlans, true);
   if (problemPlans) content.problemPlans = structuredClone(problemPlans);
   const norms = sharedNormsOf(sp, c.widgets);
   return {
@@ -607,7 +607,7 @@ export function parseSharedBody(raw: unknown): SharedBody | null {
     const heroRaw = typeof c.heroId === 'string' && ids.has(c.heroId) ? c.heroId : null;
     const pointPhotos = readPointPhotos(c.pointPhotos, ids);
     const findingWords = cleanFindingWords(c.findingWords);
-    const problemPlans = liveProblemPlans(c.problemPlans);
+    const problemPlans = liveProblemPlans(c.problemPlans, true);
     const content: BodyContent = {
       specialty: specialtyId,
       status: STATUSES.includes(c.status as CaseStatus) ? (c.status as CaseStatus) : 'active',

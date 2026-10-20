@@ -204,6 +204,28 @@ export class FakeDrive implements BackupProvider, ExportProvider {
     return this.library ? (JSON.parse(this.library) as unknown) : null;
   }
 
+  /** Change notes: the catch-up segments (see features/syncnotes/segments.ts), by the provider's file id. */
+  noteSegments = new Map<string, { d: string; first: number; last: number; at: number; json: string }>();
+  /** The time a segment is written at (a test can give its own clock). */
+  noteClock: () => number = () => Date.now();
+  async putNoteSegment(seg: { d: string; first: number; last: number }, json: string) {
+    await this.enter(`putNoteSegment:${seg.d}-${seg.first}-${seg.last}`);
+    this.noteSegments.set(`${seg.d}-${seg.first}-${seg.last}`, { ...seg, at: this.noteClock(), json });
+  }
+  async listNoteSegments() {
+    await this.enter('listNoteSegments');
+    return [...this.noteSegments.entries()].map(([fileId, v]) => ({ d: v.d, first: v.first, last: v.last, fileId, at: v.at }));
+  }
+  async getNoteSegment(fileId: string) {
+    await this.enter(`getNoteSegment:${fileId}`);
+    const v = this.noteSegments.get(fileId);
+    return v ? (JSON.parse(v.json) as unknown) : null;
+  }
+  async deleteNoteSegments(fileIds: readonly string[]) {
+    await this.enter('deleteNoteSegments');
+    for (const id of fileIds) this.noteSegments.delete(id);
+  }
+
   /** Exported files. Reports progress in three steps, honours `signal`, replaces the same format unless `keepBoth`, and renames the folder when the patient was renamed. */
   async saveExport(req: SaveExportRequest): Promise<SaveExportResult> {
     await this.enter(`saveExport:${req.caseId}/${req.format}`);

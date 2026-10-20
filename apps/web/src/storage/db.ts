@@ -8,6 +8,7 @@ import { installStorageTiming } from '@/features/drive/diag/storageTiming';
 import { dirtyOf, installDirtyMarks, repairDirtyMarks } from './dirty';
 import { forgetGlance } from './glance';
 import { installCaseWriteNotes } from './caseWrites';
+import type { Batch } from '@/features/syncnotes/model';
 
 /** One learned value for a field ("ortho|plan.appliance", "ortho|findings", …). */
 export interface LearnedItem {
@@ -194,6 +195,35 @@ export interface VideoHelloRow {
   at: number;
 }
 
+/**
+ * CHANGE NOTES, the clock table: for one point of one case, the newest note this device has seen (see features/syncnotes/table.ts). `id` = case code + the point's address; `c` = the case's anonymous
+ * code (`syncId`). Device-only: never in a backup, in Drive or in a mirror. Rows older than the retention window are removed.
+ */
+export interface NoteClockRow {
+  id: string;
+  c: string;
+  t: [number, number];
+  d: string;
+  dead: 0 | 1;
+  p: string[];
+  v?: unknown;
+}
+
+/**
+ * CHANGE NOTES, this device's own notes (`first` = the number of the first note of the batch). Kept until they are in the saved case, were sent on the live line and are in a Google Drive segment (then they are
+ * removed after a day). `folded` = the case saved on this device holds them (a case that was closed in the middle of a save is put right from the clock table, see runtime.ts).
+ */
+export interface NoteLogRow {
+  first: number;
+  last: number;
+  c: string;
+  at: number;
+  batch: Batch;
+  sent: 0 | 1;
+  inDrive: 0 | 1;
+  folded: 0 | 1;
+}
+
 export class CaseCaptureDB extends Dexie {
   cases!: EntityTable<CaseRecord, 'id'>;
   photos!: EntityTable<PhotoRecord, 'id'>;
@@ -212,6 +242,8 @@ export class CaseCaptureDB extends Dexie {
   photoTiny!: EntityTable<PhotoTinyRow, 'id'>;
   photoSync!: EntityTable<PhotoSyncRow, 'id'>;
   videoHello!: EntityTable<VideoHelloRow, 'caseId'>;
+  noteClocks!: EntityTable<NoteClockRow, 'id'>;
+  noteLog!: EntityTable<NoteLogRow, 'first'>;
 
   constructor(name = 'casecapture', opts?: { autoOpen?: boolean }) {
     super(name, opts);
@@ -301,6 +333,8 @@ export class CaseCaptureDB extends Dexie {
       .upgrade(async (tx) => {
         await repairDirtyMarks(tx.table<CaseRecord, string>('cases'));
       });
+    // v11: change notes. Two new device-only tables (the clock table of every case, and this device's own notes); nothing that exists changes, so there is no upgrade step.
+    this.version(11).stores({ noteClocks: 'id, c', noteLog: 'first, c' });
     // The dirty mark of every case ("waiting for backup") is kept by two hooks, so every write door keeps it right (see ./dirty.ts). (After the versions: a table exists only once its schema is declared.)
     installDirtyMarks(this.cases);
     // ...and every write of a case is announced (features/pages keeps a patient page and a shared case in step by itself).

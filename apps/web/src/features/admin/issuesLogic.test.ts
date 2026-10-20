@@ -19,6 +19,8 @@ describe('which plain-words explanation a group gets', () => {
     expect(explain('requests.failing.upload.timed_out', 'requests_failing')).toEqual({ id: 'requests_failing', vars: { requestKind: 'upload', reason: 'timed_out' } });
     expect(explain('app.error:TypeError:abc123', 'app_error')).toEqual({ id: 'app_error', vars: { name: 'TypeError' } });
     expect(explain('update.failed', 'update_failed').id).toBe('update_failed');
+    expect(explain('update.recovered.no_worker', 'update_failed').id).toBe('update_recovered');
+    expect(explain('update.recovered.still_old', 'update_failed').id).toBe('update_recovered');
     expect(explain('video.failed:abc123', 'video_failed').id).toBe('video_failed');
     expect(explain('video.picture_failed:abc123', 'video_failed').id).toBe('video_picture_failed');
     expect(explain('pictures.stuck', 'pictures_stuck').id).toBe('pictures_stuck');

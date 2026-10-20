@@ -2,6 +2,8 @@ import { isRealTime, wallDaysUntil } from '@casecapture/shared';
 import { dateText, dateTimeText, userTimeZone } from '@/lib/dates';
 import {
   CASE_VIDEO_CLEAN_WALLET_CYCLE,
+  SHARE_DOWNLOAD_WALLET_CYCLE,
+  SHARE_EXTRA_WALLET_CYCLE,
   CASE_VIDEO_WALLET_CYCLE,
   PATIENT_PAGE_WALLET_CYCLE,
   RECEIPT_MAX_BYTES,
@@ -465,6 +467,8 @@ export type NoticeView =
   | { kind: 'stage_specialist'; fromName: string; stageTitle: string }
   /** A colleague joined from a case this dentist shared. Carries nothing: no name, no case. */
   | { kind: 'share_signup' }
+  /** A viewer asked a question about a shared case (Pro). Carries nothing: the question is locked, and this device opens it. */
+  | { kind: 'share_ask' }
   /** A dentist this one follows updated the shared case. Carries only the sharer's name (never the case): the title stays on the follower's own device. */
   | { kind: 'share_updated'; fromName: string }
   /**
@@ -514,6 +518,8 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
       return { kind: 'stage_specialist', fromName: (str(d.fromName) ?? '').slice(0, 120), stageTitle: (str(d.stageTitle) ?? '').slice(0, 80) };
     case 'share_signup':
       return { kind: 'share_signup' };
+    case 'share_ask':
+      return { kind: 'share_ask' };
     case 'share_updated':
       return { kind: 'share_updated', fromName: (str(d.fromName) ?? '').trim().slice(0, 120) };
     case 'shared_joined':
@@ -563,6 +569,8 @@ export function noticeTarget(view: NoticeView): string {
   if (view.kind === 'share_signup') return '/';
   // The "Followed cases" section of the Cases page: it opens the case with the key this device keeps (the same place the phone notice opens).
   if (view.kind === 'share_updated') return '/cases';
+  // A viewer's question: the cases list (the question itself is shown in the bell and on the link's card).
+  if (view.kind === 'share_ask') return '/cases';
   if (view.kind === 'shared') return sharedNoticeLink(view);
   return '/subscription';
 }
@@ -588,7 +596,11 @@ export const ledgerKindKey = (kind: string, cycle?: number | null): string =>
         ? 'wallet.kind.video'
         : kind === 'charge' && cycle === CASE_VIDEO_CLEAN_WALLET_CYCLE
           ? 'wallet.kind.videoClean'
-          : `wallet.kind.${['topup', 'bonus', 'charge', 'adjustment', 'refund'].includes(kind) ? kind : 'other'}`;
+          : kind === 'charge' && cycle === SHARE_EXTRA_WALLET_CYCLE
+            ? 'wallet.kind.shareExtra'
+            : kind === 'charge' && cycle === SHARE_DOWNLOAD_WALLET_CYCLE
+              ? 'wallet.kind.shareDownload'
+              : `wallet.kind.${['topup', 'bonus', 'charge', 'adjustment', 'refund'].includes(kind) ? kind : 'other'}`;
 
 /**
  * One line of the dentist's history: a wallet movement, or a patient page or shared team case that cost no credits (a free first one, or a case of the plan, the
@@ -596,7 +608,7 @@ export const ledgerKindKey = (kind: string, cycle?: number | null): string =>
  */
 export type HistoryRow =
   | { kind: 'ledger'; id: string; at: number; entry: WalletLedgerEntryDto }
-  | { kind: 'page'; id: string; at: number; source: WalletPageEntryDto['source']; what: 'patient_page' | 'team_case' | 'video' | 'video_clean' };
+  | { kind: 'page'; id: string; at: number; source: WalletPageEntryDto['source']; what: 'patient_page' | 'team_case' | 'video' | 'video_clean' | 'share_extra' | 'share_download' };
 
 export function historyRows(wallet: Pick<WalletResponse, 'ledger' | 'pages'> | null | undefined): HistoryRow[] {
   if (!wallet) return [];

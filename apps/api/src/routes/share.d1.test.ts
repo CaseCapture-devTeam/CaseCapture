@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { D1Meter } from '../db/d1.js';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { json, makeUser, type TestUser } from '../test/adminHelpers.js';
+import { eq, sql } from 'drizzle-orm';
+import { plans, subscriptions } from '../db/schema.js';
 
 /**
  * Cloudflare's free plan allows about 50 D1 calls per request, and a whole `batch` counts as ONE call. Share links are created, listed and
@@ -110,5 +112,55 @@ describe('what the share endpoints cost, in Cloudflare D1 calls', () => {
     expect((await open(ctx, ids[1]!, '198.51.100.3')).status).toBe(404);
     expect((await post(ctx, u)).status).toBe(201);
     expect(ctx.storage.files.size).toBe(2);
+  });
+});
+
+describe('what the income-side endpoints cost, in Cloudflare D1 calls', () => {
+  const BOX = 'Qm94'.repeat(85) + 'AB';
+  const LOCKED = `${BOX}.${'Zm9v'.repeat(20)}`;
+  async function proDentist(ctx: TestContext) {
+    const u = await makeUser(ctx);
+    await ctx.db.insert(subscriptions).values({ userId: u.id, planId: (await ctx.db.select().from(plans).where(eq(plans.code, 'pro')))[0]!.id, billing: 'monthly', status: 'active', startsAt: new Date(ctx.now() - DAY), endsAt: new Date(ctx.now() + 29 * DAY), pricePaid: 30_000 });
+    await ctx.db.run(sql`insert into portfolio_pages (user_id, handle, name, created_at, updated_at) values (${u.id}, 'yousef', 'Dr Yousef', ${ctx.now()}, ${ctx.now()})`);
+    await ctx.db.run(sql`insert into team_account_keys (user_id, public_key, wrapped_key, salt, iterations, created_at, updated_at) values (${u.id}, ${'K'.repeat(400)}, ${'W'.repeat(1600)}, ${'s'.repeat(22)}, 600000, ${ctx.now()}, ${ctx.now()})`);
+    return u;
+  }
+
+  it('a Pro create and list are still 1 call each (the plan, the cap and the extras are worked out inside the statements)', async () => {
+    const ctx = await createTestContext({ egyptCatalogue: true, d1Meter: meter });
+    const u = await proDentist(ctx);
+    expect(await calls(() => post(ctx, u))).toEqual({ calls: 1, status: 201 });
+    expect(await calls(() => list(ctx, u))).toEqual({ calls: 1, status: 200 });
+  });
+
+  it('the options, the PDF, the insights, the questions and the readable address', async () => {
+    const ctx = await createTestContext({ egyptCatalogue: true, d1Meter: meter });
+    const u = await proDentist(ctx);
+    const { share } = await json(await post(ctx, u));
+    const h = { Authorization: `Bearer ${u.token}` };
+    expect(await calls(() => ctx.app.request(`/v1/share/${share.id}/options`, { method: 'PUT', headers: { ...h, 'Content-Type': 'application/json' }, body: JSON.stringify({ slug: 'class-ii', noExpiry: true }) }))).toEqual({ calls: 3, status: 200 });
+    expect(await calls(() => ctx.app.request(`/v1/share/${share.id}/pdf`, { method: 'PUT', headers: { ...h, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(20).fill(1) }))).toEqual({ calls: 3, status: 200 });
+    expect(await calls(() => ctx.app.request(`/v1/share/${share.id}/insights`, { headers: h }))).toEqual({ calls: 1, status: 200 });
+    expect(await calls(() => open(ctx, share.id, '198.51.100.1'))).toEqual({ calls: 1, status: 200 });
+    expect(await calls(() => ctx.app.request('/v1/public/share/by/yousef/class-ii', { headers: { 'cf-connecting-ip': '198.51.100.2' } }))).toEqual({ calls: 1, status: 200 });
+    expect(await calls(() => ctx.app.request(`/v1/public/share/${share.id}/pdf`))).toEqual({ calls: 1, status: 200 });
+    expect(await calls(() => ctx.app.request(`/v1/public/share/${share.id}/ask-key`))).toEqual({ calls: 1, status: 200 });
+    expect(await calls(() => ctx.app.request(`/v1/public/share/${share.id}/ask`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '198.51.100.3' }, body: JSON.stringify({ visitor: 'visitor0000000001', box: LOCKED }) }))).toEqual({ calls: 1, status: 200 });
+    expect(await calls(() => ctx.app.request('/v1/share/asks', { headers: h }))).toEqual({ calls: 1, status: 200 });
+    // a beacon with zoomed pictures is one batch, like a plain beacon
+    await ctx.app.request(`/v1/public/share/${share.id}/visit`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '198.51.100.4' }, body: JSON.stringify({ visitor: 'visitor0000000002' }) });
+    const beacon = (body: unknown) => ctx.app.request(`/v1/public/share/${share.id}/beacon`, { method: 'POST', headers: { 'Content-Type': 'text/plain', 'cf-connecting-ip': '198.51.100.4' }, body: JSON.stringify(body) });
+    expect(await calls(() => beacon({ visitor: 'visitor0000000002', seconds: 5, scroll: 10, device: 'phone' }))).toEqual({ calls: 1, status: 204 });
+    expect(await calls(() => beacon({ visitor: 'visitor0000000002', seconds: 6, scroll: 10, zoomed: ['A', 'B', 'C'] }))).toEqual({ calls: 1, status: 204 });
+  });
+
+  it('One more link: the registration is 1 call (the charge is the usual /v1/charges)', async () => {
+    const ctx = await createTestContext({ egyptCatalogue: true, d1Meter: meter });
+    const u = await proDentist(ctx);
+    const id = crypto.randomUUID();
+    expect((await ctx.app.request('/v1/charges', { method: 'POST', headers: { Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ caseRef: id, cycle: 1, reason: 'first', kind: 'share_extra' }) })).status).toBe(200);
+    const res = await calls(() => ctx.app.request('/v1/share/extras', { method: 'POST', headers: { Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }));
+    expect(res.status).toBe(201);
+    expect(res).toEqual({ calls: 3, status: 201 }); // look for the id, the guarded insert, then the list (its own batch)
   });
 });

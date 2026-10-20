@@ -149,6 +149,14 @@ export function updateFailedReport(info: { online: boolean; waiting: boolean; sw
   return { kind: 'update_failed', signature: 'update.failed', facts: { online: info.online, waiting: info.waiting, swSupported: info.swSupported } };
 }
 
+/**
+ * The update reached the new version only by dropping the offline copy (the hard recovery, app/appUpdate.ts): the old worker would have shown the old app again.
+ * `why`: no new worker was found although a newer build was live, or the page came back still old. Counted so the owner sees how often it is needed.
+ */
+export function updateRecoveredReport(info: { why: 'no_worker' | 'still_old'; attempts: number; swSupported: boolean }): DraftReport {
+  return { kind: 'update_failed', signature: `update.recovered.${info.why}`, facts: { why: info.why, attempts: Math.max(1, Math.min(99, Math.round(info.attempts))), swSupported: info.swSupported } };
+}
+
 /** A video that could not be made (or whose picture step failed): the state, the engine's short code and its own words (scrubbed). */
 export function videoFailedReport(info: { code: 'failed' | 'picture_failed'; detail: string; counted: boolean; path: string; sample: boolean }): DraftReport {
   const detail = scrubMessage(info.detail, 200);

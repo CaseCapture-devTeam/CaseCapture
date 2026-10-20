@@ -309,6 +309,14 @@ export function TrialGroup({ settings, onSaved, canEdit }: GroupProps) {
             <Input id="video-free" type="number" min={0} max={20} step={1} inputMode="numeric" dir="ltr" disabled={!canEdit} value={typeof draft.rules.videoFree === 'number' && Number.isFinite(draft.rules.videoFree) ? draft.rules.videoFree : ''} onChange={(e) => setDraft((d) => ({ ...d, rules: { ...d.rules, videoFree: num(e.target.value) } }))} className={cx(errors.videoFree && '!border-danger')} />
             <ErrorLine code={errors.videoFree} />
           </Field>
+          <Field label={t('console.settings.shareLinksTrial')} htmlFor="share-links-trial" hint={t('console.settings.shareLinksTrialHint')} className="max-w-56">
+            <Input id="share-links-trial" type="number" min={1} max={200} step={1} inputMode="numeric" dir="ltr" disabled={!canEdit} value={typeof draft.rules.shareLinksTrial === 'number' && Number.isFinite(draft.rules.shareLinksTrial) ? draft.rules.shareLinksTrial : ''} onChange={(e) => setDraft((d) => ({ ...d, rules: { ...d.rules, shareLinksTrial: num(e.target.value) } }))} className={cx(errors.shareLinksTrial && '!border-danger')} />
+            <ErrorLine code={errors.shareLinksTrial} />
+          </Field>
+          <Field label={t('console.settings.shareLinksWallet')} htmlFor="share-links-wallet" hint={t('console.settings.shareLinksWalletHint')} className="max-w-56">
+            <Input id="share-links-wallet" type="number" min={1} max={200} step={1} inputMode="numeric" dir="ltr" disabled={!canEdit} value={typeof draft.rules.shareLinksWallet === 'number' && Number.isFinite(draft.rules.shareLinksWallet) ? draft.rules.shareLinksWallet : ''} onChange={(e) => setDraft((d) => ({ ...d, rules: { ...d.rules, shareLinksWallet: num(e.target.value) } }))} className={cx(errors.shareLinksWallet && '!border-danger')} />
+            <ErrorLine code={errors.shareLinksWallet} />
+          </Field>
         </div>
       </Section>
       <SaveBar form={form} disabled={!canEdit} />
@@ -318,7 +326,7 @@ export function TrialGroup({ settings, onSaved, canEdit }: GroupProps) {
 
 /* ------------------------------ Features ------------------------------ */
 
-const FEATURE_KEYS: (keyof GlobalFeatures)[] = ['ocr', 'htmlExport', 'templates', 'backup', 'driveBackup', 'journey', 'patientPage', 'teams', 'cycle', 'portfolio', 'portfolioIndexable'];
+const FEATURE_KEYS: (keyof GlobalFeatures)[] = ['ocr', 'htmlExport', 'templates', 'backup', 'driveBackup', 'journey', 'patientPage', 'teams', 'cycle', 'portfolio', 'portfolioIndexable', 'syncNotes'];
 
 export function FeaturesGroup({ settings, onSaved, canEdit }: GroupProps) {
   const { t } = useTranslation();

@@ -10,8 +10,9 @@ import { useBilling } from './store';
 import { useCreditPrice } from './useCreditPrice';
 import { describeNotification, noticeTarget } from './logic';
 import { notificationText } from './notifications';
+import { LeadCard, useLeads } from '@/features/share/LeadsInbox';
 
-const ICON: Record<string, LucideIcon> = { plan_active: CircleCheck, pack_added: Layers, rejected: CircleX, submitted: Receipt, expiring: Clock, level_reached: Trophy, referral_reward: Gift, team_promoted: ShieldCheck, stage_specialist: UserCheck, share_signup: Users, share_updated: BellRing, shared_invited: UserPlus, shared_joined: Users, shared_activity: MessageCircle, shared_removed: UserMinus, shared_turn: Flag, shared_mention: AtSign, shared_suggested: UserPlus, portfolio_taken_down: TriangleAlert, unknown: Bell };
+const ICON: Record<string, LucideIcon> = { plan_active: CircleCheck, pack_added: Layers, rejected: CircleX, submitted: Receipt, expiring: Clock, level_reached: Trophy, referral_reward: Gift, team_promoted: ShieldCheck, stage_specialist: UserCheck, share_signup: Users, share_ask: MessageCircle, share_updated: BellRing, shared_invited: UserPlus, shared_joined: Users, shared_activity: MessageCircle, shared_removed: UserMinus, shared_turn: Flag, shared_mention: AtSign, shared_suggested: UserPlus, portfolio_taken_down: TriangleAlert, unknown: Bell };
 const TONE: Record<string, string> = {
   plan_active: 'bg-ok-soft text-ok',
   pack_added: 'bg-ok-soft text-ok',
@@ -23,6 +24,7 @@ const TONE: Record<string, string> = {
   team_promoted: 'bg-accent-soft text-accent-text',
   stage_specialist: 'bg-accent-soft text-accent-text',
   share_signup: 'bg-reward-soft text-reward-text',
+  share_ask: 'bg-ok-soft text-ok',
   share_updated: 'bg-accent-soft text-accent-text',
   shared_invited: 'bg-accent-soft text-accent-text',
   shared_joined: 'bg-accent-soft text-accent-text',
@@ -54,6 +56,10 @@ export function NotificationBell({
   const list = useBilling((s) => s.notifications);
   const unread = useBilling((s) => s.unreadCount);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
+  const [isOpen, setIsOpen] = useState(false);
+  // A viewer's question is locked on the server: this device opens it. Looked at only while the bell is open and there is a question notice (a Pro dentist).
+  const hasAsk = list.some((n) => n.type === 'share_ask');
+  const { leads, remove: removeLead } = useLeads(isOpen && hasAsk);
 
   const label = unread > 0 ? t('bell.labelUnread', { count: unread }) : t('bell.label');
   const Icon = unread > 0 ? BellRing : Bell;
@@ -76,6 +82,7 @@ export function NotificationBell({
   return (
     <RMenu.Root
       onOpenChange={(open) => {
+        setIsOpen(open);
         if (open) {
           // Remember which ones were new so they stay highlighted while the list is open, then mark them read.
           setFresh(new Set(list.filter((n) => !n.readAt).map((n) => n.id)));
@@ -150,6 +157,13 @@ export function NotificationBell({
             </div>
           ) : (
             <ul className="scroll-thin max-h-[min(24rem,60dvh)] overflow-y-auto py-1">
+              {leads.length > 0 && (
+                <li data-testid="bell-leads" className="flex flex-col gap-2 px-3 pb-2 pt-1">
+                  {leads.map((l) => (
+                    <LeadCard key={l.id} lead={l} onRemove={() => void removeLead(l.id)} wrapButton={(node) => <RMenu.Item asChild>{node}</RMenu.Item>} />
+                  ))}
+                </li>
+              )}
               {list.map((n) => (
                 <li key={n.id}>
                   <Row n={n} isNew={fresh.has(n.id)} rel={rel} lang={i18n.language} />

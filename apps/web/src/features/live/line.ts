@@ -18,6 +18,7 @@ import { askPulseNow, setPulseLiveEveryMs } from '@/features/pulse/start';
 import { currentDeviceId } from '@/features/team/device';
 import { applyCaseSignal } from './caseSignal';
 import { attachMirrorLine, detachMirrorLine, receiveMirror, resetMirror } from './mirror';
+import { attachNotesLine, detachNotesLine, receiveNotes } from '@/features/syncnotes/appRuntime';
 import { resetLive, useLive, type LiveState, type LiveStore } from './store';
 
 /**
@@ -27,6 +28,7 @@ import { resetLive, useLive, type LiveState, type LiveStore } from './store';
  * A `case` message (a case removed, brought back or deleted for good on another device) goes to `applyCaseSignal` (caseSignal.ts).
  * A `mirror` message (another device's locked case copy) goes to `receiveMirror`, and the mirror sends through this line (mirror.ts): only after a `hello` that says
  * `mirror: true` (an older server would close the line for a message it does not know).
+ * A `notes` message (another device's locked batch of change notes) goes to `receiveNotes` (features/syncnotes), and notes are sent through this line only after a hello that says `notes: true`.
  *
  * PRIVACY: the things this device puts on the socket are `{ type: 'identify', deviceId }` (the random id of the device's team lock: no user, no
  * token, no case), the text `ping`, and the instant mirror's messages (a case copy LOCKED with the account's key, an anonymous case code, a time and a random device id;
@@ -148,6 +150,7 @@ export function startLive(userId: string): () => void {
     setPulseLiveEveryMs(null);
     forgetLiveDriveLook();
     detachMirrorLine();
+    detachNotesLine();
     if (stopped) return;
     if (code !== null) useLive.setState({ lastClose: { code, at: now() } });
     if (code === LIVE_CLOSE_REPLACED) {
@@ -221,11 +224,17 @@ export function startLive(userId: string): () => void {
       askPulseNow();
       // The instant mirror may use the line now (and only if this server said it relays it).
       attachMirrorLine(sendMirrorFrame, msg.mirror === true);
+      attachNotesLine(sendMirrorFrame, msg.notes === true);
       return;
     }
     if (msg.type === 'mirror') {
       // Another device's locked case copy (see mirror.ts): opened, judged and merged by the same code as a case file from Drive. Never throws.
       void receiveMirror(msg);
+      return;
+    }
+    if (msg.type === 'notes') {
+      // Another device's locked batch of change notes (see features/syncnotes/runtime.ts): applied by the rules that make devices agree. Never throws.
+      void receiveNotes(msg);
       return;
     }
     if (msg.type === 'case') {
@@ -334,6 +343,7 @@ export function startLive(userId: string): () => void {
     setPulseLiveEveryMs(null);
     forgetLiveDriveLook();
     detachMirrorLine();
+    detachNotesLine();
     if (!stopped) {
       if (socket) useLive.setState({ lastClose: { code: NORMAL_CLOSE, at: now() } });
       setState('off');

@@ -20,6 +20,7 @@ import { useSafeRunner } from './useSafeRunner';
 import { useShareFromMenu } from '@/features/team/useShareFromMenu';
 import { FollowedCases } from '@/features/share/FollowedCases';
 import { CasesLoading, useGlance, useRememberGlance } from './GlanceCards';
+import { PatientAnswers } from '@/features/patientPage/retention/PatientAnswers';
 
 type Sort = 'updated' | 'created' | 'name';
 const STATUSES: CaseStatus[] = ['draft', 'active', 'completed', 'archived'];
@@ -216,6 +217,8 @@ export default function Library() {
           </IconButton>
         </div>
       )}
+
+      {!trash && <PatientAnswers />}
 
       {/* Toolbar */}
       <div className={cx('sticky top-[env(safe-area-inset-top)] z-[var(--z-sticky)] md:top-0 -mx-4 flex flex-wrap items-center gap-2 bg-bg/90 px-4 py-2.5 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10', trash ? 'mt-6' : 'mt-3')}>

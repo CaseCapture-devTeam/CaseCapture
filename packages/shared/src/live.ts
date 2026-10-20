@@ -45,6 +45,13 @@ import { pulsePartName } from './pulse.js';
  *  - The server says `mirror: true` in its `hello` when it understands this. A client sends mirrors ONLY to a server that said so (an older server closes the line
  *    for a message it does not know). An older client ignores a mirror it is sent (a message it cannot parse is skipped).
  *
+ * CHANGE NOTES (the fast lane). The smallest changes of a case (one tick, one typed word) can travel as a few small NOTES instead of the whole case: each note says "this one point of
+ * this case became this" (or "was removed"). The notes of one edit travel together as a batch, LOCKED on the sending device with the account's key exactly like the instant mirror
+ * (see `liveNotesSchema`); the server only RELAYS the locked text to the account's OTHER open lines: it cannot open it, and it stores nothing, logs nothing, counts nothing by case and
+ * never puts any of it in an address. The plain envelope holds the case's anonymous code, the sending device's random id and the first and last number of the batch (a device numbers its
+ * own notes 1, 2, 3 ...; a receiver that sees a number missing knows it missed something and asks Google Drive, where each device also keeps its notes in small files of the dentist's own).
+ *  - The server says `notes: true` in its `hello` when it understands this. A client sends notes ONLY to a server that said so. An older client ignores a notes message (a message it cannot parse is skipped).
+ *
  * THE DRIVE NOTICE NAMES THE CASE. `POST /v1/me/drive-beat` ("my Google Drive changed") may carry a small body (see driveBeatBodySchema): the anonymous codes of the cases
  * whose file was just put into Drive with the time of that version, whether the library file changed too, and a random id of the sending device. The live message
  * `{ type: 'changed', part: 'drive' }` then carries the same optional fields. A device that finds all the named codes among its own cases fetches just those cases from
@@ -125,6 +132,14 @@ export const LIVE_MIRROR_BURST = 20;
 /** Chunks of one locked text are put back together within this long, or dropped. */
 export const LIVE_MIRROR_ASSEMBLE_MS = 10_000;
 
+/** One notes message may carry at most this many characters of locked text (a batch that is bigger is not sent live: Google Drive carries it). */
+export const LIVE_NOTES_MAX_BOX_CHARS = 120_000;
+/** The server lets one line send this many notes messages a minute (and a burst of LIVE_NOTES_BURST); the rest are dropped without a word. */
+export const LIVE_NOTES_PER_MINUTE = 600;
+export const LIVE_NOTES_BURST = 60;
+/** The largest number a device may put in a batch range (guards the envelope; a device numbers its notes from 1). */
+export const LIVE_NOTES_MAX_SEQ = 2 ** 40;
+
 /** The fields every mirror message has, in either direction. */
 const mirrorFields = {
   type: z.literal('mirror'),
@@ -148,6 +163,27 @@ export type LiveMirror = z.infer<typeof liveMirrorSchema>;
 /** The same on its way to a device: not strict (a newer server may add fields; an older app ignores them). */
 const liveMirrorFromServer = z.object(mirrorFields).refine(mirrorShape, { message: 'chunk fields must come together' });
 
+/** The fields every notes message has, in either direction. */
+const notesFields = {
+  type: z.literal('notes'),
+  /** The locked batch of notes (base64url): never readable by the server. */
+  box: z.string().min(1).max(LIVE_NOTES_MAX_BOX_CHARS).regex(/^[A-Za-z0-9_-]+$/),
+  /** The case's anonymous id (`syncId`), the very one the mirror and the removal signal use. */
+  code: z.string().uuid(),
+  /** The sending device's random id (the Drive notice's `from`). */
+  from: liveDeviceId,
+  /** The numbers of the first and the last note of the batch, counted by the sending device. */
+  first: z.number().int().min(1).max(LIVE_NOTES_MAX_SEQ),
+  last: z.number().int().min(1).max(LIVE_NOTES_MAX_SEQ),
+};
+const notesShape = (m: { first: number; last: number }): boolean => m.first <= m.last;
+
+/** A notes message going from a device to the server: strict (nothing can ride along). */
+export const liveNotesSchema = z.object(notesFields).strict().refine(notesShape, { message: 'first must not be after last' });
+export type LiveNotes = z.infer<typeof liveNotesSchema>;
+/** The same on its way to a device: not strict (a newer server may add fields; an older app ignores them). */
+const liveNotesFromServer = z.object(notesFields).refine(notesShape, { message: 'first must not be after last' });
+
 /** A message from the server to a device. Not strict: a newer server may add fields, an older app ignores them. */
 export const liveMessageSchema = z.discriminatedUnion('type', [
   /**
@@ -155,9 +191,11 @@ export const liveMessageSchema = z.discriminatedUnion('type', [
    * `build`: the id of the deployment that runs this line (the same id the pulse carries). After a deploy every open line drops and comes back, so each device learns of a newer
    * version the moment it reconnects, without waiting for the next pulse. Not account data: the same text for everybody.
    */
-  z.object({ type: z.literal('hello'), at: z.number().int().min(0), everyMs: z.number().int().min(1000), mirror: z.boolean().optional(), build: z.string().min(1).max(80).optional() }),
+  z.object({ type: z.literal('hello'), at: z.number().int().min(0), everyMs: z.number().int().min(1000), mirror: z.boolean().optional(), notes: z.boolean().optional(), build: z.string().min(1).max(80).optional() }),
   /** Another device's locked case copy (see THE INSTANT MIRROR). */
   liveMirrorFromServer,
+  /** Another device's locked batch of change notes (see CHANGE NOTES). */
+  liveNotesFromServer,
   /** One part of the account changed (its name and the server's clock; nothing else). */
   z.object({
     type: z.literal('changed'),
@@ -182,7 +220,7 @@ export const liveIdentifySchema = z.object({
  * What a device may send (besides the `ping` text): `identify`, and the instant mirror. A line that sends something that is not JSON, or an `identify` that is
  * malformed, is closed with LIVE_CLOSE_INVALID_MESSAGE; a message of a type this server does not know (from a newer app) is ignored, never a reason to close.
  */
-export const liveClientMessageSchema = z.discriminatedUnion('type', [liveIdentifySchema, liveMirrorSchema]);
+export const liveClientMessageSchema = z.discriminatedUnion('type', [liveIdentifySchema, liveMirrorSchema, liveNotesSchema]);
 export type LiveClientMessage = z.infer<typeof liveClientMessageSchema>;
 
 /** What the Worker tells the account's object to broadcast (internal: Worker -> object). Part and time only. */

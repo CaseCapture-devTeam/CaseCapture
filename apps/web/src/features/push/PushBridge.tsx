@@ -8,6 +8,7 @@ import { reloadSupport } from '@/features/support/store';
 import { onTeamPulse } from '@/features/team/lifecycle';
 import { armChime, playChime } from '@/lib/chime';
 import { usePush } from './store';
+import { refreshAnswers } from '@/features/patientPage/retention/answers';
 
 /** An address inside the app: one slash, never a second one (that would be another site). */
 export const isAppPath = (u: unknown): u is string => typeof u === 'string' && u.startsWith('/') && !u.startsWith('//');
@@ -54,7 +55,10 @@ export function handlePushMessage(data: unknown, navigate: (to: string) => void)
     if (!parsed.success) return;
     if (useSettings.getState().notifySound) playChime();
     quiet(() => useBilling.getState().loadNotifications());
-    refreshForPush(parsed.data.type);
+    const type = parsed.data.type;
+    // A patient answered on their page: the list at the top of Cases looks again (the lead's own devices only open it; the push carries no words about the patient).
+    if (type === 'patient_answer' || type === 'patient_call') quiet(() => refreshAnswers());
+    else if (type !== 'patient_news') refreshForPush(type);
   } else if (msg.type === 'cc-push-click') {
     if (isAppPath(msg.url)) navigate(msg.url);
   } else if (msg.type === 'cc-push-changed') {

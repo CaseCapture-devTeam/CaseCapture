@@ -14,12 +14,14 @@ const mocks = vi.hoisted(() => ({
   onTeamPulse: vi.fn(),
   playChime: vi.fn(() => true),
   armChime: vi.fn(() => () => undefined),
+  refreshAnswers: vi.fn(),
 }));
 vi.mock('@/features/billing/store', () => ({ useBilling: { getState: () => ({ loadNotifications: mocks.loadNotifications, refresh: mocks.refreshBilling }) } }));
 vi.mock('@/features/auth/session', () => ({ useSession: { getState: () => ({ refresh: mocks.refreshSession }) } }));
 vi.mock('@/features/support/store', () => ({ reloadSupport: mocks.reloadSupport }));
 vi.mock('@/features/team/lifecycle', () => ({ onTeamPulse: mocks.onTeamPulse }));
 vi.mock('@/lib/chime', () => ({ playChime: mocks.playChime, armChime: mocks.armChime }));
+vi.mock('@/features/patientPage/retention/answers', () => ({ refreshAnswers: mocks.refreshAnswers }));
 vi.mock('./api', () => ({ pushApi: { key: vi.fn(), put: vi.fn(), remove: vi.fn() } }));
 
 import { PushBridge, handlePushMessage, isAppPath } from './PushBridge';
@@ -188,5 +190,21 @@ describe('helpers', () => {
   it('handlePushMessage never throws on rubbish', () => {
     expect(() => handlePushMessage(undefined, vi.fn())).not.toThrow();
     expect(() => handlePushMessage(Symbol('x'), vi.fn())).not.toThrow();
+  });
+});
+
+describe('a patient answered on their page', () => {
+  it.each(['patient_answer', 'patient_call'] as const)('%s makes the list at the top of Cases look again, and the bell and the chime work as usual', (type) => {
+    act(() => world.post({ type: 'cc-push', payload: { type, lang: 'en' } }));
+    expect(mocks.refreshAnswers).toHaveBeenCalledTimes(1);
+    expect(mocks.loadNotifications).toHaveBeenCalledTimes(1);
+    expect(mocks.playChime).toHaveBeenCalledTimes(1);
+    expect(mocks.onTeamPulse).not.toHaveBeenCalled();
+  });
+
+  it('other notices leave the list alone, and a patient\'s own "news" push is not for this app', () => {
+    act(() => world.post({ type: 'cc-push', payload: accountPayload('support_reply') }));
+    act(() => world.post({ type: 'cc-push', payload: { type: 'patient_news', page: 'abcdefghijklmnop', lang: 'en' } }));
+    expect(mocks.refreshAnswers).not.toHaveBeenCalled();
   });
 });

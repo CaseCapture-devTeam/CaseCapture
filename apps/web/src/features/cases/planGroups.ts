@@ -10,6 +10,7 @@ import type { PlanSyncContext } from '@/features/specialties/widgets/teeth/planS
 import { chipKey } from '@/lib/chipAlias';
 import { carryRename, deriveJourney, setStepPhotos, setStepTeeth, stepPhotosOf, type StageView, type StepView } from './journey';
 import { recordOf, type DecideOptions } from './planDecide';
+import { carryPlanRename } from './stepRename';
 import { chartTeeth, isClosed, remember, renamedTo, stepTeethWording, stepWording, tagsOf, withJourney, withPlan, withTags, withoutStep } from './planSteps';
 import { lineOfGroup } from './planTreatments';
 import type { StepWay } from './stepWay';
@@ -150,7 +151,7 @@ export function splitStep(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, r
   const reasons = reasonText(c, sp, tree, f.s.item, f.key);
 
   let next = c;
-  if (texts[0] !== f.step.text) next = withJourney(next, carryRename(next.journey, f.stage.id, f.step.text, texts[0]!));
+  if (texts[0] !== f.step.text) next = carryPlanRename(withJourney(next, carryRename(next.journey, f.stage.id, f.step.text, texts[0]!)), f.step.text, texts[0]!);
   const kept = tags.map((x, i) => (i === at ? { ...x, text: texts[0]! } : x));
   next = withTags(next, f.stage.id, [...kept.slice(0, at + 1), ...texts.slice(1).map((text) => ({ text, hl: false })), ...kept.slice(at + 1)]);
   parts.forEach((part, i) => {
@@ -187,7 +188,7 @@ export function joinSteps(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, i
 
   let next = c;
   if (text !== a.step.text) {
-    next = withJourney(next, carryRename(next.journey, a.stage.id, a.step.text, text));
+    next = carryPlanRename(withJourney(next, carryRename(next.journey, a.stage.id, a.step.text, text)), a.step.text, text);
     next = withTags(next, a.stage.id, tagsOf(next, a.stage.id).map((x) => (chipKey(x.text) === a.step.key ? { ...x, text } : x)));
   }
   next = withJourney(next, setStepTeeth(next.journey, a.stage.id, text, teeth));

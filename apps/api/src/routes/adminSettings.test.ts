@@ -31,8 +31,8 @@ describe('GET /v1/admin/settings', () => {
       note_ar: expect.any(String),
     });
     expect(s.trial).toEqual({ cases: 3, features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: true, templates: true } });
-    expect(s.rules).toEqual({ countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2, teamCaseFree: 2, videoFree: 1 });
-    expect(s.features).toEqual({ ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false });
+    expect(s.rules).toEqual({ countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2, teamCaseFree: 2, videoFree: 1, shareLinksTrial: 5, shareLinksWallet: 5 });
+    expect(s.features).toEqual({ ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false, syncNotes: false });
     expect(s.registration).toEqual({ open: true, emailVerificationRequired: false });
     expect(s.support).toEqual({ whatsapp: '', email: '', helpEn: '', helpAr: '', chat: DEFAULT_SUPPORT_CHAT });
     expect(s.legal).toEqual({ termsEn: '', termsAr: '', privacyEn: '', privacyAr: '', version: 1 });
@@ -50,7 +50,7 @@ describe('PUT /v1/admin/settings/:group', () => {
     const bodies: Record<string, unknown> = {
       payments: { instapay: { ipa: 'clinic@instapay', link: 'https://ipn.eg/S/clinic', holder: 'Dr Owner', qrFileId: null }, vodafone_cash: { number: '01012345678', holder: 'Dr Owner' }, note_en: 'Send the exact amount', note_ar: 'ارسل المبلغ' },
       trial: { cases: 5, features: { formats: ['pptx'], watermark: true, branding: true, driveBackup: false, templates: false } },
-      rules: { countRule: 'create', offlineGraceDays: 30, pulseEveryMs: 45_000, patientPagesMax: 120, patientPageFree: 5, teamCaseFree: 7, videoFree: 1 },
+      rules: { countRule: 'create', offlineGraceDays: 30, pulseEveryMs: 45_000, patientPagesMax: 120, patientPageFree: 5, teamCaseFree: 7, videoFree: 1, shareLinksTrial: 5, shareLinksWallet: 5 },
       features: { ocr: false, htmlExport: true, templates: true, backup: false, driveBackup: false, journey: false, patientPage: true, teams: true, cycle: true },
       registration: { open: true, emailVerificationRequired: true },
       support: { whatsapp: '01099887766', email: 'help@casecapture.app', helpEn: '# Help', helpAr: '# مساعدة', chat: { ...DEFAULT_SUPPORT_CHAT, replyMinutes: 30 } },
@@ -67,7 +67,7 @@ describe('PUT /v1/admin/settings/:group', () => {
     expect(s.payments.instapay).toMatchObject({ ipa: 'clinic@instapay', link: 'https://ipn.eg/S/clinic' });
     expect(s.trial).toEqual(bodies.trial);
     expect(s.rules).toEqual(bodies.rules);
-    expect(s.features).toEqual({ ...(bodies.features as object), portfolio: true, portfolioIndexable: false });
+    expect(s.features).toEqual({ ...(bodies.features as object), portfolio: true, portfolioIndexable: false, syncNotes: false });
     expect(s.registration).toEqual(bodies.registration);
     expect(s.support).toEqual({ ...(bodies.support as object), whatsapp: '+201099887766' });
     expect(s.legal).toEqual({ ...(bodies.legal as object), version: 2 });
@@ -76,7 +76,7 @@ describe('PUT /v1/admin/settings/:group', () => {
     const rows = await ctx.db.select().from(adminAuditLog).where(eq(adminAuditLog.action, 'settings.update'));
     expect(rows.map((r) => r.targetId).sort()).toEqual(Object.keys(bodies).sort());
     const rules = rows.find((r) => r.targetId === 'rules')!;
-    expect(rules).toMatchObject({ actorId: owner.id, targetType: 'settings', before: { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2, teamCaseFree: 2, videoFree: 1 }, after: { countRule: 'create', offlineGraceDays: 30, pulseEveryMs: 45_000, patientPagesMax: 120, patientPageFree: 5, teamCaseFree: 7, videoFree: 1 } });
+    expect(rules).toMatchObject({ actorId: owner.id, targetType: 'settings', before: { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2, teamCaseFree: 2, videoFree: 1, shareLinksTrial: 5, shareLinksWallet: 5 }, after: { countRule: 'create', offlineGraceDays: 30, pulseEveryMs: 45_000, patientPagesMax: 120, patientPageFree: 5, teamCaseFree: 7, videoFree: 1, shareLinksTrial: 5, shareLinksWallet: 5 } });
     await ctx.close();
   });
 
@@ -143,7 +143,7 @@ describe('PUT /v1/admin/settings/:group', () => {
     expect((await api(ctx, owner.token, '/v1/admin/settings/rules', { method: 'PUT' })).status).toBe(422);
     // Nothing above changed anything.
     const s = await json(await api(ctx, owner.token, '/v1/admin/settings'));
-    expect(s.rules).toEqual({ countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2, teamCaseFree: 2, videoFree: 1 });
+    expect(s.rules).toEqual({ countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2, teamCaseFree: 2, videoFree: 1, shareLinksTrial: 5, shareLinksWallet: 5 });
     expect(s.legal.version).toBe(1);
     expect(await ctx.db.select().from(adminAuditLog)).toHaveLength(0);
     await ctx.close();
@@ -154,14 +154,33 @@ describe('PUT /v1/admin/settings/:group', () => {
     const owner = await makeUser(ctx, 'owner');
     const five = { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true };
     // Nothing stored yet: the defaults apply (journey and patient page on, team cases off).
-    expect((await json(await api(ctx, owner.token, '/v1/admin/settings'))).features).toEqual({ ...five, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false });
+    expect((await json(await api(ctx, owner.token, '/v1/admin/settings'))).features).toEqual({ ...five, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false, syncNotes: false });
     expect((await put(ctx, owner.token, 'features', { ...five, journey: false, patientPage: false, teams: true, cycle: false })).status).toBe(200);
     // An older tab sends only the five keys it knows, with a change of its own.
     const older = await put(ctx, owner.token, 'features', { ...five, ocr: false });
     expect(older.status).toBe(200);
-    expect((await json(older)).features).toEqual({ ...five, ocr: false, journey: false, patientPage: false, teams: true, cycle: false, portfolio: true, portfolioIndexable: false });
+    expect((await json(older)).features).toEqual({ ...five, ocr: false, journey: false, patientPage: false, teams: true, cycle: false, portfolio: true, portfolioIndexable: false, syncNotes: false });
     const lic = (await json(await ctx.app.request('/v1/plans'))).globalFeatures;
-    expect(lic).toEqual({ ...five, ocr: false, journey: false, patientPage: false, teams: true, cycle: false, portfolio: true, portfolioIndexable: false });
+    expect(lic).toEqual({ ...five, ocr: false, journey: false, patientPage: false, teams: true, cycle: false, portfolio: true, portfolioIndexable: false, syncNotes: false });
+    await ctx.close();
+  });
+
+  it('the change-notes switch (syncNotes) is off by default (the real site), the owner can turn it on and off, a save from an older console tab keeps it, and it reaches the public config', async () => {
+    const ctx = await createTestContext();
+    const owner = await makeUser(ctx, 'owner');
+    const five = { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true };
+    const flag = async () => (await json(await api(ctx, owner.token, '/v1/admin/settings'))).features.syncNotes;
+    expect(await flag()).toBe(false);
+    expect((await put(ctx, owner.token, 'features', { ...five, syncNotes: true })).status).toBe(200);
+    expect(await flag()).toBe(true);
+    expect((await json(await ctx.app.request('/v1/plans'))).globalFeatures.syncNotes).toBe(true);
+    // an older tab (no syncNotes) saves something else: the owner's choice is kept
+    expect((await put(ctx, owner.token, 'features', { ...five, ocr: false })).status).toBe(200);
+    expect(await flag()).toBe(true);
+    expect((await put(ctx, owner.token, 'features', { ...five, syncNotes: false })).status).toBe(200);
+    expect(await flag()).toBe(false);
+    // a value that is not true / false is refused
+    expect((await put(ctx, owner.token, 'features', { ...five, syncNotes: 'yes' })).status).toBe(422);
     await ctx.close();
   });
 
@@ -174,7 +193,7 @@ describe('PUT /v1/admin/settings/:group', () => {
     // an older console tab: the body has no pulseEveryMs
     const older = await put(ctx, owner.token, 'rules', { countRule: 'create', offlineGraceDays: 9 });
     expect(older.status).toBe(200);
-    expect((await json(older)).rules).toEqual({ countRule: 'create', offlineGraceDays: 9, pulseEveryMs: 5_000, patientPagesMax: 50, patientPageFree: 2, teamCaseFree: 2, videoFree: 1 });
+    expect((await json(older)).rules).toEqual({ countRule: 'create', offlineGraceDays: 9, pulseEveryMs: 5_000, patientPagesMax: 50, patientPageFree: 2, teamCaseFree: 2, videoFree: 1, shareLinksTrial: 5, shareLinksWallet: 5 });
     expect((await json(await ctx.app.request('/v1/app-config'))).pulseEveryMs).toBe(5_000);
     // a stored value that is out of range (edited by hand in the database) falls back to the default
     await ctx.db.run(sql`update app_settings set value = '1' where key = 'pulse_every_ms'`);
@@ -197,7 +216,7 @@ describe('PUT /v1/admin/settings/:group', () => {
     // an older console tab: the body has no patientPagesMax (nor pulseEveryMs); both stored values stay
     const older = await put(ctx, owner.token, 'rules', { countRule: 'create', offlineGraceDays: 9 });
     expect(older.status).toBe(200);
-    expect((await json(older)).rules).toEqual({ countRule: 'create', offlineGraceDays: 9, pulseEveryMs: 20_000, patientPagesMax: 75, patientPageFree: 2, teamCaseFree: 2, videoFree: 1 });
+    expect((await json(older)).rules).toEqual({ countRule: 'create', offlineGraceDays: 9, pulseEveryMs: 20_000, patientPagesMax: 75, patientPageFree: 2, teamCaseFree: 2, videoFree: 1, shareLinksTrial: 5, shareLinksWallet: 5 });
     expect(await row()).toBe('75');
     // a save that includes it does not touch the other rules rows, and a save without it does not touch this one
     await put(ctx, owner.token, 'rules', { countRule: 'create', offlineGraceDays: 9, pulseEveryMs: 8_000 });
@@ -352,7 +371,7 @@ describe('settings reach the app', () => {
     expect(lic.quota.trialLimit).toBe(3);
     expect(lic.countRule).toBe('export');
     expect(lic.offlineUntil - lic.serverTime).toBe(14 * DAY_MS);
-    expect(lic.globalFeatures).toEqual({ ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false });
+    expect(lic.globalFeatures).toEqual({ ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false, syncNotes: false });
 
     await put(ctx, owner.token, 'trial', { cases: 5, features: { formats: ['pptx', 'pdf', 'html'], watermark: true, branding: true, driveBackup: false, templates: true } });
     await put(ctx, owner.token, 'rules', { countRule: 'create', offlineGraceDays: 7 });
@@ -362,7 +381,7 @@ describe('settings reach the app', () => {
     expect(lic.features.watermark).toBe(true);
     expect(lic.countRule).toBe('create');
     expect(lic.offlineUntil - lic.serverTime).toBe(7 * DAY_MS);
-    expect(lic.globalFeatures).toEqual({ ocr: false, htmlExport: true, templates: true, backup: true, driveBackup: false, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false });
+    expect(lic.globalFeatures).toEqual({ ocr: false, htmlExport: true, templates: true, backup: true, driveBackup: false, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false, syncNotes: false });
     expect((await json(await ctx.app.request('/v1/plans'))).globalFeatures).toEqual(lic.globalFeatures);
 
     // A per-dentist trial override still wins over the app-wide number.
@@ -469,7 +488,7 @@ describe('public endpoints', () => {
       maintenance: { active: false, messageEn: '', messageAr: '' },
       support: { whatsapp: '', email: '', helpEn: '', helpAr: '', chat: DEFAULT_SUPPORT_CHAT },
       legalVersion: 1,
-      globalFeatures: { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false },
+      globalFeatures: { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false, syncNotes: false },
       engagement: DEFAULT_ENGAGEMENT_SETTINGS,
       pulseEveryMs: 20_000,
       // No Google client id is configured in the test setup: Drive backup is not set up on this server.

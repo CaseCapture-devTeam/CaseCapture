@@ -28,7 +28,7 @@ export function portfolioEligibility(c: CaseRecord, sp: Specialty, tree: ToothOp
   if (left > 0) return { ready: false, reason: { kind: 'steps_left', n: left } };
   const coverage = coverageOf(c, sp, tree, 'en', { view });
   // (only the problems on teeth wait here: a problem that is not tied to a tooth is planned in its own pop-up and never keeps a finished case off the portfolio)
-  const untreated = coverage.rows.filter((r) => r.status && r.status !== 'planned').length;
+  const untreated = coverage.rows.filter((r) => r.status && r.status !== 'planned' && !r.skipped).length;
   if (untreated > 0) return { ready: false, reason: { kind: 'untreated', n: untreated } };
   const pair = pairOf(c, sp, photos);
   if (!pair.before) return { ready: false, reason: { kind: 'no_before' } };

@@ -5,8 +5,8 @@ import { DEFAULT_GLOBAL_FEATURES, globalFeaturesPutSchema, globalFeaturesSchema 
 const FIVE = { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true };
 
 describe('global feature switches', () => {
-  it('has the agreed defaults: journey, patient page and the connected case flow on, team cases off, the public portfolio on and not listed by search engines', () => {
-    expect(DEFAULT_GLOBAL_FEATURES).toEqual({ ...FIVE, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false });
+  it('has the agreed defaults: journey, patient page and the connected case flow on, team cases off, the public portfolio on and not listed by search engines, change notes on', () => {
+    expect(DEFAULT_GLOBAL_FEATURES).toEqual({ ...FIVE, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false, syncNotes: false });
     expect(globalFeaturesSchema.safeParse(DEFAULT_GLOBAL_FEATURES).success).toBe(true);
   });
 
@@ -21,6 +21,9 @@ describe('global feature switches', () => {
     expect(globalFeaturesPutSchema.safeParse(DEFAULT_GLOBAL_FEATURES).success).toBe(true);
     expect(globalFeaturesPutSchema.safeParse({ ...FIVE, cycle: false }).success).toBe(true);
     expect(globalFeaturesPutSchema.safeParse({ ...FIVE, cycle: 'no' }).success).toBe(false);
+    // The change-notes switch may be missing (an older console tab) and must be true / false when it is there.
+    expect(globalFeaturesPutSchema.safeParse({ ...FIVE, syncNotes: false }).success).toBe(true);
+    expect(globalFeaturesPutSchema.safeParse({ ...FIVE, syncNotes: 'yes' }).success).toBe(false);
     // Still strict about everything else.
     expect(globalFeaturesPutSchema.safeParse({ ...FIVE, journey: 'no' }).success).toBe(false);
     expect(globalFeaturesPutSchema.safeParse({ ...FIVE, extra: true }).success).toBe(false);

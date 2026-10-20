@@ -136,7 +136,7 @@ export interface CaseJourney {
     /** `false` = a stage the dentist wrote themself with "No suggestions": its step chips offer no presets. Missing = suggest that specialty's steps. */
     suggest?: false;
   }>;
-  /** Next visit, YYYY-MM-DD (typed by the dentist; shown later on the patient page). */
+  /** Next visit: `YYYY-MM-DD`, or `YYYY-MM-DDTHH:MM` when the dentist gave a time (typed by the dentist; shown on the patient page). */
   nextVisit?: string;
   /**
    * Photos linked to steps, keyed like `marks` (`<stageId>|<chipKey(text)>`). `id` is a photo of this case, `r` its role in the step: before,
@@ -214,10 +214,19 @@ export interface ProblemPlanItem {
    */
   item?: string;
   teeth?: string[];
+  /**
+   * Only for a link to a step that already existed ("Treated by steps already planned"): the problem is answered by that step, and nothing was written for it, so taking the link away
+   * never takes the plan line or the step out. An older app version ignores it and keeps it.
+   */
+  link?: true;
 }
 export interface ProblemPlan {
   items: ProblemPlanItem[];
   at: number;
+  /** "Not treating this": the dentist decided this problem gets no treatment, so it stops waiting (it is not counted as still to plan). Cleared when a treatment is chosen. */
+  skip?: true;
+  /** Only for a reading of a clinical tool: "Remove from the list" for a reading, which stays in the records but is no longer a problem of this case. */
+  hide?: true;
   /** Only for a reading of a clinical tool (key `r:<tool>|<field>`): its words and its tool's title when the treatment was chosen, so it can still be told after the reading is back in its norm. */
   label?: string;
   group?: string;
@@ -411,6 +420,8 @@ export interface CaseRecord {
   notes: NotesConfig;
   /** Specialty clinical widgets (tooth chart, ceph table…), keyed by widget id. */
   widgets: Record<string, unknown>;
+  /** The visits the dentist named or created by hand; the other visits are found by the day of their photos (see features/photos/phase). Missing = none. */
+  visits?: CaseVisit[];
   heroId: string | null;
   beforeIds: string[];
   afterIds: string[];
@@ -487,6 +498,16 @@ export interface ChipLog {
   gone?: Record<string, number>;
 }
 
+/** When in the treatment a photo was taken: at the start (records), during (a visit), or the final records. */
+export type PhotoPhase = 's' | 'd' | 'f';
+
+/** One visit of a case (the photos of a "During" phase are grouped by it). `label` is an optional name ('' = just "Visit N"); `date` is the day of the visit (ms, local midnight). */
+export interface CaseVisit {
+  id: string;
+  label: string;
+  date: number;
+}
+
 export interface PhotoRecord {
   id: string;
   caseId: string;
@@ -502,6 +523,12 @@ export interface PhotoRecord {
   thumb: Blob;
   mime: string;
   createdAt: number;
+  /** When the picture was TAKEN (ms), read from the camera's own date inside the file; missing = unknown (never the file's "last modified", which chat apps rewrite). */
+  takenAt?: number;
+  /** Start, during or final records. Missing = not placed yet (the Photos step asks once). With `visit` for 'd' (see `CaseRecord.visits`). */
+  phase?: PhotoPhase;
+  /** The visit (a `CaseVisit` id, or the automatic id of a day, `d:YYYY-MM-DD`) of a photo whose phase is 'd'. */
+  visit?: string;
   /** Pixel features used by the classifier (kept so corrections can be learned). */
   features?: number[] | null;
   /** Category the classifier originally suggested. */

@@ -10,6 +10,7 @@ import { groupTextOf } from '@/features/specialties/widgets/teeth/toothGroups';
 import { PLAN_STEPS_MAX, parseToothPlan, planStepKey, planStepOptionOf, planTeethText, summarizePlan, type PlanItemId, type PlanSummary, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
 import { chipKey } from '@/lib/chipAlias';
 import { carryRename, deriveJourney, markKey, pruneMarks, setAddedSteps, setStepTeeth, stagePresets, stepTeethOf, writeJourney, type JourneyView, type StageView, type StepView } from './journey';
+import { carryPlanRename } from './stepRename';
 import { planOptionsNamed } from './suggestStepTeeth';
 
 /**
@@ -534,6 +535,7 @@ export function syncPlanSteps(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
     if (wording) {
       next = withTags(next, rec.stage, tagsOf(next, rec.stage).map((x) => (chipKey(x.text) === chipKey(step.text) ? { ...x, text: wording } : x)));
       next = withJourney(next, carryRename(next.journey, rec.stage, step.text, wording));
+      next = carryPlanRename(next, step.text, wording);
       text = wording;
     }
     next = withJourney(next, setStepTeeth(next.journey, rec.stage, text, remaining));

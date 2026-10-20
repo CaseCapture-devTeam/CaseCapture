@@ -4,6 +4,7 @@ import { TEAM_CASE_FREE_DEFAULT, TEAM_CASE_FREE_MAX, TEAM_CASE_FREE_MIN } from '
 import { CASE_VIDEO_FREE_DEFAULT, CASE_VIDEO_FREE_MAX, CASE_VIDEO_FREE_MIN } from './caseVideo.js';
 import { PATIENT_PAGES_MAX_DEFAULT, PATIENT_PAGES_MAX_MAX, PATIENT_PAGES_MAX_MIN, PATIENT_PAGE_FREE_DEFAULT, PATIENT_PAGE_FREE_MAX, PATIENT_PAGE_FREE_MIN } from './patientPage.js';
 import { PULSE_DEFAULT_MS, PULSE_MAX_MS, PULSE_MIN_MS } from './pulse.js';
+import { SHARE_LINKS_DEFAULTS, SHARE_LINKS_MAX, SHARE_LINKS_MIN } from './share.js';
 
 /**
  * Owner-editable app settings, grouped as they appear in the console. One strict schema per group; the API
@@ -135,6 +136,18 @@ const rulesShape = {
     .int('video_free_invalid')
     .min(CASE_VIDEO_FREE_MIN, 'video_free_invalid')
     .max(CASE_VIDEO_FREE_MAX, 'video_free_invalid'),
+  /** How many share links (see share.ts) the free trial may keep alive at once. */
+  shareLinksTrial: z
+    .number('share_links_invalid')
+    .int('share_links_invalid')
+    .min(SHARE_LINKS_MIN, 'share_links_invalid')
+    .max(SHARE_LINKS_MAX, 'share_links_invalid'),
+  /** The same for a dentist who only has wallet credit (no plan, the trial used or topped up). A plan's own number is `features.shareLinks`. */
+  shareLinksWallet: z
+    .number('share_links_invalid')
+    .int('share_links_invalid')
+    .min(SHARE_LINKS_MIN, 'share_links_invalid')
+    .max(SHARE_LINKS_MAX, 'share_links_invalid'),
 };
 export const rulesSettingsSchema = z.strictObject(rulesShape);
 export type RulesSettings = z.infer<typeof rulesSettingsSchema>;
@@ -143,10 +156,12 @@ export const DEFAULT_PATIENT_PAGES_MAX = PATIENT_PAGES_MAX_DEFAULT;
 export const DEFAULT_PATIENT_PAGE_FREE = PATIENT_PAGE_FREE_DEFAULT;
 export const DEFAULT_TEAM_CASE_FREE = TEAM_CASE_FREE_DEFAULT;
 export const DEFAULT_VIDEO_FREE = CASE_VIDEO_FREE_DEFAULT;
+export const DEFAULT_SHARE_LINKS_TRIAL = SHARE_LINKS_DEFAULTS.trial;
+export const DEFAULT_SHARE_LINKS_WALLET = SHARE_LINKS_DEFAULTS.wallet;
 
 /**
  * The body the console may send for PUT /v1/admin/settings/rules: the same as {@link rulesSettingsSchema}, except that `pulseEveryMs`,
- * `patientPagesMax`, `patientPageFree`, `teamCaseFree` and `videoFree` may be MISSING (an older console tab does not know them). Missing means "keep what is stored".
+ * `patientPagesMax`, `patientPageFree`, `teamCaseFree`, `videoFree`, `shareLinksTrial` and `shareLinksWallet` may be MISSING (an older console tab does not know them). Missing means "keep what is stored".
  */
 export const rulesSettingsPutSchema = z.strictObject({
   ...rulesShape,
@@ -155,6 +170,8 @@ export const rulesSettingsPutSchema = z.strictObject({
   patientPageFree: rulesShape.patientPageFree.optional(),
   teamCaseFree: rulesShape.teamCaseFree.optional(),
   videoFree: rulesShape.videoFree.optional(),
+  shareLinksTrial: rulesShape.shareLinksTrial.optional(),
+  shareLinksWallet: rulesShape.shareLinksWallet.optional(),
 });
 export type RulesSettingsPut = z.infer<typeof rulesSettingsPutSchema>;
 
@@ -176,11 +193,16 @@ const globalFeaturesShape = {
   portfolio: z.boolean('flag_invalid').optional(),
   /** "Portfolios may appear on Google". Off by default; a missing value means OFF (pages say `noindex`). */
   portfolioIndexable: z.boolean('flag_invalid').optional(),
+  /**
+   * Change notes (the fast lane of sync): a tick or a typed word travels between the dentist's devices as a few small locked notes instead of the whole case. On by default on the test site;
+   * a missing value means the default. Off = exactly the earlier way (the whole case through the instant mirror and Google Drive). A single device can also be switched off on its own (Settings, Sync details).
+   */
+  syncNotes: z.boolean('flag_invalid').optional(),
 };
 /** Global kill switches: turning one off disables the feature for every dentist, whatever their plan. */
 export const globalFeaturesSchema = z.strictObject(globalFeaturesShape);
 export type GlobalFeatures = z.infer<typeof globalFeaturesSchema>;
-export const DEFAULT_GLOBAL_FEATURES: GlobalFeatures = { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false };
+export const DEFAULT_GLOBAL_FEATURES: GlobalFeatures = { ocr: true, htmlExport: true, templates: true, backup: true, driveBackup: true, journey: true, patientPage: true, teams: false, cycle: true, portfolio: true, portfolioIndexable: false, syncNotes: false };
 
 /**
  * The body the console may send for PUT /v1/admin/settings/features: the same as {@link globalFeaturesSchema}, except that the keys added

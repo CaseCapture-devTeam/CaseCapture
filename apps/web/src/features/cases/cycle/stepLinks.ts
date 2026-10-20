@@ -3,19 +3,19 @@
  *
  * A step is linked to problems from these places, in this order, and the first one that has an answer for the step wins:
  *  1. `stored`: the dentist said so (`journey.for`, see `setStepFor` in journey.ts): problem keys, or `['*']` for "the whole treatment";
- *  2. `plan`: a treatment chosen for a problem named this step (`problemPlans[problem].items[].step`, found again by its words in any stage);
+ *  2. `plan`: a treatment chosen for a problem named this step (`problemPlans[problem].items[].step`, found again by its words in any stage, even when the step was reworded since: see `findStep`);
  *  3. `chart`: the planned-treatment chart made the step for a treatment that answers the problem, on teeth the problem is about (`CoverageRow.stepKeys`).
  * Nothing else is ever linked by itself. A step the app could only GUESS a problem for (`guessProblem`) stays unlinked until the dentist taps "Link".
  *
- * The dots: every problem has a stable colour from a short palette of tokens (`--pdot-1` .. `--pdot-8` in styles/index.css), by its place in the problem list (`problemOrder`),
- * so the same dot stands in front of the problem on Diagnose, Plan and the team page and under every step that is for it.
+ * The dots: a problem that has a treatment or a linked step wears a colour from a short palette of tokens (`--pdot-1` .. `--pdot-8` in styles/index.css), by its place among those problems in
+ * the problem list's order (`dotOrder`), so the same dot stands in front of the problem on Diagnose, Plan and the team page and under every step that is for it; any other problem wears a hollow ring.
  */
 import type { CaseRecord } from '@/domain/types';
 import { STEP_FOR_WHOLE, type JourneyView, type StepView } from '../journey';
 import { parseProblemPlans } from '../problemPlans';
 import { withRowLinks } from '../rowLinks';
 import type { CoverageRow } from './coverage';
-import { locateStep } from './otherPlan';
+import { allPlanItems, findStep, holdsPhrase, tokensOf } from './otherPlan';
 
 export type StepLinkSource = 'stored' | 'plan' | 'chart';
 
@@ -44,6 +44,26 @@ export function problemOrder(rows: readonly CoverageRow[]): ProblemOrder {
     out.set(r.key, i);
     for (const k of r.alsoKeys ?? []) if (!out.has(k)) out.set(k, i);
   });
+  return out;
+}
+
+/**
+ * The place each problem has among the problems that WEAR a colour: only a problem that has at least one treatment, or at least one step linked to it, gets one; the colours go to them in the problem
+ * list's order, so a normal case never repeats a colour and a problem that still waits for its treatment is a plain hollow ring (see `Dot`). `links` are the steps' links (`stepProblems`); without
+ * them only the treatments count. The same key of an older spelling reads the same place, like `problemOrder`.
+ */
+export function dotOrder(rows: readonly CoverageRow[], links?: StepLinks): ProblemOrder {
+  const linked = new Set<string>();
+  for (const l of links?.values() ?? []) for (const k of l.keys) linked.add(k);
+  const out = new Map<string, number>();
+  let n = 0;
+  for (const r of problemRows(rows)) {
+    const active = r.treatments.length > 0 || (r.otherPlans?.length ?? 0) > 0 || r.steps > 0 || linked.has(r.key) || (r.alsoKeys ?? []).some((k) => linked.has(k));
+    if (!active) continue;
+    out.set(r.key, n);
+    for (const k of r.alsoKeys ?? []) if (!out.has(k)) out.set(k, n);
+    n++;
+  }
   return out;
 }
 
@@ -93,11 +113,13 @@ export function stepProblems(c: Pick<CaseRecord, 'problemPlans' | 'journey'>, vi
 
   // 2. a treatment chosen for a problem named this step
   const plan = new Map<string, Set<string>>();
+  const everyItem = allPlanItems(carried.problemPlans);
   for (const [pointKey, p] of Object.entries(parseProblemPlans(carried.problemPlans) ?? {})) {
     const row = canon.get(pointKey);
     if (!row) continue;
     for (const item of p.items) {
-      const at = locateStep(view.stages, item);
+      // found again by its words, even when the dentist has reworded the step since (one clear match only): an older case reads as linked without anything being written
+      const at = findStep(view.stages, item, everyItem);
       if (!at) continue;
       const key = `${at.stage.id}|${at.step.key}`;
       (plan.get(key) ?? plan.set(key, new Set()).get(key)!).add(row.key);
@@ -182,24 +204,48 @@ export interface Guess {
   score: number;
 }
 
-/**
- * The problem a step most likely answers: the one whose words (its text and its planned treatments' words) share the most with the step's words, `at least one`. A tie goes to the problem the
- * step's teeth belong to, then to the one earlier in the list. null when no problem shares a word: the box then simply asks. `say` prints stored words in the language in use (both are compared).
- */
-export function guessProblem(step: { text: string; teeth?: readonly string[] }, rows: readonly CoverageRow[], say: (text: string) => string = (t) => t): Guess | null {
+interface Ranked extends Guess {
+  teeth: number;
+  at: number;
+}
+
+/** Every problem that shares a word with the step, best first: most shared words, then the problem the step's teeth belong to, then the earlier one in the list. */
+function rankProblems(step: { text: string; teeth?: readonly string[] }, rows: readonly CoverageRow[], say: (text: string) => string): Ranked[] {
   const mine = wordsOf(step.text, say(step.text));
-  if (!mine.size) return null;
-  let best: (Guess & { teeth: number; at: number }) | null = null;
+  if (!mine.size) return [];
+  const out: Ranked[] = [];
   problemRows(rows).forEach((r, at) => {
     const theirs = wordsOf(r.text, say(r.text), ...r.treatments, ...(r.otherPlans ?? []).flatMap((p) => [p.value, p.row]));
     let score = 0;
     for (const w of mine) if (theirs.has(w)) score++;
     if (!score) return;
-    const teeth = (step.teeth ?? []).filter((f) => r.teeth.includes(f)).length;
-    if (!best || score > best.score || (score === best.score && teeth > best.teeth)) best = { key: r.key, score, teeth, at };
+    out.push({ key: r.key, score, teeth: (step.teeth ?? []).filter((f) => r.teeth.includes(f)).length, at });
   });
-  const found = best as (Guess & { teeth: number; at: number }) | null;
-  return found ? { key: found.key, score: found.score } : null;
+  return out.sort((a, b) => b.score - a.score || b.teeth - a.teeth || a.at - b.at);
+}
+
+/**
+ * The problem a step most likely answers: the one whose words (its text and its planned treatments' words) share the most with the step's words, `at least one`. A tie goes to the problem the
+ * step's teeth belong to, then to the one earlier in the list. null when no problem shares a word: the box then simply asks. `say` prints stored words in the language in use (both are compared).
+ */
+export function guessProblem(step: { text: string; teeth?: readonly string[] }, rows: readonly CoverageRow[], say: (text: string) => string = (t) => t): Guess | null {
+  const best = rankProblems(step, rows, say)[0];
+  return best ? { key: best.key, score: best.score } : null;
+}
+
+/**
+ * The problems the window "What is this step for?" puts first: those a treatment chosen for them is this step (its words are the treatment's, or hold them as a phrase), then those that share the
+ * most words with the step (the same scoring as the asking box's guess). Each problem once, best first; empty when nothing fits.
+ */
+export function suggestProblems(step: { text: string; teeth?: readonly string[] }, rows: readonly CoverageRow[], say: (text: string) => string = (t) => t): string[] {
+  const words = [tokensOf(step.text), tokensOf(say(step.text))];
+  const chosen = new Set(
+    problemRows(rows)
+      .filter((r) => (r.otherPlans ?? []).some((p) => [p.value, say(p.value)].some((v) => tokensOf(v).length > 0 && words.some((w) => holdsPhrase(w, tokensOf(v))))))
+      .map((r) => r.key),
+  );
+  const ranked = rankProblems(step, rows, say).map((r) => r.key);
+  return [...new Set([...problemRows(rows).filter((r) => chosen.has(r.key)).map((r) => r.key), ...ranked])];
 }
 
 /* ------------------------------------------------------------------ By problem */

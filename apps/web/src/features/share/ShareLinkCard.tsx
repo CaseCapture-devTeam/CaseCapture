@@ -1,8 +1,10 @@
 import { shareDiesAt } from '@casecapture/shared';
 import { dateTimeText, userTimeZone } from '@/lib/dates';
 import { useTranslation } from 'react-i18next';
-import { Copy, ExternalLink, MessageCircle, RefreshCw, Share2, Trash2 } from 'lucide-react';
-import type { ShareDto } from '@casecapture/shared';
+import { useState } from 'react';
+import { Copy, ExternalLink, MessageCircle, Pencil, RefreshCw, Share2, Trash2 } from 'lucide-react';
+import { isShareSlug, type ShareDto } from '@casecapture/shared';
+import { isApiError } from '@/features/auth/api';
 import { publicOrigin } from '@/app/publicAddress';
 import { Button, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
@@ -11,7 +13,11 @@ import { canWebShare, whatsappShareUrl } from '@/features/referral/logic';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { OpenedChip } from '@/ui/OpenedChip';
 import { AutoUpdateSwitch } from '@/features/pages/AutoUpdateSwitch';
-import { shareUrl, type ShareLocal } from './store';
+import { shareUrlFor, type ShareLocal } from './store';
+import { putShareOptions } from './api';
+import { LinkInsights } from './LinkInsights';
+import { LeadsForLink } from './LeadsInbox';
+import { ExtraTag } from './ShareLimitUi';
 
 const dateTime = (lang: string, ms: number): string => dateTimeText(ms, lang);
 
@@ -85,6 +91,11 @@ export function ShareLinkCard({
   onRemove,
   removing,
   update,
+  pro,
+  insights,
+  onDtoChange,
+  onRenewExtra,
+  renewing,
 }: {
   share: ShareLocal;
   dto: ShareDto | null;
@@ -97,9 +108,39 @@ export function ShareLinkCard({
   removing?: boolean;
   /** "Update the shared copy": whether the case is ahead of the copy, and the action. Left out where updating makes no sense (the link just made, offline). */
   update?: { stale: boolean; busy: boolean; onUpdate: () => void; auto?: { on: boolean; onChange: (on: boolean) => void } };
+  /** A Pro dentist: the readable address can be renamed and the link's insights show. Anyone else sees a one-line teaser for the insights (when `insights` is on). */
+  pro?: boolean;
+  /** Show the link's insights (Pro) or their teaser (anyone else). Left out on the link just made. */
+  insights?: boolean;
+  /** The server's new view of the link after the dentist renamed it. */
+  onDtoChange?: (dto: ShareDto) => void;
+  /** "Renew" on a link that rides on a paid extra. */
+  onRenewExtra?: () => void;
+  renewing?: boolean;
 }) {
-  const { t } = useTranslation();
-  const url = shareUrl(publicOrigin(), share.shareId, share.key);
+  const { t, i18n } = useTranslation();
+  const url = shareUrlFor(publicOrigin(), share, dto);
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(dto?.slug ?? '');
+  const [nameBusy, setNameBusy] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const canName = !!pro && !!dto && !!dto.handle;
+  const saveName = async () => {
+    const next = name.trim().toLowerCase();
+    if (!isShareSlug(next)) return setNameError(t('share.income.address.invalid'));
+    setNameBusy(true);
+    setNameError(null);
+    try {
+      const fresh = await putShareOptions(share.shareId, { slug: next });
+      onDtoChange?.(fresh);
+      setEditing(false);
+      toast(t('share.income.address.saved'), { tone: 'ok' });
+    } catch (e) {
+      setNameError(isApiError(e) && e.code === 'share_slug_taken' ? t('share.income.address.taken') : isApiError(e) && e.code === 'share_slug_invalid' ? t('share.income.address.invalid') : t('share.income.address.failed'));
+    } finally {
+      setNameBusy(false);
+    }
+  };
 
   const copy = async () => {
     void trackFeature('share_link_copy', specialty);
@@ -118,9 +159,63 @@ export function ShareLinkCard({
   return (
     <div className="flex flex-col gap-2.5 rounded-xl border border-line p-3" data-testid="share-link-card" data-share-id={share.shareId}>
       {title && <div className="text-[13px] font-semibold text-ink-2">{title}</div>}
-      <label className="sr-only" htmlFor={`share-url-${share.shareId}`}>
-        {t('share.link.label')}
-      </label>
+      {canName ? (
+        <div className="flex items-center justify-between gap-2">
+          <label className="text-[13px] font-semibold text-ink-2" htmlFor={`share-url-${share.shareId}`}>
+            {t('share.income.address.label')}
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              setName(dto?.slug ?? '');
+              setNameError(null);
+              setEditing((e) => !e);
+            }}
+            data-testid="share-edit-name"
+            className="inline-flex min-h-8 items-center gap-1 rounded-md px-1.5 text-[13px] font-semibold text-accent-text outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-accent/40 pointer-coarse:min-h-11"
+          >
+            <Pencil className="size-3.5" aria-hidden />
+            {t('share.income.address.edit')}
+          </button>
+        </div>
+      ) : (
+        <label className="sr-only" htmlFor={`share-url-${share.shareId}`}>
+          {t('share.link.label')}
+        </label>
+      )}
+      {editing && canName && (
+        <div className="flex flex-col gap-2 rounded-lg bg-surface-2 p-2.5" data-testid="share-name-form">
+          <label className="text-[12.5px] font-semibold text-ink-2" htmlFor={`share-name-${share.shareId}`}>
+            {t('share.income.address.nameLabel')}
+          </label>
+          <div dir="ltr" className="flex h-11 items-center rounded-[10px] border border-line bg-surface ps-3 text-[12.5px] text-ink-3 focus-within:border-accent focus-within:ring-[3px] focus-within:ring-accent/20">
+            <span className="shrink-0">/dr/{dto?.handle}/</span>
+            <input
+              id={`share-name-${share.shareId}`}
+              value={name}
+              onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+              maxLength={60}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              className="h-full min-w-0 flex-1 bg-transparent px-1 text-[14px] text-ink outline-none"
+            />
+          </div>
+          {nameError && (
+            <p role="alert" className="text-[12.5px] text-danger">
+              {nameError}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button size="sm" variant="primary" loading={nameBusy} onClick={() => void saveName()}>
+              {t('share.income.address.save')}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setEditing(false)} disabled={nameBusy}>
+              {t('common.cancel')}
+            </Button>
+          </div>
+        </div>
+      )}
       <input
         id={`share-url-${share.shareId}`}
         readOnly
@@ -131,6 +226,9 @@ export function ShareLinkCard({
         className="h-11 w-full rounded-[10px] border border-line bg-surface-2 px-3 text-start text-[13px] text-ink-2 outline-none focus:border-accent focus:ring-[3px] focus:ring-accent/20"
       />
       <ShareStatusLine local={share} dto={dto} />
+      {dto?.extraEndsAt ? <ExtraTag endsAt={dto.extraEndsAt} lang={i18n.language} onRenew={onRenewExtra} renewing={renewing} /> : null}
+      {insights && dto && <LinkInsights shareId={share.shareId} pro={!!pro} refreshKey={dto.openCount} />}
+      {insights && dto && pro && <LeadsForLink shareId={share.shareId} refreshKey={dto.openCount} />}
       {update && (
         <div className="flex flex-col gap-1.5 rounded-lg bg-surface-2 p-2.5" data-testid="share-update" data-stale={update.stale ? '' : undefined}>
           <p className="text-[12.5px] leading-snug text-ink-2">{update.stale ? t(update.auto?.on ? 'share.update.staleAuto' : 'share.update.stale') : t('share.update.upToDate')} {t('share.update.sameLink')}</p>
