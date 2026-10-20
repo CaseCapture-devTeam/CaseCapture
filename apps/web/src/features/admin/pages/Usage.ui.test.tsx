@@ -1,3 +1,5 @@
+import { localDay } from '@casecapture/shared';
+import { userTimeZone } from '@/lib/dates';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -462,7 +464,7 @@ describe('the price list', () => {
     await tick();
     expect(savePrices).toHaveBeenCalledTimes(1);
     const sent = savePrices.mock.calls[0]![0] as HostingPrices;
-    expect(sent.checkedAt).toBe(new Date().toISOString().slice(0, 10));
+    expect(sent.checkedAt).toBe(localDay(Date.now(), userTimeZone())); // the day on the owner's own calendar, as the dialog stamps it
     expect(sent.server).toEqual({ monthlyEur: 12.5, includedTb: 32 });
     expect(sent.cloudflare.requestsPerM).toBe(0.35);
     expect(sent.cloudflare.baseUsd).toBe(5);

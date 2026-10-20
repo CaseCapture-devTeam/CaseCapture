@@ -5,6 +5,7 @@ import { createTestContext, extractRefreshCookie, type TestContext } from '../te
 import { PASSWORD, api, countedEvent, exportedEvent, json, licenceOf, makeUser, submitPlanRequest, syncEvents, type TestUser } from '../test/adminHelpers.js';
 import { adminAuditLog, adminNotes, bonusCredits, files, paymentRequests, quotaLedger, sessions, subscriptions, users } from '../db/schema.js';
 import { DAY_MS, endAfterDays } from '../lib/billingMath.js';
+import { localDay } from '@casecapture/shared';
 
 const rid = randomUUID();
 
@@ -825,10 +826,11 @@ describe('overview', () => {
     expect(o.sync.events24h).toBe(3);
 
     expect(o.trend).toHaveLength(30);
-    const today = new Date(realNow).toISOString().slice(0, 10);
+    // the console's days are Egypt's calendar days (summer time included), not UTC ones
+    const today = localDay(realNow);
     expect(o.trend[29]).toEqual({ date: today, signups: 3, exports: 2 });
-    expect(o.trend[0].date).toBe(new Date(realNow - 29 * day).toISOString().slice(0, 10));
-    const twentyDaysAgo = o.trend.find((t: any) => t.date === new Date(realNow - 20 * day).toISOString().slice(0, 10));
+    expect(o.trend[0].date).toBe(localDay(realNow - 29 * day));
+    const twentyDaysAgo = o.trend.find((t: any) => t.date === localDay(realNow - 20 * day));
     expect(twentyDaysAgo.signups).toBe(1);
     expect(o.trend.map((t: any) => t.date)).toEqual([...o.trend.map((t: any) => t.date)].sort());
     await ctx.close();
