@@ -9,7 +9,8 @@ import { PHOTO_ID_MAX } from './journey';
  * Everything about a point (which photos it holds, which teeth, whether it is a key finding) is read through `diagnosisPoints` (diagnosisPoints.ts); every writer here returns a NEW `PointPhotos`.
  *
  * A POINT KEY says which diagnosis point a photo belongs to, and it never contains a patient's words:
- *   `i:<tool>|<item id>`   a finding the clinical records wrote (`DiagnosisItem`): a tooth-chart finding is `i:teeth|caries.deep`, another tool's item `i:<toolId>|<suggestion id>`.
+ *   `i:<tool>|<item id>`   a finding the clinical records wrote (`DiagnosisItem`): a tooth-chart finding is `i:teeth|caries.deep` (an option with several rows, one for the teeth chosen together:
+ *                          `i:teeth|caries.deep@16,46`, see toothRows.ts), another tool's item `i:<toolId>|<suggestion id>`.
  *                          It is tied to the RECORD, so it survives the chip being rewritten when the teeth change ("Caries · deep: 16" -> "16, 26").
  *   `c:<chipKey(text)>`    a finding or problem the dentist typed himself (no record behind it): tied to its words, the way a step's status is.
  *
@@ -69,7 +70,7 @@ export function parsePointPhotos(raw: unknown): PointPhotos | undefined {
         seen.add(x.id);
         onPoints.set(x.id, (onPoints.get(x.id) ?? 0) + 1);
         const t = toothOf(x.t);
-        list.push({ id: x.id, ...(t ? { t } : {}) });
+        list.push({ id: x.id, ...(t ? { t } : {}), ...(x.q === true && !t ? { q: true as const } : {}) });
       }
       if (list.length) points[key] = list;
     }
@@ -143,6 +144,13 @@ export function removePointPhoto(pp: PointPhotos | undefined, key: string, id: s
   const kept = (d.points[key] ?? []).filter((x) => x.id !== id);
   if (kept.length) d.points[key] = kept;
   else delete d.points[key];
+  return d;
+}
+
+/** "Neither": the question "Which tooth is this photo?" is answered without a tooth; the photo stays on the point and is not asked about again. */
+export function clearPhotoAsk(pp: PointPhotos | undefined, key: string, id: string): PointPhotos {
+  const d = draft(pp);
+  if (d.points[key]?.some((x) => x.id === id && x.q)) d.points[key] = d.points[key]!.map((x) => (x.id === id ? { id: x.id, ...(x.t ? { t: x.t } : {}) } : x));
   return d;
 }
 

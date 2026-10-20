@@ -274,6 +274,33 @@ function mergePlan(winner: PlanRow[], loser: PlanRow[], logs: Logs): PlanRow[] {
   return goneRows.size ? out.filter((r) => !goneRows.has(r)) : out;
 }
 
+/**
+ * The teeth that were CHOSEN TOGETHER (a findings chart's `_groups`, see teeth/model.ts): what only the other copy knows comes in, for the teeth that hold the option here and have no group of
+ * that option yet; a tooth the winner already grouped keeps the winner's group. Returns the merged value, or undefined when nothing came in.
+ */
+function mergeGroups(winner: Record<string, unknown>, loser: Record<string, unknown>, teeth: Record<string, unknown>): Record<string, string[][]> | undefined {
+  if (!isObj(loser._groups)) return undefined;
+  const out: Record<string, string[][]> = {};
+  if (isObj(winner._groups)) for (const [o, gs] of Object.entries(winner._groups)) if (Array.isArray(gs)) out[o] = gs.filter(Array.isArray).map((g) => g.filter((f): f is string => typeof f === 'string'));
+  let came = false;
+  for (const [option, gs] of Object.entries(loser._groups)) {
+    if (!Array.isArray(gs)) continue;
+    const taken = new Set((out[option] ?? []).flat());
+    for (const g of gs) {
+      if (!Array.isArray(g)) continue;
+      const list = g.filter((f): f is string => typeof f === 'string' && !taken.has(f) && holds(teeth[f], option));
+      if (list.length < 2) continue;
+      list.forEach((f) => taken.add(f));
+      out[option] = [...(out[option] ?? []), list];
+      came = true;
+    }
+  }
+  return came ? out : undefined;
+}
+
+/** Does this tooth entry of a findings chart hold the option? */
+const holds = (entry: unknown, option: string): boolean => isObj(entry) && Array.isArray(entry.status) && entry.status.includes(option);
+
 /** The teeth of a tooth chart (findings or plan) that only the other copy has come in; a tooth both have keeps the winner's entry. */
 function mergeChart(winner: unknown, loser: unknown): unknown {
   if (!isObj(loser) || !isObj(loser.teeth)) return winner;
@@ -285,8 +312,9 @@ function mergeChart(winner: unknown, loser: unknown): unknown {
     teeth[fdi] = structuredClone(entry);
     added = true;
   }
-  if (!added) return winner;
-  const next: Record<string, unknown> = { ...winner, teeth };
+  const groups = mergeGroups(winner, loser, teeth);
+  if (!added && !groups) return winner;
+  const next: Record<string, unknown> = { ...winner, teeth, ...(groups ? { _groups: groups } : {}) };
   // The names of options outside the built-in tree, for the teeth that came in.
   if (isObj(loser.labels)) next.labels = { ...loser.labels, ...(isObj(winner.labels) ? winner.labels : {}) };
   return next;

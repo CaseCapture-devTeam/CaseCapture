@@ -174,6 +174,55 @@ describe('the camera of a finding in the tooth pop-up', () => {
     expect(svc.addPhotos).not.toHaveBeenCalled();
   });
 
+  describe('a finding that is one row for each tooth chosen on its own', () => {
+    /** Caries on 16 and 46, chosen one by one (no groups): two rows of the diagnosis. */
+    const oneByOne = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '16': { status: ['caries'] }, '46': { status: ['caries'] } } };
+    function RowsHarness({ initial }: { initial: unknown }) {
+      const [v, setV] = useState<unknown>(initial);
+      return <ToothChart value={v} onChange={setV} specialty="endo" />;
+    }
+
+    it('the camera of a tooth is the camera of ITS row: the photo goes to that row, with the tooth', async () => {
+      const c = openCase();
+      mount(<RowsHarness initial={oneByOne} />);
+      click(tooth('46'));
+      expect($$('[data-tooth-photo]').map((b) => b.getAttribute('data-tooth-photo'))).toEqual(['caries@46']);
+      // one row for the tooth: the button is named by the finding alone
+      expect(cameraFor('caries@46')!.getAttribute('aria-label')).toBe('Caries: add a photo');
+      click(cameraFor('caries@46'));
+      await settle();
+      expect(sheet()!.textContent).toContain('Tooth 46');
+      svc.addPhotos.mockImplementation(async () => {
+        const rec = photo('f3', c.id, { category: 'diagnosis' });
+        await db.photos.add(rec);
+        useEditor.setState({ photos: [rec] });
+        return [rec];
+      });
+      await files([new File(['x'], 'lower.jpg', { type: 'image/jpeg' })]);
+      await settle(60);
+      expect(useEditor.getState().c!.pointPhotos).toEqual({ v: 1, points: { 'i:teeth|caries@46': [{ id: 'f3', t: '46' }] } });
+      expect(cameraFor('caries@46')!.getAttribute('data-count')).toBe('1');
+    });
+
+    it('two teeth of two rows selected: one camera for each row, with its teeth after the name', () => {
+      openCase();
+      mount(<RowsHarness initial={oneByOne} />);
+      click(tooth('16'));
+      ctrl('46');
+      expect($$('[data-tooth-photo]').map((b) => b.getAttribute('data-tooth-photo'))).toEqual(['caries@16', 'caries@46']);
+      expect(cameraFor('caries@16')!.textContent).toContain('16');
+      expect(cameraFor('caries@46')!.textContent).toContain('46');
+    });
+
+    it('teeth chosen together are one row with one camera', () => {
+      openCase();
+      mount(<RowsHarness initial={{ ...oneByOne, _groups: { caries: [['16', '46']] } }} />);
+      click(tooth('16'));
+      ctrl('46');
+      expect($$('[data-tooth-photo]').map((b) => b.getAttribute('data-tooth-photo'))).toEqual(['caries']);
+    });
+  });
+
   it('is not on the planning chart', () => {
     const c = openCase();
     void c;

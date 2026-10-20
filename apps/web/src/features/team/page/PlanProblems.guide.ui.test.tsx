@@ -37,7 +37,7 @@ const setMedia = (match: (q: string) => boolean) => {
 };
 const wide = (q: string) => q.includes('min-width');
 
-const FINDINGS = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '16': { status: ['caries.deep'] }, '26': { status: ['caries.deep'] }, '36': { status: ['missing'] } } };
+const FINDINGS = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '16': { status: ['caries.deep'] }, '26': { status: ['caries.deep'] }, '36': { status: ['missing'] } }, _groups: { 'caries.deep': [['16', '26']] } };
 const withFindings = (c: CaseRecord) => {
   c.widgets = { teeth: FINDINGS };
 };

@@ -17,6 +17,7 @@ import { ancestorsOf, optionScope, plainOptionLabel, rootOf, segmentLabel } from
 import { getSpecialty, useEditor } from '@/app/stores';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { findingIdOfRow, linkAnswer, unlinkOption } from '@/features/cases/cycle/answers';
+import { optionOfRowId } from '@/features/cases/toothRows';
 import { TEETH_TOOL } from '@/features/cases/cycle/autoDiagnosis';
 import { chooseMouthNow, removeOtherAsk, type OtherTarget } from '@/features/cases/cycle/otherPlanActions';
 import { itemsOf } from '@/features/cases/problemPlans';
@@ -261,7 +262,7 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
   const askedFinding = findingIdOfRow(asking);
   /** The tooth problem the pop-up was opened from (its row's button), as a target of the problem machinery. */
   const askedTargets = useMemo<OtherTarget[]>(
-    () => (askedFinding ? [{ key: `i:${TEETH_TOOL}|${askedFinding}`, text: plainOptionLabel(tree.findings, findings?.labels, askedFinding, lang), slot: '' }] : []),
+    () => (askedFinding ? [{ key: `i:${TEETH_TOOL}|${askedFinding}`, text: plainOptionLabel(tree.findings, findings?.labels, optionOfRowId(askedFinding), lang), slot: '' }] : []),
     [askedFinding, tree, findings, lang],
   );
   const problemPlans = useEditor((s) => s.c?.problemPlans);

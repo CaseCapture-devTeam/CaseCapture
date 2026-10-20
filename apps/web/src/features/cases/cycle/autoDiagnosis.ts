@@ -1,8 +1,8 @@
 /**
  * What the clinical records imply for the DIAGNOSIS, worked out as a list of items (pure: nothing is written here, see `sync.ts`):
  *
- *  - the TOOTH CHART: one item per recorded option, grouped over the teeth that hold it ("Caries · deep: 16, 26", "Missing: 36, 46"), worded in the case's
- *    language and numbered the way the chart is. Teeth that are exactly a group read as its words ("Bruxism: full mouth", "Caries: upper right"); an option on more than 6 other
+ *  - the TOOTH CHART: one item per option and per set of teeth CHOSEN TOGETHER ("Caries · deep: 16, 26" when 16 and 26 were chosen in one go, "Caries · deep: 16" and
+ *    "Caries · deep: 26" when they were chosen one by one; see `optionRows`), worded in the case's language and numbered the way the chart is. Teeth that are exactly a group read as its words ("Bruxism: full mouth", "Caries: upper right"); an option on more than 6 other
  *    teeth reads as a count ("Missing teeth: 8", "Wear · erosion: 9 teeth").
  *    "Other (note)" is never written for the dentist.
  *  - the CLINICAL TOOLS: every suggestion a tool makes for the key findings or a problem column (they used to be tap-to-add chips; with the connected flow on they
@@ -19,20 +19,21 @@ import { toolOf } from '@/features/specialties/widgets/registry';
 import { readContextForSpecialty } from '@/features/specialties/widgets/effective';
 import { parseWidgetData, pick, suggestions, type Lang } from '@/features/specialties/widgets/schema';
 import { placementOf } from '@/features/specialties/widgets/suggest';
-import { parseToothChart, storedSystem, summarize, teethText } from '@/features/specialties/widgets/teeth/model';
+import { optionRows, parseToothChart, storedSystem, summarize, teethText } from '@/features/specialties/widgets/teeth/model';
 import type { NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { groupTextOf } from '@/features/specialties/widgets/teeth/toothGroups';
 import { COUNT_FORM_OVER, countText } from './countText';
 import { toolKeyRank, toothKeyRank, type KeyRank } from './keyRules';
 import { getKeyTaught, type KeyTaught } from './keyTaught';
 import { problemPlacement } from './problemColumn';
+import { rowIdOf } from '../toothRows';
 
 /** The tool whose data holds the tooth chart. */
 export const TEETH_TOOL = 'teeth';
 export { COUNT_FORM_OVER };
 
 export interface DiagnosisItem {
-  /** Stable within `tool`: the option id of a tooth item, the suggestion id of a tool item. The `_auto` memory is keyed by it. */
+  /** Stable within `tool`: the row id of a tooth item (the option id, plus `@<teeth>` when the option has several rows, see toothRows.ts), the suggestion id of a tool item. The `_auto` memory is keyed by it. */
   id: string;
   /** The tool whose data carries the memory (`widgets[tool]._auto`). */
   tool: string;
@@ -41,6 +42,10 @@ export interface DiagnosisItem {
   text: string;
   /** Tooth items: the words the app wrote for this record before the plain names ("Pocket · calculus: 16" for "Calculus: 16"). A chip that says it that way is the same chip, never a second one. */
   legacy?: string[];
+  /** Tooth items of an option that has several rows: the words the app wrote while the option was ONE row ("Caries · deep: 16, 26"); a chip that says it that way is the same chip. */
+  merged?: string[];
+  /** Tooth items of an option that has several rows: the id the option had as ONE row (its memory and links are carried to the rows). */
+  from?: string;
   /** Tooth items: the option id (full, "caries.deep"), its root, and the teeth (FDI, chart order). */
   option?: string;
   root?: string;
@@ -75,31 +80,41 @@ function toothItems(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, lang: L
   if (!Object.keys(parsed.teeth).length) return [];
   const chart = storedSystem(raw) ? parsed : { ...parsed, system: opts.system ?? parsed.system };
   const out: DiagnosisItem[] = [];
-  for (const s of summarize(chart, tree)) {
-    if (s.root === 'other') continue;
-    // teeth that are a group are named by it ("Bruxism: full mouth"), never listed; else more than 6 teeth are a count, else the numbers
-    const group = groupTextOf(s.teeth, chart.dentition, lang, true);
-    const say = (label: string) => (group ? `${label}: ${group}` : s.teeth.length > COUNT_FORM_OVER ? countText(label, s.status, s.teeth.length, lang) : `${label}: ${teethText(chart, s)}`);
-    // the option is said the way a dentist says it ("Calculus", "Stains"); the path it used to be written as ("Pocket · calculus") is kept as its older wording
-    const text = say(pick(s.plain, lang));
-    const older = say(pick(s.short, lang));
-    const teachKey = `findings:${s.status}`;
-    const place = problemPlacement(c, sp, s.status, text);
-    out.push({
-      id: s.status,
-      tool: TEETH_TOOL,
-      kind: 'tooth',
-      text,
-      ...(older !== text ? { legacy: [older] } : {}),
-      option: s.status,
-      root: s.root,
-      teeth: [...s.teeth],
-      ...(place ? { problem: { slot: place.slot, column: place.where } } : {}),
-      keyOnly: false,
-      rank: toothKeyRank(s.status, taught[teachKey]),
-      teachKey,
-      order: start + out.length,
-    });
+  for (const all of summarize(chart, tree)) {
+    if (all.root === 'other') continue;
+    const rows = optionRows(chart, all.status, all.teeth);
+    // the words the option had while it was ONE row: a chip that says it that way (an older case, an older device) is the same problem as each of its rows
+    const wordsOf = (s: typeof all) => {
+      const group = groupTextOf(s.teeth, chart.dentition, lang, true);
+      const say = (label: string) => (group ? `${label}: ${group}` : s.teeth.length > COUNT_FORM_OVER ? countText(label, s.status, s.teeth.length, lang) : `${label}: ${teethText(chart, s)}`);
+      // the option is said the way a dentist says it ("Calculus", "Stains"); the path it used to be written as ("Pocket · calculus") is kept as its older wording
+      return { text: say(pick(s.plain, lang)), older: say(pick(s.short, lang)) };
+    };
+    const merged = rows.length > 1 ? wordsOf(all) : undefined;
+    for (const teeth of rows) {
+      // teeth that are a group are named by it ("Bruxism: full mouth"), never listed; else more than 6 teeth are a count, else the numbers
+      const s = { ...all, teeth };
+      const { text, older } = wordsOf(s);
+      const teachKey = `findings:${s.status}`;
+      const place = problemPlacement(c, sp, s.status, text);
+      const legacy = [...new Set([...(older !== text ? [older] : []), ...(merged ? [merged.text, merged.older] : [])])].filter((x) => x !== text);
+      out.push({
+        id: rowIdOf(s.status, teeth, rows.length),
+        tool: TEETH_TOOL,
+        kind: 'tooth',
+        text,
+        ...(legacy.length ? { legacy } : {}),
+        ...(merged ? { merged: [...new Set([merged.text, merged.older])], from: s.status } : {}),
+        option: s.status,
+        root: s.root,
+        teeth: [...teeth],
+        ...(place ? { problem: { slot: place.slot, column: place.where } } : {}),
+        keyOnly: false,
+        rank: toothKeyRank(s.status, taught[teachKey]),
+        teachKey,
+        order: start + out.length,
+      });
+    }
   }
   return out;
 }

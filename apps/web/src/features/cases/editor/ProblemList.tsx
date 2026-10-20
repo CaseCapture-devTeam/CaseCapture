@@ -9,6 +9,7 @@ import { Menu, toast, type MenuItem } from '@/ui/overlays';
 import { cx, inputCls } from '@/ui/primitives';
 import { SectionFold } from '@/ui/fold';
 import type { DiagnosisPoint } from '../diagnosisPoints';
+import type { NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { addProblemOnDraft, hasProblem, listedPoints, renameProblemOnDraft, setKindOnDraft, setUrgentOnDraft, slotOfText } from '../cycle/problemList';
 import { contextOf, removeProblemOnDraft } from '../cycle/sync';
 import { writtenFromRecords } from '../cycle/written';
@@ -17,6 +18,8 @@ import { ColumnsStep } from './ColumnsStep';
 import { KeyStar } from './KeyStar';
 import { carryRenameOnDraft } from './pointPhotoActions';
 import { PointCameraButton, PointThumbs } from './PointPhotoStrip';
+import { WhichTooth } from './WhichTooth';
+import { optionOfKey } from '../toothRows';
 import type { PointPhotoUi } from './pointRef';
 import { useEditorWords } from './useEditorWords';
 import { usePlanWords } from './usePlanWords';
@@ -36,7 +39,7 @@ const badgeClass = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px
 export function ProblemList({ points, photos, waiting }: { points: readonly DiagnosisPoint[]; photos: PointPhotoUi; waiting: boolean }) {
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
-  const { words } = usePlanWords();
+  const { words, ctx } = usePlanWords();
   const { sayDerived } = useEditorWords();
   const listed = useMemo(() => listedPoints(points, waiting), [points, waiting]);
   const writtenWords = useMemo(() => writtenFromRecords(c), [c]);
@@ -46,7 +49,7 @@ export function ProblemList({ points, photos, waiting }: { points: readonly Diag
       {listed.length > 0 && (
         <ul data-problem-list className="flex flex-col gap-2">
           {listed.map((p) => (
-            <Row key={p.key} point={p} badge={p.teeth.length ? words.badge(p.teeth) : null} say={sayDerived} typed={p.key.startsWith('c:') && !writtenWords.has(p.text.trim().toLowerCase())} slot={slotOfText(c, sp, p.text)} onAdd={photos.onAdd} />
+            <Row key={p.key} point={p} siblings={optionOfKey(p.key) === null ? [] : listed.filter((x) => optionOfKey(x.key) === optionOfKey(p.key))} numbering={ctx.system} badge={p.teeth.length ? words.badge(p.teeth) : null} say={sayDerived} typed={p.key.startsWith('c:') && !writtenWords.has(p.text.trim().toLowerCase())} slot={slotOfText(c, sp, p.text)} onAdd={photos.onAdd} />
           ))}
         </ul>
       )}
@@ -58,7 +61,7 @@ export function ProblemList({ points, photos, waiting }: { points: readonly Diag
 
 /* ------------------------------------------------------------------ one row */
 
-function Row({ point: p, badge, say, typed, slot, onAdd }: { point: DiagnosisPoint; badge: BadgeWords | null; say: (text: string) => string; typed: boolean; slot: string; onAdd: PointPhotoUi['onAdd'] }) {
+function Row({ point: p, siblings, numbering, badge, say, typed, slot, onAdd }: { point: DiagnosisPoint; siblings: readonly DiagnosisPoint[]; numbering: NumberingSystem; badge: BadgeWords | null; say: (text: string) => string; typed: boolean; slot: string; onAdd: PointPhotoUi['onAdd'] }) {
   const { t, i18n } = useTranslation();
   const key = useEditor((s) => !!s.c?.findings.some((f) => eqi(f.text, p.text)));
   const urgent = useEditor((s) => !!s.c?.findings.some((f) => f.flag && eqi(f.text, p.text)));
@@ -187,6 +190,7 @@ function Row({ point: p, badge, say, typed, slot, onAdd }: { point: DiagnosisPoi
         />
       </div>
       <PointThumbs point={p} className="px-3 pb-2" />
+      <WhichTooth point={p} siblings={siblings} numbering={numbering} className="px-3 pb-3" />
     </li>
   );
 }

@@ -1,6 +1,8 @@
 import type { PointPhotos } from '@/domain/types';
 import { chipKey } from '@/lib/chipAlias';
 import { isRecordPoint, parsePointPhotos, pointKeyOfChip, POINT_PHOTOS_MAX } from '@/features/cases/pointPhotos';
+import { carryRowLinks } from '@/features/cases/rowLinks';
+import type { RowRef } from '@/features/cases/toothRows';
 
 /**
  * The photos of the diagnosis points, as they travel inside the sealed shared copy. Pure: no storage, no network, no clock, nothing heavy to import.
@@ -18,9 +20,20 @@ import { isRecordPoint, parsePointPhotos, pointKeyOfChip, POINT_PHOTOS_MAX } fro
 /** The words of each diagnosis point of the lead's case (`DiagnosisPoint.key` to its text), as worked out on the lead's device (`lead/pointWords.ts`). */
 export type PointWords = ReadonlyMap<string, string>;
 
+/**
+ * The tooth rows of the lead's diagnosis behind a `PointWords`, kept beside it (set by `lead/pointWords.ts`): the links stored under a row that is gone (an option that used to be one row) are
+ * carried to the rows that hold its teeth before the words are looked up, so the photos of an older case reach colleagues row by row. A plain map (a test) has none.
+ */
+const rowsOfWords = new WeakMap<PointWords, readonly RowRef[]>();
+export const withRows = (words: PointWords, rows: readonly RowRef[]): PointWords => (rowsOfWords.set(words, rows), words);
+function carried(pp: PointPhotos | undefined, words: PointWords): PointPhotos | undefined {
+  const rows = rowsOfWords.get(words);
+  return (rows && carryRowLinks({ pointPhotos: pp }, rows, { at: 0 })?.pointPhotos) || pp;
+}
+
 /** The links of the case that can reach colleagues: the points the lead's diagnosis lists (`words` has them). Local photo ids, in the order of the links. */
 export function linkedLocalIds(pp: PointPhotos | undefined, words: PointWords | undefined): string[] {
-  const parsed = parsePointPhotos(pp);
+  const parsed = parsePointPhotos(words ? carried(pp, words) : pp);
   if (!parsed || !words) return [];
   const out = new Set<string>();
   for (const [key, list] of Object.entries(parsed.points)) if (words.has(key)) for (const x of list) out.add(x.id);
@@ -32,7 +45,7 @@ export function linkedLocalIds(pp: PointPhotos | undefined, words: PointWords | 
  * `bodyWords`: the `chipKey` of every key finding and problem chip of the shared copy. Undefined when nothing is left to share.
  */
 export function sharedPointPhotos(pp: PointPhotos | undefined, words: PointWords | undefined, idOf: ReadonlyMap<string, string>, bodyWords: ReadonlySet<string>): PointPhotos | undefined {
-  const parsed = parsePointPhotos(pp);
+  const parsed = parsePointPhotos(words ? carried(pp, words) : pp);
   if (!parsed || !words) return undefined;
   const merged: Record<string, Array<{ id: string; t?: string }>> = {};
   for (const [key, list] of Object.entries(parsed.points)) {
