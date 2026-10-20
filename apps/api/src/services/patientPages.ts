@@ -81,6 +81,7 @@ function purgeItems(db: Db, userId: string, now: number): BatchItem<'sqlite'>[] 
     db.run(sql`delete from patient_pages where ${purgeableSql(userId, now)} and case_ref is null`),
     db.run(sql`delete from patient_page_push where page_id in (${keptDead})`),
     db.run(sql`delete from patient_page_answers where page_id in (${keptDead})`),
+    db.run(sql`delete from patient_page_visits where page_id in (${keptDead})`),
     db.run(sql`update patient_pages set storage_key = ${goneKeySql} where ${purgeableSql(userId, now)} and case_ref is not null and ${notGoneSql}`),
   ];
 }
@@ -334,6 +335,7 @@ export async function stopPatientPage(deps: PatientPageDeps, userId: string, id:
     // The patients' phones and answers of a stopped page go with it (the row itself may stay for a case that claims it).
     db.run(sql`delete from patient_page_push where page_id in (select id from patient_pages where ${mine})`),
     db.run(sql`delete from patient_page_answers where page_id in (select id from patient_pages where ${mine})`),
+    db.run(sql`delete from patient_page_visits where page_id in (select id from patient_pages where ${mine})`),
     db.run(sql`update patient_pages set revoked_at = ${now}, storage_key = ${goneKeySql} where ${mine}`),
   ] as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
   await deleteBlobs(storage, keysOf(rowsOfBatchEntry(raw[0])));
@@ -365,6 +367,7 @@ export async function openPatientPage(deps: PatientPageDeps, id: string, now: nu
     db.all(sql`select storage_key from patient_pages where ${dead} and ${notGoneSql}`),
     db.run(sql`delete from patient_page_push where page_id in (select id from patient_pages where ${dead})`),
     db.run(sql`delete from patient_page_answers where page_id in (select id from patient_pages where ${dead})`),
+    db.run(sql`delete from patient_page_visits where page_id in (select id from patient_pages where ${dead})`),
     db.run(sql`update patient_pages set revoked_at = ${now}, storage_key = ${goneKeySql} where ${dead}`),
   ] as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
 

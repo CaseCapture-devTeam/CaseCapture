@@ -154,3 +154,22 @@ describe('finished, next step and notifications', () => {
     expect(names(facts(), env({ notify: 'on', memory: { notNow: NOW - 5 * DAY } }))).toContain('notify');
   });
 });
+
+describe('the private rating is asked after EVERY visit, once per visit', () => {
+  const visit = (n: number, ago = 1) => facts({ lastVisitAt: NOW - ago * DAY, visitNo: n });
+  it('asks after visit 1, stays quiet once it was answered, and asks again after visit 2 (a new day with a ticked step)', () => {
+    expect(names(visit(1))).toContain('rate');
+    expect(names(visit(1), env({ memory: { rating: { ref: 'v1', v: 4 } } }))).not.toContain('rate');
+    expect(names(visit(2), env({ memory: { rating: { ref: 'v1', v: 4 } } }))).toContain('rate');
+    expect(names(visit(2), env({ memory: { rating: { ref: 'v2', v: 2 } } }))).not.toContain('rate');
+    expect(names(visit(3), env({ memory: { rating: { ref: 'v2', v: 2 } } }))).toContain('rate');
+  });
+  it('an older page (no visit number) still asks once per last tick, as it always did', () => {
+    const old = facts({ lastVisitAt: NOW - DAY });
+    expect(names(old)).toContain('rate');
+    expect(names(old, env({ memory: { rating: { ref: String(NOW - DAY), v: 5 } } }))).not.toContain('rate');
+  });
+  it('does not ask once the treatment is finished: the finished patient gets the celebration instead', () => {
+    expect(names(facts({ lastVisitAt: NOW - DAY, visitNo: 3, finished: { at: NOW - DAY, months: 8, visits: 3, steps: 3, pair: true } }))).not.toContain('rate');
+  });
+});

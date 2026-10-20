@@ -23,10 +23,10 @@ export async function fetchOwnerKey(id: string): Promise<string | null> {
 }
 
 /** Send one locked answer. True when the server took it. Never throws. */
-export async function postAnswer(id: string, box: string, urgent: boolean): Promise<boolean> {
+export async function postAnswer(id: string, box: string, urgent: boolean, low = false): Promise<boolean> {
   if (!valid(id)) return false;
   try {
-    const res = await fetch(`${base(id)}/answer`, { method: 'POST', cache: 'no-store', credentials: 'omit', headers: JSON_HEADERS, body: JSON.stringify({ box, ...(urgent ? { urgent: true } : {}) }) });
+    const res = await fetch(`${base(id)}/answer`, { method: 'POST', cache: 'no-store', credentials: 'omit', headers: JSON_HEADERS, body: JSON.stringify({ box, ...(urgent ? { urgent: true } : low ? { low: true } : {}) }) });
     return res.ok;
   } catch {
     return false;

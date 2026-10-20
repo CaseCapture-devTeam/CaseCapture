@@ -62,7 +62,7 @@ function questionLine(r: AnswerView, t: (k: string, o?: Record<string, unknown>)
     const day = r.ref && /^d\d{1,2}$/.test(r.ref) ? r.ref.slice(1) : null;
     return day ? t(`${T}q.feelDay`, { day }) : t(`${T}q.feel`);
   }
-  if (r.kind === 'rating') return t(`${T}q.rating`);
+  if (r.kind === 'rating') return r.visit !== null ? t(`${T}q.ratingVisit`, { n: r.visit }) : t(`${T}q.rating`);
   if (r.kind === 'late') return t(`${T}q.late`);
   const date = visitDateLabel(r.ref, lang);
   return date ? t(`${T}q.visitOn`, { date }) : t(`${T}q.visit`);
@@ -81,7 +81,8 @@ export function replyText(r: AnswerView, t: (k: string, o?: Record<string, unkno
 const actionBase =
   'inline-flex h-10 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-4 text-sm font-semibold transition-[background-color,border-color,filter] duration-150 pointer-coarse:h-11';
 
-function AnswerRow({ r, onDone }: { r: AnswerView; onDone: (r: AnswerView) => void }) {
+/** One answer with its one-tap reply. `compact` (inside a case) leaves out the specialty and the link back to the case. */
+export function AnswerRow({ r, onDone, compact = false }: { r: AnswerView; onDone: (r: AnswerView) => void; compact?: boolean }) {
   const { t, i18n } = useTranslation();
   const ago = useRelativeTime();
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
@@ -89,12 +90,14 @@ function AnswerRow({ r, onDone }: { r: AnswerView; onDone: (r: AnswerView) => vo
   const specialty = lang === 'ar' ? sp.nameAr : sp.name;
   const digits = chatDigits(r.patientPhone);
   const urgent = r.group === 'call';
+  // The early warning (a low rating or some pain) is looked after like a call: warm row, "Call on WhatsApp".
+  const attention = urgent || r.low;
   const initials = (r.patient.replace(/\./g, '').split(/\s+/).map((w) => [...w][0] ?? '').join('').slice(0, 2) || '?').toUpperCase();
   const wa = digits ? whatsappChatUrl(replyText(r, t), r.patientPhone) : null;
-  const label = urgent ? t(`${T}callOn`) : r.group === 'rating' && (r.rating ?? 0) >= 4 ? t(`${T}thank`) : t(`${T}reply`);
+  const label = attention ? t(`${T}callOn`) : r.group === 'rating' && (r.rating ?? 0) >= 4 ? t(`${T}thank`) : t(`${T}reply`);
   const time = ago(r.createdAt);
   return (
-    <li data-testid="answer-row" data-group={r.group} data-handled={r.handled || undefined} className={cx('flex flex-col gap-3 rounded-xl px-3 py-3.5 sm:flex-row sm:items-center sm:gap-4', urgent && !r.handled && 'bg-danger-soft/60', r.handled && 'opacity-65')}>
+    <li data-testid="answer-row" data-group={r.group} data-handled={r.handled || undefined} className={cx('flex flex-col gap-3 rounded-xl px-3 py-3.5 sm:flex-row sm:items-center sm:gap-4', urgent && !r.handled && 'bg-danger-soft/60', r.low && !urgent && !r.handled && 'bg-warn-soft/60', r.handled && 'opacity-65')}>
       <div className="flex min-w-0 flex-1 items-start gap-3">
         <span aria-hidden className={cx('grid size-11 shrink-0 place-items-center rounded-full text-[14px] font-bold', urgent ? 'bg-surface text-danger' : 'bg-accent-soft text-accent-text')}>
           {initials}
@@ -102,7 +105,7 @@ function AnswerRow({ r, onDone }: { r: AnswerView; onDone: (r: AnswerView) => vo
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-baseline gap-x-2 text-[15px] font-bold text-ink">
             <span>{r.patient || t('editor.untitled')}</span>
-            <span className="text-[13px] font-normal text-ink-3">{specialty}</span>
+            {!compact && <span className="text-[13px] font-normal text-ink-3">{specialty}</span>}
           </p>
           <p className="mt-0.5 text-[13.5px] leading-snug text-ink-2">{questionLine(r, t, lang)}</p>
           <div className="mt-1.5">
@@ -123,10 +126,12 @@ function AnswerRow({ r, onDone }: { r: AnswerView; onDone: (r: AnswerView) => vo
             {t(`${T}noPhone`)}
           </Link>
         )}
-        <Link to={`/cases/${r.caseId}`} className={cx(actionBase, 'border border-line bg-surface text-ink hover:border-line-strong hover:bg-surface-2')}>
-          <ArrowUpRight className="size-4 rtl:-scale-x-100" aria-hidden />
-          {t(`${T}openCase`)}
-        </Link>
+        {!compact && (
+          <Link to={`/cases/${r.caseId}`} className={cx(actionBase, 'border border-line bg-surface text-ink hover:border-line-strong hover:bg-surface-2')}>
+            <ArrowUpRight className="size-4 rtl:-scale-x-100" aria-hidden />
+            {t(`${T}openCase`)}
+          </Link>
+        )}
         <Button size="sm" variant="ghost" icon={r.handled ? <Undo2 className="size-4" /> : <Check className="size-4" />} onClick={() => onDone(r)} className="sm:self-center">
           {r.handled ? t(`${T}undo`) : t(`${T}done`)}
         </Button>

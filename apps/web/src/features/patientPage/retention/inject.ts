@@ -1,6 +1,7 @@
 import { AFTERCARE_KINDS, type RetentionFacts } from './types';
 import type { CardName, Decision } from './cards';
 import { FRAME_SCRIPT } from './frameScript';
+import { SCROLL_PROBE } from '@/features/share/visit';
 import { isStepKind } from './cardsHtml';
 import { PATIENT_RHYTHM_GROUPS } from '@casecapture/shared';
 
@@ -30,6 +31,9 @@ export function parseFacts(html: string): RetentionFacts | null {
     if (visit !== null && !(isObj(visit) && isStr(visit.date) && /^\d{4}-\d{2}-\d{2}$/.test(visit.date) && (visit.time === undefined || (isStr(visit.time) && /^\d{2}:\d{2}$/.test(visit.time))))) return null;
     const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
     if (raw.lastVisitAt !== null && !num(raw.lastVisitAt)) return null;
+    // Newer pages only: the Facebook link (a text) and the number of the visit (a whole number or null). Anything odd is dropped, never trusted.
+    if (raw.reviewFb !== undefined && !isStr(raw.reviewFb)) raw.reviewFb = '';
+    if (raw.visitNo !== undefined && raw.visitNo !== null && !(num(raw.visitNo) && Number.isInteger(raw.visitNo) && raw.visitNo >= 1 && raw.visitNo <= 999)) raw.visitNo = null;
     if (raw.lateAfterWeeks !== null && !num(raw.lateAfterWeeks)) return null;
     const af = raw.aftercare;
     if (af !== null && !(isObj(af) && (AFTERCARE_KINDS as readonly unknown[]).includes(af.kind) && num(af.at))) return null;
@@ -60,5 +64,5 @@ export function applyDecision(html: string, d: Decision): string {
   // A card that is not due keeps its words hidden; its numbers are filled in anyway so no `{...}` is ever left in the page.
   out = out.replaceAll('{day}', String(d.careDay ?? 1)).replaceAll('{weeks}', String(d.weeks ?? 0));
   out = out.replace('<body>', '<body class="cc-on">');
-  return out.replace('</body>', `<script>${FRAME_SCRIPT}</script></body>`);
+  return out.replace('</body>', `<script>${FRAME_SCRIPT}</script><script>${SCROLL_PROBE}</script></body>`);
 }

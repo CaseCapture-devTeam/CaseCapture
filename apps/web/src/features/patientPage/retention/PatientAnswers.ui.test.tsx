@@ -262,12 +262,12 @@ describe('the list at the top of Cases', () => {
     expect(hrefOf(0).pathname).toBe('/201001234567');
     expect(waLink(rowEls()[0]!)!.textContent).toBe('Call on WhatsApp');
     expect(text(0)).toBe('Hello Nour, I saw your message. I am calling you now.');
-    expect(waLink(rowEls()[1]!)!.textContent).toBe('Reply on WhatsApp');
+    expect(waLink(rowEls()[1]!)!.textContent).toBe('Call on WhatsApp'); // some pain is an early warning, looked after like a call
     expect(text(1)).toContain('I am sorry you have some pain');
     expect(text(2)).toContain('thank you for confirming your visit');
     expect(waLink(rowEls()[4]!)!.textContent).toBe('Say thank you');
     expect(text(4)).toContain('thank you for your kind rating');
-    expect(waLink(rowEls()[5]!)!.textContent).toBe('Reply on WhatsApp');
+    expect(waLink(rowEls()[5]!)!.textContent).toBe('Call on WhatsApp'); // a low rating is an early warning
     expect(text(5)).toContain('I am sorry the visit was not as good as it should be');
     expect(waLink(rowEls()[0]!)!.target).toBe('_blank');
     expect(waLink(rowEls()[0]!)!.rel).toContain('noopener');

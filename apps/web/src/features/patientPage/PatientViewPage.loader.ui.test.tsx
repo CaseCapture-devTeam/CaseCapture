@@ -53,6 +53,8 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   vi.stubGlobal('crypto', webcrypto);
+  // The anonymous visit counts have their own test (PatientViewPage.visits.ui.test.tsx); a phone that says "do not track" counts nothing, so these tests see only the page's own download.
+  Object.defineProperty(navigator, 'doNotTrack', { configurable: true, get: () => '1' });
   calls = [];
   (window as unknown as { __ccLoader: unknown }).__ccLoader = {
     set: (pct: number, step?: string) => calls.push({ fn: 'set', pct, step }),

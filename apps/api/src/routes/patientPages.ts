@@ -14,6 +14,7 @@ import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { notifyPatientPage } from '../services/patientRetention.js';
+import { patientPageInsights, patientReviewSummary } from '../services/patientVisits.js';
 import { createPatientPage, getPatientPageForCase, listPatientPages, stopPatientPage, updatePatientPage } from '../services/patientPages.js';
 
 /**
@@ -33,6 +34,7 @@ export function createPatientPageRoutes(deps: AppDeps): Hono {
   const listLimiter = createRateLimiter({ windowMs: 60_000, max: 60 });
   const caseLimiter = createRateLimiter({ windowMs: 60_000, max: 120 });
   const stopLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 30 });
+  const insightsLimiter = createRateLimiter({ windowMs: 60_000, max: 60 });
   const notifyLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 30 });
   const byUser = (name: string) => (c: Parameters<typeof getAuth>[0]) => `${name}:${getAuth(c).userId}`;
 
@@ -83,6 +85,20 @@ export function createPatientPageRoutes(deps: AppDeps): Hono {
     const found = await getPatientPageForCase({ db, storage }, getAuth(c).userId, c.req.param('ref'), now());
     if (!found) return sendError(c, 404, 'page_none', 'This case has no patient page.');
     return c.json(found);
+  });
+
+  // Review invitations opened across all pages since the start of the month (the app passes it): Pro gets numbers, everyone else `pro: false`.
+  app.get('/patient-pages/insights/summary', rateLimitMiddleware(insightsLimiter, now, byUser('patient-page-insights')), async (c) => {
+    const raw = Number(c.req.query('since'));
+    const since = Number.isFinite(raw) && raw >= 0 && raw <= now() ? Math.floor(raw) : now() - 31 * 86_400_000;
+    return c.json(await patientReviewSummary(db, getAuth(c).userId, since, now()));
+  });
+
+  // The numbers of one page: everyone gets the basics, Pro gets the details (services/patientVisits.ts). Not their page: 404 `page_gone`.
+  app.get('/patient-pages/:id/insights', rateLimitMiddleware(insightsLimiter, now, byUser('patient-page-insights')), async (c) => {
+    const id = c.req.param('id');
+    if (!PATIENT_PAGE_ID_RE.test(id)) return sendError(c, 404, 'page_gone', 'This page is no longer available.');
+    return c.json(await patientPageInsights(db, getAuth(c).userId, id, now()));
   });
 
   // Idempotent: a page that is already stopped (or gone) answers 200 too, so a retry is safe. Only an id that cannot be a page id is a 404.

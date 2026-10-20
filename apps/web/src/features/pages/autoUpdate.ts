@@ -14,7 +14,7 @@ import { caseSignature } from '@/features/share/signature';
 import { allLocalShares, loadShares, type ShareLocal } from '@/features/share/store';
 import { shareIsStale, updateSharedCopyUnlocked, type UpdateOutcome } from '@/features/share/update';
 import { tryPageLock } from './pageLock';
-import { retentionPrefs } from '@/features/patientPage/retention/context';
+import { isProDentist, retentionPrefs } from '@/features/patientPage/retention/context';
 import { remindersTick } from '@/features/patientPage/retention/reminders';
 import { useAutoTrouble } from './trouble';
 import { useAutoStatus, type AutoBlock } from './autoStatus';
@@ -439,7 +439,7 @@ const markerKey = (caseId: string) => `share.auto.${caseId}`;
 function brandText(): string {
   const b = pageBrand();
   // The patient reminders are on the page too (the cards, the Google review link): a changed choice builds the pages again.
-  return [b.clinic, b.doctor, b.logo ? `${b.logo.length}:${b.logo.slice(-48)}` : '', b.whatsapp ?? '', b.madeWith ? 'm' : '', JSON.stringify(retentionPrefs())].join('|');
+  return [b.clinic, b.doctor, b.logo ? `${b.logo.length}:${b.logo.slice(-48)}` : '', b.whatsapp ?? '', b.madeWith ? 'm' : '', JSON.stringify(retentionPrefs()), isProDentist() ? 'pro' : ''].join('|');
 }
 
 function realDeps(toastFor: (what: 'patient' | 'share') => void): AutoDeps {

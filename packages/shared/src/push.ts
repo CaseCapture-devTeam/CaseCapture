@@ -93,7 +93,7 @@ const lang = z.enum(PUSH_LANGS);
  * nothing about the patient. A PATIENT's phone gets `patient_news`: the page id (random, the key to nothing) and the language; the service worker words it ("News about your treatment") and finds the clinic's
  * name and the page's address on the phone itself.
  */
-export const PUSH_PATIENT_TYPES = ['patient_answer', 'patient_call'] as const;
+export const PUSH_PATIENT_TYPES = ['patient_answer', 'patient_call', 'patient_low'] as const;
 export type PushPatientType = (typeof PUSH_PATIENT_TYPES)[number];
 export const patientNewsPayloadSchema = z.object({ type: z.literal('patient_news'), page: z.string().regex(PATIENT_PAGE_ID_RE), lang }).strict();
 export type PatientNewsPayload = z.infer<typeof patientNewsPayloadSchema>;
@@ -143,6 +143,8 @@ export function pushLink(p: { type: PushNoticeType | PushPatientType; teamCaseId
     case 'patient_answer':
     case 'patient_call':
       return '/cases';
+    case 'patient_low':
+      return '/';
     case 'share_ask':
       return '/cases';
     case 'team_promoted':

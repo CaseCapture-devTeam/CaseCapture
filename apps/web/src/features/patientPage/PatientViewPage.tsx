@@ -15,6 +15,8 @@ import { useLivePage } from '@/features/share/liveMeta';
 import { UpdatedNote } from '@/features/share/UpdatedNote';
 import { readMemory, writeMemory } from './retention/memory';
 import { prepare, resolveRetention, type Retention } from './retention/open';
+import { startVisit, tapOf, type VisitTracker } from './retention/visits';
+import { scrollFromMessage } from '@/features/share/visit';
 import { postAnswer } from './retention/patientApi';
 import { sealAnswer } from './retention/answerBox';
 import { disableNotifications, enableNotifications, isIos, readEnv, refreshRecord, swapManifest } from './retention/patientPush';
@@ -98,7 +100,8 @@ function StateScreen({ icon, words, action }: { icon: ReactNode; words: { ar: { 
 }
 
 /**
- * The page a patient's link opens (`/p/<id>#<key>`, or `#<key>&l=en|ar` when the dentist's language travels with it). Public, and nothing else: no app around it, no sign-up bar, no counting of any kind. The encrypted
+ * The page a patient's link opens (`/p/<id>#<key>`, or `#<key>&l=en|ar` when the dentist's language travels with it). Public, and nothing else: no app around it, no sign-up bar, and only anonymous counts of the visit
+ * (how long, how far, what kind of screen, which card was tapped; `retention/visits.ts`: a random id the phone made up, never a word the patient typed). The encrypted
  * page is downloaded fresh, opened with the key from the address after the `#` (which no request carries) and shown in a frame that can never reach this app: the page is plain HTML and CSS, and the sandbox has
  * no `allow-same-origin`. A page that carries the cards that bring the patient back (visit, care, rating, notifications) is shown with ONE small script this parent adds, which only reports taps with `postMessage`
  * (`retention/`): the sandbox then has `allow-scripts` (and still no `allow-same-origin`), every message is validated here, and an answer leaves this phone locked for the dentist.
@@ -123,6 +126,8 @@ export default function PatientViewPage() {
   const retention = view.kind === 'ready' ? view.retention : null;
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // The anonymous counts of this visit (started once the page is on screen).
+  const tracker = useRef<VisitTracker | null>(null);
   const lastDecision = useRef(prepared?.decision ?? null);
   lastDecision.current = prepared?.decision ?? null;
   const langRef = useRef(language);
@@ -166,6 +171,8 @@ export default function PatientViewPage() {
       const msg = parseFrameMessage(e.data, e.source, frameRef.current?.contentWindow);
       const decision = lastDecision.current;
       if (!msg || !decision) return;
+      const tapped = tapOf(msg);
+      if (tapped) tracker.current?.tap(tapped);
       void handleFrameMessage(msg, {
         pageId: id,
         facts: retention.facts,
@@ -174,10 +181,18 @@ export default function PatientViewPage() {
         now: () => Date.now(),
         memory: () => readMemory(id),
         remember: (patch) => void writeMemory(id, patch),
-        send: async (answer, urgent) => {
+        send: async (answer, urgent, low) => {
           if (!retention.ownerKey) return false;
           try {
-            return await postAnswer(id, await sealAnswer(retention.ownerKey, answer), urgent);
+            return await postAnswer(id, await sealAnswer(retention.ownerKey, answer), urgent, low === true);
+          } catch {
+            return false;
+          }
+        },
+        copy: async (text) => {
+          try {
+            await navigator.clipboard.writeText(text);
+            return true;
           } catch {
             return false;
           }
@@ -185,8 +200,15 @@ export default function PatientViewPage() {
         show,
         say,
         download: (name, text) => downloadText(name, text),
-        enable: enableNotifications,
-        disable: disableNotifications,
+        enable: async (pageId, rec) => {
+          const r = await enableNotifications(pageId, rec);
+          if (r === 'on') tracker.current?.tap('notify');
+          return r;
+        },
+        disable: async (pageId) => {
+          await disableNotifications(pageId);
+          tracker.current?.tap('notify_off');
+        },
         url: window.location.href,
       });
     };
@@ -196,6 +218,25 @@ export default function PatientViewPage() {
       clearTimeout(timer);
     };
   }, [retention, id, show]);
+
+  // The anonymous counts of this visit: once the page is on screen. How far it was read comes from the frame's scroll probe (only a page that carries the cards runs a script; the others cannot say).
+  useEffect(() => {
+    if (view.kind !== 'ready') return undefined;
+    const t = startVisit(id);
+    tracker.current = t;
+    if (view.retention?.support === 'on') t.tap('notify');
+    const onScroll = (e: MessageEvent) => {
+      if (!e.source || e.source !== frameRef.current?.contentWindow) return;
+      const pct = scrollFromMessage(e.data);
+      if (pct !== null) t.scroll(pct);
+    };
+    window.addEventListener('message', onScroll);
+    return () => {
+      window.removeEventListener('message', onScroll);
+      t.stop();
+      if (tracker.current === t) tracker.current = null;
+    };
+  }, [view, id]);
 
   // iPhone: the Home Screen icon of this page carries the clinic's name and opens THIS page; with notifications on, the phone's own record (for the service worker) is kept fresh.
   useEffect(() => {

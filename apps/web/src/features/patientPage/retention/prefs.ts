@@ -2,6 +2,7 @@ import {
   PATIENT_REMINDERS_DEFAULT,
   PATIENT_REMINDER_TIMES,
   PATIENT_RHYTHM_GROUPS,
+  patientFacebookLinkSchema,
   patientReviewLinkSchema,
   type PatientReminders,
 } from '@casecapture/shared';
@@ -29,6 +30,7 @@ export function normalizeReminders(raw: unknown): PatientReminders {
     rhythm[g] = { every: weeks(row.every, 52, d.rhythm[g].every), after: weeks(row.after, 60, d.rhythm[g].after), on: bool(row.on, d.rhythm[g].on) };
   }
   const link = patientReviewLinkSchema.safeParse(raw.review);
+  const fb = patientFacebookLinkSchema.safeParse(raw.reviewFb);
   return {
     on: bool(raw.on, d.on),
     rhythm,
@@ -40,6 +42,7 @@ export function normalizeReminders(raw: unknown): PatientReminders {
       finished: bool(msgsRaw.finished, d.msgs.finished),
     },
     review: link.success ? link.data : d.review,
+    reviewFb: fb.success ? fb.data : (d.reviewFb ?? ''),
     time: (PATIENT_REMINDER_TIMES as readonly unknown[]).includes(raw.time) ? (raw.time as PatientReminders['time']) : d.time,
   };
 }
