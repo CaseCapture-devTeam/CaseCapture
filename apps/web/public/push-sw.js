@@ -1,4 +1,4 @@
-/* global self */
+/* global self, URL */
 /*
  * Phone notifications for every dentist (standard Web Push): team cases, replies of our support team, payments and the plan, rewards and invitations. This is a plain script, loaded INTO the generated service worker by
  * `workbox.importScripts` (apps/web/vite.config.ts), so it has no imports and must stay ES2017-safe.
