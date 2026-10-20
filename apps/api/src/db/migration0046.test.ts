@@ -42,9 +42,11 @@ const reportSql = (id: string, userId: string) =>
   sql.raw(`insert into issue_reports (id, user_id, device_id, kind, signature, device_json, facts_json, occurred_at, created_at) values ('${id}', '${userId}', 'dev1', 'sync_slow', 'sync.slow.send', '{}', '{}', 1, 2)`);
 
 describe('migration 0046 (issues: reports, groups, request tallies)', () => {
-  it('is the last journal entry, and its snapshot chains to the one before', () => {
+  it('is in the journal right after 0045, and its snapshot chains to the one before', () => {
     const entries = journal().entries;
-    expect(entries.at(-1)).toMatchObject({ idx: 46, tag: TAG });
+    const i = entries.findIndex((e: { tag: string }) => e.tag === TAG);
+    expect(entries[i]).toMatchObject({ idx: 46, tag: TAG });
+    expect(entries[i - 1]).toMatchObject({ idx: 45 });
     const read = (n: string) => JSON.parse(readFileSync(path.join(DRIZZLE, 'meta', `${n}_snapshot.json`), 'utf8')) as { id: string; prevId: string };
     expect(read('0046').prevId).toBe(read('0045').id);
     expect(read('0046').id).not.toBe(read('0045').id);
