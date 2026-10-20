@@ -951,6 +951,10 @@ export function createNotes(deps: NotesDeps): Notes {
   }
 
   function forget(): void {
+    // Notes made but not yet written down are let go (another window now holds the numbering): the whole-case copy carries those changes. What was written down is read again with the device.
+    for (const b of fresh) for (const [caseId, code] of codeOf) if (code === b.c) cover.set(caseId, false);
+    fresh = [];
+    outbox = [];
     dev = null;
     loading = null;
     epoch++;

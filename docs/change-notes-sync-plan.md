@@ -1,6 +1,8 @@
 # Change notes: the heart of sync (measure + plan, nothing built)
 
-Status: PLAN AND MEASUREMENTS ONLY. No product code was changed. Three measurement scripts were added (skipped unless `CC_MEASURE=1`), see the last section.
+**Update 2026-10-20: phases 1 (the fast lane) and 2 (catch-up segments in the dentist's own Drive) are BUILT on branch `feat/sync-notes`, behind the switch `syncNotes` (console, Features). Phases 3 and 4 are not built. Results, stress test and what is still unproven: `docs/sync-notes-stress-report.md`; the test on his devices: `docs/sync-notes-checklist.md`.**
+
+Status when this plan was written: PLAN AND MEASUREMENTS ONLY. No product code was changed. Three measurement scripts were added (skipped unless `CC_MEASURE=1`), see the last section.
 Written 2026-10-20 from the code on `preview/next` (commit 67c29e2e). Branch: `docs/change-notes-sync-plan`.
 
 ---
