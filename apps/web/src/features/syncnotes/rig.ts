@@ -173,7 +173,7 @@ export function randomEdit(d: Doc, r: () => number, ctx: EditContext): string {
       return 'flag';
     }
     case 'planAddRow': {
-      const id = `r${Math.floor(r() * 1e6)}`;
+      const id = `r${Math.floor(r() * 1e9)}`;
       d.plan.push({ id, label: `Row ${id}`, values: [pick(WORDS)] });
       return 'planAddRow';
     }
@@ -204,7 +204,7 @@ export function randomEdit(d: Doc, r: () => number, ctx: EditContext): string {
       return 'justify';
     }
     case 'stageAdd': {
-      const id = `x:${Math.floor(r() * 1e6).toString(36)}`;
+      const id = `x:${Math.floor(r() * 1e9).toString(36)}`;
       (j.added ??= []).push({ id, specialty: 'perio', title: `Stage ${id}`, steps: [{ text: pick(WORDS), hl: false }] });
       return 'stageAdd';
     }
