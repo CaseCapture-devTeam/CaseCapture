@@ -131,7 +131,8 @@ export function activityFeed(view: TeamView, c: ActivitySource, viewerId: string
           break;
         }
         case 'photo_added':
-          push({ ...base, kind: 'photos', stageId: known(e.stageId), count: 1, link: link(true), build: (n) => line('photos', { count: n, where: bold(stageName(e.stageId)) }) });
+          // (A picture on a line of the diagnosis belongs to no stage.)
+          push({ ...base, kind: 'photos', stageId: e.pointKey ? undefined : known(e.stageId), count: 1, link: link(true), build: (n) => (e.pointKey ? line('photosDx', { count: n }) : line('photos', { count: n, where: bold(stageName(e.stageId)) })) });
           break;
         default:
           break;

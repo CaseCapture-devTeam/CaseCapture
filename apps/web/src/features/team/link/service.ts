@@ -5,21 +5,19 @@ import { db } from '@/storage/db';
 import { boxBytes, openBoxBytes } from '../accountBox';
 import { teamLinkRow } from '../keys';
 import { linkLeadApi, type LinkLeadApi } from './api';
-import { linkAddress, newEditToken, newLinkId, parseSecretsBytes, pinProof, secretsBytes, tokenHash } from './crypto';
+import { linkAddress, newLinkId, parseSecretsBytes, secretsBytes } from './crypto';
 
 /**
  * The dentist's side of the LINK FOR ANOTHER APP (see packages/shared/src/teamLink.ts): make the link of a shared case, show it again (on any of the dentist's devices), stop it.
  *
- * The secrets (the case key, the edit token and the PIN) are kept in two places that only the dentist can read: this device (`team.link.<teamCaseId>` in the per-user storage, device
- * only like every `team.` row) and, locked for the dentist's ACCOUNT, on the server (`link_box`), so another signed-in device of theirs shows the same link and PIN. The server holds
- * only a hash of the token and a keyed hash of the PIN's proof. Nothing here logs a secret.
+ * VERSION 2: the link opens only on devices signed in to this account, so it has no PIN and no edit token. The one secret (the case key) is kept in two places that only the dentist can
+ * read: this device (`team.link.<teamCaseId>` in the per-user storage, device only like every `team.` row) and, locked for the dentist's ACCOUNT, on the server (`link_box`), so another
+ * signed-in device of theirs shows the same link. The server holds neither the key nor anything about the patient. Nothing here logs a secret.
  */
 
 export interface LinkSecrets {
   linkId: string;
   caseKey: string;
-  token: string;
-  pin: string;
 }
 
 interface Row extends LinkSecrets {
@@ -27,13 +25,13 @@ interface Row extends LinkSecrets {
 }
 
 const isRow = (v: unknown): v is Row =>
-  !!v && typeof v === 'object' && typeof (v as Row).linkId === 'string' && typeof (v as Row).caseKey === 'string' && typeof (v as Row).token === 'string' && typeof (v as Row).pin === 'string';
+  !!v && typeof v === 'object' && typeof (v as Row).linkId === 'string' && typeof (v as Row).caseKey === 'string';
 
 /** What this device keeps for the case's link, or null. */
 export async function readLocalSecrets(teamCaseId: string): Promise<LinkSecrets | null> {
   try {
     const row = (await db.kv.get(teamLinkRow(teamCaseId)))?.value;
-    return isRow(row) ? { linkId: row.linkId, caseKey: row.caseKey, token: row.token, pin: row.pin } : null;
+    return isRow(row) ? { linkId: row.linkId, caseKey: row.caseKey } : null;
   } catch {
     return null;
   }
@@ -56,25 +54,20 @@ async function dropLocal(teamCaseId: string): Promise<void> {
 }
 
 /** The address to give out. */
-export const addressOf = (s: LinkSecrets, origin: string = publicOrigin()): string => linkAddress(origin, s.linkId, s.caseKey, s.token);
+export const addressOf = (s: LinkSecrets, teamCaseId?: string, origin: string = publicOrigin()): string => linkAddress(origin, s.linkId, s.caseKey, teamCaseId);
 
 /**
- * Make the case's link with a PIN the dentist chose. The older link of the case stops in the same step on the server. Throws the API's errors (offline, the case is not shared...).
+ * Make the case's link. The older link of the case stops in the same step on the server. Throws the API's errors (offline, the case is not shared...).
  * A link id that is taken is made again (up to three times).
  */
-export async function createAppLink(args: { teamCaseId: string; caseKey: string; pin: string; api?: LinkLeadApi; lock?: (secrets: Uint8Array) => Promise<string | null> }): Promise<{ secrets: LinkSecrets; dto: TeamLinkDto }> {
+export async function createAppLink(args: { teamCaseId: string; caseKey: string; api?: LinkLeadApi; lock?: (secrets: Uint8Array) => Promise<string | null> }): Promise<{ secrets: LinkSecrets; dto: TeamLinkDto }> {
   const api = args.api ?? linkLeadApi;
   const lock = args.lock ?? boxBytes;
   for (let attempt = 0; ; attempt++) {
-    const secrets: LinkSecrets = { linkId: newLinkId(), caseKey: args.caseKey, token: newEditToken(), pin: args.pin };
-    const box = await lock(secretsBytes(secrets.caseKey, secrets.token, secrets.pin));
+    const secrets: LinkSecrets = { linkId: newLinkId(), caseKey: args.caseKey };
+    const box = await lock(secretsBytes(secrets.caseKey));
     try {
-      const dto = await api.make(args.teamCaseId, {
-        linkId: secrets.linkId,
-        tokenHash: await tokenHash(secrets.token),
-        pinProof: await pinProof(secrets.token, secrets.pin, secrets.linkId),
-        ...(box ? { linkBox: box } : {}),
-      });
+      const dto = await api.make(args.teamCaseId, { linkId: secrets.linkId, ...(box ? { linkBox: box } : {}) });
       await keepLocal(args.teamCaseId, secrets);
       return { secrets, dto };
     } catch (e) {

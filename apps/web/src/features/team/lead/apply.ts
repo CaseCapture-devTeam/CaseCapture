@@ -1,6 +1,7 @@
 import { TEAM_LINK_AUTHOR_ID } from '@casecapture/shared';
 import type { CaseJourney, CaseRecord } from '@/domain/types';
 import { parseJourney, pruneMarks, putMark, writeJourney } from '@/features/cases/journey';
+import { addPointPhoto, parsePointPhotos, pointPhotoRoom, writePointPhotos } from '@/features/cases/pointPhotos';
 import type { Specialty } from '@/features/specialties/catalog';
 import { applyDecision, teamView, type JournalEntry, type PhotoAddedEntry, type StepStatusEntry, type TeamMember } from '../journal';
 import { undoneIds } from '../linkMarks';
@@ -30,6 +31,8 @@ export interface PhotoImport {
   stageId: string;
   /** Present when the picture belongs to one step (`chipKey(step text)`); a picture of a whole stage is kept in the case's step-photo category without a link. */
   stepKey?: string;
+  /** Present when the picture belongs to one line of the diagnosis (the link for another app): its point key. */
+  pointKey?: string;
   role: 'b' | 'd' | 'a';
   /** The entry's sequence number: the engine does not go past an import it could not finish. */
   seq: number;
@@ -121,15 +124,17 @@ export function applyEntries(c: CaseRecord, sp: Pick<Specialty, 'steps'>, rows: 
   // 3. Colleagues' pictures.
   const imports: PhotoImport[] = [];
   const links: Array<{ key: string; id: string; r: 'b' | 'd' | 'a' }> = [];
+  const pointLinks: Array<{ key: string; id: string }> = [];
   for (const r of fresh) {
     if (r.entry.type !== 'photo_added' || !valid(r)) continue;
     const e: PhotoAddedEntry = r.entry;
     const localId = importedPhotoId(e.blobId);
     if (ctx.tombstones.has(localId)) continue;
     if (!ctx.have.has(localId) && !imports.some((x) => x.localId === localId)) {
-      imports.push({ localId, blobId: e.blobId, w: e.w, h: e.h, stageId: e.stageId, ...(e.stepKey ? { stepKey: e.stepKey } : {}), role: e.r, seq: r.seq, at: r.entry.at });
+      imports.push({ localId, blobId: e.blobId, w: e.w, h: e.h, stageId: e.stageId, ...(e.stepKey ? { stepKey: e.stepKey } : {}), ...(e.pointKey ? { pointKey: e.pointKey } : {}), role: e.r, seq: r.seq, at: r.entry.at });
     }
-    if (e.stepKey) links.push({ key: `${e.stageId}|${e.stepKey}`, id: localId, r: e.r });
+    if (e.pointKey) pointLinks.push({ key: e.pointKey, id: localId });
+    else if (e.stepKey) links.push({ key: `${e.stageId}|${e.stepKey}`, id: localId, r: e.r });
   }
   if (links.length) {
     const j: CaseJourney = parseJourney(d.journey) ?? { v: 1 };
@@ -141,6 +146,17 @@ export function applyEntries(c: CaseRecord, sp: Pick<Specialty, 'steps'>, rows: 
       changed = true;
     }
     writeJourney(d, { ...j, photos });
+  }
+
+  // A picture added to a line of the diagnosis is linked to that point (the same link the lead's own Diagnose screen makes), once.
+  if (pointLinks.length) {
+    let pp = parsePointPhotos(d.pointPhotos);
+    for (const l of pointLinks) {
+      if (pp?.points[l.key]?.some((x) => x.id === l.id) || pointPhotoRoom(pp, l.key, l.id) !== 'ok') continue;
+      pp = addPointPhoto(pp, l.key, l.id);
+      changed = true;
+    }
+    writePointPhotos(d, pp);
   }
 
   if (!changed) return { c, appliedSeq, imports, changed: false };

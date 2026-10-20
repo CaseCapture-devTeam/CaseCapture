@@ -20,8 +20,8 @@ import { setTeamStore } from '../useTeam';
 import { syncNow } from '../lead/engine';
 
 /**
- * The dentist's section "Link for another app" in the Share dialog, through the screen: made in one tap (the case is shared quietly), shown with its PIN, shown again on the dentist's other
- * device, renewed, stopped, locked; and the link it makes really opens the case. Nothing secret goes to the server in the clear.
+ * The dentist's section "Link for another app" in the Share dialog, through the screen: made in one tap (the case is shared quietly; no PIN: the link opens only on the dentist's own signed-in
+ * devices), shown again on the dentist's other device, renewed, stopped; and the link it makes really opens the case on a signed-in device. Nothing secret goes to the server in the clear.
  */
 
 const mocks = vi.hoisted(() => ({ toast: vi.fn(), confirm: vi.fn(async (_o?: unknown) => true), copy: vi.fn(async (_t: string) => true) }));
@@ -53,9 +53,8 @@ const mount = async () => {
   await h.mount(<AppLinkSection c={c} />);
   await until(() => !!h.q('[data-testid="applink-maker"]') || !!h.q('[data-testid="applink-card"]') || !!h.q('[data-testid="applink-elsewhere"]'));
 };
-/** Pick the PIN and make the link. */
-const make = async (pin = '4821') => {
-  await h.type(h.q('[data-testid="applink-pin"]'), pin);
+/** Make the link. */
+const make = async () => {
   await h.click(h.q('[data-testid="applink-make"]'));
   await until(() => !!h.q('[data-testid="applink-card"]'));
 };
@@ -100,35 +99,35 @@ describe('Link for another app (the dentist\'s section)', () => {
     expect(h.q('[data-testid="applink-section"]')).toBeNull();
   });
 
-  it('makes the link in one tap: the case is shared quietly with the patient\'s name, the address and the PIN are shown, and only hashes reach the server', async () => {
+  it('makes the link in one tap: the case is shared quietly with the patient\'s name, only the address is shown (no PIN), and only the link id and the locked box reach the server', async () => {
     await mount();
     expect(h.q('[data-testid="applink-maker"]')).not.toBeNull();
     expect(h.body()).toContain('Link for another app');
-    expect(h.body()).toContain('CaseCapture still cannot read it');
-    expect((h.q('[data-testid="applink-pin"]') as HTMLInputElement).value).toMatch(/^\d{4}$/);
-    await make('4821');
+    expect(h.body()).toContain('Opens only on devices signed in to your account');
+    expect(h.body()).toContain('CaseCapture still cannot read the case');
+    // no PIN anywhere
+    expect(h.q('[data-testid="applink-pin"]')).toBeNull();
+    expect(h.body()).not.toMatch(/PIN/);
+    await make();
     const saved = (await getCase(c.id))!;
     expect(saved.team).toBeTruthy();
     expect(saved.team!.showPatient).toBe(true);
     expect(saved.team!.allowExport).toBe(false);
 
     const url = urlOf();
-    expect(url).toMatch(/\/e\/[A-Za-z0-9_-]{16}#[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{43}$/);
-    expect(url).toContain(saved.team!.key);
-    expect(h.q('[data-testid="applink-pin-shown"]')!.textContent).toBe('••••');
-    await h.click(h.btn('Show PIN'));
-    expect(h.q('[data-testid="applink-pin-shown"]')!.textContent).toBe('4821');
+    expect(url).toMatch(/\/e\/[A-Za-z0-9_-]{16}\?c=[A-Za-z0-9_-]{16}#[A-Za-z0-9_-]{43}$/);
+    expect(url.endsWith(`#${saved.team!.key}`)).toBe(true);
+    expect(h.q('[data-testid="applink-pin-shown"]')).toBeNull();
     expect(h.q('[data-testid="applink-status"]')!.textContent).toBe('Not opened yet');
+    expect(h.body()).not.toMatch(/PIN/);
 
-    // what the server was sent: the link id, a hash of the token, the PIN's proof, the locked box - never the token, the key or the PIN
-    const token = url.split('#')[1]!.split('.')[1]!;
+    // what the server was sent: the link id and the locked box - never the key
     const posts = net.seen.filter((r) => r.method === 'POST' && r.url.endsWith('/app-link'));
     expect(posts).toHaveLength(1);
     const sent = `${posts[0]!.url}\n${posts[0]!.body}`;
-    for (const secret of [token, saved.team!.key, '4821']) expect(sent).not.toContain(secret);
-    expect(Object.keys(JSON.parse(posts[0]!.body!)).sort()).toEqual(['linkBox', 'linkId', 'pinProof', 'tokenHash']);
-    expect(net.links[0]!.pinProof).not.toBe('4821');
-    expect(net.seen.every((r) => !r.url.includes(token) && !r.url.includes(saved.team!.key))).toBe(true);
+    expect(sent).not.toContain(saved.team!.key);
+    expect(Object.keys(JSON.parse(posts[0]!.body!)).sort()).toEqual(['linkBox', 'linkId']);
+    expect(net.seen.every((r) => !r.url.includes(saved.team!.key))).toBe(true);
   });
 
   it('Copy copies the whole address', async () => {
@@ -139,9 +138,9 @@ describe('Link for another app (the dentist\'s section)', () => {
     expect(mocks.toast).toHaveBeenCalledWith(expect.anything(), { tone: 'ok' });
   });
 
-  it('the same link and PIN show on the dentist\'s other device (the secrets travel locked for the account), not on a device without the account lock', async () => {
+  it('the same link shows on the dentist\'s other device (the key travels locked for the account), not on a device without the account lock', async () => {
     await mount();
-    await make('2468');
+    await make();
     const url = urlOf();
     await h.unmount();
 
@@ -156,8 +155,6 @@ describe('Link for another app (the dentist\'s section)', () => {
     await h.mount(<AppLinkSection c={c} />);
     await until(() => !!h.q('[data-testid="applink-card"]'));
     expect(urlOf()).toBe(url);
-    await h.click(h.btn('Show PIN'));
-    expect(h.q('[data-testid="applink-pin-shown"]')!.textContent).toBe('2468');
   });
 
   it('a device that cannot open the locked copy (no account lock here) says the link was made elsewhere, and can still stop it or make a new one', async () => {
@@ -181,14 +178,14 @@ describe('Link for another app (the dentist\'s section)', () => {
     expect(h.btn('Stop this link')).toBeTruthy();
   });
 
-  it('"Make a new link" asks for a new PIN, says the old one stops, and the old address dies on the server', async () => {
+  it('"Make a new link" says the old one stops, and the old address dies on the server', async () => {
     await mount();
-    await make('1111');
+    await make();
     const first = urlOf();
     await h.click(h.q('[data-testid="applink-renew"]'));
     expect(h.q('[data-testid="applink-maker"]')).not.toBeNull();
     expect(h.body()).toContain('The old link stops working as soon as the new one is made.');
-    await make('2222');
+    await make();
     expect(urlOf()).not.toBe(first);
     expect(net.links.filter((l) => !l.revoked)).toHaveLength(1);
     expect(net.links.filter((l) => l.revoked)).toHaveLength(1);
@@ -214,19 +211,6 @@ describe('Link for another app (the dentist\'s section)', () => {
     expect(net.links.filter((l) => !l.revoked)).toHaveLength(1);
   });
 
-  it('a locked link says so, and its Copy and Open are off', async () => {
-    await mount();
-    await make();
-    net.links[0]!.lockedAt = 1;
-    net.links[0]!.wrong = 5;
-    await h.unmount();
-    await mount();
-    expect(h.q('[data-testid="applink-card"]')!.hasAttribute('data-locked')).toBe(true);
-    expect(h.q('[data-testid="applink-status"]')!.textContent).toBe('Locked: five wrong PINs were typed');
-    expect((h.btn('Copy') as HTMLButtonElement).disabled).toBe(true);
-    expect(h.body()).toContain('Make a new link and give the clinic the new address and PIN.');
-  });
-
   it('offline: the button is off and says why', async () => {
     useSession.setState({ online: false });
     await mount();
@@ -248,7 +232,6 @@ describe('Link for another app (the dentist\'s section)', () => {
     await w!.as(lead, () => lead.store.share(c.id, { showPatient: false, allowExport: true }));
     mocks.confirm.mockImplementation(async () => false);
     await mount();
-    await h.type(h.q('[data-testid="applink-pin"]'), '4821');
     await h.click(h.q('[data-testid="applink-make"]'));
     await flush(200);
     expect(net.links).toHaveLength(0);
@@ -259,7 +242,7 @@ describe('Link for another app (the dentist\'s section)', () => {
     await setLanguage('ar');
     await mount();
     expect(h.body()).toContain('رابط لتطبيق آخر');
-    expect(h.body()).toContain('رمز PIN');
+    expect(h.body()).toContain('يُفتح فقط على الأجهزة المسجَّل الدخول فيها إلى حسابك');
     expect(h.body()).not.toContain('Link for another app');
   });
 });

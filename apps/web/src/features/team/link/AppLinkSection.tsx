@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AppWindow, Copy, Eye, EyeOff, ExternalLink, LoaderCircle, Lock, RefreshCw, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react';
-import { TEAM_LINK_PIN_RE } from '@casecapture/shared';
+import { AppWindow, Copy, ExternalLink, LoaderCircle, Lock, RefreshCw, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react';
 import { getSpecialty } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
 import { isApiError } from '@/features/auth/api';
@@ -15,21 +14,21 @@ import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { useQuota } from '@/features/sync/useQuota';
 import { useRelativeTime } from '@/lib/hooks';
 import { db } from '@/storage/db';
-import { Button, Input } from '@/ui/primitives';
+import { Button } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { OpenWithPassword } from '../OpenWithPassword';
 import { planTeamCost } from '../lead/cost';
 import { TeamShareError } from '../lead/share';
 import { TeamCostLine } from '../TeamCostLine';
 import { useTeamStore } from '../useTeam';
-import { newPin } from './crypto';
 import { addressOf, createAppLink, resolveAppLink, stopAppLink, type LinkState } from './service';
 
 /**
  * "Link for another app", at the bottom of the Share dialog: an editable link of this case that another company's system can show inside a frame (see packages/shared/src/teamLink.ts).
- * Whoever has the link and its 4-digit PIN can see the case with the patient's name and change it like a colleague who owns every stage; every change goes straight into the case and is
- * listed in the team page's Activity with an Undo. It is built on the team case of this case: made quietly on the first link (the cost is the one of sharing with colleagues, once per case,
- * shown above the button). Nothing readable reaches our server; the server holds a hash of the token and a keyed hash of the PIN's proof, and the link's secrets only locked for the account.
+ * VERSION 2: the link opens ONLY on devices signed in to this dentist's own account (no PIN, nobody else can open it, even with the link). It shows the case page with the patient's name and
+ * small buttons; every change goes straight into the case and is listed in the team page's Activity with an Undo. It is built on the team case of this case: made quietly on the first link
+ * (the cost is the one of sharing with colleagues, once per case, shown above the button). Nothing readable reaches our server; the link's key is only in the address's #part and, locked for
+ * the account, in the box the server holds.
  */
 export function AppLinkSection({ c }: { c: CaseRecord }) {
   const on = useGlobalFeatures().teams;
@@ -64,10 +63,8 @@ function Section({ c }: { c: CaseRecord }) {
   const [state, setState] = useState<LinkState | 'loading'>('loading');
   const [busy, setBusy] = useState<'make' | 'stop' | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [pin, setPin] = useState(() => newPin());
   const [consent, setConsent] = useState(false);
   const [faces, setFaces] = useState(false);
-  const [showPin, setShowPin] = useState(false);
   const [remaking, setRemaking] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -83,7 +80,7 @@ function Section({ c }: { c: CaseRecord }) {
     };
   }, [team?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A made-up PIN for the next link, and the face-photo reminder (the same one sharing with colleagues asks).
+  // The face-photo reminder (the same one sharing with colleagues asks).
   useEffect(() => {
     let live = true;
     void db.photos
@@ -103,9 +100,8 @@ function Section({ c }: { c: CaseRecord }) {
 
   const plan = useMemo(() => planTeamCost(claims, cur, Date.now(), pending), [claims, cur, pending]);
   const mustPay = plan.kind !== 'paid';
-  const pinOk = TEAM_LINK_PIN_RE.test(pin);
   const needConsent = faces && !team && !consent;
-  const canMake = online && !busy && pinOk && !needConsent && !(mustPay && plan.kind === 'blocked');
+  const canMake = online && !busy && !needConsent && !(mustPay && plan.kind === 'blocked');
 
   const make = async () => {
     setProblem(null);
@@ -124,11 +120,9 @@ function Section({ c }: { c: CaseRecord }) {
       }
       if (!now.team) throw new TeamShareError('error');
       // 2. The link.
-      await createAppLink({ teamCaseId: now.team.id, caseKey: now.team.key, pin });
+      await createAppLink({ teamCaseId: now.team.id, caseKey: now.team.key });
       setState(await resolveAppLink(now.team.id));
       setRemaking(false);
-      setShowPin(false);
-      setPin(newPin());
       toast(t('team.link.lead.made'), { tone: 'ok' });
     } catch (e) {
       setProblem(problemOf(e));
@@ -164,23 +158,10 @@ function Section({ c }: { c: CaseRecord }) {
       </p>
     );
 
-  /** The PIN field and the button, for a new link (also "Make a new link"). */
+  /** The button, for a new link (also "Make a new link"). */
   const maker = (
     <div className="flex flex-col gap-3" data-testid="applink-maker">
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="applink-pin" className="text-[13px] font-semibold text-ink-2">
-          {t('team.link.lead.pinLabel')}
-        </label>
-        <div className="flex items-center gap-2">
-          <Input id="applink-pin" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" pattern="[0-9]*" maxLength={4} dir="ltr" autoComplete="off" className="w-28 text-center text-[18px] tracking-[0.3em]" data-testid="applink-pin" aria-describedby="applink-pin-hint" />
-          <Button variant="ghost" icon={<RefreshCw className="size-4" aria-hidden />} onClick={() => setPin(newPin())}>
-            {t('team.link.lead.pinNew')}
-          </Button>
-        </div>
-        <p id="applink-pin-hint" className="text-[12.5px] leading-snug text-ink-3">
-          {t('team.link.lead.pinHint')} {remaking && t('team.link.lead.renewNote')}
-        </p>
-      </div>
+      {remaking && <p className="text-[12.5px] leading-snug text-ink-3">{t('team.link.lead.renewNote')}</p>}
       {faces && !team && (
         <label className="flex min-h-11 cursor-pointer select-none items-start gap-2.5 rounded-xl border border-warn/30 bg-warn-soft p-3 text-[13.5px] leading-snug text-ink">
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 size-[18px] shrink-0 rounded accent-[var(--accent)]" data-testid="applink-consent" />
@@ -241,14 +222,13 @@ function Section({ c }: { c: CaseRecord }) {
     );
   } else {
     const { secrets, dto } = state;
-    const url = addressOf(secrets);
-    const locked = !!dto?.lockedAt;
+    const url = addressOf(secrets, team?.id);
     const copy = async () => {
       if (await copyText(url)) toast(t('share.link.copied'), { tone: 'ok' });
       else toast(t('share.link.copyFailed'), { tone: 'error' });
     };
     content = (
-      <div className="flex flex-col gap-2.5 rounded-xl border border-line p-3" data-testid="applink-card" data-locked={locked ? '' : undefined}>
+      <div className="flex flex-col gap-2.5 rounded-xl border border-line p-3" data-testid="applink-card">
         <label className="sr-only" htmlFor="applink-url">
           {t('team.link.lead.urlLabel')}
         </label>
@@ -261,29 +241,14 @@ function Section({ c }: { c: CaseRecord }) {
           data-testid="applink-url"
           className="h-11 w-full rounded-[10px] border border-line bg-surface-2 px-3 text-start text-[13px] text-ink-2 outline-none focus:border-accent focus:ring-[3px] focus:ring-accent/20"
         />
-        <div className="flex flex-wrap items-center gap-2 text-[13.5px] text-ink-2">
-          <span className="font-semibold">{t('team.link.lead.pinLabel')}</span>
-          <span dir="ltr" className="tnum rounded-lg bg-surface-2 px-2.5 py-1 text-[15px] font-bold tracking-[0.25em] text-ink" data-testid="applink-pin-shown">
-            {showPin ? secrets.pin : '••••'}
-          </span>
-          <Button size="sm" variant="ghost" icon={showPin ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />} onClick={() => setShowPin((v) => !v)} aria-pressed={showPin}>
-            {showPin ? t('team.link.lead.hidePin') : t('team.link.lead.showPin')}
-          </Button>
-        </div>
         <p className="text-[12.5px] leading-snug text-ink-3" data-testid="applink-status">
-          {locked ? t('team.link.lead.statusLocked') : dto?.lastUsedAt ? t('team.link.lead.statusUsed', { when: rel(dto.lastUsedAt) }) : t('team.link.lead.statusNew')}
+          {dto?.lastUsedAt ? t('team.link.lead.statusUsed', { when: rel(dto.lastUsedAt) }) : t('team.link.lead.statusNew')}
         </p>
-        {locked && (
-          <p role="alert" className="flex items-start gap-2 rounded-xl border border-warn/30 bg-warn-soft p-3 text-[13.5px] leading-snug text-ink">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
-            {t('team.link.lead.lockedNote')}
-          </p>
-        )}
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          <Button variant="primary" icon={<Copy className="size-4" aria-hidden />} onClick={() => void copy()} disabled={locked}>
+          <Button variant="primary" icon={<Copy className="size-4" aria-hidden />} onClick={() => void copy()}>
             {t('share.link.copy')}
           </Button>
-          <Button icon={<ExternalLink className="size-4" aria-hidden />} onClick={() => window.open(url, '_blank', 'noopener')} disabled={locked}>
+          <Button icon={<ExternalLink className="size-4" aria-hidden />} onClick={() => window.open(url, '_blank', 'noopener')}>
             {t('share.link.open')}
           </Button>
           <Button icon={<RefreshCw className="size-4" aria-hidden />} onClick={() => setRemaking(true)} data-testid="applink-renew">

@@ -108,7 +108,7 @@ export function CaseHeader({ data, manageReady, onManage, onLeave, onReview }: {
             {c.sample && <SampleBadge />}
             {view.viewerRole && <RoleChip role={view.viewerRole} you />}
             <span>{isLead ? t('team.card.ledByYou') : t('team.card.ledBy', { name: c.lead.name })}</span>
-            {view.lastActivity !== null && <span data-testid="updated">{t('team.view.updated', { when: rel(view.lastActivity) })}</span>}
+            {view.lastActivity !== null && view.lastActivity > 0 && <span data-testid="updated">{t('team.view.updated', { when: rel(view.lastActivity) })}</span>}
             <MemberStack members={view.members} />
           </div>
           <p className="text-[14px] font-semibold text-ink" aria-live="polite" data-testid="team-next">

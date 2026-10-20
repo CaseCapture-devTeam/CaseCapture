@@ -21,6 +21,9 @@ export function AddPhotoSheet({
   say = (x) => x,
   lead,
   send,
+  initialStepKey = '',
+  title,
+  hideWhen = false,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -30,6 +33,12 @@ export function AddPhotoSheet({
   /** The lead's name, for "waiting for Dr X's device". */
   lead: string;
   send: (input: { stageId: string; stepKey?: string; role: When; file: File }) => Promise<void>;
+  /** The step that is chosen when it opens (the link for another app opens it from a step's own camera button). */
+  initialStepKey?: string;
+  /** Another title (a picture added to a line of the diagnosis has no stage). */
+  title?: string;
+  /** Leave out "before / during / after" (a picture of a diagnosis line is not about a moment of the treatment). */
+  hideWhen?: boolean;
 }) {
   const { t } = useTranslation();
   const online = useSession((s) => s.online);
@@ -45,12 +54,12 @@ export function AddPhotoSheet({
   // Fresh every time it opens.
   useEffect(() => {
     if (!open) return;
-    setStepKey('');
+    setStepKey(initialStepKey);
     setWhen('during');
     setFile(null);
     setProblem(null);
     setBusy(false);
-  }, [open, stage?.id]);
+  }, [open, stage?.id, initialStepKey]);
   useEffect(() => {
     if (!file) return setPreview(null);
     const url = URL.createObjectURL(file);
@@ -83,7 +92,7 @@ export function AddPhotoSheet({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t('team.addPhoto.title', { stage: stage?.title ?? '' })}
+      title={title ?? t('team.addPhoto.title', { stage: stage?.title ?? '' })}
       description={t('team.addPhoto.hint', { lead })}
       size="md"
       footer={
@@ -115,18 +124,20 @@ export function AddPhotoSheet({
             </select>
           </label>
         )}
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-semibold text-ink-2">{t('team.addPhoto.when')}</span>
-          <Segmented<When>
-            value={when}
-            onChange={setWhen}
-            options={[
-              { value: 'before', label: t('team.view.before') },
-              { value: 'during', label: t('team.view.during') },
-              { value: 'after', label: t('team.view.after') },
-            ]}
-          />
-        </div>
+        {!hideWhen && (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-semibold text-ink-2">{t('team.addPhoto.when')}</span>
+            <Segmented<When>
+              value={when}
+              onChange={setWhen}
+              options={[
+                { value: 'before', label: t('team.view.before') },
+                { value: 'during', label: t('team.view.during') },
+                { value: 'after', label: t('team.view.after') },
+              ]}
+            />
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button icon={<Camera className="size-4" aria-hidden />} onClick={() => camera.current?.click()}>
             {file ? t('team.addPhoto.change') : t('team.addPhoto.camera')}

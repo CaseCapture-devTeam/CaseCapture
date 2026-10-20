@@ -102,6 +102,24 @@ const LINK_PAGE = /^\/(?:j|s|p|e|dr)(?:\/|$)/;
 /** Is this address one of the link pages (/j/, /s/, /p/, /e/, /dr/)? */
 export const isLinkPage = (pathname: string): boolean => LINK_PAGE.test(pathname);
 
+/**
+ * Is this page shown INSIDE a frame of another page (another company's system shows the "link for another app" this way)? A framed page never reloads itself for an update, a repair or a
+ * stale copy: it has nobody to ask, the outer page may be in the middle of something, and a reload of a frame on a slow phone is what showed a blank box. A newer version is picked up the
+ * next time the app is opened on its own.
+ */
+export function isFramed(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.top !== window.self;
+  } catch {
+    // reading the top window was refused: that only happens across sites, so it IS a frame
+    return true;
+  }
+}
+
+/** This page must not reload by itself: a link page (its key lives only in the address) or any frame. */
+export const cannotSelfReload = (): boolean => typeof window !== 'undefined' && (isFramed() || isLinkPage(window.location.pathname));
+
 /** Indirection so tests can watch the reload (a real page reload is not available in a test environment). */
 export const pageActions = {
   reload: () => window.location.reload(),
@@ -117,7 +135,7 @@ let applyRun: Promise<void> | null = null;
 let stopCurrent: (() => void) | null = null;
 
 function reloadOnce() {
-  if (reloading) return;
+  if (reloading || isFramed()) return;
   reloading = true;
   pageActions.reload();
 }
@@ -294,7 +312,7 @@ export function isSafeToAutoUpdate(opts: { allowHidden?: boolean } = {}): boolea
   if (typeof document === 'undefined') return false;
   if (!opts.allowHidden && document.visibilityState !== 'visible') return false;
   if (navigator.onLine === false) return false;
-  if (isLinkPage(window.location.pathname)) return false;
+  if (cannotSelfReload()) return false;
   if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-radix-popper-content-wrapper]')) return false;
   const now = Date.now();
   if (now - lastTypedAt < TYPING_QUIET_MS) return false;
@@ -376,7 +394,7 @@ export function forceUpdate(reason: ForceReason, target: string | null = null): 
 async function doForce(reason: ForceReason, target: string | null): Promise<ForceOutcome> {
   if (typeof window === 'undefined' || typeof document === 'undefined') return 'skipped';
   // A link page is never reloaded: the newer version waits there and goes in the next time the app is opened.
-  if (isLinkPage(window.location.pathname)) return 'skipped';
+  if (cannotSelfReload()) return 'skipped';
   if (blocked || reloading) return 'skipped';
   if (!running && reason !== 'open') return 'skipped';
   if (Date.now() - lastForceFail < FORCE_RETRY_GAP_MS) return 'failed';
@@ -562,7 +580,7 @@ export function startAppUpdate(): () => void {
     }
     // ...and ask which build is live (works on every page that is running, with or without a worker).
     const own = ownBuildId();
-    if (own && running && !isLinkPage(window.location.pathname)) {
+    if (own && running && !cannotSelfReload()) {
       const live = await fetchLiveBuild();
       if (live) {
         answered = true;

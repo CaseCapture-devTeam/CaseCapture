@@ -21,6 +21,7 @@ import type {
   ChargeResponse,
   SyncResponse,
 } from '@casecapture/shared';
+import { AUTH_CALL_HEADER } from '@casecapture/shared';
 import { FILE_BASE_MS, SMALL_CALL_MS, SyncTimeoutError, fetchLimited, fileLimitMs } from '@/lib/timeLimit';
 import { clockMs, reasonOf, type RequestNote } from '@/features/drive/netLog';
 
@@ -196,6 +197,9 @@ async function send(path: string, init: SendInit): Promise<Response> {
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
   if (init.raw) headers['Content-Type'] = init.raw.type;
   if (init.bearer) headers.Authorization = `Bearer ${init.bearer}`;
+  // The two calls that use the sign-in cookie carry a header only our own app sends: it makes the browser ask first (CORS), and our server answers that question for our own address only,
+  // so no other site can make a browser use the cookie for them.
+  if (path.startsWith('/auth/refresh') || path.startsWith('/auth/logout')) headers[AUTH_CALL_HEADER] = '1';
   // No call may hang for ever: 30 s for a plain call, 120 s + 10 s per MB when a file goes up (a form's size is not known: 120 s), 120 s for a download.
   const limitMs = init.limitMs ?? (init.raw ? fileLimitMs(init.raw.body.size) : init.form ? FILE_BASE_MS : SMALL_CALL_MS);
   const started = clockMs();
