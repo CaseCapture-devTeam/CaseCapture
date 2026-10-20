@@ -307,6 +307,8 @@ describe('nothing in the app asks the phone for "reduce motion" on its own', () 
     'features/patientPage/template.ts',
     'features/share/howGlyph.ts',
     'features/specialties/widgets/teeth/mouthMap.ts',
+    // the move screen of a test address: drawn before the app (and its setting) exists, so it uses the media query and keeps turning, only slower
+    'app/moveView.ts',
     // removed by the branch that takes the update banner out
   ]);
   const files: string[] = [];
