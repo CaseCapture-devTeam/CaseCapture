@@ -94,17 +94,19 @@ export function chooseMouthNow(targets: readonly OtherTarget[], pick: OtherPick)
 export function removeOtherNow(targets: readonly OtherTarget[], pick: OtherPick, how?: ChartHow): ProblemPlanItem | null {
   const c = useEditor.getState().c;
   if (!c) return null;
+  const sp = getSpecialty(c.specialty);
   const at = Date.now();
   let last: ProblemPlanItem | undefined;
   const run = (x: CaseRecord): CaseRecord =>
     targets.reduce((acc, t) => {
-      const r = unchooseOther(foldOther(acc, t.key, t.also, at), t.key, pick, at);
+      const r = unchooseOther(foldOther(acc, t.key, t.also, at), t.key, pick, at, sp);
       if (r.item) last = r.item;
       return r.c;
     }, x);
   const after = run(c);
   if (after === c) return null;
-  const orphan = last && !usedByOther(after.problemPlans, last.row, last.value, '') ? last : null;
+  // (a link to a step that already existed wrote nothing, so letting it go leaves nothing to take out)
+  const orphan = last && !last.link && !usedByOther(after.problemPlans, last.row, last.value, '') ? last : null;
   useEditor.getState().update((d) => {
     writeAll(d, run(d));
     // a TOOTH treatment chosen for this problem comes off the chart too (its line and step follow the chart), unless another problem still stands behind it

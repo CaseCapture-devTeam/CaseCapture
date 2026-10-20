@@ -1,12 +1,15 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Circle, CircleCheck, ListChecks, Plus, Star, TriangleAlert, X } from 'lucide-react';
+import { Ban, Circle, CircleCheck, ListChecks, Plus, Star, TriangleAlert, X } from 'lucide-react';
 import { SectionFold } from '@/ui/fold';
 import { Button, cx } from '@/ui/primitives';
 import type { CoverageRow } from './coverage';
 import { useOtherAsk } from './useOtherAsk';
 import { sourceLine } from './sourceLine';
 import { ProblemDot } from './ProblemDot';
+import { NotTreated, UnplannedMenu } from './UnplannedMenu';
+import { targetOf } from './otherPlanActions';
+import { skipProblemNow } from './unplannedActions';
 import type { ProblemOrder } from './stepLinks';
 
 /**
@@ -48,8 +51,9 @@ export function OtherProblems({ rows, say, interactive, order }: { rows: readonl
   const points = rows.filter((r) => !r.reading);
   const readings = rows.filter((r) => r.reading);
   const done = rows.filter((r) => r.otherPlans).length;
-  const total = points.length + readings.filter((r) => r.otherPlans).length;
-  const offered = readings.filter((r) => !r.otherPlans && !r.reading?.gone).length;
+  // a problem the dentist decided not to treat stops waiting: it is in no count
+  const total = points.filter((r) => !r.skipped).length + readings.filter((r) => r.otherPlans).length;
+  const offered = readings.filter((r) => !r.otherPlans && !r.reading?.gone && !r.skipped).length;
   const summary = [total > 0 ? t('cycle.other.summary', { done, total }) : '', offered > 0 ? t('cycle.other.readingsLine', { count: offered }) : ''].filter(Boolean).join(' · ');
 
   // A point with a column sits under it; one without is a key finding (its own group, first, so the star has a name) or a point he typed (last). Inside a group the key findings come first.
@@ -67,7 +71,7 @@ export function OtherProblems({ rows, say, interactive, order }: { rows: readonl
   };
 
   if (!interactive) {
-    const without = rows.filter((r) => !r.otherPlans && !r.reading?.gone).length;
+    const without = rows.filter((r) => !r.otherPlans && !r.reading?.gone && !r.skipped).length;
     const names = { key: t('cycle.other.keyFindings'), other: t('cycle.other.noColumn') };
     const fromRecords = t('cycle.other.fromRecords');
     const groups = [...groupsOf(points, names).map((g) => ({ ...g, records: false })), ...groupsOf(readings, { key: fromRecords, other: fromRecords }).map((g) => ({ ...g, records: true }))];
@@ -180,7 +184,7 @@ function CalmRow({ row, say, order }: { row: CoverageRow; say: (text: string) =>
   const list = plans?.map((p) => (p.stage ? `${p.value} · ${p.stage}` : p.value)).join('; ');
   return (
     <li data-problem-row={row.id} data-status="no-teeth" className="flex items-start gap-3 px-3 py-2.5">
-      {plans ? <CircleCheck aria-hidden className="mt-0.5 size-[18px] shrink-0 text-ok" /> : <Circle aria-hidden className="mt-0.5 size-[18px] shrink-0 text-ink-3" />}
+      {plans ? <CircleCheck aria-hidden className="mt-0.5 size-[18px] shrink-0 text-ok" /> : row.skipped ? <Ban aria-hidden className="mt-0.5 size-[18px] shrink-0 text-ink-3" /> : <Circle aria-hidden className="mt-0.5 size-[18px] shrink-0 text-ink-3" />}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-start gap-1.5 text-[14px] font-semibold text-ink">
           {row.isKey && (
@@ -202,6 +206,8 @@ function CalmRow({ row, say, order }: { row: CoverageRow; say: (text: string) =>
             {t('cycle.other.planned', { list })}
             {row.reading?.gone && <span className="block text-ink-3">{t('cycle.other.goneNorm')}</span>}
           </span>
+        ) : row.skipped ? (
+          <NotTreated />
         ) : (
           <span data-other-open className="sr-only">
             {t('cycle.other.notPlanned')}
@@ -245,6 +251,8 @@ function OtherRow({ row, say, order, interactive, selecting, on, onToggle, onPla
               {row.reading?.gone && <span className="block text-ink-3">{t('cycle.other.goneNorm')}</span>}
             </span>
           </span>
+        ) : row.skipped ? (
+          <NotTreated {...(interactive && !selecting ? { onUndo: () => void skipProblemNow(targetOf(row), false) } : {})} />
         ) : (
           <span data-other-open className={cx('flex items-center gap-1.5 text-[13px]', offered ? 'text-ink-3' : 'font-semibold text-warn')}>
             {!offered && <TriangleAlert aria-hidden className="size-4 shrink-0" />}
@@ -254,7 +262,7 @@ function OtherRow({ row, say, order, interactive, selecting, on, onToggle, onPla
       </span>
     </>
   );
-  const shell = cx('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border p-3', plans || offered ? 'border-line bg-surface' : 'border-warn/40 bg-warn-soft');
+  const shell = cx('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border p-3', plans || offered || row.skipped ? 'border-line bg-surface' : 'border-warn/40 bg-warn-soft');
   if (selecting) {
     return (
       <li data-problem-row={row.id} data-status="no-teeth" data-selected={on ? '' : undefined} className="list-none">
@@ -268,10 +276,13 @@ function OtherRow({ row, say, order, interactive, selecting, on, onToggle, onPla
   return (
     <li data-problem-row={row.id} data-status="no-teeth" className={shell}>
       {body}
-      {interactive && (
-        <Button variant="secondary" size="sm" icon={plans ? undefined : <Plus className="size-4" aria-hidden />} className="min-h-11 max-sm:w-full" data-plan-other={plans ? 'change' : 'choose'} onClick={onPlan}>
-          {plans ? t('cycle.other.change') : t('cycle.other.choose')}
-        </Button>
+      {interactive && !row.skipped && (
+        <div className="flex items-center gap-1 max-sm:w-full">
+          <Button variant="secondary" size="sm" icon={plans ? undefined : <Plus className="size-4" aria-hidden />} className="min-h-11 max-sm:flex-1" data-plan-other={plans ? 'change' : 'choose'} onClick={onPlan}>
+            {plans ? t('cycle.other.change') : t('cycle.other.choose')}
+          </Button>
+          {!plans && <UnplannedMenu row={row} said={said} />}
+        </div>
       )}
     </li>
   );

@@ -28,7 +28,7 @@ function parseItem(raw: unknown): ProblemPlanItem | null {
   const step = words(raw.step);
   const item = typeof raw.item === 'string' && TOOTH_OPTION_ID_RE.test(raw.item) ? raw.item : null;
   const teeth = item && Array.isArray(raw.teeth) ? [...new Set(raw.teeth.filter((f): f is string => typeof f === 'string' && /^\d{2}$/.test(f)))].slice(0, 52) : [];
-  return { row, value, ...(step ? { step } : {}), ...(raw.guess === true ? { guess: true as const } : {}), ...(item && teeth.length ? { item, teeth } : {}) };
+  return { row, value, ...(step ? { step } : {}), ...(raw.guess === true ? { guess: true as const } : {}), ...(raw.link === true ? { link: true as const } : {}), ...(item && teeth.length ? { item, teeth } : {}) };
 }
 
 /** A value read from anywhere (the editor, a backup file, Google Drive, a shared copy): what is usable is kept. Not an object = undefined. */
@@ -45,7 +45,7 @@ export function parseProblemPlans(raw: unknown): ProblemPlans | undefined {
       if (items.length >= ITEMS_MAX) break;
     }
     const [label, group] = [words(v.label), words(v.group)];
-    out[key] = { items, at: v.at, ...(label ? { label } : {}), ...(group ? { group } : {}) };
+    out[key] = { items, at: v.at, ...(label ? { label } : {}), ...(group ? { group } : {}), ...(v.skip === true ? { skip: true as const } : {}), ...(v.hide === true ? { hide: true as const } : {}) };
   }
   return out;
 }
@@ -56,11 +56,14 @@ export const isEmptyProblemPlans = (pp: ProblemPlans | undefined | null): boolea
 /** Does any problem hold a treatment right now? (What the files and the fingerprint care about; an emptied note does not.) */
 export const hasProblemPlans = (c: Pick<CaseRecord, 'problemPlans'>): boolean => Object.values(parseProblemPlans(c.problemPlans) ?? {}).some((p) => p.items.length > 0);
 
-/** Only the problems that hold a treatment now, in a fresh value (undefined when none). */
-export function liveProblemPlans(pp: unknown): ProblemPlans | undefined {
+/**
+ * Only the problems that hold a treatment now, in a fresh value (undefined when none). `marks`: the problems the dentist marked ("Not treating this", a reading removed from the list) stay too,
+ * which is what a shared copy needs (the team page counts them like the editor does); the files do not print them.
+ */
+export function liveProblemPlans(pp: unknown, marks = false): ProblemPlans | undefined {
   const d = parseProblemPlans(pp);
   if (!d) return undefined;
-  const live = Object.fromEntries(Object.entries(d).filter(([, p]) => p.items.length > 0));
+  const live = Object.fromEntries(Object.entries(d).filter(([, p]) => p.items.length > 0 || (marks && (p.skip || p.hide))));
   return isEmptyProblemPlans(live) ? undefined : live;
 }
 
@@ -87,7 +90,48 @@ export function setProblemItems(pp: unknown, key: string, items: readonly Proble
   if (!(key in d) && Object.keys(d).length >= POINTS_MAX) return d;
   const old = d[key];
   const [label, group] = [about?.label ?? old?.label, about?.group ?? old?.group];
-  d[key] = { items: items.slice(0, ITEMS_MAX).map((i) => ({ ...i })), at, ...(label ? { label } : {}), ...(group ? { group } : {}) };
+  // a treatment chosen ends "Not treating this"; an emptied list keeps what the dentist marked
+  d[key] = { items: items.slice(0, ITEMS_MAX).map((i) => ({ ...i })), at, ...(label ? { label } : {}), ...(group ? { group } : {}), ...(items.length === 0 && old?.skip ? { skip: true as const } : {}), ...(old?.hide ? { hide: true as const } : {}) };
+  return d;
+}
+
+/** Has the dentist marked this problem (told by any of its keys) "Not treating this"? */
+export const isSkipped = (pp: unknown, keys: string | readonly string[]): boolean => {
+  const d = parseProblemPlans(pp);
+  return (typeof keys === 'string' ? [keys] : keys).some((k) => d?.[k]?.skip === true);
+};
+
+/** Was this reading removed from the list (told by any of its keys)? */
+export const isHidden = (pp: unknown, keys: string | readonly string[]): boolean => {
+  const d = parseProblemPlans(pp);
+  return (typeof keys === 'string' ? [keys] : keys).some((k) => d?.[k]?.hide === true);
+};
+
+/**
+ * A new value with "Not treating this" set (or taken back) for a problem. It always writes the problem's whole record with a new `at`, so it merges between devices like a treatment does; taking it back
+ * leaves a note (an empty list) so the other device hears about it. A problem that holds treatments is not skipped (a treatment answers it). The same value when nothing changes.
+ */
+export function setProblemSkip(pp: unknown, key: string, skip: boolean, at: number, about?: { label?: string; group?: string }): ProblemPlans {
+  const d = parseProblemPlans(pp) ?? {};
+  if (!isPointKey(key) || key.length > POINT_KEY_MAX) return d;
+  const old = d[key];
+  if ((old?.skip === true) === skip) return d;
+  if (skip && (old?.items.length ?? 0) > 0) return d;
+  if (!old && Object.keys(d).length >= POINTS_MAX) return d;
+  const [label, group] = [about?.label ?? old?.label, about?.group ?? old?.group];
+  d[key] = { items: old?.items ?? [], at: Math.max(at, (old?.at ?? 0) + 1), ...(label ? { label } : {}), ...(group ? { group } : {}), ...(skip ? { skip: true as const } : {}), ...(old?.hide ? { hide: true as const } : {}) };
+  return d;
+}
+
+/** A new value with a reading removed from the list (or brought back). Same rules as `setProblemSkip`. */
+export function setProblemHide(pp: unknown, key: string, hide: boolean, at: number, about?: { label?: string; group?: string }): ProblemPlans {
+  const d = parseProblemPlans(pp) ?? {};
+  if (!isPointKey(key) || key.length > POINT_KEY_MAX) return d;
+  const old = d[key];
+  if ((old?.hide === true) === hide) return d;
+  if (!old && Object.keys(d).length >= POINTS_MAX) return d;
+  const [label, group] = [about?.label ?? old?.label, about?.group ?? old?.group];
+  d[key] = { items: old?.items ?? [], at: Math.max(at, (old?.at ?? 0) + 1), ...(label ? { label } : {}), ...(group ? { group } : {}), ...(old?.skip ? { skip: true as const } : {}), ...(hide ? { hide: true as const } : {}) };
   return d;
 }
 
