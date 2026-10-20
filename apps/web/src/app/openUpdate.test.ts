@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ live: vi.fn(), forceUpdate: vi.fn(), isLinkPage: (p: string) => /^\/(?:j|s|p|e|dr)(?:\/|$)/.test(p), framed: false }));
+const h = vi.hoisted(() => ({ live: vi.fn(), forceUpdate: vi.fn(), verify: vi.fn(), isLinkPage: (p: string) => /^\/(?:j|s|p|e|dr)(?:\/|$)/.test(p), framed: false }));
 vi.mock('./liveBuild', () => ({ fetchLiveBuild: h.live, OPEN_CHECK_MS: 1500 }));
-vi.mock('./appUpdate', () => ({ forceUpdate: h.forceUpdate, isLinkPage: h.isLinkPage, cannotSelfReload: () => h.framed || h.isLinkPage(window.location.pathname) }));
+vi.mock('./appUpdate', () => ({
+  forceUpdate: h.forceUpdate,
+  verifyAfterUpdate: h.verify,
+  RELOAD_WATCHDOG_MS: 30_000,
+  isLinkPage: h.isLinkPage,
+  cannotSelfReload: () => h.framed || h.isLinkPage(window.location.pathname),
+}));
 
 import { beginOpenFetch, openUpdateCheck, resetOpenFetch } from './openUpdate';
 
@@ -21,6 +27,7 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => online });
   h.live.mockReset().mockResolvedValue('b2');
   h.forceUpdate.mockReset().mockResolvedValue('failed');
+  h.verify.mockReset().mockResolvedValue('none');
   h.framed = false;
   resetOpenFetch();
   setBuildId('b1');
@@ -93,5 +100,67 @@ describe('the update at open (before anything is drawn)', () => {
   it('whatever goes wrong, it never throws', async () => {
     h.forceUpdate.mockRejectedValue(new Error('boom'));
     await expect(openUpdateCheck()).resolves.toBeUndefined();
+    h.verify.mockRejectedValue(new Error('boom'));
+    await expect(openUpdateCheck()).resolves.toBeUndefined();
+  });
+});
+
+describe('a page that comes back from an update reload checks itself first', () => {
+  /** The "Updating…" ring that index.html puts back on such a page. */
+  function ringOn() {
+    const box = document.createElement('div');
+    box.id = 'cc-boot';
+    box.setAttribute('data-kind', 'u');
+    document.body.append(box);
+    const loader = { set: vi.fn(), done: vi.fn(), fail: vi.fn(() => box.remove()) };
+    (window as unknown as { __ccLoader: typeof loader }).__ccLoader = loader;
+    return loader;
+  }
+  afterEach(() => {
+    document.getElementById('cc-boot')?.remove();
+    Reflect.deleteProperty(window, '__ccLoader');
+    vi.useRealTimers();
+  });
+
+  it('the check runs with the answer of the question at open, before anything else', async () => {
+    await openUpdateCheck();
+    expect(h.verify).toHaveBeenCalledTimes(1);
+    const liveOf = h.verify.mock.calls[0]![0] as () => Promise<string | null>;
+    await expect(liveOf()).resolves.toBe('b2');
+    expect(h.live).toHaveBeenCalledTimes(1);
+    expect(h.verify.mock.invocationCallOrder[0]).toBeLessThan(h.forceUpdate.mock.invocationCallOrder[0]!);
+  });
+
+  it('it is the new build: the ring goes and the app opens', async () => {
+    h.verify.mockResolvedValue('ok');
+    h.live.mockResolvedValue('b1');
+    const loader = ringOn();
+    await openUpdateCheck();
+    expect(loader.fail).toHaveBeenCalled();
+    expect(h.forceUpdate).not.toHaveBeenCalled();
+  });
+
+  it('still old, the hard recovery is replacing the page: nothing else is tried', async () => {
+    vi.useFakeTimers();
+    h.verify.mockResolvedValue('recovering');
+    ringOn();
+    const done = openUpdateCheck();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(h.forceUpdate).not.toHaveBeenCalled();
+    // (a page that is still here 30 s later opens as it is)
+    await vi.advanceTimersByTimeAsync(30_000);
+    await done;
+  });
+
+  it('it could not be done now (offline, or still old after the recovery): "Could not update now. We will try again.", then the app opens', async () => {
+    vi.useFakeTimers();
+    h.verify.mockResolvedValue('later');
+    const loader = ringOn();
+    await openUpdateCheck();
+    expect(h.forceUpdate).not.toHaveBeenCalled();
+    expect(loader.set).toHaveBeenCalledWith(0, 'later');
+    expect(loader.fail).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(loader.fail).toHaveBeenCalled();
   });
 });

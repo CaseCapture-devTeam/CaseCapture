@@ -10,7 +10,7 @@
  * Everything here is a quiet no-op where the loading screen is not there (any other page, a tab that was opened inside the app, tests).
  */
 
-export type LoaderStep = 'connect' | 'app' | 'download' | 'unlock' | 'almost' | 'update';
+export type LoaderStep = 'connect' | 'app' | 'download' | 'unlock' | 'almost' | 'update' | 'later';
 interface Loader {
   set(pct: number, step?: LoaderStep, creeping?: boolean): void;
   done(): void;
@@ -171,6 +171,31 @@ export function showUpdateScreen(): boolean {
   } catch {
     return false;
   }
+}
+
+/** Is the "Updating to the latest version…" screen on now (shown by the app, or by index.html on a page that came back from an update reload)? */
+export function isUpdateScreenShowing(): boolean {
+  if (typeof document === 'undefined') return false;
+  const box = document.getElementById('cc-boot');
+  return !!box && box.getAttribute('data-kind') === 'u' && !box.classList.contains('ccb-out');
+}
+
+/** How long "Could not update now. We will try again." stays before the screen goes away. */
+export const UPDATE_LATER_MS = 2600;
+
+/**
+ * The update could not be finished now (no internet, the new version not fully out yet): the screen says so ("Could not update now. We will try again."), then
+ * goes away and the app carries on as it was. Quiet no-op where the screen is not there.
+ */
+export function showUpdateLater(): void {
+  updateCreepStop?.();
+  updateCreepStop = null;
+  if (!isUpdateScreenShowing()) {
+    hideUpdateScreen();
+    return;
+  }
+  loaderSet(0, 'later');
+  window.setTimeout(hideUpdateScreen, UPDATE_LATER_MS);
 }
 
 /** Takes the update screen away (the update could not be done: the app carries on as it was). */

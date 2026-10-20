@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ISSUE_FACTS_MAX_BYTES, ISSUE_SIGNATURE_RE, issueReportItemSchema } from '@casecapture/shared';
 import type { PassReport, PassRequest } from '@/features/drive/passReport';
-import { PASS_SLOW_MS, REPORT_REQUESTS_MAX, STAGE_SLOW_MS, appErrorReport, passFacts, picturesStuckReport, pickRequests, requestsFailingReport, syncReportFor, updateFailedReport, userReport, videoFailedReport } from './collect';
+import { PASS_SLOW_MS, REPORT_REQUESTS_MAX, STAGE_SLOW_MS, appErrorReport, passFacts, picturesStuckReport, pickRequests, requestsFailingReport, syncReportFor, updateFailedReport, updateRecoveredReport, userReport, videoFailedReport } from './collect';
 import { componentNames, messageKey, routePattern, safeName, scrubMessage } from './scrub';
 
 const MARKERS = ['Marker Patient', 'marker.patient@clinic.example', '01099887766', 'MARKERCASE12', 'Ali Hassan', 'MARKER_NAME', 'علي محمد'];
@@ -74,6 +74,8 @@ describe('which sync passes become reports', () => {
       requestsFailingReport('upload', [{ reason: 'timed_out', status: null, ms: 9000 }], 600_000),
       appErrorReport(new TypeError('x is undefined'), { pathname: '/cases/ab12cd34ef56' }),
       updateFailedReport({ online: true, waiting: true, swSupported: true }),
+      updateRecoveredReport({ why: 'no_worker', attempts: 1, swSupported: true }),
+      updateRecoveredReport({ why: 'still_old', attempts: 3, swSupported: true }),
       videoFailedReport({ code: 'failed', detail: 'EncodingError: no encoder', counted: true, path: 'recorder', sample: false }),
       picturesStuckReport({ healed: 0, photos: 12, cases: 3 }),
       userReport('hello', null, '/settings'),
@@ -151,5 +153,16 @@ describe('a report built from a case full of marker names contains none of them'
     const d = userReport('x'.repeat(900), null, '/settings');
     expect(d.note).toHaveLength(500);
     expect(JSON.stringify(d.facts)).not.toContain('xxxx');
+  });
+});
+
+describe('the update needed the hard recovery', () => {
+  it('is counted under the update kind with its own signature, and only says why and how many tries (nothing else)', () => {
+    expect(updateRecoveredReport({ why: 'still_old', attempts: 2, swSupported: true })).toEqual({
+      kind: 'update_failed',
+      signature: 'update.recovered.still_old',
+      facts: { why: 'still_old', attempts: 2, swSupported: true },
+    });
+    expect(updateRecoveredReport({ why: 'no_worker', attempts: 1000, swSupported: false }).facts).toEqual({ why: 'no_worker', attempts: 99, swSupported: false });
   });
 });

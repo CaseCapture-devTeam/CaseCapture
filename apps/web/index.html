@@ -35,6 +35,7 @@
       #cc-boot .ccb-logo{position:absolute;top:27px;left:27px;width:96px;height:96px;border-radius:22px;animation:ccb-breathe 3.2s ease-in-out infinite}
       #cc-boot .ccb-title{margin:18px 0 0;font-size:19px;line-height:1.35;font-weight:700}
       #cc-boot .ccb-pct{margin:6px 0 0;font-size:30px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums;color:var(--b-acc)}
+      #cc-boot[data-later] .ccb-pct{visibility:hidden}
       #cc-boot .ccb-step{margin:2px 0 0;min-height:24px;font-size:14.5px;color:var(--b-ink2)}
       #cc-boot .ccb-slow{margin:14px 0 0;font-size:14px;line-height:1.5;color:var(--b-ink2)}
       #cc-boot .ccb-retry{margin:10px 0 0}
@@ -65,14 +66,14 @@
         var WORDS={
           en:{
             t:{s:'Opening the shared case',p:'Opening your treatment page',j:'Opening your invitation',e:'Opening the page',u:'Updating CaseCapture'},
-            st:{update:'Updating to the latest version…',connect:'Connecting…',app:'Getting the app ready…',download:{s:'Downloading the case (locked)…',p:'Downloading your page (locked)…',j:'Getting your invitation…',e:'Downloading the page…'},unlock:'Unlocking on this phone…',almost:'Almost there…'},
+            st:{update:'Updating to the latest version…',later:'Could not update now. We will try again.',connect:'Connecting…',app:'Getting the app ready…',download:{s:'Downloading the case (locked)…',p:'Downloading your page (locked)…',j:'Getting your invitation…',e:'Downloading the page…'},unlock:'Unlocking on this phone…',almost:'Almost there…'},
             cta:'Make cases like this, free',
             b:['Photos and notes become a presentation in minutes','A progress page your patients love','English and Arabic, on any device','Free to start: 3 cases on us'],
             slow:'Slow network: still working. Keep this page open.',retry:'Try again',tip:'Tip: switch between Wi-Fi and mobile data'
           },
           ar:{
             t:{s:'جارٍ فتح الحالة المشاركة',p:'جارٍ فتح صفحة علاجك',j:'جارٍ فتح الدعوة',e:'جارٍ فتح الصفحة',u:'جارٍ تحديث CaseCapture'},
-            st:{update:'جارٍ التحديث إلى أحدث إصدار…',connect:'جارٍ الاتصال…',app:'جارٍ تجهيز التطبيق…',download:{s:'جارٍ تنزيل الحالة (مقفلة)…',p:'جارٍ تنزيل صفحتك (مقفلة)…',j:'جارٍ جلب دعوتك…',e:'جارٍ تنزيل الصفحة…'},unlock:'جارٍ فتح القفل على هذا الهاتف…',almost:'أوشكنا على الانتهاء…'},
+            st:{update:'جارٍ التحديث إلى أحدث إصدار…',later:'تعذّر التحديث الآن. سنحاول مرة أخرى.',connect:'جارٍ الاتصال…',app:'جارٍ تجهيز التطبيق…',download:{s:'جارٍ تنزيل الحالة (مقفلة)…',p:'جارٍ تنزيل صفحتك (مقفلة)…',j:'جارٍ جلب دعوتك…',e:'جارٍ تنزيل الصفحة…'},unlock:'جارٍ فتح القفل على هذا الهاتف…',almost:'أوشكنا على الانتهاء…'},
             cta:'اصنع حالات مثل هذه، مجانًا',
             b:['تتحوّل الصور والملاحظات إلى عرض تقديمي في دقائق','صفحة متابعة يحبّها مرضاك','بالإنجليزية والعربية، على أي جهاز','البداية مجانية: 3 حالات علينا'],
             slow:'الشبكة بطيئة: ما زلنا نعمل. أبقِ هذه الصفحة مفتوحة.',retry:'حاول مرة أخرى',tip:'نصيحة: بدّل بين الواي فاي وبيانات الجوال'
@@ -104,7 +105,7 @@
         // The page lists several hundred files; the browser keeps only 250 of them in its timing list unless told otherwise.
         try{if(performance.setResourceTimingBufferSize)performance.setResourceTimingBufferSize(900);}catch(e){}
         function stepText(k){var s=W.st[k];return s&&typeof s==='object'?s[kind]:s;}
-        function setStep(k){if(k===stepKey||!W.st[k])return;stepKey=k;stepEl.textContent=stepText(k);}
+        function setStep(k){if(k===stepKey||!W.st[k])return;stepKey=k;stepEl.textContent=stepText(k);if(k==='later')box.setAttribute('data-later','');}
         // Phase 1 (0 to 45): the app's own files arriving. Honest when the page names its files (Resource Timing), else a slow creep (which is not progress: see lastMove).
         function phase1(now){
           var want=[],i,n,el=document.querySelectorAll('link[rel=modulepreload],script[type=module][src]');
@@ -186,6 +187,8 @@
           // the readable address of a Pro share link, /dr/<handle>/<name> (the plain /dr/<handle> portfolio page keeps its own screen)
           var d=/^\/dr\/[^\/?#]+\/([^\/?#]+)/.exec(location.pathname);
           if(d&&document.body)start('s',d[1].replace(/[^A-Za-z0-9_-]/g,''));
+          // A page that came back from an update reload and is STILL the build the update started from: the "Updating…" ring stays on while the app checks it (src/app/appUpdate.ts verifyAfterUpdate).
+          else if(document.body){try{var r=JSON.parse(localStorage.getItem('cc.updateTarget')||'null'),b=document.querySelector('meta[name="cc-build"]'),own=b&&b.getAttribute('content');if(r&&r.verify===true&&own&&r.from===own&&window.top===window.self&&!/^\/dr(\/|$)/.test(location.pathname))start('u','');}catch(e){}}
         }
       })();
     </script>

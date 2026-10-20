@@ -53,6 +53,34 @@ The report is `apps/web/playwright-report/` (open `index.html`); a failed test k
 The phone projects repeat only the main web-page modes (the same engine's desktop project covers the rest); the whole suite takes
 roughly 8 to 10 minutes on a 12-core laptop.
 
+## The update test (e2e/update)
+
+Proves that a publish reaches an open or reopened app **by itself** (no key press), with the old offline worker still in charge. It has its
+own config and is not part of `npm run test:e2e` (it is slow: about 12 to 18 minutes).
+
+```
+npx playwright test -c playwright.update.config.ts                     # both engines (chromium, webkit), all 9 cases each
+npx playwright test -c playwright.update.config.ts --project=webkit -g "open"
+UPDATE_E2E_REUSE=1 npx playwright test -c playwright.update.config.ts  # keep the two builds that are already there
+UPDATE_E2E_WORKERS=2 ...                                              # fewer browsers at once on a busy machine
+```
+
+- `update/build.mjs` (run first by `update/globalSetup.ts`) builds the app twice, as two deploys: `dist-update/A` and `dist-update/B` (build ids
+  `e2e-A` / `e2e-B`). A one-line mark is added to each build's main file and one text file (and to the worker's precache list), so the test can tell
+  which CODE runs, not only which page. `UPDATE_E2E_DIST=<folder>` builds elsewhere (for example the code before a fix, to show the test fails on it).
+- `update/server.ts` is one local address whose files are switched from A to B mid-test, served like Cloudflare does (`_headers`-like caching, ETags,
+  `/x.html` -> `/x`, the single-page fallback), plus the few `/v1` answers the app needs (sign-in, settings, and the pulse, which reports the build being
+  served). `slow` makes every answer late and slow (the worker's downloads too); `workerLagMs` keeps serving the OLD worker files for a while after the switch.
+- `update/update.spec.ts`: build A is opened and its offline worker installed and in charge, the site is switched to B, then one way of noticing is
+  used: **open** (the app is opened again), **live** (the server's pulse announces B), **poll** (the app's own look at `/version.json` when it comes back
+  to the front). Each on a normal network, a slow one, and with the new worker late. Passes when the page runs B's page AND B's code without anything
+  done by hand, and stays there (no reload loop). Logs of every case: `test-results-update/<case>/server.log` and `console.log`. One more case
+  (Chromium only: Playwright's WebKit cannot open a page offline through a service worker) proves the installed app still opens offline from its saved copy.
+
+Measured on 2026-10-20: the code before the fix failed 6 of the 18 cases (it stayed on build A for good: Chromium open/normal, open/worker-late,
+live/worker-late; WebKit live/slow, live/worker-late, poll/worker-late; another run also failed Chromium open/slow and WebKit open/worker-late);
+the fixed code passes all 18.
+
 ## What emulation can NOT prove
 
 These need a real device and the owner's eyes, using **Settings > Data > Check exports on this device**:
