@@ -7,8 +7,8 @@ import { drawing } from '@/features/sample/art';
 import { artInputOfRecipe } from '@/features/sample/artInput';
 import { SAMPLE_SPECIALTY_IDS, loadRecipe } from '@/features/sample/recipes';
 import type { DrawingKind } from '@/features/sample/art/types';
-import { CAST, SKIN, faceSvg, filmSvg, mirrorSvg, objectSvg, rasterise, retractorSvg, type RGB, type Raster } from './draw';
-import { oldAnalyzePixels, oldClassify, type OldStats } from './oldSorter';
+import { CAST, SKIN, faceSvg, filmSvg, mirrorSvg, objectSvg, rasterise, retractorSvg, type RGB, type Raster } from './draw.testkit';
+import { oldAnalyzePixels, oldClassify, type OldStats } from './oldSorter.testkit';
 
 export type Truth = 'face' | 'intra' | 'opg' | 'ceph' | 'rad' | 'other';
 

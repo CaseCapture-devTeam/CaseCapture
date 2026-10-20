@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { analyzePixels, isGrayscale, pixelClass, sortPhoto, type FaceEvidence } from './classifier';
-import { fixtures, tally, decideOld, type Fixture } from './fixtures/set';
-import { CAST, SKIN, faceSvg, filmSvg, objectSvg, rasterise } from './fixtures/draw';
+import { fixtures, tally, decideOld, type Fixture } from './fixtures/set.testkit';
+import { CAST, SKIN, faceSvg, filmSvg, objectSvg, rasterise } from './fixtures/draw.testkit';
 
 /**
  * The automatic sorter on DRAWN pictures (see fixtures/draw.ts and the sample-case drawing kit): faces in four skin tones under three lights, head scarves, smiles, a side view, mouth
