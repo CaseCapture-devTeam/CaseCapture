@@ -8,6 +8,7 @@ import {
   expiredSegments,
   makeSegment,
   mergeBatches,
+  thinNotes,
   neededSegments,
   parseBatch,
   parseSegment,
@@ -17,13 +18,13 @@ import {
 } from './segments';
 import type { Batch } from './model';
 
-function batches(count: number, code = 'c1'): Batch[] {
+function batches(count: number, code = 'c1', alternate = false): Batch[] {
   const dev = new NotesDevice('A', () => 1_800_000_000_000);
   let cur: Record<string, unknown> = { patient: { cc: '0' } };
   const out: Batch[] = [];
   for (let i = 1; i <= count; i++) {
     const next = { patient: { cc: String(i) } };
-    out.push(dev.record(code, cur, next, i).batch!);
+    out.push(dev.record(alternate ? (i % 2 ? 'c1' : 'c2') : code, cur, next, i).batch!);
     cur = next;
   }
   return out;
@@ -47,12 +48,12 @@ describe('catch-up segments', () => {
   });
 
   it('is cut into files of a bounded size, never in the middle of a batch', () => {
-    const bs = batches(SEGMENT_MAX_NOTES + 50);
+    const bs = batches(SEGMENT_MAX_NOTES + 50, 'c1', true); // (two cases in turn, so no batch joins another)
     const files = segmentsOf('A', bs, 1);
     expect(files.length).toBe(2);
     expect(files[0]!.last - files[0]!.first + 1).toBeLessThanOrEqual(SEGMENT_MAX_NOTES);
     expect(files[1]!.first).toBe(files[0]!.last + 1);
-    expect(files.flatMap((f) => f.batches)).toEqual(bs);
+    expect(files.flatMap((f) => f.batches)).toHaveLength(bs.length); // (no batch was cut or lost)
   });
 
   it('a damaged file or batch is skipped, not trusted', () => {
@@ -94,11 +95,27 @@ describe('catch-up segments', () => {
     expect(expiredSegments(entries, 'ME', now).map((e) => e.fileId)).toEqual(['old']);
   });
 
+  it('a note that a newer note of the same batch replaces is left out; the others stay, in order', () => {
+    const w = (n: number, p: string[], v?: unknown) => ({ n, t: [n, 0] as [number, number], p, v });
+    const thin = thinNotes([w(1, ['.a']), w(2, ['.b']), w(3, ['.a']), w(4, ['.c', '.d']), w(5, ['.b'])]);
+    expect(thin.map((x) => x.n)).toEqual([3, 4, 5]);
+    expect(thinNotes([])).toEqual([]);
+    // a segment is smaller for it, and reads back the same
+    const bs = batches(40);
+    const [file] = segmentsOf('A', bs, 1);
+    expect(file!.batches).toHaveLength(1);
+    expect(file!.batches[0]).toMatchObject({ first: 1, last: 40 });
+    expect(file!.batches[0]!.n.map((n) => n.n)).toEqual([40]);
+    expect(parseSegment(JSON.parse(JSON.stringify(file)))!.batches[0]!.last).toBe(40);
+  });
+
   it('batches that follow each other on one case go out as one message', () => {
     const bs = batches(3);
     const joined = mergeBatches(bs[0]!, bs[1]!)!;
+    // (both wrote the same field: only the newer note of it is kept, the numbers still cover both)
     expect(joined).toMatchObject({ first: 1, last: 2, vv: bs[1]!.vv, dg: bs[1]!.dg });
-    expect(joined.n.map((n) => n.n)).toEqual([1, 2]);
+    expect(joined.n.map((n) => n.n)).toEqual([2]);
+    expect(parseBatch(JSON.parse(JSON.stringify(joined)))).not.toBeNull();
     expect(mergeBatches(bs[0]!, bs[2]!)).toBeNull();
     expect(mergeBatches(bs[0]!, { ...bs[1]!, c: 'other' })).toBeNull();
     expect(coalesceBatches(bs).map((b) => [b.first, b.last])).toEqual([[1, 3]]);

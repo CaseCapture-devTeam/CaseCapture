@@ -1,4 +1,4 @@
-import { isObj, safePath, type Batch, type WireNote } from './model';
+import { isObj, pathKey, safePath, type Batch, type WireNote } from './model';
 
 /**
  * CATCH-UP SEGMENTS. A device that was off (or whose live line dropped) gets what it missed from small files in the dentist's own Google Drive: every device writes the notes it made into
@@ -59,7 +59,8 @@ export function segmentsOf(d: string, batches: readonly Batch[], at: number): Se
   const out: SegmentFile[] = [];
   let run: Batch[] = [];
   let notes = 0;
-  for (const b of batches) {
+  // (Batches that follow each other on one case are one: a typed word is not kept letter by letter.)
+  for (const b of coalesceBatches(batches)) {
     const size = b.last - b.first + 1;
     if (run.length > 0 && notes + size > SEGMENT_MAX_NOTES) {
       out.push(makeSegment(d, run, at)!);
@@ -82,8 +83,13 @@ export function parseBatch(raw: unknown): Batch | null {
   const { d, c, at, first, last, vv, dg, n } = raw;
   if (typeof d !== 'string' || typeof c !== 'string' || typeof at !== 'number' || typeof first !== 'number' || typeof last !== 'number' || typeof dg !== 'number') return null;
   if (!Number.isInteger(first) || !Number.isInteger(last) || first < 1 || last < first || !isObj(vv) || !Array.isArray(n) || !n.every(isWireNote)) return null;
-  if (n.length !== last - first + 1) return null;
-  for (const w of n) if (w.n < first || w.n > last || !safePath(w.p)) return null;
+  // (A batch may hold fewer notes than its range: a note that a newer note of the same batch replaces is left out, see `thinNotes`.)
+  if (n.length < 1 || n.length > last - first + 1) return null;
+  let prev = first - 1;
+  for (const w of n) {
+    if (w.n <= prev || w.n > last || !safePath(w.p)) return null;
+    prev = w.n;
+  }
   const clean: Record<string, number> = {};
   for (const [k, v] of Object.entries(vv)) if (typeof v === 'number' && Number.isInteger(v) && v >= 0) clean[k] = v;
   return { v: 1, d, c, at, first, last, vv: clean, dg, n: n as WireNote[] };
@@ -116,10 +122,20 @@ export function expiredSegments(entries: readonly SegmentEntry[], self: string, 
   return entries.filter((e) => e.d === self && now - e.at > SEGMENT_RETENTION_MS);
 }
 
+/**
+ * The notes of one batch without those a newer note of the same batch replaces (the same point written again: a word typed letter by letter is one note about the field, the last one). What a
+ * receiver ends with is the same (the newer note wins anyway), the message and the file are smaller. The numbers are kept: a batch may hold fewer notes than its range.
+ */
+export function thinNotes(notes: readonly WireNote[]): WireNote[] {
+  const newest = new Map<string, number>();
+  notes.forEach((w, i) => newest.set(pathKey(w.p), i));
+  return notes.filter((w, i) => newest.get(pathKey(w.p)) === i);
+}
+
 /** Two batches of one device and one case that follow each other (the second starts where the first ended) as ONE batch, or null when they do not fit. */
 export function mergeBatches(a: Batch, b: Batch): Batch | null {
   if (a.d !== b.d || a.c !== b.c || a.last + 1 !== b.first) return null;
-  return { ...b, first: a.first, at: Math.max(a.at, b.at), n: [...a.n, ...b.n] };
+  return { ...b, first: a.first, at: Math.max(a.at, b.at), n: thinNotes([...a.n, ...b.n]) };
 }
 
 /** A run of batches in the order they were made, joined where they follow each other on the same case (what goes out in one message). */

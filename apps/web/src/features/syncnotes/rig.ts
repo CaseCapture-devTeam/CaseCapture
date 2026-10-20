@@ -299,12 +299,37 @@ export function oracle(base: Record<string, unknown>, batches: readonly Batch[],
   for (const b of batches) if (b.c === code) for (const w of b.n) notes.push(fromWire(w, b.d));
   notes.sort(cmp);
   const doc = structuredClone(base);
+  // The order of a list is kept under the address of the order note (list + '#'), a member under its own address; `counts` says how many of them sit below an address, so that a plain write
+  // (which has nothing below it) costs nothing.
   const ords = new Map<string, string[]>();
   const members = new Map<string, Note>();
+  const counts = new Map<string, number>();
+  const segsOf = new Map<string, Seg[]>();
+  const bump = (segs: readonly Seg[], by: number) => {
+    for (let i = 1; i < segs.length; i++) {
+      const k = pathKey(segs.slice(0, i));
+      counts.set(k, (counts.get(k) ?? 0) + by);
+    }
+  };
+  const put = <T,>(store: Map<string, T>, segs: readonly Seg[], value: T) => {
+    const key = pathKey(segs);
+    if (!store.has(key)) {
+      bump(segs, 1);
+      segsOf.set(key, [...segs]);
+    }
+    store.set(key, value);
+  };
+  const drop = (store: Map<string, unknown>, key: string) => {
+    if (store.delete(key)) {
+      bump(segsOf.get(key)!, -1);
+      segsOf.delete(key);
+    }
+  };
   const clearBelow = (p: readonly Seg[]) => {
+    if ((counts.get(pathKey(p)) ?? 0) <= 0) return;
     const prefix = pathKey(p) + SEP;
-    for (const k of [...ords.keys()]) if (k.startsWith(prefix)) ords.delete(k);
-    for (const k of [...members.keys()]) if (k.startsWith(prefix)) members.delete(k);
+    for (const k of [...ords.keys()]) if (k.startsWith(prefix)) drop(ords, k);
+    for (const k of [...members.keys()]) if (k.startsWith(prefix)) drop(members, k);
   };
   const walk = (p: readonly Seg[], create: boolean): { parent: any; seg: Seg } | null => {
     let cur: any = doc;
@@ -331,14 +356,14 @@ export function oracle(base: Record<string, unknown>, batches: readonly Batch[],
   for (const n of notes) {
     const last = n.p[n.p.length - 1]!;
     if (last === ORDER_SEG) {
-      ords.set(pathKey(n.p.slice(0, -1)), n.v as string[]);
+      put(ords, n.p, n.v as string[]);
       continue;
     }
     clearBelow(n.p);
     const at = walk(n.p, !n.x);
     if (isMemberSeg(last)) {
-      if (n.x) members.delete(pathKey(n.p));
-      else members.set(pathKey(n.p), n);
+      if (n.x) drop(members, pathKey(n.p));
+      else put(members, n.p, n);
     }
     if (!at) continue;
     const { parent, seg } = at;
@@ -355,7 +380,8 @@ export function oracle(base: Record<string, unknown>, batches: readonly Batch[],
     }
   }
   // The order of every list that has an order note or members added by notes.
-  const lists = new Set<string>([...ords.keys()]);
+  const lists = new Set<string>();
+  for (const k of ords.keys()) lists.add(k.slice(0, k.length - SEP.length - ORDER_SEG.length));
   for (const k of members.keys()) lists.add(k.slice(0, k.lastIndexOf(SEP)));
   for (const lk of lists) {
     const segs = lk.split(SEP);
@@ -365,7 +391,7 @@ export function oracle(base: Record<string, unknown>, batches: readonly Batch[],
       cur = isFieldSeg(seg) ? (isObj(cur) ? cur[fieldOf(seg)] : undefined) : Array.isArray(cur) ? cur.find((x: unknown) => keyOf(x) === memberOf(seg)) : undefined;
     }
     if (!Array.isArray(cur)) continue;
-    const first = ords.get(lk) ?? [];
+    const first = ords.get(lk + SEP + ORDER_SEG) ?? [];
     const named = new Set(first);
     const extra = [...members.entries()]
       .filter(([k]) => k.startsWith(lk + SEP) && !k.slice(lk.length + 1).includes(SEP))
@@ -502,7 +528,7 @@ export class World {
   now = 1_800_000_000_000;
   readonly r: () => number;
   readonly devs: SimDev[] = [];
-  readonly drive: { segments: Array<{ entry: SegmentEntry; file: SegmentFile }>; meta: Map<string, { at: number; on: boolean; d: string }>; deleted: Set<string> } = { segments: [], meta: new Map(), deleted: new Set() };
+  readonly drive: { segments: Array<{ entry: SegmentEntry; file: SegmentFile }>; segmentById: Map<string, { entry: SegmentEntry; file: SegmentFile }>; meta: Map<string, { at: number; on: boolean; d: string }>; deleted: Set<string> } = { segments: [], segmentById: new Map(), meta: new Map(), deleted: new Set() };
   readonly inflight: Flight[] = [];
   readonly allBatches: Batch[] = [];
   readonly bases = new Map<string, Record<string, unknown>>();
@@ -674,8 +700,10 @@ export class World {
     }
     for (const file of segmentsOf(d.id, d.unsegmented, this.now)) {
       const entry: SegmentEntry = { d: d.id, first: file.first, last: file.last, fileId: `${d.id}-${file.first}`, at: this.now };
-      if (!this.drive.segments.some((s) => s.entry.fileId === entry.fileId)) {
-        this.drive.segments.push({ entry, file: structuredClone(file) });
+      if (!this.drive.segmentById.has(entry.fileId)) {
+        const stored = { entry, file: structuredClone(file) };
+        this.drive.segments.push(stored);
+        this.drive.segmentById.set(entry.fileId, stored);
         this.bump('segmentsWritten');
         this.bump('bytesSegments', JSON.stringify(file).length);
       }
@@ -703,7 +731,7 @@ export class World {
         this.bump('driveFailed');
         return; // the rest is read on a later try
       }
-      const file = this.drive.segments.find((s) => s.entry.fileId === e.fileId)!.file;
+      const file = this.drive.segmentById.get(e.fileId)!.file;
       this.bump('segmentsRead');
       for (const b of file.batches) {
         if (d.dev.covered(b.d, b.first, b.last)) continue;

@@ -24,7 +24,7 @@ import { canonicalCase } from '@/features/syncnotes/digest';
  */
 
 const HEAVY = process.env.CC_STRESS === '1';
-const PER_DEVICE = HEAVY ? 5_000 : 300;
+const PER_DEVICE = Number(process.env.CC_STRESS_EDITS) || (HEAVY ? 5_000 : 300);
 const DEVICES = 3;
 const EDITS = PER_DEVICE * DEVICES;
 const MIN = 600_000; // ten minutes
