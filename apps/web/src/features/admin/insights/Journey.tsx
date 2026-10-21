@@ -29,7 +29,7 @@ function SourcesStrip({ data, lang }: { data: RangeSec['data']; lang: string }) 
             <span key={i.id} style={{ width: `${(i.count / registered) * 100}%`, background: SOURCE_COLOURS[i.id] }} />
           ))}
       </div>
-      <ul className="m-0 mt-3 grid list-none grid-cols-1 gap-x-6 gap-y-2 p-0 sm:grid-cols-2 lg:grid-cols-5">
+      <ul className="m-0 mt-3 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,11.5rem),1fr))] gap-x-6 gap-y-2 p-0">
         {items.map((i) => (
           <li key={i.id} data-source={i.id} className="flex items-baseline gap-2 text-[13px] text-ink-2">
             <span className="size-2.5 shrink-0 translate-y-px rounded-full" style={{ background: SOURCE_COLOURS[i.id] }} aria-hidden />

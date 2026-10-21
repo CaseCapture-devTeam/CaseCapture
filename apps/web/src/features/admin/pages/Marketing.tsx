@@ -131,7 +131,7 @@ function Tiles({ data, lang, now }: { data: AdminMarketingResponse; lang: string
   const weeklyTarget = data.plan.weeklyExportTarget;
   return (
     <section aria-label={t('console.marketing.tiles.label')}>
-      <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 min-[520px]:grid-cols-2 lg:grid-cols-4">
+      <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3 p-0">
         <MarketTile
           id="paying"
           label={t('console.marketing.tiles.paying.label')}

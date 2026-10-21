@@ -138,31 +138,33 @@ export function Columns({
         </div>
       )}
       {runningLabel && points.some((p) => p.running) && <p className="m-0 mt-1 text-[12px] text-ink-3">{runningLabel}</p>}
-      <table className="sr-only">
-        <caption>{title}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t('console.marketing.period')}</th>
-            {(points[0]?.segments ?? []).map((s) => (
-              <th key={s.id} scope="col">
-                {s.label}
-              </th>
-            ))}
-            <th scope="col">{t('console.marketing.total')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {points.map((p, i) => (
-            <tr key={p.key} className={cx(p.running && 'running')}>
-              <th scope="row">{p.label}</th>
-              {p.segments.map((s) => (
-                <td key={s.id}>{fmt(s.value)}</td>
+      <div className="sr-only">
+        <table>
+          <caption>{title}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t('console.marketing.period')}</th>
+              {(points[0]?.segments ?? []).map((s) => (
+                <th key={s.id} scope="col">
+                  {s.label}
+                </th>
               ))}
-              <td>{fmt(totals[i]!)}</td>
+              <th scope="col">{t('console.marketing.total')}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {points.map((p, i) => (
+              <tr key={p.key} className={cx(p.running && 'running')}>
+                <th scope="row">{p.label}</th>
+                {p.segments.map((s) => (
+                  <td key={s.id}>{fmt(s.value)}</td>
+                ))}
+                <td>{fmt(totals[i]!)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }
