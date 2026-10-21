@@ -110,25 +110,25 @@ function RhythmRow({ group, row, off, onChange }: { group: PatientRhythmGroup; r
   return (
     <li
       data-testid={`reminders-row-${group}`}
-      className="flex flex-col gap-3 px-4 py-3.5 sm:grid sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_3rem] sm:items-center sm:gap-4"
+      className="flex flex-col gap-3 px-4 py-3.5 @2xl:grid @2xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_3rem] @2xl:items-center @2xl:gap-4"
     >
-      <div className="flex items-start justify-between gap-3 sm:contents">
+      <div className="flex items-start justify-between gap-3 @2xl:contents">
         <div className={cx('min-w-0', dim && 'opacity-55')}>
           <p className="text-[14.5px] font-semibold text-ink">{name}</p>
           <p className="text-[12.5px] leading-snug text-ink-3">{t(`patientRetention.settings.group.${group}.sub`)}</p>
         </div>
         {/* On a phone the switch sits beside the name; on a wider screen it is the last column. */}
-        <div className="shrink-0 sm:order-last sm:flex sm:justify-end">
+        <div className="shrink-0 @2xl:order-last @2xl:flex @2xl:justify-end">
           <Switch id={`reminders-${group}-on`} checked={row.on} disabled={off} onChange={(v) => onChange({ on: v })} label={<span className="sr-only">{t('patientRetention.settings.groupSwitch', { group: name })}</span>} />
         </div>
       </div>
       <div className={cx('flex flex-col gap-1.5', dim && 'opacity-55')}>
-        <span className="text-[12.5px] font-semibold text-ink-2 sm:hidden">{everyLabel}</span>
-        <Stepper value={row.every} min={1} max={EVERY_MAX} what={`${name}, ${everyLabel}`} onChange={(v) => onChange({ every: v })} className="w-full sm:max-w-[10rem]" />
+        <span className="text-[12.5px] font-semibold text-ink-2 @2xl:hidden">{everyLabel}</span>
+        <Stepper value={row.every} min={1} max={EVERY_MAX} what={`${name}, ${everyLabel}`} onChange={(v) => onChange({ every: v })} className="w-full @2xl:max-w-[10rem]" />
       </div>
       <div className={cx('flex flex-col gap-1.5', dim && 'opacity-55')}>
-        <span className="text-[12.5px] font-semibold text-ink-2 sm:hidden">{afterLabel}</span>
-        <Stepper value={row.after} min={1} max={AFTER_MAX} what={`${name}, ${afterLabel}`} onChange={(v) => onChange({ after: v })} className="w-full sm:max-w-[10rem]" />
+        <span className="text-[12.5px] font-semibold text-ink-2 @2xl:hidden">{afterLabel}</span>
+        <Stepper value={row.after} min={1} max={AFTER_MAX} what={`${name}, ${afterLabel}`} onChange={(v) => onChange({ after: v })} className="w-full @2xl:max-w-[10rem]" />
       </div>
     </li>
   );
@@ -178,8 +178,8 @@ export function PatientRemindersTab() {
 
         <fieldset disabled={off} className={cx('m-0 mt-5 min-w-0 border-0 p-0 transition-opacity duration-150', off && 'opacity-55')}>
           <legend className="mb-2 p-0 text-[13px] font-semibold text-ink-2">{t('patientRetention.settings.tableTitle')}</legend>
-          <div className="overflow-hidden rounded-[var(--radius)] border border-line">
-            <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_3rem] items-center gap-4 border-b border-line bg-surface-2 px-4 py-2.5 text-[12.5px] font-semibold text-ink-2 sm:grid" aria-hidden>
+          <div className="@container overflow-hidden rounded-[var(--radius)] border border-line">
+            <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_3rem] items-center gap-4 border-b border-line bg-surface-2 px-4 py-2.5 text-[12.5px] font-semibold text-ink-2 @2xl:grid" aria-hidden>
               <span>{t('patientRetention.settings.colSpecialty')}</span>
               <span>{t('patientRetention.settings.colEvery')}</span>
               <span>{t('patientRetention.settings.colAfter')}</span>

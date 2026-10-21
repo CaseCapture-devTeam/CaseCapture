@@ -138,7 +138,7 @@
     if (p.type === 'share_signup') return '/';
     if (p.type === 'share_updated') return '/cases';
     if (p.type === 'share_ask') return '/cases';
-    if (p.type === 'patient_low') return '/';
+    if (p.type === 'patient_low') return '/feedback';
     if (p.type === 'patient_answer' || p.type === 'patient_call') return '/cases';
     if (ACCOUNT_TYPES.indexOf(p.type) >= 0) return '/subscription';
     if (!p.teamCaseId) return SHARED_LIST;

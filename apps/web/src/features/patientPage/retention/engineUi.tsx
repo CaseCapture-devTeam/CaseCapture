@@ -40,7 +40,7 @@ export function EngineMeter({ className, testId = 'engine-meter' }: { className?
       data-used={used}
       data-free={e.free}
       role="img"
-      aria-label={t('patientEngine.meter.aria', { used, free: e.free })}
+      aria-label={e.free === 0 ? t('patientEngine.meter.none') : t('patientEngine.meter.aria', { used, free: e.free })}
     >
       {e.free > 0 && e.free <= 8 && (
         <span className="flex shrink-0 items-center gap-1" aria-hidden>
@@ -49,7 +49,7 @@ export function EngineMeter({ className, testId = 'engine-meter' }: { className?
           ))}
         </span>
       )}
-      <span className="min-w-0">{t('patientEngine.meter.free', { used, free: e.free })}</span>
+      <span className="min-w-0">{e.free === 0 ? t('patientEngine.meter.none') : t('patientEngine.meter.free', { used, free: e.free })}</span>
     </span>
   );
 }
@@ -108,10 +108,12 @@ export function EngineLockCard({ className, compact = false, testId = 'engine-lo
 }
 
 /** Inside a case's patient-page window: whether THIS page uses one of the free cases, or (no free case left) the calm locked card. Nothing for a Pro dentist. */
-export function CaseEngineLine({ pageId, className }: { pageId: string; className?: string }) {
+export function CaseEngineLine({ pageId, className }: { pageId: string | null; className?: string }) {
   const { t } = useTranslation();
   const e = useEngineLoaded();
-  if (e.pro) return null;
+  const remindersOn = useSettings((s) => normalizeReminders(s.patientReminders).on);
+  // With "Patient reminders" switched off the page is built without the engine's cards anyway: nothing to say.
+  if (e.pro || !remindersOn) return null;
   if (!e.allows(pageId)) return <EngineLockCard className={className} compact testId="pp-engine-lock" />;
   return (
     <p className={cx('m-0 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-xl bg-surface-2 px-3 py-2.5 text-[13px] leading-snug text-ink-2', className)} data-testid="pp-engine-line" data-used={e.enrolled(pageId) ? '1' : '0'}>

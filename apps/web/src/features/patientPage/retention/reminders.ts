@@ -135,6 +135,8 @@ export interface TickDeps {
   cases: () => Promise<CaseRecord[]>;
   factsOf: (c: CaseRecord, prefs: PatientReminders) => RetentionFacts | null;
   notify: (pageId: string, kind: PatientNotifyKind) => Promise<PatientNotifyResponse>;
+  /** Ask the server where the dentist stands with the free cases (quietly, at most now and then), so `engineAllows` knows. */
+  loadEngine: () => Promise<void>;
   /** May this page use the patient engine (Pro, a page that already used it, or a free case left)? A page that may not is left alone: nothing is asked of the server and nothing is remembered. */
   engineAllows: (pageId: string) => boolean;
   /** The page used the engine (the server sent its news): remember it for the free-cases count. */
@@ -155,6 +157,7 @@ async function realDeps(): Promise<TickDeps> {
     },
     factsOf: (c, prefs) => factsOfCase(c, prefs),
     notify: notifyPage,
+    loadEngine: () => usePatientEngine.getState().load(5 * 60_000),
     engineAllows: (pageId) => engineNow().allows(pageId),
     engineUsed: (pageId) => usePatientEngine.getState().note(pageId),
     readMemory: readSentMemory,
@@ -174,6 +177,7 @@ export async function remindersTick(override: Partial<TickDeps> = {}): Promise<n
     const now = d.now();
     if (!inWindow(now, prefs.time)) return 0;
     const cases = await d.cases();
+    await d.loadEngine().catch(() => undefined);
     const memory = d.readMemory();
     const today = localDay(now);
     const livePages = new Set<string>();

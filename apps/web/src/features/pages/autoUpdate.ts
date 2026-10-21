@@ -16,6 +16,7 @@ import { shareIsStale, updateSharedCopyUnlocked, type UpdateOutcome } from '@/fe
 import { proCardWanted } from '@/features/share/buildExtras';
 import { tryPageLock } from './pageLock';
 import { isProDentist, retentionPrefs } from '@/features/patientPage/retention/context';
+import { engineNow, usePatientEngine } from '@/features/patientPage/retention/engine';
 import { remindersTick } from '@/features/patientPage/retention/reminders';
 import { useAutoTrouble } from './trouble';
 import { useAutoStatus, type AutoBlock } from './autoStatus';
@@ -448,7 +449,13 @@ const markerKey = (caseId: string) => `share.auto.${caseId}`;
 function brandText(): string {
   const b = pageBrand();
   // The patient reminders are on the page too (the cards, the Google review link): a changed choice builds the pages again.
-  return [b.clinic, b.doctor, b.logo ? `${b.logo.length}:${b.logo.slice(-48)}` : '', b.whatsapp ?? '', b.madeWith ? 'm' : '', JSON.stringify(retentionPrefs()), isProDentist() ? 'pro' : ''].join('|');
+  return [b.clinic, b.doctor, b.logo ? `${b.logo.length}:${b.logo.slice(-48)}` : '', b.whatsapp ?? '', b.madeWith ? 'm' : '', JSON.stringify(retentionPrefs()), isProDentist() ? 'pro' : '', engineSig()].join('|');
+}
+
+/** Where the dentist stands with the free cases of the patient engine (a page is built with or without the engine's cards by it): a change builds the pages again. */
+function engineSig(): string {
+  const e = engineNow();
+  return `${e.pro ? 'p' : 'f'}${e.free}:${e.used}`;
 }
 
 function realDeps(toastFor: (what: 'patient' | 'share') => void): AutoDeps {
@@ -472,9 +479,16 @@ function realDeps(toastFor: (what: 'patient' | 'share') => void): AutoDeps {
         last = now;
         cb();
       });
+      const engine = usePatientEngine.subscribe(() => {
+        const now = brandText();
+        if (now === last) return;
+        last = now;
+        cb();
+      });
       return () => {
         settings();
         session();
+        engine();
       };
     },
     readCase: async (id, opts) => {

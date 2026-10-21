@@ -33,7 +33,7 @@ import { feedbackI18n } from '@/features/feedback/i18n';
 import { caseVideoI18n } from '@/features/caseVideo/i18n';
 import { patientPageI18n } from '@/features/patientPage/i18n';
 import { patientRetentionI18n } from '@/features/patientPage/retention/i18nDentist';
-import { patientEngineI18n } from '@/features/patientPage/retention/engineI18n';
+import { patientEngineI18n } from '@/features/patientPage/retention/i18nEngine';
 import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
 import { pushI18n } from '@/features/push/i18n';

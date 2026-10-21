@@ -945,7 +945,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
       {statusBoxes}
       {page && <PatientLinkCard page={page} dto={off ? null : item} specialty={c.specialty} phone={c.patient.phone} caption={{ content: content?.[noteLang] ?? null, fresh: !stale, firstName: page.showName ? firstNameOf(c.patient.name) : null }} />}
 
-      {page && !off && <CaseEngineLine pageId={page.id} />}
+      {!off && <CaseEngineLine pageId={page?.id ?? null} />}
       {page && !off && online && <PatientPageInsights pageId={page.id} pro={isProDentist()} refreshKey={item?.openCount ?? 0} />}
       {page && !off && <PatientToldYou pageId={page.id} />}
 

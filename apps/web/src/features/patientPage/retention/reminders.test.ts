@@ -195,6 +195,7 @@ function harness(over: Partial<Parameters<typeof remindersTick>[0]> = {}) {
     prefs: () => prefs(),
     cases: async () => [caseOf('pageAAAAAAAAAAAA')],
     factsOf: () => facts({ visit: { date: '2026-11-17' } }),
+    loadEngine: async () => undefined,
     notify,
     readMemory: () => mem,
     writeMemory: (m: SentMemory) => {

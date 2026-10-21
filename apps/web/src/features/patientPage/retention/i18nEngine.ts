@@ -11,6 +11,7 @@ const en = {
   meter: {
     free: 'Free: {{used}} of {{free}} cases',
     aria: '{{used}} of {{free}} free cases used',
+    none: 'No free cases',
     pro: 'Pro',
     proAria: 'Pro: no limit on cases',
   },
@@ -56,7 +57,7 @@ const en = {
   },
   caseLine: {
     used: 'This page uses one of your {{free}} free cases for reminders, check-ins and review buttons.',
-    open: 'This page can use reminders, check-ins and review buttons: {{left}} of your {{free}} free cases are still open.',
+    open: 'This page can use reminders, check-ins and review buttons. Free cases left: {{left}} of {{free}}.',
   },
   settings: {
     title: 'Free cases',
@@ -86,6 +87,7 @@ const ar = {
   meter: {
     free: 'مجاني: {{used}} من {{free}} حالات',
     aria: 'استُخدمت {{used}} من {{free}} حالات مجانية',
+    none: 'بلا حالات مجانية',
     pro: 'برو',
     proAria: 'برو: بلا حدّ للحالات',
   },
@@ -142,7 +144,7 @@ const ar = {
   },
   caseLine: {
     used: 'هذه الصفحة تستخدم واحدة من حالاتك المجانية ({{free}}) للتذكيرات والمتابعة وأزرار التقييم.',
-    open: 'تستطيع هذه الصفحة استخدام التذكيرات والمتابعة وأزرار التقييم: بقيت {{left}} من حالاتك المجانية ({{free}}).',
+    open: 'تستطيع هذه الصفحة استخدام التذكيرات والمتابعة وأزرار التقييم. الحالات المجانية المتبقية: {{left}} من {{free}}.',
   },
   settings: {
     title: 'الحالات المجانية',

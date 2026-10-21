@@ -97,7 +97,7 @@ export const usePatientEngine = create<EngineState>((set, get) => ({
     } catch (e) {
       if (isApiError(e) && e.code === PATIENT_ENGINE_ERROR.locked) {
         lastLoadAt = 0;
-        void get().load();
+        await get().load();
         return 'locked';
       }
       return 'error';
