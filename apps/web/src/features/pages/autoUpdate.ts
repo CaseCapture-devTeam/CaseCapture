@@ -13,6 +13,7 @@ import { pageBrand } from '@/features/patientPage/settings';
 import { caseSignature } from '@/features/share/signature';
 import { allLocalShares, loadShares, type ShareLocal } from '@/features/share/store';
 import { shareIsStale, updateSharedCopyUnlocked, type UpdateOutcome } from '@/features/share/update';
+import { proCardWanted } from '@/features/share/buildExtras';
 import { tryPageLock } from './pageLock';
 import { isProDentist, retentionPrefs } from '@/features/patientPage/retention/context';
 import { remindersTick } from '@/features/patientPage/retention/reminders';
@@ -76,6 +77,11 @@ export interface AutoDeps {
   sendPatient: (c: CaseRecord) => Promise<void>;
   readShares: (caseId: string) => Promise<ShareLocal[]>;
   sendShare: (c: CaseRecord, local: ShareLocal) => Promise<UpdateOutcome>;
+  /**
+   * Would a shared page built now carry the dentist's identity card (a Pro plan with a clinic name)? A link whose page lacks it (made before the card existed) is then "behind" even though the case did not change: it
+   * is updated once, by itself, and remembers the card afterwards. Left out = no (tests).
+   */
+  cardWanted?: () => boolean;
   /** The cases that have a page or a link on this device (the look when the app opens). */
   caseIds: () => Promise<string[]>;
   getMarker: (caseId: string) => Promise<Marker>;
@@ -366,10 +372,13 @@ async function tryShare(c: CaseRecord, photosOf: () => Promise<PhotoRecord[]>): 
   const links = (await d.readShares(c.id)).filter((l) => l.diesAt > d.now());
   if (links.length === 0) return 'skipped';
   const stamp = stampOf('share', c);
-  if (await isInStep(c.id, 'share', stamp)) return 'in_step';
+  const wantCard = d.cardWanted?.() ?? false;
+  // (a link without the identity card is behind whatever the case says, so the cheap "nothing changed" answer is not taken for it)
+  const lacksCard = (l: ShareLocal) => wantCard && !l.card;
+  if (!links.some(lacksCard) && (await isInStep(c.id, 'share', stamp))) return 'in_step';
   const photos = await photosOf();
   const sig = caseSignature(c, photos);
-  const behind = (l: ShareLocal) => (l.sharedSig ? l.sharedSig !== sig : shareIsStale(c, l));
+  const behind = (l: ShareLocal) => lacksCard(l) || (l.sharedSig ? l.sharedSig !== sig : shareIsStale(c, l));
   const todo = links.filter(behind);
   if (todo.length === 0) {
     await remember(c.id, 'share', stamp);
@@ -400,7 +409,7 @@ async function tryShare(c: CaseRecord, photosOf: () => Promise<PhotoRecord[]>): 
         const mine = (await d.readShares(c.id)).find((l) => l.shareId === local.shareId);
         if (!fresh || !mine || fresh.shareAuto === false) return 'skipped' as const;
         const now = caseSignature(fresh, await d.readPhotos(c.id));
-        if (mine.sharedSig ? mine.sharedSig === now : !shareIsStale(fresh, mine)) return 'in_step' as const;
+        if (!lacksCard(mine) && (mine.sharedSig ? mine.sharedSig === now : !shareIsStale(fresh, mine))) return 'in_step' as const;
         return d.sendShare(fresh, mine);
       });
       if (out === 'busy') {
@@ -483,6 +492,7 @@ function realDeps(toastFor: (what: 'patient' | 'share') => void): AutoDeps {
       await updateFromSaved(c, { onlyUpdate: true, unlocked: true });
     },
     readShares: (id) => loadShares(id),
+    cardWanted: () => proCardWanted(),
     sendShare: (c, local) => updateSharedCopyUnlocked({ c, sp: getSpecialty(c.specialty), local, journey: currentGlobalFeatures().journey, faceOk: local.faceOk === true }),
     caseIds: async () => {
       const ids = new Set<string>();

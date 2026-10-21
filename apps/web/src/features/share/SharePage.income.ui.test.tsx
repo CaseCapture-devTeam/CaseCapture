@@ -33,7 +33,7 @@ vi.mock('./leads', async (orig) => ({ ...(await orig<typeof import('./leads')>()
 vi.mock('@/features/team/device', () => ({ boxBytesFor: vi.fn() }));
 
 import SharePage from './SharePage';
-import { clinicMetas } from './visit';
+import { clinicMetas, doctorMeta } from './visit';
 
 vi.setConfig({ testTimeout: 20000 });
 
@@ -42,7 +42,7 @@ const KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8';
 const PW_BOX = `v1.310000.${'a'.repeat(22)}.${'b'.repeat(86)}`;
 const LOGO = 'data:image/png;base64,iVBORw0KGgo=';
 const pageWith = (metas: string) => `<!doctype html><html><head><meta charset="utf-8">${metas}</head><body><h1>Case</h1></body></html>`;
-const CLINIC = pageWith(clinicMetas({ name: 'Noor Dental', logo: LOGO, primary: '#0f5c4d', accent: '#f2c14e', whatsapp: '+201012345678', ask: true }));
+const CLINIC = pageWith(doctorMeta('Sara Hassan') + doctorMeta('سارة حسن', 'ar') + clinicMetas({ name: 'Noor Dental', logo: LOGO, primary: '#0f5c4d', accent: '#f2c14e', specialty: 'Orthodontics', specialtyAr: 'تقويم الأسنان', city: 'Cairo', pro: true, ask: true }));
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -110,42 +110,127 @@ afterEach(async () => {
 });
 
 describe('a Pro clinic link', () => {
-  it('opens under the clinic bar: its logo and name, "Made with CaseCapture" and "Book at <clinic>" (a WhatsApp chat)', async () => {
+  it('opens under the product bar, with the dentist\'s identity card added to it: logo, name, clinic, specialty, city and the Pro chip; no booking button', async () => {
     mocks.decrypt.mockImplementation(async () => CLINIC);
     await render(`/s/${ID}#${KEY}`);
     expect(view()).toBe('ready');
-    const bar = q('[data-share-clinic-bar]')!;
-    expect(bar.querySelector('[data-share-clinic-name]')!.textContent).toBe('Noor Dental');
-    expect((bar.querySelector('[data-share-clinic-logo]') as HTMLImageElement).src).toBe(LOGO);
-    expect(bar.textContent).toContain('Made with CaseCapture');
-    const book = bar.querySelector('[data-share-book]') as HTMLAnchorElement;
-    expect(book.textContent).toBe('Book at Noor Dental');
-    expect(book.href).toBe('https://wa.me/201012345678');
-    expect(book.target).toBe('_blank');
-    expect(bar.style.backgroundColor).not.toBe('');
-    expect(q('a[data-share-cta]')).toBeNull(); // the plain bar's sign-up button is not here: the end card keeps the invitation
+    const bar = q('header[data-share-bar]')!;
+    // the sign-up bar of the product is still all there: it is the growth loop and never goes away
+    expect(bar.className).toContain('backdrop-blur');
+    expect(bar.querySelector('a[data-share-cta]')!.getAttribute('href')).toBe(`/register?src=share&sh=${ID}`);
+    expect(bar.querySelector('a[data-share-how]')!.getAttribute('href')).toBe('/how-it-works');
+    expect(q('a[data-share-cta]')).not.toBeNull();
+    expect(bar.querySelector('svg')).not.toBeNull(); // the CaseCapture logo
+    // the card sits in the banner's slot of that bar
+    expect(bar.querySelector('[data-share-banner]')).toBeNull();
+    const slot = bar.querySelector('[data-share-clinic-slot]')!;
+    expect(slot.querySelector('[data-share-clinic-name]')!.textContent).toBe('Dr. Sara Hassan');
+    expect(slot.querySelector('[data-share-clinic-sub]')!.textContent).toBe('Noor Dental · Orthodontics · Cairo');
+    expect((slot.querySelector('[data-share-clinic-logo]') as HTMLImageElement).src).toBe(LOGO);
+    // the small Pro chip: a membership mark, never "verified"
+    const chip = slot.querySelector('[data-share-pro]')!;
+    expect(chip.textContent).toContain('Pro');
+    expect(chip.getAttribute('title')).toBe('CaseCapture Pro member');
+    expect(chip.textContent).toContain('CaseCapture Pro member');
+    expect(chip.textContent?.toLowerCase()).not.toContain('verified');
+    // a shared case goes from dentist to dentist: no booking, no WhatsApp chat, no duplicate "Made with"
+    expect(q('[data-share-book]')).toBeNull();
+    expect(q('a[href*="wa.me"]')).toBeNull();
+    expect(q('[data-share-clinic-bar]')).toBeNull();
+    expect(q('[data-share-made-with]')).toBeNull();
   });
 
-  it('a page with no clinic tags keeps the plain bar', async () => {
+  it('in Arabic the card shows the Arabic specialty and the chip says it in Arabic', async () => {
+    localStorage.setItem('cc.linkLang', 'ar');
+    mocks.decrypt.mockImplementation(async () => CLINIC);
     await render(`/s/${ID}#${KEY}`);
-    expect(q('[data-share-clinic-bar]')).toBeNull();
+    expect(q('[data-share-clinic-sub]')!.textContent).toContain('تقويم الأسنان');
+    expect(q('[data-share-pro]')!.getAttribute('title')).toBe('عضو CaseCapture Pro');
+  });
+
+  it('on a phone the card is ONE line of the bar (logo with a Pro badge, the name); a tap opens the whole card; no second row; the case page keeps no top row of its own', async () => {
+    mocks.decrypt.mockImplementation(async () => CLINIC);
+    await render(`/s/${ID}#${KEY}`);
+    expect(q('[data-share-clinic-row]')).toBeNull(); // the old slim second row is gone
+    const phone = q('[data-share-clinic-slot-phone]')!;
+    expect(phone.className).toContain('md:hidden');
+    const trigger = phone.querySelector<HTMLButtonElement>('[data-share-clinic-phone]')!;
+    expect(trigger.querySelector('[data-share-clinic-name]')!.textContent).toBe('Dr. Sara Hassan');
+    expect(trigger.className).toContain('h-11'); // a 44 px tap target
+    expect(trigger.querySelector('[data-share-pro-badge]')).not.toBeNull(); // the Pro mark rides on the logo's corner
+    expect(trigger.textContent).toContain('CaseCapture Pro member'); // for a screen reader
+    // the frame: the case page's own top row (clinic and "Presented by") is taken away, and the sections need room for the bar only
+    const srcdoc = q('iframe')!.getAttribute('srcdoc')!;
+    expect(srcdoc).toContain('.topbar{display:none!important}');
+    expect(srcdoc).not.toContain(`${56 + 40}px + env(safe-area-inset-top`);
+    // a tap opens the card in a small pop-up: name, clinic, specialty, city, the Pro chip
+    await click(trigger);
+    const pop = document.querySelector('[data-share-clinic-pop]')!;
+    expect(pop).not.toBeNull();
+    expect(pop.querySelector('[data-share-clinic-name]')!.textContent).toBe('Dr. Sara Hassan');
+    expect(pop.querySelector('[data-share-clinic-sub]')!.textContent).toBe('Noor Dental · Orthodontics · Cairo');
+    expect(pop.querySelector('[data-share-pro]')).not.toBeNull();
+    // the bar steps aside while a picture is open
+    const bar = q('header[data-share-bar]')!;
+    const f = q('iframe') as HTMLIFrameElement;
+    const say = (data: unknown) => act(() => void window.dispatchEvent(new MessageEvent('message', { data, source: f.contentWindow as MessageEventSource })));
+    say({ t: 'cc-lb', on: true });
+    expect(bar.hasAttribute('data-hidden')).toBe(true);
+    expect(bar.className).toContain('pointer-events-none');
+    say({ t: 'cc-lb', on: false });
+    expect(bar.hasAttribute('data-hidden')).toBe(false);
+  });
+
+  it('the bar is ONE 56 px row: the card never grows a second row, the small mark gives way under 380 px, and up to 1024 px the mark stands in for the long name', async () => {
+    mocks.decrypt.mockImplementation(async () => CLINIC);
+    await render(`/s/${ID}#${KEY}`);
+    const bar = q('header[data-share-bar]')!;
+    expect((bar.firstElementChild as HTMLElement).className).toContain('h-14');
+    const marks = Array.from(bar.querySelectorAll('svg[aria-label="CaseCapture"]'));
+    expect(marks.map((m) => m.getAttribute('class')).join(' ')).toContain('max-[379px]:hidden');
+    expect(marks.map((m) => m.getAttribute('class')).join(' ')).toContain('max-lg:hidden');
+  });
+
+  it('a link whose clinic is called what the dentist is called does not write the name twice: the second line is only the specialty and the city', async () => {
+    mocks.decrypt.mockImplementation(async () => pageWith(doctorMeta('Sara Hassan') + clinicMetas({ name: 'Sara Hassan', specialty: 'Orthodontics', city: 'Cairo', pro: true })));
+    await render(`/s/${ID}#${KEY}`);
+    const slot = q('[data-share-clinic-slot]')!;
+    expect(slot.querySelector('[data-share-clinic-name]')!.textContent).toBe('Dr. Sara Hassan');
+    expect(slot.querySelector('[data-share-clinic-sub]')!.textContent).toBe('Orthodontics · Cairo');
+  });
+
+  it('the taps still count: Create your free account reports "signup" and goes to the sign-up page of this link', async () => {
+    mocks.decrypt.mockImplementation(async () => CLINIC);
+    await render(`/s/${ID}#${KEY}`);
+    const cta = q('a[data-share-cta]') as HTMLAnchorElement;
+    await click(cta);
+    expect(JSON.stringify(mocks.beacon.mock.calls)).toContain('signup');
+  });
+
+  it('a Basic page (no clinic tags) keeps the plain bar: no identity card, no row, no chip', async () => {
+    await render(`/s/${ID}#${KEY}`);
+    expect(q('[data-share-clinic-slot]')).toBeNull();
+    expect(q('[data-share-clinic-slot-phone]')).toBeNull();
+    expect(q('[data-share-pro]')).toBeNull();
+    expect(q('[data-share-banner]')).not.toBeNull();
+    expect(q('a[data-share-cta]')).not.toBeNull();
+    expect(q('iframe')!.getAttribute('srcdoc')).not.toContain('.topbar{display:none!important}'); // a link with no card keeps the case page's own top row
+  });
+
+  it('a card with only a name: no second line, no chip when the page has no Pro tag', async () => {
+    mocks.decrypt.mockImplementation(async () => pageWith(clinicMetas({ name: 'Noor Dental' })));
+    await render(`/s/${ID}#${KEY}`);
+    expect(q('[data-share-clinic-name]')!.textContent).toBe('Noor Dental');
+    expect(q('[data-share-clinic-sub]')).toBeNull();
+    expect(q('[data-share-pro]')).toBeNull();
     expect(q('a[data-share-cta]')).not.toBeNull();
   });
 
-  it('no WhatsApp number: no Book button; the clinic name is shown in Arabic text too', async () => {
-    localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
-    mocks.decrypt.mockImplementation(async () => pageWith(clinicMetas({ name: 'عيادة النور', primary: '#0f5c4d', accent: '#f2c14e' })));
-    await render(`/s/${ID}#${KEY}`);
-    expect(q('[data-share-clinic-name]')!.textContent).toBe('عيادة النور');
-    expect(q('[data-share-book]')).toBeNull();
-    expect(text()).toContain('صُنع بواسطة CaseCapture');
-  });
-
-  it('the clinic bar, the number and the name are in no request: only the id and the usual taps go to the server', async () => {
+  it('the card, the city and the name are in no request: only the id and the usual taps go to the server', async () => {
     mocks.decrypt.mockImplementation(async () => CLINIC);
     await render(`/s/${ID}#${KEY}`);
     const sent = JSON.stringify([mocks.visit.mock.calls, mocks.beacon.mock.calls]);
-    for (const secret of ['Noor', '201012345678', LOGO, KEY]) expect(sent).not.toContain(secret);
+    for (const secret of ['Noor', 'Cairo', 'Sara', LOGO, KEY]) expect(sent).not.toContain(secret);
   });
 });
 
@@ -228,7 +313,7 @@ describe('Ask the doctor', () => {
   it('shows the button when the link can take questions, and sends the question LOCKED, then counts the tap', async () => {
     await render(`/s/${ID}#${KEY}`);
     const button = q('[data-share-ask]')!;
-    expect(button.textContent).toContain('Ask the doctor about this case');
+    expect(button.textContent).toBe('Discuss'); // the action never repeats the name (the card says who it is); the form's title does
     await click(button);
     await setValue(q('[data-share-ask-question]') as HTMLTextAreaElement, 'Is it painful?');
     await setValue(q('[data-share-ask-phone]') as HTMLInputElement, '+20 10 1234 5678');
@@ -284,7 +369,8 @@ describe('Download this case (PDF)', () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
     await render(`/s/${ID}#${KEY}`);
     const button = q('[data-share-download]')!;
-    expect(button.textContent).toContain('Download this case (PDF)');
+    expect(button.textContent).toBe('Save PDF');
+    expect(button.getAttribute('aria-label')).toBe('Save this case as PDF');
     await act(async () => void button.click());
     await settle();
     expect(mocks.pdf).toHaveBeenCalledWith(ID);

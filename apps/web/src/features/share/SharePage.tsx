@@ -16,13 +16,14 @@ import { useLivePage } from './liveMeta';
 import { UpdatedNote } from './UpdatedNote';
 import { fetchPublicShare, postShareVisit, sendShareBeacon, type PublicShareInfo, type ShareRef } from './api';
 import { unwrapKeyWithPassword } from './pwLock';
-import { AskDoctor, ClinicBar, DownloadPdf, PasswordForm } from './ViewerParts';
+import { AskDoctor, ClinicIdentity, ClinicIdentityPhone, DownloadPdf, PasswordForm } from './ViewerParts';
+import { BottomBar, dockBtn } from './ActionDock';
 import { useNoPageZoom } from './useNoPageZoom';
 import { LOADER_APP_PCT, LOADER_DOWNLOAD_END, LOADER_UNLOCK_END, afterPaint, downloadMeter, loaderDone, loaderFail, loaderSet } from '@/lib/bootLoader';
 import { ForwardSheet } from './ForwardSheet';
 import { forwardLink, isLinkKey, recallKey, rememberKey } from './forward';
 import { stashFollow } from './followStash';
-import { HowItWorksGlyph, HowItWorksRing } from './HowItWorksGlyph';
+import { HowItWorksGhost, HowItWorksGlyph, HowItWorksRing } from './HowItWorksGlyph';
 import { BEACON_EVERY_MS, beaconBody, clinicFromHtml, ctaPlaceFromMessage, deviceKind, doctorFromHtml, endCardFromMessage, getVisitorId, injectShareFrame, lightboxFromMessage, lightboxLabelFromMessage, pageLang, positionFromMessage, scrollFromMessage, titleFromHtml } from './visit';
 import { decryptHtml as decryptPageHtml } from './crypto';
 
@@ -34,6 +35,11 @@ export const shareViewKey = (id: string): string => `share.view.${id}`;
 export const shareNudgeKey = (id: string): string => `share.nudge.${id}`;
 export const NUDGE_AFTER_MS = 20_000;
 export const NUDGE_AT_PCT = 50;
+/** The invitation takes the bottom bar's place for this long, then the dock comes back (it stays while the visitor hovers it or has the keyboard on it). */
+export const NUDGE_SHOWN_MS = 8_000;
+/** The bottom bar (the action dock) slides in once the visitor has read this much of the case, or has been on the page this long, whichever comes first (so the first screen is clean). */
+export const DOCK_AT_PCT = 40;
+export const DOCK_AFTER_MS = 4_000;
 function nudgeSeen(id: string): boolean {
   try {
     return localStorage.getItem(shareNudgeKey(id)) !== null;
@@ -228,9 +234,9 @@ const linkBtn = (variant: 'primary' | 'glass' | 'quiet') =>
   cx(
     'inline-flex h-11 shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50',
     'transition-[background-color,border-color,color] duration-150 ease-out motion-reduce:transition-none',
-    variant === 'primary' && 'cta-glow cue-gentle bg-accent text-on-accent hover:bg-accent-hover max-sm:px-3',
+    variant === 'primary' && 'cta-glow cue-gentle bg-accent text-on-accent hover:bg-accent-hover max-sm:px-3 max-[379px]:px-2.5',
     // (under 768 px it is the little picture alone, a 44 px round button: its words are still there for screen readers)
-    variant === 'glass' && 'relative border border-white/25 bg-white/10 text-ink hover:bg-white/20 max-md:w-11 max-md:px-0',
+    variant === 'glass' && 'relative border border-white/35 bg-white/15 text-white hover:bg-white/25 max-md:w-11 max-md:px-0',
     variant === 'quiet' && 'text-ink-2 hover:bg-white/10 hover:text-ink max-sm:px-3',
   );
 
@@ -286,7 +292,11 @@ function SharedCasePage() {
   useEffect(() => {
     if (onlyLang) void applyLinkLang(onlyLang);
   }, [onlyLang]);
-  const probed = useMemo(() => (view.kind === 'ready' ? injectShareFrame(pageInLanguage(view.html, lang), view.shareId) : ''), [view, lang]);
+  // The clinic of a Pro link (and its "Ask Dr ..." flag): read from the decrypted page, here in the browser. It is shown INSIDE CaseCapture's own bar, never instead of it.
+  const clinic = useMemo(() => (view.kind === 'ready' ? clinicFromHtml(view.html) : null), [view]);
+  // Whether the bottom bar (the action dock) can have anything to offer: it decides whether the case leaves room for it (the room is reserved for good, never only while the bar is on screen, so the case never moves under the reader).
+  const dockRoom = view.kind === 'ready' && (!!(key || view.pageKey || recallKey(view.shareId)) || !!clinic?.ask || view.hasPdf);
+  const probed = useMemo(() => (view.kind === 'ready' ? injectShareFrame(pageInLanguage(view.html, lang), view.shareId, { card: !!clinic, dock: dockRoom }) : ''), [view, lang, clinic, dockRoom]);
   // Forward: the whole link this page was opened with (the key is the address's `#` part, kept in this tab for a view whose address lost it); never sent anywhere by this page itself.
   // A link that asks for a password is forwarded WITHOUT its key: the friend types the password too.
   const pageKey = view.kind === 'ready' ? key || view.pageKey || recallKey(id) : '';
@@ -304,18 +314,19 @@ function SharedCasePage() {
     if (view.kind === 'ready' && key && id) rememberKey(id, key);
   }, [view.kind, id, key]);
   // The language switch (EN | العربية): shown unless the page is one that holds a single language.
-  const langSwitchEl = (tone?: 'bar') => (single ? null : <LinkLangSwitch lang={lang} onChange={(l) => void chooseLinkLang(l)} tone={tone} collapse={tone === 'bar' ? 'phone' : 'narrow'} />);
+  // (one small button on a phone, the two-segment switch from 768 px up, 36 px tall there)
+  const langSwitchEl = single ? null : <LinkLangSwitch lang={lang} onChange={(l) => void chooseLinkLang(l)} collapse="tablet" compact />;
   const [forwardOpen, setForwardOpen] = useState(false);
   const forwardBtn = useRef<HTMLButtonElement>(null);
   // The doctor's name is read from the decrypted page, here in the browser, and goes nowhere else (the beacons never carry it).
   const doctor = useMemo(() => (view.kind === 'ready' ? formatDoctor(doctorFromHtml(view.html, lang), lang) : ''), [view, lang]);
+  // (the dentist's name in both languages: the clinic's name is never written under it when it is the same name)
+  const doctorNames = useMemo(() => (view.kind === 'ready' ? [doctorFromHtml(view.html, 'en'), doctorFromHtml(view.html, 'ar')].filter(Boolean) : []), [view]);
   // "Follow this case": the title is read from the decrypted page, here in the browser, and kept only on the dentist's own device.
   const sessionStatus = useSession((s) => s.status);
   const nav = useNavigate();
   const [followUi, setFollowUi] = useState<FollowUi>({ kind: 'idle' });
   const caseTitle = useMemo(() => (view.kind === 'ready' ? titleFromHtml(view.html, lang) : ''), [view, lang]);
-  // The clinic's own bar of a Pro link (and its "Ask Dr ..." flag): read from the decrypted page, here in the browser.
-  const clinic = useMemo(() => (view.kind === 'ready' ? clinicFromHtml(view.html) : null), [view]);
   useEffect(() => {
     setFollowUi({ kind: 'idle' });
     if (view.kind !== 'ready' || sessionStatus !== 'signedIn') return;
@@ -442,26 +453,41 @@ function SharedCasePage() {
     }
   }, [view.kind]);
 
-  // The slide-up invitation: once per link and browser, after 20 s on the page and half of the case read; never over an open picture or the closing card.
+  // The slide-up invitation: once per link and browser, after 20 s on the page and half of the case read; never over an open picture, a form or the closing card. It takes the bottom bar's place for a few seconds (NUDGE_SHOWN_MS), then the dock comes back.
   const [waited, setWaited] = useState(false);
   const [nudge, setNudge] = useState<'idle' | 'shown' | 'closed'>('idle');
+  // What else decides the bottom of the screen: a question form (or the forward sheet) that is open, whether the dock has anything to offer, and how long / far the visitor has read.
+  const [askOpen, setAskOpen] = useState(false);
+  const [askOk, setAskOk] = useState<boolean | null>(null);
+  const [pdfFailed, setPdfFailed] = useState(false);
+  const [hold, setHold] = useState(false);
+  const [glanced, setGlanced] = useState(false);
   useEffect(() => {
     setWaited(false);
+    setGlanced(false);
     setNudge('idle');
+    setAskOpen(false);
+    setAskOk(null);
+    setPdfFailed(false);
     if (view.kind !== 'ready') return;
     const timer = window.setTimeout(() => setWaited(true), NUDGE_AFTER_MS);
-    return () => window.clearTimeout(timer);
+    const glance = window.setTimeout(() => setGlanced(true), DOCK_AFTER_MS);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(glance);
+    };
   }, [view.kind, id]);
+  const covered = pictureOpen || askOpen || forwardOpen;
   useEffect(() => {
-    if (nudge !== 'idle' || !waited || readPct < NUDGE_AT_PCT || pictureOpen || endInView) return;
+    if (nudge !== 'idle' || !waited || readPct < NUDGE_AT_PCT || covered || endInView) return;
     if (nudgeSeen(id)) {
       setNudge('closed');
       return;
     }
     markNudgeSeen(id);
     setNudge('shown');
-  }, [nudge, waited, readPct, pictureOpen, endInView, id]);
-  const nudgeOn = nudge === 'shown' && !pictureOpen && !endInView;
+  }, [nudge, waited, readPct, covered, endInView, id]);
+  const nudgeOn = nudge === 'shown' && !covered && !endInView;
   useEffect(() => {
     if (!nudgeOn) return;
     const onKey = (e: KeyboardEvent) => {
@@ -470,6 +496,23 @@ function SharedCasePage() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [nudgeOn]);
+  // (the invitation steps aside by itself: it is a nudge, not a notice, and it never waits while the visitor reads)
+  useEffect(() => {
+    if (!nudgeOn || hold) return;
+    const timer = window.setTimeout(() => setNudge('closed'), NUDGE_SHOWN_MS);
+    return () => window.clearTimeout(timer);
+  }, [nudgeOn, hold]);
+  // THE OVERLAY GOVERNOR: exactly one thing is on the bottom of the screen at any time. The invitation wins, then the quiet "Updated" note, then the dock; nothing at all while a picture, a form or the forward sheet is open.
+  const followOffered = !!linkKey && followUi.kind !== 'hidden';
+  const pdfOffered = view.kind === 'ready' && view.hasPdf && !!pageKey;
+  const dockHas = followOffered || (!!clinic?.ask && askOk !== false) || pdfOffered;
+  const dockReady = glanced || readPct >= DOCK_AT_PCT;
+  const noteOn = updatedNote && view.kind === 'ready' && !nudgeOn && !covered;
+  const bottom: 'nudge' | 'note' | 'dock' | null = covered ? null : nudgeOn ? 'nudge' : noteOn ? 'note' : dockReady && dockHas ? 'dock' : null;
+  const barMounted = dockHas || nudge !== 'idle';
+  useEffect(() => {
+    if (nudgeOn && updatedNote) setUpdatedNote(false);
+  }, [nudgeOn, updatedNote]);
 
   // The tab says what this is, never who the patient is; search engines are asked to keep the page out.
   useEffect(() => {
@@ -536,11 +579,8 @@ function SharedCasePage() {
   };
 
   return (
-    <div ref={root} className="relative flex h-dvh flex-col overflow-x-clip bg-bg" data-share-view={view.kind}>
+    <div ref={root} className="relative flex h-dvh flex-col overflow-clip bg-bg" data-share-view={view.kind}>
       {/* A see-through bar that floats over the case: the case fills the whole screen, and the two things a visitor can do next stay in reach. */}
-      {clinic && view.kind === 'ready' ? (
-        <ClinicBar clinic={clinic} shareId={id} hidden={pictureOpen} onMadeWith={() => meter.tapped('signup')} langSwitch={langSwitchEl('bar')} />
-      ) : (
       <header
         data-share-bar
         data-hidden={pictureOpen ? '' : undefined}
@@ -551,17 +591,30 @@ function SharedCasePage() {
           pictureOpen && 'pointer-events-none -translate-y-full opacity-0',
         )}
       >
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2 px-2.5 sm:gap-3 sm:px-4">
-          {/* the small mark gives way on narrow phones (under 380 px): the three buttons keep their room, and the sign-up button is never pushed out of the screen */}
-          <BrandLogo variant="mark" className="h-8 w-auto shrink-0 sm:hidden max-[379px]:hidden" />
-          <BrandLogo variant="full" className="h-7 w-auto shrink-0 max-sm:hidden" />
-          {/* On a phone the bar has no room for a line, and one under it would cover the case's own top row: there the doctor's name is on the closing card. */}
-          <p className="min-w-0 flex-1 truncate text-[13px] text-ink-2 max-md:hidden" data-share-banner>
-            {doctor ? t('share.page.bannerDoctor', { doctor }) : t('share.page.banner')}
-          </p>
-          <div className="ms-auto flex min-w-0 items-center gap-1 sm:gap-1.5">
-            {langSwitchEl()}
-            <Link to="/login" className={cx(linkBtn('quiet'), 'max-md:hidden')} onClick={() => meter.tapped('login')}>
+        {/* ONE row, 56 px, on every screen: the dentist is named ONCE (the card of a Pro link, else the case page's own header row), and nothing here wraps or stacks. */}
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-0.5 px-2 sm:gap-2 sm:px-4">
+          {/* CaseCapture's own mark, always first. A Pro link has the dentist's card beside it, so the card gets the room: the small mark up to 1024 px (and not at all under 380 px), the full name from there; a link with no card shows the full name from 640 px */}
+          <BrandLogo variant="mark" className={cx('h-8 w-auto shrink-0', clinic ? 'max-[379px]:hidden lg:hidden' : 'sm:hidden')} />
+          <BrandLogo variant="full" className={cx('h-7 w-auto shrink-0', clinic ? 'max-lg:hidden' : 'max-sm:hidden')} />
+          {clinic ? (
+            // A Pro link: the dentist's identity card takes the banner's place. A phone shows it as one line (logo with a Pro badge, the name; a tap opens the whole card); from 768 px up it is the card with its second line.
+            <>
+              <div className="min-w-0 flex-1 max-md:hidden" data-share-clinic-slot>
+                <ClinicIdentity clinic={clinic} doctor={doctor} lang={lang} sameAs={doctorNames} className="max-w-[26rem]" />
+              </div>
+              <div className="flex min-w-0 flex-1 md:hidden" data-share-clinic-slot-phone>
+                <ClinicIdentityPhone clinic={clinic} doctor={doctor} lang={lang} sameAs={doctorNames} />
+              </div>
+            </>
+          ) : (
+            // A link with no card (Basic): the case page's own top row names the dentist, so this line never does. On a phone there is no room for a line at all.
+            <p className="min-w-0 flex-1 truncate text-[13px] text-ink-2 max-md:hidden" data-share-banner>
+              {t('share.page.banner')}
+            </p>
+          )}
+          <div className="ms-auto flex min-w-0 shrink-0 items-center gap-0.5 sm:gap-1.5">
+            {langSwitchEl}
+            <Link to="/login" className={cx(linkBtn('quiet'), clinic ? 'max-lg:hidden' : 'max-md:hidden')} onClick={() => meter.tapped('login')}>
               {t('share.page.login')}
             </Link>
             {/* Quiet on purpose: an icon, no glow. Kept in the layout (just invisible) until the case is shown, so nothing in the bar moves when it opens. */}
@@ -581,9 +634,11 @@ function SharedCasePage() {
             >
               <Share2 className="size-5" aria-hidden />
             </button>
-            <Link to="/how-it-works" target="_blank" rel="noopener" className={linkBtn('glass')} data-share-how>
+            {/* "How it works": a 44 px round button with the small animated picture on a phone (its words are for screen readers and the tooltip), the picture and the words from 768 px up */}
+            <Link to="/how-it-works" target="_blank" rel="noopener" className={linkBtn('glass')} data-share-how aria-label={t('share.page.how')} title={t('share.page.how')}>
               <HowItWorksRing />
-              <HowItWorksGlyph />
+              <HowItWorksGhost className="pointer-events-none absolute inset-0 m-auto size-6 opacity-40 md:hidden" size={24} />
+              <HowItWorksGlyph className="max-md:size-6" />
               <span className="max-md:sr-only">{t('share.page.how')}</span>
             </Link>
             <Link to={`/register?src=share&sh=${id}`} className={linkBtn('primary')} onClick={() => meter.tapped('signup')} data-share-cta>
@@ -593,7 +648,6 @@ function SharedCasePage() {
           </div>
         </div>
       </header>
-      )}
 
       {view.kind === 'loading' && (
         <div className="grid min-h-0 flex-1 place-items-center px-6 pt-14" role="status" aria-live="polite">
@@ -629,62 +683,60 @@ function SharedCasePage() {
           onForwarded={() => meter.tapped('forward')}
         />
       )}
-      {nudgeOn && (
-        // Above the case page's own fixed "Made with CaseCapture" line (about 44 px from the bottom); the wrapper lets taps through beside the bar.
-        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(2.75rem+env(safe-area-inset-bottom,0px))] z-10 flex justify-center px-3">
-          <div
-            role="region"
-            aria-label={t('share.page.nudgeLabel')}
-            data-share-nudge
-            className="share-nudge pointer-events-auto flex w-full max-w-xl items-center gap-2 rounded-2xl border border-line bg-surface py-2 ps-4 pe-2 text-ink shadow-lg"
-          >
-            <p className="min-w-0 flex-1 text-[13.5px] leading-snug text-ink-2">{t('share.page.nudgeLine')}</p>
-            <Link to={`/register?src=share&sh=${id}&via=nudge`} className={linkBtn('primary')} onClick={() => meter.tapped('signup_nudge')} data-share-nudge-cta>
-              <span className="sm:hidden">{t('share.page.ctaShort')}</span>
-              <span className="max-sm:hidden">{t('share.page.cta')}</span>
-            </Link>
-            <button
-              type="button"
-              onClick={() => setNudge('closed')}
-              aria-label={t('share.page.nudgeClose')}
-              data-share-nudge-close
-              className="grid size-11 shrink-0 place-items-center rounded-full text-ink-3 outline-none transition-[background-color,color] duration-150 hover:bg-surface-2 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-accent/50 motion-reduce:transition-none"
-            >
-              <X className="size-5" aria-hidden />
-            </button>
-          </div>
-        </div>
-      )}
-      {view.kind === 'ready' && !pictureOpen && !nudgeOn && ((!!linkKey && followUi.kind !== 'hidden') || !!clinic?.ask || (view.hasPdf && !!pageKey)) && (
-        // Bottom corner, above the case page's own fixed "Made with CaseCapture" line; the wrapper lets taps through beside the buttons. Ask the doctor and Download come first (Pro links), then Follow.
-        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(2.75rem+env(safe-area-inset-bottom,0px))] z-10 flex flex-col items-start gap-2 px-3" data-share-follow-wrap>
-          {clinic?.ask && <AskDoctor shareId={id} doctor={doctor} onSent={() => meter.tapped('ask')} />}
-          {view.hasPdf && !!pageKey && <DownloadPdf shareId={id} pageKey={pageKey} onTapped={() => meter.tapped('download')} />}
-          {followUi.kind === 'error' && (
-            <p role="alert" className="pointer-events-auto max-w-xs rounded-xl border border-danger/30 bg-surface px-3 py-2 text-[13px] leading-snug text-ink shadow-lg" data-share-follow-error>
-              {t(`share.follow.${followUi.why}`)}
-            </p>
-          )}
-          {!!linkKey && followUi.kind !== 'hidden' && (
-          <button
-            type="button"
-            onClick={() => void onFollow()}
-            disabled={followUi.kind === 'busy' || sessionStatus === 'booting'}
-            aria-pressed={followUi.kind === 'on'}
-            title={followUi.kind === 'on' ? t('share.follow.followingHint') : t('share.follow.hint')}
-            data-share-follow
-            data-following={followUi.kind === 'on' ? '' : undefined}
-            className={cx(
-              'pointer-events-auto inline-flex h-11 select-none items-center gap-2 rounded-full border px-4 text-sm font-semibold shadow-lg outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50',
-              'transition-[background-color,border-color,color] duration-150 ease-out motion-reduce:transition-none disabled:opacity-70',
-              followUi.kind === 'on' ? 'border-accent bg-accent-soft text-accent-text' : 'border-line bg-surface text-ink hover:border-line-strong hover:bg-surface-2',
-            )}
-          >
-            {followUi.kind === 'busy' ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden /> : followUi.kind === 'on' ? <BellRing className="size-4" aria-hidden /> : <BellPlus className="size-4" aria-hidden />}
-            {followUi.kind === 'busy' ? t('share.page.followBusy') : followUi.kind === 'on' ? t('share.follow.following') : t('share.follow.cta')}
-          </button>
-          )}
-        </div>
+      {/* THE ONE BOTTOM BAR (see ActionDock.tsx): the invitation to try CaseCapture, else the quiet "Updated" note (its own pill, same place), else the dock (Discuss, Follow, Save PDF). Never two of them at once. */}
+      {view.kind === 'ready' && barMounted && (
+        <BottomBar
+          mode={bottom === 'nudge' ? 'nudge' : bottom === 'dock' ? 'dock' : 'off'}
+          label={bottom === 'nudge' ? t('share.page.nudgeLabel') : t('share.page.dockLabel')}
+          onHoldChange={setHold}
+          nudge={
+            <div role="region" aria-label={t('share.page.nudgeLabel')} data-share-nudge className="share-nudge flex items-center gap-2 ps-3 pe-0.5">
+              <p className="min-w-0 flex-1 text-[13px] leading-snug text-ink-2">{t('share.page.nudgeLine')}</p>
+              <Link to={`/register?src=share&sh=${id}&via=nudge`} className={linkBtn('primary')} onClick={() => meter.tapped('signup_nudge')} data-share-nudge-cta>
+                <span className="sm:hidden">{t('share.page.ctaShort')}</span>
+                <span className="max-sm:hidden">{t('share.page.cta')}</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => setNudge('closed')}
+                aria-label={t('share.page.nudgeClose')}
+                data-share-nudge-close
+                className="grid size-11 shrink-0 place-items-center rounded-full text-ink-3 outline-none transition-[background-color,color] duration-150 hover:bg-white/10 hover:text-ink focus-visible:ring-[3px] focus-visible:ring-accent/50 motion-reduce:transition-none"
+              >
+                <X className="size-5" aria-hidden />
+              </button>
+            </div>
+          }
+          message={
+            followUi.kind === 'error' || pdfFailed ? (
+              <p role="alert" className="px-2 pb-1.5 pt-1 text-[12.5px] leading-snug text-ink" data-share-follow-error={followUi.kind === 'error' ? '' : undefined} data-share-download-error={pdfFailed ? '' : undefined}>
+                {followUi.kind === 'error' ? t(`share.follow.${followUi.why}`) : t('share.page.downloadFailed')}
+              </p>
+            ) : null
+          }
+          buttons={
+            <>
+              {clinic?.ask && askOk !== false && <AskDoctor shareId={id} doctor={doctor} onSent={() => meter.tapped('ask')} onOpenChange={setAskOpen} onAvailable={setAskOk} />}
+              {view.hasPdf && !!pageKey && <DownloadPdf shareId={id} pageKey={pageKey} onTapped={() => meter.tapped('download')} onFailed={setPdfFailed} />}
+              {!!linkKey && followUi.kind !== 'hidden' && (
+                <button
+                  type="button"
+                  onClick={() => void onFollow()}
+                  disabled={followUi.kind === 'busy' || sessionStatus === 'booting'}
+                  aria-pressed={followUi.kind === 'on'}
+                  title={followUi.kind === 'on' ? t('share.follow.followingHint') : t('share.follow.hint')}
+                  aria-label={followUi.kind === 'on' ? t('share.follow.following') : t('share.follow.cta')}
+                  data-share-follow
+                  data-following={followUi.kind === 'on' ? '' : undefined}
+                  className={dockBtn(followUi.kind === 'on' ? 'on' : 'plain')}
+                >
+                  {followUi.kind === 'busy' ? <LoaderCircle className="size-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden /> : followUi.kind === 'on' ? <BellRing className="size-4 shrink-0" aria-hidden /> : <BellPlus className="size-4 shrink-0" aria-hidden />}
+                  <span className="truncate">{followUi.kind === 'on' ? t('share.follow.following') : t('share.page.followShort')}</span>
+                </button>
+              )}
+            </>
+          }
+        />
       )}
       {/* allow-popups: the "Made with CaseCapture" link inside the page opens a new tab; the page still cannot reach this app or its origin. */}
       {view.kind === 'ready' && (
@@ -702,9 +754,12 @@ function SharedCasePage() {
           }}
         />
       )}
-      <UpdatedNote show={updatedNote && view.kind === 'ready'} onDone={doneNote} className="absolute bottom-[calc(2.75rem+env(safe-area-inset-bottom,0px))] end-3 z-10">
-        {t('share.page.updated')}
-      </UpdatedNote>
+      {/* the quiet note takes the bottom bar's place for a few seconds (the bar steps aside while it shows) */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] z-10 flex justify-center px-3">
+        <UpdatedNote show={bottom === 'note'} onDone={doneNote}>
+          {t('share.page.updated')}
+        </UpdatedNote>
+      </div>
     </div>
   );
 }

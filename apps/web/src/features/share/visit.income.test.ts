@@ -6,17 +6,18 @@ import { shareUrlFor } from './store';
 const page = (metas: string) => `<!doctype html><html><head><meta charset="utf-8">${metas}</head><body></body></html>`;
 const LOGO = 'data:image/png;base64,iVBORw0KGgo=';
 
-describe('the clinic bar tags of a Pro page', () => {
-  it('round-trips the name, logo, colours, WhatsApp number and the Ask flag, escaping what needs it', () => {
-    const html = page(clinicMetas({ name: 'Noor "Dental" <&> Clinic', logo: LOGO, primary: '#0f5c4d', accent: '#f2c14e', whatsapp: '+20 10 1234 5678', ask: true }));
+describe('the identity card tags of a Pro page', () => {
+  it('round-trips the name, logo, colours, specialty (both languages), city, the Pro chip and the Ask flag, escaping what needs it', () => {
+    const html = page(clinicMetas({ name: 'Noor "Dental" <&> Clinic', logo: LOGO, primary: '#0f5c4d', accent: '#f2c14e', specialty: 'Orthodontics', specialtyAr: 'تقويم الأسنان', city: 'Cairo', pro: true, ask: true }));
     expect(html).not.toContain('<&>');
-    expect(clinicFromHtml(html)).toEqual({ name: 'Noor "Dental" <&> Clinic', logo: LOGO, primary: '#0f5c4d', accent: '#f2c14e', whatsapp: '201012345678', ask: true });
+    expect(clinicFromHtml(html)).toEqual({ name: 'Noor "Dental" <&> Clinic', logo: LOGO, primary: '#0f5c4d', accent: '#f2c14e', specialty: 'Orthodontics', specialtyAr: 'تقويم الأسنان', city: 'Cairo', pro: true, ask: true });
+    expect(html).not.toContain('cc-whatsapp'); // a shared case goes from dentist to dentist: no booking number travels in it
   });
-  it('a page with no clinic name has no bar; a logo that is not a small image, a bad colour or a bad number are dropped', () => {
+  it('a page with no clinic name has no bar; a logo that is not a small image, or a bad colour are dropped', () => {
     expect(clinicFromHtml(page(''))).toBeNull();
     expect(clinicFromHtml(page(clinicMetas({ logo: LOGO })))).toBeNull();
-    const html = page(clinicMetas({ name: 'Clinic', logo: 'javascript:alert(1)', primary: 'red', accent: '#12', whatsapp: '12' }));
-    expect(clinicFromHtml(html)).toEqual({ name: 'Clinic', logo: '', primary: '', accent: '', whatsapp: '', ask: false });
+    const html = page(clinicMetas({ name: 'Clinic', logo: 'javascript:alert(1)', primary: 'red', accent: '#12' }));
+    expect(clinicFromHtml(html)).toEqual({ name: 'Clinic', logo: '', primary: '', accent: '', specialty: '', specialtyAr: '', city: '', pro: false, ask: false });
     // a tag planted in the page body by somebody else is not read from far into the text
     expect(clinicFromHtml('x'.repeat(80_000) + '<meta name="cc-clinic" content="Evil">')).toBeNull();
   });

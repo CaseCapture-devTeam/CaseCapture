@@ -1058,6 +1058,27 @@ html[data-motion='off'] .reveal {
 html[data-motion='off'] .share-nudge {
   animation: none;
 }
+/* The shared case's ONE bottom bar (features/share/ActionDock.tsx): it rises into place and fades in (transform + opacity only, so nothing around it moves) and slides back the same way. While it is slid away it cannot be seen or reached.
+   Full: a rise of its own height; gentle: 12 px and slower (--mk); off: it simply appears and disappears. */
+.share-dock {
+  transition:
+    transform calc(240ms * var(--mk, 1)) var(--ease-out),
+    opacity calc(240ms * var(--mk, 1)) var(--ease-out),
+    visibility 0s linear 0s;
+}
+.share-dock[data-state='hidden'] {
+  transform: translateY(calc(100% + 1rem));
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform calc(240ms * var(--mk, 1)) var(--ease-out),
+    opacity calc(240ms * var(--mk, 1)) var(--ease-out),
+    visibility 0s linear calc(240ms * var(--mk, 1));
+}
+html[data-motion='gentle'] .share-dock[data-state='hidden'] { transform: translateY(12px); }
+html[data-motion='off'] .share-dock,
+html[data-motion='off'] .share-dock[data-state='hidden'] { transition: none; }
 /* The "Guide" button's first-visit ring: a soft halo in the accent colour that breathes out and fades, three times, then rests. Only the shadow changes, outside
    the button's box (nothing around it moves); for anyone who asked for less motion there is no ring at all (the accent tint stays). */
 @keyframes guide-ring {

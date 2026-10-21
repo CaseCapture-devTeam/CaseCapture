@@ -7,7 +7,7 @@ import { assertAllReadable } from '@/features/photos/health/guard';
 import { beginBusy } from '@/app/busy';
 import { ShareCreateError, putSharePdf, updateShareCopy } from './api';
 import { buildShareHtml } from './build';
-import { refreshAskAvailable, shareBuildExtras } from './buildExtras';
+import { proCardWanted, refreshAskAvailable, shareBuildExtras } from './buildExtras';
 import { buildLockedSharePdf } from './pdf';
 import { encryptHtml, hasWebCrypto, importKey } from './crypto';
 import { forgetShare, rememberShare, type ShareLocal } from './store';
@@ -22,6 +22,12 @@ const ENCRYPTION_OVERHEAD = 32;
  * `updatedAt` moves with every edit, tick and export, so this is the "the shared copy is behind" test of the dialog and of the "Update the shared case?" bar.
  */
 export const shareIsStale = (c: Pick<CaseRecord, 'updatedAt'>, local: Pick<ShareLocal, 'sharedAt' | 'createdAt'>): boolean => c.updatedAt > (local.sharedAt ?? local.createdAt);
+
+/**
+ * Does this link's page lack the identity card a Pro dentist's link carries (logo, name, specialty, city, the Pro chip)? True only for a dentist whose plan gives it (see `proCardWanted`) and a link whose page was made without it
+ * (before the card existed, or while the plan was not Pro): "Update the shared copy" then brings it up to date, and the automatic update does it once by itself. After an update that built the card the link remembers it (`card`).
+ */
+export const shareLacksCard = (local: Pick<ShareLocal, 'card'>): boolean => !local.card && proCardWanted();
 
 export type UpdateOutcome =
   | { kind: 'done'; dto: ShareDto; local: ShareLocal }
@@ -73,7 +79,7 @@ export async function updateSharedCopyUnlocked(o: { c: CaseRecord; sp: Specialty
       await forgetShare(local.caseId, local.shareId).catch(() => undefined);
       return { kind: 'gone' };
     }
-    const next: ShareLocal = { ...local, sharedAt: startedAt, diesAt: dto.diesAt, sharedSig: caseSignature(c, fresh), ...(built.hasFacePhotos && o.faceOk ? { faceOk: true as const } : {}) };
+    const next: ShareLocal = { ...local, sharedAt: startedAt, diesAt: dto.diesAt, sharedSig: caseSignature(c, fresh), card: built.card ? true : undefined, ...(built.hasFacePhotos && o.faceOk ? { faceOk: true as const } : {}) };
     await rememberShare(next).catch(() => undefined);
     // A link that lets viewers download the case keeps its PDF as current as its page (same key, same choices). The page is already updated: a PDF that cannot be made now stays as it was.
     let shown = dto;

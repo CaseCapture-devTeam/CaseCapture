@@ -108,7 +108,7 @@ export function ShareLinkCard({
   onRemove: () => void;
   removing?: boolean;
   /** "Update the shared copy": whether the case is ahead of the copy, and the action. Left out where updating makes no sense (the link just made, offline). */
-  update?: { stale: boolean; busy: boolean; onUpdate: () => void; auto?: { on: boolean; onChange: (on: boolean) => void } };
+  update?: { stale: boolean; busy: boolean; onUpdate: () => void; auto?: { on: boolean; onChange: (on: boolean) => void }; /** A Pro dentist's link whose page lacks the identity card (it was made before the card existed): the update brings it. */ card?: boolean };
   /** A Pro dentist: the readable address can be renamed and the link's insights show. Anyone else sees a one-line teaser for the insights (when `insights` is on). */
   pro?: boolean;
   /** Show the link's insights (Pro) or their teaser (anyone else). Left out on the link just made. */
@@ -232,9 +232,9 @@ export function ShareLinkCard({
       {insights && dto && pro && <LeadsForLink shareId={share.shareId} refreshKey={dto.openCount} />}
       {update && (
         <div className="flex flex-col gap-1.5 rounded-lg bg-surface-2 p-2.5" data-testid="share-update" data-stale={update.stale ? '' : undefined}>
-          <p className="text-[12.5px] leading-snug text-ink-2">{update.stale ? update.auto?.on ? <AutoNote kind="share" caseId={share.caseId} fallback={t('share.update.staleAuto')} testId="share-update-live" /> : t('share.update.stale') : t('share.update.upToDate')} {t('share.update.sameLink')}</p>
+          <p className="text-[12.5px] leading-snug text-ink-2" data-testid={update.card && !update.stale ? 'share-update-card' : undefined}>{update.card && !update.stale ? t('share.update.card') : update.stale ? update.auto?.on ? <AutoNote kind="share" caseId={share.caseId} fallback={t('share.update.staleAuto')} testId="share-update-live" /> : t('share.update.stale') : t('share.update.upToDate')} {t('share.update.sameLink')}</p>
           {update.auto && <AutoUpdateSwitch kind="share" caseId={share.caseId} id={`share-auto-${share.shareId}`} checked={update.auto.on} onChange={update.auto.onChange} lastAt={share.sharedAt ?? share.createdAt} />}
-          {update.stale && (
+          {(update.stale || update.card) && (
             <div>
               <Button size="sm" variant="primary" icon={<RefreshCw className="size-4" aria-hidden />} loading={update.busy} onClick={update.onUpdate} data-testid="share-update-button">
                 {t('share.update.button')}

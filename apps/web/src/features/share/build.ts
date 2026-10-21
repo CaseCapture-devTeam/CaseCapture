@@ -30,10 +30,10 @@ export interface ShareBuildOptions {
   /** The owner's switch for the treatment journey (default on). */
   journey?: boolean;
   /**
-   * A Pro clinic link: the page also carries the clinic's own bar (name, small logo, two colours, the WhatsApp number of the "Book at ..." button) and, when the dentist can take questions, the "Ask Dr ..."
+   * A Pro clinic link: the page also carries the dentist's identity card for a colleague (clinic name, small logo, two colours, specialty and city) and, when the dentist can take questions, the "Ask Dr ..."
    * flag, all in small `<meta>` tags INSIDE the page (so they are encrypted with it and reach nobody but the viewer's browser). Missing = a plain link.
    */
-  pro?: { whatsapp: string; ask: boolean };
+  pro?: { ask: boolean; specialty?: { en: string; ar: string } | null; city?: string };
 }
 
 /** The colours of the clinic's bar when the logo gives none: the app's own teal and a warm gold. */
@@ -48,6 +48,8 @@ export interface ShareBuild {
   bytes: number;
   /** A face photo is part of the page: the dentist must be told before sharing (a face can identify the patient even without a name). */
   hasFacePhotos: boolean;
+  /** The page carries the dentist's identity card (a Pro link): the device remembers it (`ShareLocal.card`), so a link made before the card existed can be brought up to date. */
+  card: boolean;
 }
 
 /**
@@ -77,7 +79,7 @@ export async function buildShareHtml(c: CaseRecord, sp: Specialty, photos: Photo
   if (opts.pro && opts.brand?.clinic) {
     const logo = opts.brand.logoDataUrl ? await shrinkDataUrl(opts.brand.logoDataUrl, BAR_LOGO_MAX).catch(() => '') : '';
     const palette = logo ? await paletteForLogo(logo).catch(() => null) : null;
-    clinic = clinicMetas({ name: opts.brand.clinic, logo: logo || '', primary: palette?.primary ?? BAR_DEFAULTS.primary, accent: palette?.accent ?? BAR_DEFAULTS.accent, whatsapp: opts.pro.whatsapp, ask: opts.pro.ask });
+    clinic = clinicMetas({ name: opts.brand.clinic, logo: logo || '', primary: palette?.primary ?? BAR_DEFAULTS.primary, accent: palette?.accent ?? BAR_DEFAULTS.accent, specialty: opts.pro.specialty?.en, specialtyAr: opts.pro.specialty?.ar, city: opts.pro.city, pro: true, ask: opts.pro.ask });
   }
   if (meta || title || clinic) html = html.replace('<meta charset="utf-8">', (m) => m + meta + title + clinic);
 
@@ -91,5 +93,5 @@ export async function buildShareHtml(c: CaseRecord, sp: Specialty, photos: Photo
         return ctx.photos.filter((p) => ids.has(p.id));
       })()
     : ctx.photos;
-  return { html, bytes: new TextEncoder().encode(html).length, hasFacePhotos: onPage.some((p) => faceCategories.has(p.category)) };
+  return { html, bytes: new TextEncoder().encode(html).length, hasFacePhotos: onPage.some((p) => faceCategories.has(p.category)), card: clinic.includes('name="cc-clinic"') };
 }

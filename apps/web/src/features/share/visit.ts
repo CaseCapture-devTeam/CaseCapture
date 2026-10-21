@@ -1,5 +1,4 @@
 import { SHARE_ID_RE, SHARE_VISITOR_RE, SHARE_VISIT_MAX_SECONDS, SHARE_ZOOM_LABEL_MAX, type ShareBeaconBody, type ShareCta, type ShareDevice } from '@casecapture/shared';
-import { formatDoctor } from '@/lib/text';
 import { FIT_CSS } from '@/features/export/html/fitCss';
 import { SHARE_HIDE_BRAND_CSS, WIDE_CSS } from '@/features/export/html/wideCss';
 import { CUE_GENTLE_STYLE, HOW_GLYPH_STYLE, HOW_GLYPH_SVG, HOW_RING_HTML, HOW_RING_STYLE } from './howGlyph';
@@ -145,7 +144,30 @@ const SHARE_TOUCH_STYLE = '.js .scroller{touch-action:manipulation}';
  * screens, 76 px phones), plus the bar; screen only (print is untouched).
  */
 export const SHARE_SECTION_TOP_STYLE = `@media screen{.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${56 + SHARE_BAR_PX}px))!important}}@media screen and (max-width:820px){.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${76 + SHARE_BAR_PX}px))!important}}`;
-export const SHARE_BAR_STYLE = `.topbar{top:calc(${SHARE_BAR_PX}px + env(safe-area-inset-top,0px))!important}` + SHARE_SECTION_TOP_STYLE + SHARE_TOUCH_STYLE + FIT_CSS + WIDE_CSS + SHARE_HIDE_BRAND_CSS;
+/**
+ * The case page's fixed top row (or, on a Pro link, the viewer's card) names the dentist on every screen, so the closing page does not name them again: its signature line ("Presented by Dr ...") and the clinic's name under the logo are
+ * hidden in a shared view; the logo stays. (The page itself, as a file, keeps both.)
+ */
+export const SHARE_ONE_NAME_CSS = '.presedby,.cl-closing b{display:none!important}';
+export const SHARE_BAR_STYLE = `.topbar{top:calc(${SHARE_BAR_PX}px + env(safe-area-inset-top,0px))!important}` + SHARE_SECTION_TOP_STYLE + SHARE_TOUCH_STYLE + FIT_CSS + WIDE_CSS + SHARE_HIDE_BRAND_CSS + SHARE_ONE_NAME_CSS;
+/**
+ * A link that carries the dentist's identity card (Pro): the viewer's own top bar names the dentist ONCE (logo, name, Pro chip, specialty and city), so the case page's own top row (the clinic's logo and name on one side,
+ * "Presented by Dr ..." on the other) is taken away, and the sections need to leave room for the bar only. A Basic link has no card: its page keeps that row, the only place its dentist is named.
+ * Screen only (print is untouched: the page prints its own header).
+ */
+export const SHARE_CARD_STYLE = `@media screen{.topbar{display:none!important}.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${SHARE_BAR_PX + 28}px))!important}}`;
+/**
+ * The viewer's one bottom bar (the action dock, see ActionDock.tsx) floats over the case, so every section keeps its text clear of it: the room is reserved for good (not only while the bar is on screen), so nothing
+ * moves when the bar slides in and nothing is ever covered. The "Scroll" cue of the first screen stands above it too. Screen only.
+ */
+export const SHARE_DOCK_ROOM_PX = 76;
+export const SHARE_DOCK_STYLE = `@media screen{.sec{padding-bottom:max(8vh,calc(env(safe-area-inset-bottom,0px) + ${SHARE_DOCK_ROOM_PX}px))!important}.scrollcue{bottom:calc(env(safe-area-inset-bottom,0px) + ${SHARE_DOCK_ROOM_PX}px)!important}}`;
+/**
+ * The dentist is named once: a link with no identity card (Basic) keeps the case page's own top row, which can say the same name twice when the clinic is called what the dentist is called (the clinic's name on one side, "Presented by Dr ..."
+ * on the other). This small script, added to every shared page (older ones too), hides the clinic's NAME when it is the presenter's name (a title like "Dr." and punctuation do not count), on the top row; the clinic's logo stays. A clinic with a different
+ * name keeps both. It only reads two text lines and may set one style; plain ES5.
+ */
+export const SAME_NAME_PROBE = String.raw`(function(){try{function k(t){return String(t||'').toLowerCase().replace(/^\s*(dr\.?|doctor|د\.?|الدكتورة?|دكتورة?)\s+/,'').replace(/[^a-z0-9؀-ۿ]+/g,'')}var c=document.querySelector('.topbar .clinic b'),p=document.querySelector('.topbar .presenter b');if(c&&p&&k(c.textContent)&&k(c.textContent)===k(p.textContent))c.style.display='none'}catch(e){}})();`;
 export const LIGHTBOX_PROBE = `(function(){try{var lb=document.getElementById('lb');if(!lb||!window.MutationObserver)return;var was=null;function lab(){var t='';try{var l=window.__lbList&&window.__lbList();if(l&&l.at>=0)t=l.labels[l.at]||''}catch(e){}return String(t).replace(/\\s+/g,' ').trim().slice(0,${SHARE_ZOOM_LABEL_MAX})}function say(){var on=lb.classList.contains('on');if(on===was)return;was=on;var m={t:'cc-lb',on:on};if(on){var l=lab();if(l)m.label=l}parent.postMessage(m,'*');}new MutationObserver(say).observe(lb,{attributes:true,attributeFilter:['class']});say();}catch(e){}})();`;
 
 /* ------------------------------ the doctor's name, read only here in the browser ------------------------------ */
@@ -187,8 +209,8 @@ export function titleFromHtml(html: string, lang: 'en' | 'ar' = 'en'): string {
 /* ------------------------------ the clinic's own bar (Pro), read only here in the browser ------------------------------ */
 
 /**
- * A Pro dentist's link opens under the CLINIC'S bar: its logo, its colours, a "Book at <clinic>" button (WhatsApp) beside a small "Made with CaseCapture". All of it is written by the dentist's device into small
- * `<meta>` tags INSIDE the encrypted page (`cc-clinic`, `cc-logo`, `cc-brand`, `cc-whatsapp`, and `cc-ask` when the dentist can take questions), so it reaches us only as part of the ciphertext and is read
+ * A Pro dentist's link carries the dentist's identity card for a colleague (clinic logo, name, specialty, city) next to CaseCapture's own bar; it is a dentist-to-dentist tool, so there is no booking button. All of it is written by the dentist's device into small
+ * `<meta>` tags INSIDE the encrypted page (`cc-clinic`, `cc-logo`, `cc-brand`, `cc-spec`, `cc-spec-ar`, `cc-city`, `cc-pro` (the small "CaseCapture Pro" chip: the card exists for Pro links only) and `cc-ask` when the dentist can take questions), so it reaches us only as part of the ciphertext and is read
  * here, from the decrypted text, in the browser. Nothing of it is ever put in a request.
  */
 export interface ClinicMeta {
@@ -198,8 +220,13 @@ export interface ClinicMeta {
   /** Two colours, `#rrggbb`: the bar and its button. */
   primary: string;
   accent: string;
-  /** Digits only (no plus), '' = none: the "Book at ..." button opens this WhatsApp chat. */
-  whatsapp: string;
+  /** The dentist's specialty in English and in Arabic, '' = none. */
+  specialty: string;
+  specialtyAr: string;
+  /** The dentist's city, '' = none. */
+  city: string;
+  /** The page was made by a Pro dentist: the card shows the small "CaseCapture Pro" chip (a membership mark, never a claim of credentials). */
+  pro: boolean;
   /** The page offers "Ask Dr ... about this case". */
   ask: boolean;
 }
@@ -211,12 +238,15 @@ const LOGO_RE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 export function clinicMetas(m: Partial<ClinicMeta>): string {
   const name = (m.name ?? '').replace(/\s+/g, ' ').trim().slice(0, CLINIC_NAME_MAX);
   const tag = (n: string, v: string) => `<meta name="${n}" content="${escAttr(v)}">`;
-  const wa = (m.whatsapp ?? '').replace(/[^0-9]/g, '');
+  const short = (x: string | undefined) => (x ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
   return [
     name ? tag('cc-clinic', name) : '',
     m.logo && m.logo.length <= LOGO_MAX_CHARS && LOGO_RE.test(m.logo) ? tag('cc-logo', m.logo) : '',
     m.primary && HEX.test(m.primary) && m.accent && HEX.test(m.accent) ? tag('cc-brand', `${m.primary},${m.accent}`) : '',
-    wa.length >= 8 && wa.length <= 16 ? tag('cc-whatsapp', wa) : '',
+    short(m.specialty) ? tag('cc-spec', short(m.specialty)) : '',
+    short(m.specialtyAr) ? tag('cc-spec-ar', short(m.specialtyAr)) : '',
+    short(m.city) ? tag('cc-city', short(m.city)) : '',
+    m.pro ? tag('cc-pro', '1') : '',
     m.ask ? tag('cc-ask', '1') : '',
   ].join('');
 }
@@ -232,13 +262,15 @@ export function clinicFromHtml(html: string): ClinicMeta | null {
   if (!name) return null;
   const logo = read('cc-logo');
   const [p, a] = read('cc-brand').split(',');
-  const wa = read('cc-whatsapp').replace(/[^0-9]/g, '');
   return {
     name,
     logo: logo.length <= LOGO_MAX_CHARS && LOGO_RE.test(logo) ? logo : '',
     primary: p && HEX.test(p) ? p : '',
     accent: a && HEX.test(a) ? a : '',
-    whatsapp: wa.length >= 8 && wa.length <= 16 ? wa : '',
+    specialty: read('cc-spec').slice(0, 60),
+    specialtyAr: read('cc-spec-ar').slice(0, 60),
+    city: read('cc-city').slice(0, 60),
+    pro: read('cc-pro') === '1',
     ask: read('cc-ask') === '1',
   };
 }
@@ -331,15 +363,16 @@ export function endCardHtml(lang: 'en' | 'ar', doctor: string, shareId?: string)
  * page, the closing card. The ONE place where the shared page is changed. A text with no `</body>` (not a page of ours) gets the style and the two probes at its
  * very end and no card.
  */
-export function injectShareFrame(html: string, shareId?: string): string {
+export function injectShareFrame(html: string, shareId?: string, opts?: { card?: boolean; dock?: boolean }): string {
   const probed = injectScrollProbe(html);
-  const extra = `<style>${SHARE_BAR_STYLE}</style><script>${LIGHTBOX_PROBE}</script><script>${POSITION_KEEP}</script>`;
+  const extra = `<style>${SHARE_BAR_STYLE}${opts?.card ? SHARE_CARD_STYLE : ''}${opts?.dock ? SHARE_DOCK_STYLE : ''}</style><script>${LIGHTBOX_PROBE}</script><script>${POSITION_KEEP}</script><script>${SAME_NAME_PROBE}</script>`;
   const tailLen = Math.min(probed.length, 6000);
   const at = probed.slice(probed.length - tailLen).toLowerCase().lastIndexOf('</body');
   if (at < 0) return probed + extra;
   const cut = probed.length - tailLen + at;
   const lang = pageLang(html);
-  const card = endCardHtml(lang, formatDoctor(doctorFromHtml(html), lang), shareId);
+  // (the closing page right above already says "Presented by Dr ...": the card never names the dentist again)
+  const card = endCardHtml(lang, '', shareId);
   return probed.slice(0, cut) + card + extra + probed.slice(cut);
 }
 

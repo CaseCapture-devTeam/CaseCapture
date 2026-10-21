@@ -37,6 +37,8 @@ export interface ShareLocal {
   faceOk?: true;
   /** The link asks for a password (Pro): its address is given WITHOUT the key part, the viewer types the password. Kept so an offline device still copies the right address. */
   pw?: true;
+  /** The page on the server carries the dentist's identity card (a Pro link: logo, name, specialty, city, the Pro chip). A link made before the card existed has none: a Pro dentist is offered the update (and the automatic update does it once). */
+  card?: true;
 }
 
 interface Row {

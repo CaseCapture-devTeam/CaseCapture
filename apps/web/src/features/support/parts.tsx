@@ -157,7 +157,10 @@ function ClusterView({
     cluster.sender === 'bot'
       ? t('support.assistant')
       : cluster.sender === 'staff'
-        ? `${cluster.authorName ?? ''}${cluster.authorName ? ' · ' : ''}${t('support.team')}`
+        ? // a dentist talks to CaseCapture, never to a named person; the person's name is for the staff who share the inbox
+          viewer === 'staff' && cluster.authorName
+          ? `${cluster.authorName} · ${t('support.team')}`
+          : t('support.team')
         : viewer === 'user'
           ? t('support.you')
           : name;
