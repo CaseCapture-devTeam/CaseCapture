@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/dist-e2e/**', '**/dist-update*/**', '**/playwright-report/**', '**/playwright-report-update/**', '**/test-results/**', '**/test-results-update*/**', '**/.wrangler/**', 'legacy/**', '.claude/**', 'design-system/**', '**/buildCaseHtml.ts', '**/legacyData.ts'] },
+  { ignores: ['**/dist/**', '**/dist-e2e/**', '**/dist-update*/**', '**/dist-beta*/**', '**/test-results-beta*/**', '**/playwright-report-beta/**', '**/playwright-report/**', '**/playwright-report-update/**', '**/test-results/**', '**/test-results-update*/**', '**/.wrangler/**', 'legacy/**', '.claude/**', 'design-system/**', '**/buildCaseHtml.ts', '**/legacyData.ts'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   // The page's own start-up guard: a plain script that runs in the browser before the app.

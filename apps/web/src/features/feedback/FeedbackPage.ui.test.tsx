@@ -5,7 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { PatientAnswer, PatientAnswerRow, PortfolioMineResponse, PortfolioPageDto } from '@casecapture/shared';
 import i18n from '@/i18n';
 import { db, closeUserDb, openUserDb } from '@/storage/db';
-import { getSpecialty } from '@/app/stores';
+import { getSpecialty, useSettings } from '@/app/stores';
+import { PATIENT_REMINDERS_DEFAULT } from '@casecapture/shared';
 import { useSession } from '@/features/auth/session';
 import { blankCase } from '@/features/cases/repo';
 import { deriveJourney, markKey } from '@/features/cases/journey';
@@ -21,6 +22,7 @@ vi.mock('@/features/patientPage/retention/answerBox', () => ({ openAnswer: vi.fn
 import FeedbackPage from './FeedbackPage';
 import { useAnswers } from '@/features/patientPage/retention/answers';
 import { usePortfolio } from '@/features/portfolio/store';
+import { usePatientEngine } from '@/features/patientPage/retention/engine';
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -113,6 +115,7 @@ beforeEach(async () => {
   });
   usePortfolio.setState({ userId: null, mine: null, loading: true, offline: false, at: 0 });
   useAnswers.getState().reset();
+  usePatientEngine.getState().reset();
   await openUserDb('feedback-page-test');
   await db.cases.clear();
 });
@@ -197,8 +200,11 @@ describe('Patient feedback: the numbers', () => {
     expect(text()).toContain('What patients wrote');
   });
 
-  it('shows a Basic dentist the average, the count, the last 3 months and the words, and a locked preview with Upgrade instead of the details; it never asks for the review counts', async () => {
+  const engine = (free: number, pageIds: string[]) => usePatientEngine.setState({ status: 'ready', serverPro: false, free, pageIds });
+
+  it('shows a Basic dentist who has not used a free case yet the average, the count, the last 3 months and the words, and a preview that says the first cases get the details free; it never asks for the review counts', async () => {
     setPlan(false);
+    engine(3, []);
     await addCase('pg1', 'Basmallah Samy');
     await mount(rowsOf([rate('pg1', 3 * DAY, 4, 1, 'Very kind doctor'), rate('pg1', 1 * DAY, 5, 2)]));
     expect(q('fb-average-value')!.textContent).toBe('4.5 of 5');
@@ -209,12 +215,85 @@ describe('Patient feedback: the numbers', () => {
     expect(q('fb-trend')!.textContent).toContain('Last 3 months');
     expect(q('fb-trend')!.textContent).toContain('Pro shows all 6 months');
     expect(q('fb-notes')!.textContent).toContain('Very kind doctor');
-    // the details are locked, never an empty hole
+    // the details are not an empty hole: a faded preview that says what starts them
     expect(q('fb-locked')).not.toBeNull();
     expect(q('fb-locked-sketch')).not.toBeNull();
-    expect(q('fb-upgrade')).not.toBeNull();
+    expect(q('fb-locked-body')!.textContent).toContain('Your first 3 cases get these details free');
+    expect(q('fb-locked-meter')!.textContent).toContain('Free: 0 of 3 cases');
+    expect(q('fb-lock')).toBeNull();
     for (const id of ['fb-by-visit', 'fb-by-specialty', 'fb-by-casetype', 'fb-response', 'fb-warnings', 'fb-reviews']) expect(q(id), id).toBeNull();
     expect(api.fetchReviewSummary).not.toHaveBeenCalled();
+  });
+
+  it('with one free case in use the details cover that case only, say so, and the review counts are asked for', async () => {
+    setPlan(false);
+    engine(3, ['pg1']);
+    await addCase('pg1', 'Basmallah Samy');
+    await addCase('pg2', 'Omar Khaled');
+    await mount(rowsOf([rate('pg1', 3 * DAY, 4, 1), rate('pg2', 2 * DAY, 2, 1), rate('pg2', 1 * DAY, 2, 2)]));
+    // the free numbers count every patient
+    expect(q('fb-average')!.textContent).toContain('from 3 ratings');
+    expect(q('fb-details-note')!.textContent).toBe('These details cover your free case. Pro covers every case.');
+    // the details count only pg1: one rating of 4 stars on visit 1
+    expect(q('fb-by-visit')!.textContent).toContain('4.0★');
+    expect(q('fb-by-visit')!.textContent).not.toContain('Visit 2');
+    expect(q('fb-reviews')).not.toBeNull();
+    expect(q('fb-locked')).toBeNull();
+    expect(q('fb-lock')).toBeNull();
+  });
+
+  it('when the free cases are used the calm lock appears under the details: what Pro does, the silent numbers from the dentist own cases, and Upgrade to the Plans page', async () => {
+    setPlan(false);
+    engine(3, ['pg1', 'pg7', 'pg8']);
+    await addCase('pg1', 'Basmallah Samy');
+    // a case with no free place: its patient was last seen 12 weeks ago and has no visit booked
+    await addTicked('pg2', 'Omar Khaled', [84 * DAY]);
+    await mount(rowsOf([rate('pg1', 3 * DAY, 4, 1)]));
+    await act(async () => new Promise((r) => setTimeout(r, 250)));
+    const lock = q('fb-lock')!;
+    expect(lock.textContent).toContain('Your 3 free cases are used');
+    expect(lock.textContent).toContain('Reminders, check-ins after surgery, patient phone notifications and review buttons work on your first 3 cases');
+    expect(q('fb-lock-silent')!.textContent).toMatch(/1 patient has been silent for \d+\+ weeks: Pro would remind them for you\./);
+    expect(q('fb-lock-upgrade')!.getAttribute('href')).toBe('/subscription');
+    expect(lock.textContent).toContain('Patients can always rate their visits');
+  });
+
+  it('a Pro dentist sees no lock, no note and the details', async () => {
+    await addCase('pg1', 'Basmallah Samy');
+    await mount(rowsOf([rate('pg1', 3 * DAY, 4, 1)]));
+    expect(q('fb-lock')).toBeNull();
+    expect(q('fb-details-note')).toBeNull();
+    expect(q('fb-locked')).toBeNull();
+    expect(q('fb-by-visit')).not.toBeNull();
+  });
+
+  it('opens with three chips that lead to Patient reminders, the review links and the Public portfolio, each saying how it stands; and the badge progress line', async () => {
+    await addCase('pg1', 'Basmallah Samy');
+    await addCase('pg2', 'Omar Khaled');
+    mine = mineOf(pageDto());
+    await mount(rowsOf([rate('pg1', 3 * DAY, 4, 1), rate('pg2', 2 * DAY, 5, 1)]));
+    const chip = (id: string) => q(id) as HTMLAnchorElement;
+    expect(chip('fb-chip-reminders').getAttribute('href')).toBe('/settings/reminders');
+    expect(q('fb-chip-reminders-state')!.textContent).toBe('On');
+    expect(chip('fb-chip-reviews').getAttribute('href')).toBe('/settings/reminders#reminders-review');
+    expect(q('fb-chip-reviews-state')!.textContent).toBe('Not set');
+    expect(chip('fb-chip-portfolio').getAttribute('href')).toBe('/portfolio');
+    expect(q('fb-chip-portfolio-state')!.textContent).toBe('Needs 5 ratings');
+    expect(q('badge-line')!.textContent).toBe('2 of 5 patients have rated you');
+    // the review chip turns "Set" once a link is saved; reminders say "Off" when the dentist switched them off
+    act(() => useSettings.setState({ patientReminders: { ...PATIENT_REMINDERS_DEFAULT, on: false, review: 'https://g.page/r/abc/review' } as never }));
+    await act(async () => new Promise((r) => setTimeout(r, 60)));
+    expect(q('fb-chip-reminders-state')!.textContent).toBe('Off');
+    expect(q('fb-chip-reviews-state')!.textContent).toBe('Set');
+  });
+
+  it('lists the patients who need a look right on the page, with the one-tap WhatsApp reply, and its alert tile points at them', async () => {
+    await addCase('pg1', 'Basmallah Samy');
+    await mount(rowsOf([rate('pg1', 1 * DAY, 2, 3, 'I waited an hour')]));
+    const section = q('fb-needs-look')!;
+    expect(section.textContent).toContain('Basmallah S.');
+    expect(section.querySelectorAll('[data-testid="answer-row"]')).toHaveLength(1);
+    expect(q('fb-alerts-open')!.textContent).toContain('1 patient');
   });
 
   it('names the visit that feels worst when it is clearly lower and has at least 3 ratings', async () => {

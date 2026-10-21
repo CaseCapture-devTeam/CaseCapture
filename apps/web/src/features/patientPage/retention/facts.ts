@@ -21,6 +21,8 @@ export interface FactsInput {
   today: string;
   /** The dentist is on Pro: only then are the Google and Facebook review buttons offered to the patient (no review gating: every patient who finishes sees them). */
   pro?: boolean;
+  /** The case may use the patient engine (phone notifications, check-ins after a surgery, review buttons). False = those are left out of the page; the private rating is still asked. Default true. */
+  engine?: boolean;
   /** A before and an after picture are on the page. */
   pair?: boolean;
   /** The page's own lines (one language): the step that is "now" and what follows it in its stage, in the words the patient reads. Left out = nothing is listed for the visit. */
@@ -94,7 +96,7 @@ export function buildFacts(i: FactsInput): RetentionFacts | null {
     review: i.pro ? prefs.review : '',
     reviewFb: i.pro ? (prefs.reviewFb ?? '') : '',
     visitNo,
-    on: { confirm: prefs.msgs.confirm, checkin: prefs.msgs.checkin, late: prefs.msgs.late, finished: prefs.msgs.finished, notify: true },
+    on: { confirm: prefs.msgs.confirm, checkin: prefs.msgs.checkin && i.engine !== false, late: prefs.msgs.late, finished: prefs.msgs.finished, notify: i.engine !== false },
     visit,
     lastVisitAt,
     lateAfterWeeks: prefs.rhythm[group].on && prefs.msgs.late ? prefs.rhythm[group].after : null,

@@ -353,11 +353,11 @@ describe('the "a patient needs your attention" notice', () => {
     for (const word of ['Nour', 'Hassan', 'rude', 'abc']) expect(noisy).not.toContain(word);
   });
 
-  it('opens Home (where "Patient ratings" lists who needs a look), the same place the phone notice opens, and does not change what the dentist can do', async () => {
+  it('opens Patient feedback (where "Needs a look" lists who needs a look), the same place the phone notice opens, and does not change what the dentist can do', async () => {
     expect(describeNotification({ type: 'patient_low', data: { patient: 'x' } }, 'en')).toEqual({ kind: 'patient_low' });
-    expect(noticeTarget(describeNotification({ type: 'patient_low', data: {} }, 'en'))).toBe('/');
+    expect(noticeTarget(describeNotification({ type: 'patient_low', data: {} }, 'en'))).toBe('/feedback');
     const { pushLink } = await import('@casecapture/shared');
-    expect(pushLink({ type: 'patient_low' })).toBe('/');
+    expect(pushLink({ type: 'patient_low' })).toBe('/feedback');
     expect(changesEntitlement({ type: 'patient_low' })).toBe(false);
     for (const lang of ['en', 'ar'] as const) expect((await say(lang)).title).not.toContain('—');
   });

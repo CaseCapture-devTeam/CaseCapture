@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { APIRequestContext, Locator, Page } from '@playwright/test';
-import { test, expect, createAccount, login, newDevice, watchErrors, fakeIp, type TestUser } from './support/app';
+import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test';
+import { test, expect, createAccount, login, newDevice, ownerApi, watchErrors, fakeIp, type TestUser } from './support/app';
 import { buildFullCase, goStep } from './support/flows';
 import { localSql } from './support/db';
 import { NO_BLOBS } from './support/skips';
@@ -130,9 +130,9 @@ test('J18 Pro dentist: patient answers, early warning, ratings, review buttons a
   // (b) rates the visit 2 stars and sends a private note (a low rating shows the note box, never a public button)
   await expect(en().locator('[data-cc="rate"]')).toBeVisible();
   await pp().getByRole('button', { name: '2 of 5 stars' }).click();
-  await expect(en().locator('[data-cc="rate"] textarea')).toBeVisible();
+  await expect(en().locator('[data-cc="rate"] [data-p="low"] textarea')).toBeVisible();
   expect(await en().locator('[data-cc="rate"]').innerHTML()).not.toMatch(/g\.page|facebook\.com|review_google|review_facebook/);
-  await en().locator('[data-cc="rate"] textarea').fill(NOTE);
+  await en().locator('[data-cc="rate"] [data-p="low"] textarea').fill(NOTE);
   await pp().getByRole('button', { name: 'Send privately' }).click();
   await expect(pp().getByText('The clinic will read your note')).toBeVisible({ timeout: 20_000 });
 
@@ -195,22 +195,25 @@ test('J18 Pro dentist: patient answers, early warning, ratings, review buttons a
   await expect(lowRow.getByRole('link', { name: 'Reply on WhatsApp' }).or(lowRow.getByRole('link', { name: 'Call on WhatsApp' })).or(lowRow.getByText('Add the patient’s phone in the case'))).toBeVisible();
   await page.screenshot({ path: 'beta-shots/j18-cases-answers.png' });
 
-  // Home: the "Patient ratings" card with the early warning, the average, the trend, the private note and the review invitations opened
+  // Home: ONE slim row (the warning chip, the average, the Pro mark; no note and no review text), which opens Patient feedback
   await page.goto('/');
-  const card = page.getByTestId('patient-ratings');
-  await expect(card).toBeVisible({ timeout: 60_000 });
-  await expect(card.getByTestId('ratings-alerts')).toBeVisible({ timeout: 60_000 });
-  await expect(card.getByTestId('ratings-alerts')).toContainText('Basmallah S.');
-  await expect(card.getByTestId('ratings-alerts')).toContainText('Rated visit 1');
-  await expect(card.getByTestId('ratings-alerts')).toContainText(NOTE);
-  await expect(card.getByTestId('ratings-alert-count')).toBeVisible();
-  await expect(card.getByTestId('ratings-average-value')).toHaveText('2.0 of 5');
-  await expect(card.getByTestId('ratings-notes')).toContainText(NOTE);
-  await expect(card.getByTestId('ratings-trend')).toBeVisible();
-  await expect(card.getByTestId('ratings-reviews-line')).toHaveText('Google 1 · Facebook 1', { timeout: 30_000 });
-  await expect(card.getByTestId('ratings-reviews-locked')).toHaveCount(0);
-  await card.scrollIntoViewIfNeeded();
-  await card.screenshot({ path: 'beta-shots/j18-home-ratings.png' });
+  const homeRow = page.getByTestId('patient-feedback-row');
+  await expect(homeRow).toBeVisible({ timeout: 60_000 });
+  await expect(homeRow.getByTestId('feedback-row-alert')).toContainText('2 need a look', { timeout: 60_000 });
+  await expect(homeRow.getByTestId('feedback-row-average')).toContainText('2.0');
+  await expect(homeRow.getByTestId('feedback-row-meter')).toHaveAttribute('data-pro', '1');
+  await expect(homeRow).not.toContainText(NOTE);
+  await homeRow.screenshot({ path: 'beta-shots/j18-home-ratings.png' });
+  await homeRow.getByTestId('feedback-row-link').click();
+  // Patient feedback: the early warning with the patient, the visit and the private note, the average, the words and the review invitations opened
+  const fbPage = page.getByTestId('feedback-page');
+  await expect(fbPage.getByTestId('fb-needs-look')).toContainText('Basmallah S.', { timeout: 60_000 });
+  await expect(fbPage.getByTestId('fb-needs-look')).toContainText('Rated visit 1');
+  await expect(fbPage.getByTestId('fb-needs-look')).toContainText(NOTE);
+  await expect(fbPage.getByTestId('fb-average-value')).toHaveText('2.0 of 5');
+  await expect(fbPage.getByTestId('fb-notes')).toContainText(NOTE);
+  await expect(fbPage.getByTestId('fb-reviews-line')).toHaveText('Google 1 · Facebook 1', { timeout: 30_000 });
+  await expect(fbPage.getByTestId('fb-lock')).toHaveCount(0);
 
   // the case's patient-page dialog: what this patient told you (visit by visit) and the insights card with the Pro details
   await goStep(page, c.url, 'track');
@@ -265,9 +268,21 @@ test('J18 Pro dentist: patient answers, early warning, ratings, review buttons a
   await phone.context.close();
 });
 
-test('J18 Basic dentist: locked teasers, no review buttons on the patient page, the private ratings still work', async ({ page, request, browser, browserName }) => {
+test('J18 Basic dentist with no free case (the owner sets 0): locked teasers, no review buttons on the patient page, the private ratings still work', async ({ page, request, browser, browserName }) => {
   test.skip(browserName === 'webkit', NO_BLOBS);
   test.setTimeout(420_000);
+  // the patient engine is free for a few cases (the owner's number, 3 by default: see J20); with 0 it is Pro only, which is what this journey looks at
+  const owner = await ownerApi(request);
+  const rules = ((await owner.get('/admin/settings')) as { rules: Record<string, number | string> }).rules;
+  await owner.put('/admin/settings/rules', { ...rules, patientEngineFree: 0 });
+  try {
+    await basicWithNoFreeCase({ page, request, browser });
+  } finally {
+    await owner.put('/admin/settings/rules', { ...rules, patientEngineFree: 3 });
+  }
+});
+
+async function basicWithNoFreeCase({ page, request, browser }: { page: Page; request: APIRequestContext; browser: Browser }) {
   const user = await createAccount(request);
   const watch = watchErrors(page, [/TensorFlow Lite XNNPACK/]);
   await login(page, user);
@@ -290,24 +305,21 @@ test('J18 Basic dentist: locked teasers, no review buttons on the patient page, 
   expect(html).not.toMatch(/review_google|review_facebook|g\.page|facebook\.com/);
   await phone.page.screenshot({ path: 'beta-shots/j18-patient-basic.png' });
 
-  // Settings: both fields are read only with the Pro badge, the missed count and Upgrade
+  // Settings: both fields are read only with the Pro badge; the calm lock says what Pro would do for the patients who finished, with Upgrade
   await page.goto('/settings/reminders');
   await expect(page.locator('#reminders-review')).not.toBeEditable();
   await expect(page.locator('#reminders-review-fb')).not.toBeEditable();
-  const missed = page.getByTestId('reminders-review-missed');
-  await expect(missed).toContainText('1 patient finished this month. With Pro they would be invited to review you.');
-  await expect(page.getByTestId('reminders-review-upgrade')).toBeVisible();
+  const lock = page.getByTestId('reminders-lock');
+  await expect(lock).toContainText('This is part of Pro');
+  await expect(lock).toContainText('1 patient finished this month: Pro would invite them to review you.');
+  await expect(page.getByTestId('reminders-lock-upgrade')).toBeVisible();
 
-  // Home: the ratings card exists, with the locked review teaser (the missed count and Upgrade)
+  // Home: the slim row exists and says there are no free cases
   await page.goto('/');
-  const card = page.getByTestId('patient-ratings');
-  await expect(card).toBeVisible({ timeout: 60_000 });
-  await expect(card.getByTestId('ratings-reviews-locked')).toBeVisible();
-  await expect(card.getByTestId('ratings-missed')).toContainText('1 patient finished this month');
-  await expect(card.getByTestId('ratings-upgrade')).toBeVisible();
-  await expect(card.getByTestId('ratings-reviews')).toHaveCount(0);
-  await card.scrollIntoViewIfNeeded();
-  await card.screenshot({ path: 'beta-shots/j18-home-basic.png' });
+  const homeRow = page.getByTestId('patient-feedback-row');
+  await expect(homeRow).toBeVisible({ timeout: 60_000 });
+  await expect(homeRow.getByTestId('feedback-row-meter')).toContainText('No free cases');
+  await homeRow.screenshot({ path: 'beta-shots/j18-home-basic.png' });
 
   // the dialog: the basics (opened, when) and ONE teaser line, no details
   await goStep(page, c.url, 'track');
@@ -332,4 +344,4 @@ test('J18 Basic dentist: locked teasers, no review buttons on the patient page, 
 
   watch.expectClean();
   await phone.context.close();
-});
+}

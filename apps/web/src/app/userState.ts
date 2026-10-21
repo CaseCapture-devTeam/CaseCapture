@@ -25,6 +25,7 @@ import { startContentRefresh, stopContentRefresh } from '@/features/content/stor
 import { kvGet, kvSet } from '@/storage/db';
 import { doctorToSeed } from '@/lib/text';
 import { useAnswers } from '@/features/patientPage/retention/answers';
+import { usePatientEngine } from '@/features/patientPage/retention/engine';
 
 /** Stops following the other tabs of this browser (see followTabs.ts). */
 let stopCrossTab: (() => void) | null = null;
@@ -129,4 +130,6 @@ export function resetUserState() {
   useToothOptions.getState().clear();
   // What patients told this dentist (opened on this device, with first names): it belongs to the account that is leaving.
   useAnswers.getState().reset();
+  // Where this dentist stands with the free cases of the patient engine belongs to the account too.
+  usePatientEngine.getState().reset();
 }

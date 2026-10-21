@@ -575,8 +575,8 @@ export function noticeTarget(view: NoticeView): string {
   if (view.kind === 'share_updated') return '/cases';
   // A viewer's question: the cases list (the question itself is shown in the bell and on the link's card).
   if (view.kind === 'share_ask') return '/cases';
-  // A patient needs a look: Home, where the "Patient ratings" card lists them (the phone notice opens the same place).
-  if (view.kind === 'patient_low') return '/';
+  // A patient needs a look: Patient feedback, where "Needs a look" lists them (the phone notice opens the same place).
+  if (view.kind === 'patient_low') return '/feedback';
   if (view.kind === 'shared') return sharedNoticeLink(view);
   return '/subscription';
 }

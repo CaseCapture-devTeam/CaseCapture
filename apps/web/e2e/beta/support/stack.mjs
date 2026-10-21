@@ -15,10 +15,10 @@ const here = dirname(fileURLToPath(import.meta.url));
 const webRoot = resolve(here, '../../..');
 const repoRoot = resolve(webRoot, '../..');
 const apiRoot = resolve(repoRoot, 'apps/api');
-const stateDir = resolve(webRoot, 'e2e/.generated/beta');
+const stateDir = resolve(webRoot, process.env.BETA_STATE_DIR ?? 'e2e/.generated/beta');
 const webPort = process.env.BETA_WEB_PORT ?? '5392';
 const apiPort = process.env.BETA_API_PORT ?? '8822';
-const outDir = 'dist-beta';
+const outDir = process.env.BETA_OUT_DIR ?? 'dist-beta';
 
 mkdirSync(stateDir, { recursive: true });
 const keysFile = resolve(stateDir, 'keys.json');

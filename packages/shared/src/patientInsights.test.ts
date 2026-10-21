@@ -50,6 +50,6 @@ describe('the early warning bit', () => {
     expect(postPatientAnswerBodySchema.safeParse({ box, low: true, stars: 2 }).success).toBe(false);
     expect(pushPayloadSchema.safeParse({ type: 'patient_low', lang: 'ar' }).success).toBe(true);
     expect(pushPayloadSchema.safeParse({ type: 'patient_low', lang: 'ar', fromName: 'Nour' }).success).toBe(false);
-    expect(pushLink({ type: 'patient_low' })).toBe('/');
+    expect(pushLink({ type: 'patient_low' })).toBe('/feedback');
   });
 });

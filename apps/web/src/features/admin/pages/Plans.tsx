@@ -666,7 +666,7 @@ export default function Plans() {
       <PageHeader title={t('console.plans.title')} subtitle={t('console.plans.subtitle')} />
 
       <Tabs.Root value={track} onValueChange={(v) => patchQ({ track: v })}>
-        <Tabs.List aria-label={t('console.plans.tracks')} className="grid gap-3 sm:grid-cols-3">
+        <Tabs.List aria-label={t('console.plans.tracks')} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-3">
           {cards.map((c) => (
             <Tabs.Trigger
               key={c.id}
@@ -677,9 +677,9 @@ export default function Plans() {
                 track === c.id ? 'border-accent bg-accent-soft/40 ring-2 ring-accent/25' : 'border-line hover:border-ink-4',
               )}
             >
-              <span className="flex items-center gap-2.5">
-                <span className={cx('grid size-9 place-items-center rounded-xl', track === c.id ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2')}>{c.icon}</span>
-                <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+                <span className={cx('grid size-9 shrink-0 place-items-center rounded-xl', track === c.id ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2')}>{c.icon}</span>
+                <span className="min-w-[10rem] flex-1">
                   <span className="block text-[16px] font-bold text-ink">{c.title}</span>
                   <span className="block text-[12.5px] text-ink-3">{c.hint}</span>
                 </span>

@@ -217,6 +217,43 @@ const link = (scope: ParentNode, label: string) => [...scope.querySelectorAll('a
 const drawer = () => document.body.querySelector('[role="dialog"]')!;
 const licenceWith = (templates: boolean) => ({ features: { formats: ['pptx'], watermark: false, branding: true, driveBackup: false, templates }, wallet: null, quota: null, serverTime: Date.now() }) as never;
 
+describe('Patient feedback has its own menu line, right under Cases', () => {
+  beforeEach(() => {
+    localStorage.setItem('cc.rail', '0');
+    useSession.setState({ licence: licenceWith(true) });
+  });
+  afterEach(() => {
+    act(() => useNavMenu.getState().hide());
+    useSession.setState({ licence: null });
+  });
+
+  it('is in the side rail under Cases, lit at /feedback, with its own icon', () => {
+    mountShellAt('/feedback');
+    const rail = host!.querySelector('aside')!;
+    const names = [...rail.querySelector('nav')!.querySelectorAll('a')].map((a) => (a.textContent ?? '').trim());
+    expect(names.slice(0, 3)).toEqual(['Home', 'Cases', 'Patient feedback']);
+    const mine = link(rail, 'Patient feedback')!;
+    expect(mine.getAttribute('href')).toBe('/feedback');
+    expect(mine.getAttribute('aria-current')).toBe('page');
+    expect(mine.querySelector('svg')).not.toBeNull();
+    expect(link(rail, 'Cases')!.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('is in the phone Menu drawer too', () => {
+    mockWidth(true);
+    mountShellAt('/cases');
+    act(() => useNavMenu.getState().show('end'));
+    expect(link(drawer(), 'Patient feedback')!.getAttribute('href')).toBe('/feedback');
+  });
+
+  it('is not there while the owner has the patient page off', () => {
+    useSession.setState({ licence: { ...(licenceWith(true) as object), globalFeatures: { patientPage: false } } as never });
+    mountShellAt('/cases');
+    const rail = host!.querySelector('aside')!;
+    expect(link(rail, 'Patient feedback')).toBeUndefined();
+  });
+});
+
 describe('"My templates" is a tab of the Cases page, not a menu line', () => {
   beforeEach(() => {
     localStorage.setItem('cc.rail', '0');
@@ -232,7 +269,7 @@ describe('"My templates" is a tab of the Cases page, not a menu line', () => {
     const rail = host!.querySelector('aside')!;
     const names = [...rail.querySelector('nav')!.querySelectorAll('a')].map((a) => (a.textContent ?? '').trim());
     expect(names).not.toContain('My templates');
-    expect(names).toEqual(['Home', 'Cases', 'Plans', 'How it works']);
+    expect(names).toEqual(['Home', 'Cases', 'Patient feedback', 'Plans', 'How it works']);
     expect(link(rail, 'My templates')).toBeUndefined();
   });
 

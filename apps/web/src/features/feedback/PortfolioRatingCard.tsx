@@ -2,17 +2,22 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import type { PortfolioPageDto } from '@casecapture/shared';
-import { formatPortfolioRating } from '@casecapture/shared';
+import { PATIENT_ENGINE_ERROR, PORTFOLIO_RATING_MIN_COUNT, formatPortfolioRating } from '@casecapture/shared';
 import { Switch } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
+import { isApiError } from '@/features/auth/api';
+import { useEngineLoaded } from '@/features/patientPage/retention/engineUi';
 import { refreshAnswers, useAnswers } from '@/features/patientPage/retention/answers';
 import { ratingsOf } from '@/features/patientPage/retention/ratings';
-import { setRatingSwitch, usePortfolioRatingSync } from './portfolioFeedback';
+import { countableRows, patientsRated, setRatingSwitch, usePortfolioRatingSync } from './portfolioFeedback';
+import { BadgeProgress } from './FeedbackHead';
 import { overallRating } from './stats';
 
 /**
  * "Show my patient rating", on the portfolio screen: one switch (off by default) that puts an overall rating ("4.8★ from 37 patients", from 5 patients on) and the comments patients allowed on the public page. The
  * rating is worked out on this device from the private ratings and sent as two numbers; nothing else from the ratings is ever public. Switching off takes both off the page at once.
+ * It is part of the patient engine: Pro counts every patient; a dentist without Pro counts the cases that used the free engine, which is fewer patients than the badge needs unless the owner allows more, and then
+ * the card says so and offers Pro (never a bar that cannot fill).
  */
 export function PortfolioRatingCard({ page, offline }: { page: PortfolioPageDto; offline: boolean }) {
   const { t } = useTranslation();
@@ -22,8 +27,10 @@ export function PortfolioRatingCard({ page, offline }: { page: PortfolioPageDto;
     refreshAnswers(60_000);
   }, []);
   usePortfolioRatingSync();
-  const overall = useMemo(() => overallRating(ratingsOf(rows)), [rows]);
-  const patients = useMemo(() => new Set(ratingsOf(rows).map((r) => r.pageId)).size, [rows]);
+  const engine = useEngineLoaded();
+  const overall = useMemo(() => overallRating(ratingsOf(countableRows(rows))), [rows, engine]); // eslint-disable-line react-hooks/exhaustive-deps
+  const patients = useMemo(() => patientsRated(rows), [rows, engine]); // eslint-disable-line react-hooks/exhaustive-deps
+  const locked = !engine.pro && engine.free < PORTFOLIO_RATING_MIN_COUNT;
   const on = page.ratingOn === true;
   const comments = page.testimonials?.length ?? 0;
 
@@ -33,8 +40,8 @@ export function PortfolioRatingCard({ page, offline }: { page: PortfolioPageDto;
     try {
       await setRatingSwitch(next, useAnswers.getState().rows);
       toast(next ? t('feedback.card.saved') : t('feedback.card.off'), { tone: 'ok' });
-    } catch {
-      toast(t('feedback.card.failed'), { tone: 'error' });
+    } catch (err) {
+      toast(isApiError(err) && err.code === PATIENT_ENGINE_ERROR.locked ? t('patientEngine.badge.locked', { free: engine.free, need: PORTFOLIO_RATING_MIN_COUNT }) : t('feedback.card.failed'), { tone: 'error' });
     } finally {
       setBusy(false);
     }
@@ -46,8 +53,9 @@ export function PortfolioRatingCard({ page, offline }: { page: PortfolioPageDto;
       <h2 id="pf-rating-title" className="sr-only">
         {t('feedback.card.title')}
       </h2>
-      <Switch id="pf-rating" checked={on} disabled={busy || offline || (!on && !page.published)} onChange={(v) => void change(v)} label={t('feedback.card.switch')} />
+      <Switch id="pf-rating" checked={on} disabled={busy || offline || (!on && (!page.published || locked))} onChange={(v) => void change(v)} label={t('feedback.card.switch')} />
       <p className="m-0 mt-1.5 text-[13px] text-ink-3">{t('feedback.card.hint')}</p>
+      <BadgeProgress className="mt-3" />
       {!page.published && !on && <p className="m-0 mt-1.5 text-[13px] text-warn">{t('feedback.card.needPublished')}</p>}
       {on && (
         <div className="mt-3 rounded-xl bg-surface-2 p-3" data-testid="portfolio-rating-preview">

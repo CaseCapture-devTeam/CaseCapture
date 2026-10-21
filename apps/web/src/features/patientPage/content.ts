@@ -273,7 +273,7 @@ export interface ContentOptions {
   /** The words the app wrote in the case, in both languages (worked out from the case when left out; `patientPageContents` works them out once for both languages). */
   words?: AppWords;
   /** The dentist's "Patient reminders" choices and account public key: when given (and switched on), the content carries `retention`. */
-  retention?: { prefs: PatientReminders; pro?: boolean };
+  retention?: { prefs: PatientReminders; pro?: boolean; engine?: boolean };
 }
 
 /** The longest wording a dentist may give one line. */
@@ -646,6 +646,7 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
         view,
         prefs: opts.retention.prefs,
         pro: opts.retention.pro === true,
+        engine: opts.retention.engine !== false,
         clinic: opts.clinic.trim(),
         today,
         pair: havePair.some((p) => p.role === 'before') && havePair.some((p) => p.role === 'after'),

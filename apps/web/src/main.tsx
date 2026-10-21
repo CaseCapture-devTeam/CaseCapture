@@ -55,6 +55,7 @@ import { AdminLayout } from './features/admin/AdminLayout';
 import { AdminHome } from './features/admin/AdminHome';
 import { LegacyTemplatesRedirect } from './features/templates/LegacyTemplatesRedirect';
 import { TeamRoute } from './features/team/TeamRoute';
+import { FeedbackRoute } from './features/feedback/FeedbackRoute';
 import { TeamInviteAccept } from './features/team/invite/accept';
 import { FollowBridge } from './features/share/FollowBridge';
 import { PushBridge } from './features/push/PushBridge';
@@ -239,8 +240,8 @@ function routes(): RouteObject[] {
           { path: '/export-check', element: page(<ExportCheckPage />) },
           { path: '/subscription', element: page(<SubscriptionPage />) },
           { path: '/portfolio', element: page(<PortfolioScreen />) },
-          // What the dentist's patients said about their visits (stars, words, early warnings), worked out on this device. Opened from Home's "Patient ratings" card and from Settings -> Patient reminders.
-          { path: '/feedback', element: page(<FeedbackPage />) },
+          // What the dentist's patients said about their visits (stars, words, early warnings), worked out on this device. Opened from Home's "Patient feedback" row, the menu and Settings -> Patient reminders; it is not there while the owner has the patient page off.
+          { path: '/feedback', element: <FeedbackRoute>{page(<FeedbackPage />)}</FeedbackRoute> },
           { path: '/how-it-works', element: page(<HowItWorksPage />) },
         ],
       },

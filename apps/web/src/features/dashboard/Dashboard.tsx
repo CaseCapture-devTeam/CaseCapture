@@ -36,7 +36,7 @@ import { isConnectedStatus, useDrive } from '@/features/drive/store';
 import { useFirstRunStory } from '@/features/howItWorks/autoShow';
 import { WhatsNewChip } from '@/features/howItWorks/WhatsNewChip';
 import { PushCard } from '@/features/push/PushCard';
-import { PatientRatingsCard } from './PatientRatingsCard';
+import { PatientFeedbackRow } from './PatientFeedbackRow';
 import { WelcomeBackCard, WelcomeBackSkeleton } from './WelcomeBackCard';
 import { placeholderCount, welcomeBackCollapsed } from './welcomeBack';
 import { useWelcomeBack } from './useWelcomeBack';
@@ -221,7 +221,7 @@ export function Dashboard() {
           {showProtect && <ProtectCard onDismiss={dismissProtect} />}
           {showChecklist && checklist && <ChecklistCard state={checklist} onStep={openStep} onDismiss={dismissChecklist} />}
           <PushCard />
-          <PatientRatingsCard />
+          <PatientFeedbackRow />
         </div>
       )}
 

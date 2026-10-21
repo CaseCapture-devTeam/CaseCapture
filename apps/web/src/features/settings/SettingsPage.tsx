@@ -190,7 +190,7 @@ export default function SettingsPage() {
       <PageHeader title={t('settings.title')} />
 
       {/* Tablet: horizontal pills */}
-      <nav className="no-scrollbar -mx-4 mt-5 flex gap-1.5 overflow-x-auto px-4 lg:hidden" aria-label={t('settings.title')}>
+      <nav className="no-scrollbar relative -mx-4 mt-5 flex gap-1.5 overflow-x-auto px-4 lg:hidden" aria-label={t('settings.title')}>
         {tabIds.map((id) => {
           const Icon = TAB_ICON[id];
           return (

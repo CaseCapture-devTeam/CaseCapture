@@ -104,7 +104,7 @@ export function DeviceCheckSection() {
                     )}
                     {l.id === 'persistent' && l.status === 'warn' && (
                       <div className="mt-3">
-                        <Button variant="secondary" className="!h-11" disabled={running} onClick={() => void onProtect()} data-device-protect>
+                        <Button variant="secondary" className="!h-auto min-h-11 max-w-full whitespace-normal py-2 text-center" disabled={running} onClick={() => void onProtect()} data-device-protect>
                           {t('deviceCheck.protect')}
                         </Button>
                         {answer && (

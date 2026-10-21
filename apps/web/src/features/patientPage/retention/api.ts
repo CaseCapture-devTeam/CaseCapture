@@ -1,5 +1,6 @@
-import { PATIENT_NOTIFY_ERROR, type PatientPageInsightsDto, type PatientReviewSummaryDto, type PatientAnswersHandledBody, type PatientAnswersResponse, type PatientNotifyBody, type PatientNotifyKind, type PatientNotifyResponse } from '@casecapture/shared';
+import { PATIENT_ENGINE_ERROR, PATIENT_NOTIFY_ERROR, type PatientPageInsightsDto, type PatientReviewSummaryDto, type PatientAnswersHandledBody, type PatientAnswersResponse, type PatientNotifyBody, type PatientNotifyKind, type PatientNotifyResponse } from '@casecapture/shared';
 import { authedCall, isApiError } from '@/features/auth/api';
+import { PatientEngineLockedError } from './engine';
 
 /**
  * The dentist's side of the patient page that brings patients back (`/v1/patient-answers`, `/v1/patient-pages/:id/notify`). Only locked answers come down: opening them happens on the device
@@ -37,6 +38,7 @@ export async function notifyPage(pageId: string, kind: PatientNotifyKind = 'remi
     return { sent: typeof res?.sent === 'number' ? res.sent : 0 };
   } catch (e) {
     if (isApiError(e) && e.code === PATIENT_NOTIFY_ERROR.tooSoon) throw new NotifyTooSoonError();
+    if (isApiError(e) && e.code === PATIENT_ENGINE_ERROR.locked) throw new PatientEngineLockedError();
     throw e;
   }
 }

@@ -175,6 +175,8 @@ beforeEach(async () => {
     vi.fn(async (url: string, init: RequestInit = {}) => {
       const body = init.body instanceof Blob ? await readBytes(init.body) : null;
       const req: Sent = { method: init.method ?? 'GET', url: String(url), headers: { ...(init.headers as Record<string, string>) }, body };
+      // where the dentist stands with the free patient-engine cases is its own conversation (retention/engine.ts)
+      if (/\/patient-pages\/(engine\/status|[^/]+\/engine)$/.test(req.url)) return json({ ok: true, pro: false, free: 3, pageIds: [] });
       log.push(req);
       return serve(req);
     }),

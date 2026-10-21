@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   PATIENT_AFTERCARE_PER_WEEK,
   PATIENT_ANSWERS_LIST_MAX,
+  PATIENT_ENGINE_ERROR,
   PATIENT_ANSWERS_PER_PAGE_MAX,
   PATIENT_ANSWERS_PER_PAGE_PER_DAY,
   PATIENT_ANSWER_DAYS,
@@ -20,6 +21,8 @@ import type { Db } from '../db/client.js';
 import { num } from '../db/sql.js';
 import { ApiError } from '../lib/errors.js';
 import { aliveSql } from './patientPages.js';
+import { engineAllowedSql, engineMarkSql } from './patientEngine.js';
+import { planKindSql } from './shareLimits.js';
 import { COLUMNS as PUSH_COLUMNS, PUSH_FAILED_KEEP_MS, usable as pushUsable } from './pushNotify.js';
 import { ensureVapid, sendPush, vapidSubject } from './webPush.js';
 
@@ -181,6 +184,8 @@ export type NotifyRuntime = Pick<AppDeps, 'db' | 'config' | 'now'> & { fetch?: t
  * Tell the phones of one page "News about your treatment". The week is claimed by ONE guarded statement inside the batch that also reads the phones (one D1 call):
  *   `update patient_pages set notified_at = now where <theirs and alive> and (never notified or a week ago) and exists (a usable phone)`.
  * - not their page / not alive: 404 `page_gone`.
+ * - the patient engine is free for a few cases and Pro after that (services/patientEngine.ts): a dentist without Pro whose free cases are used and whose page never used it gets 402 `patient_engine_locked` (nothing is sent). The same
+ *   claim statement marks the page as using the engine (`engine_at`), so the count needs no extra call; when no phone received the news, a mark made by THIS call is taken back.
  * - the week is not free: 429 `notify_too_soon` with `retryAt` (ms) next to `error`; but no phone at all answers `{ sent: 0 }` and uses nothing up.
  * - `kind` is a hint with no patient data: 'aftercare' (the day 1 / 3 / 7 check-ins after a surgery) has its OWN allowance, at most PATIENT_AFTERCARE_PER_WEEK in the 7 days from the first one, and never touches
  *   the weekly note's clock; anything else ('reminder', or no hint) is the weekly note. The 429 `retryAt` is when the matching allowance frees up.
@@ -199,13 +204,14 @@ export async function notifyPatientPage(rt: NotifyRuntime, userId: string, pageI
     ? db.all(
         sql`update patient_pages set
             aftercare_n = case when aftercare_from is null or aftercare_from <= ${weekAgo} then 1 else aftercare_n + 1 end,
-            aftercare_from = case when aftercare_from is null or aftercare_from <= ${weekAgo} then ${now} else aftercare_from end
-          where ${mine} and (aftercare_from is null or aftercare_from <= ${weekAgo} or aftercare_n < ${PATIENT_AFTERCARE_PER_WEEK}) and ${hasPhone}
+            aftercare_from = case when aftercare_from is null or aftercare_from <= ${weekAgo} then ${now} else aftercare_from end,
+            engine_at = ${engineMarkSql(userId, now)}
+          where ${mine} and ${engineAllowedSql(userId, now)} and (aftercare_from is null or aftercare_from <= ${weekAgo} or aftercare_n < ${PATIENT_AFTERCARE_PER_WEEK}) and ${hasPhone}
           returning id`,
       )
-    : db.all(sql`update patient_pages set notified_at = ${now} where ${mine} and (notified_at is null or notified_at <= ${weekAgo}) and ${hasPhone} returning id`);
+    : db.all(sql`update patient_pages set notified_at = ${now}, engine_at = ${engineMarkSql(userId, now)} where ${mine} and ${engineAllowedSql(userId, now)} and (notified_at is null or notified_at <= ${weekAgo}) and ${hasPhone} returning id`);
   const items: BatchItem<'sqlite'>[] = [
-    db.all(sql`select notified_at, aftercare_from, aftercare_n from patient_pages where ${mine}`),
+    db.all(sql`select notified_at, aftercare_from, aftercare_n, engine_at, ${planKindSql(userId, now)} as kind, ${engineAllowedSql(userId, now)} as engine_ok from patient_pages where ${mine}`),
     claim,
     db.all(
       sql`select s.id as sub_id, s.endpoint as endpoint, s.p256dh as p256dh, s.auth as auth, s.lang as lang, s.failed_at as failed_at
@@ -218,6 +224,7 @@ export async function notifyPatientPage(rt: NotifyRuntime, userId: string, pageI
   const raw = (await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
   const page = rowsOfBatchEntry(raw[0])[0];
   if (!page) throw new ApiError(404, 'page_gone', 'This page is no longer available.');
+  if (num(page.engine_ok) !== 1) throw new ApiError(402, PATIENT_ENGINE_ERROR.locked, 'The free cases for reminders are used. Upgrade to Pro to use them on every case.');
   const claimed = rowsOfBatchEntry(raw[1]).length > 0;
   const phones = rowsOfBatchEntry(raw[2]);
   if (!claimed) {
@@ -269,6 +276,8 @@ export async function notifyPatientPage(rt: NotifyRuntime, userId: string, pageI
         tidy.push(db.run(sql`update patient_pages set notified_at = ${before} where id = ${pageId} and user_id = ${userId} and notified_at = ${now}`));
       }
     }
+    // A mark made by this call (the page never used the engine before, the dentist is not on Pro) is taken back when no phone got the news.
+    if (sent === 0 && (page.engine_at === null || page.engine_at === undefined) && page.kind !== 'pro') tidy.push(db.run(sql`update patient_pages set engine_at = null where id = ${pageId} and user_id = ${userId} and engine_at = ${now}`));
     if (tidy.length > 0) await db.batch(tidy as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]);
   } catch (err) {
     console.error('[patient-push] housekeeping failed:', err instanceof Error ? err.name : 'unknown error');

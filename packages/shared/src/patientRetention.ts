@@ -225,3 +225,31 @@ export const PATIENT_REMINDERS_DEFAULT: PatientReminders = {
   reviewFb: '',
   time: 'afternoon',
 };
+
+/* ------------------------------- the patient engine: free for a few cases, then Pro ------------------------------- */
+
+/**
+ * THE PATIENT ENGINE = everything that brings patients back: reminders to late patients, the check-ins after a surgery, the patient's phone notifications, the Google / Facebook review buttons, the full
+ * Patient feedback details and the rating on the public portfolio. A dentist without Pro (free trial, wallet, Basic) may use it on a few cases only (the owner's rule `patientEngineFree`, default 3); a Pro dentist
+ * on all. Collecting a patient's private rating is NEVER part of it. A case is one patient page; it counts from the first moment it used the engine (`patient_pages.engine_at`) and stays counted.
+ */
+export const PATIENT_ENGINE_FREE_DEFAULT = 3;
+export const PATIENT_ENGINE_FREE_MIN = 0;
+export const PATIENT_ENGINE_FREE_MAX = 20;
+/** The error code of a refusal (HTTP 402) because the free cases are used and the dentist is not on Pro. */
+export const PATIENT_ENGINE_ERROR = { locked: 'patient_engine_locked' } as const;
+
+/** `GET /v1/patient-pages/engine/status`: the engine as this dentist stands (what the app draws "N of 3 free cases used" from). */
+export interface PatientEngineStatus {
+  /** On a Pro plan right now: no limit. */
+  pro: boolean;
+  /** The owner's number of free cases (for a dentist who is not on Pro). */
+  free: number;
+  /** The pages that already used the engine (ids), newest first. */
+  pageIds: string[];
+}
+
+/** `POST /v1/patient-pages/:id/engine`: the page used the engine (idempotent). 402 `patient_engine_locked` when the free cases are used. */
+export interface PatientEngineClaimResponse extends PatientEngineStatus {
+  ok: true;
+}

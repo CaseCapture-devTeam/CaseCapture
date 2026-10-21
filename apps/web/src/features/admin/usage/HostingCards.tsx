@@ -10,9 +10,9 @@ import { formatMoney } from './usageFormat';
 /** One row of a card: a label and a figure (or a short phrase). */
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 border-b border-line py-2.5 last:border-b-0">
-      <dt className="min-w-0 text-[13.5px] text-ink-2">{label}</dt>
-      <dd className="m-0 shrink-0 text-end text-[14px] font-bold text-ink tnum">{children}</dd>
+    <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-b border-line py-2.5 last:border-b-0">
+      <dt className="min-w-[12ch] text-[13.5px] text-ink-2">{label}</dt>
+      <dd className="m-0 min-w-0 max-w-full text-end text-[14px] font-bold text-ink tnum">{children}</dd>
     </div>
   );
 }
@@ -78,7 +78,7 @@ export function HostingCards({ figures, recommended, costs, prices, lang, onEdit
           </Button>
         )}
       </div>
-      <div className="mt-2 grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-4">
         {HOSTING_IDS.map((id) => (
           <HostingCard key={id} id={id} figure={figures.find((f) => f.id === id)!} recommended={recommended === id} costs={costs} prices={prices} lang={lang} />
         ))}

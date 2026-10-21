@@ -11,6 +11,7 @@ import { blankCase } from '@/features/cases/repo';
 import { deriveJourney, markKey } from '@/features/cases/journey';
 import SettingsPage from '@/features/settings/SettingsPage';
 import { normalizeReminders } from './prefs';
+import { usePatientEngine } from './engine';
 
 vi.mock('@/features/auth/AccountTab', () => ({ AccountTab: () => <p>account section</p> }));
 vi.mock('@/features/support/SupportCard', () => ({ SupportCard: () => <p>support</p> }));
@@ -28,6 +29,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
   localStorage.clear();
   useSettings.setState({ ...DEFAULT_SETTINGS, patientReminders: structuredClone(PATIENT_REMINDERS_DEFAULT), loaded: true });
+  usePatientEngine.getState().reset();
   await openUserDb('reminders-review-test');
   await db.cases.clear();
 });
@@ -110,8 +112,7 @@ describe('Settings -> Patient reminders: the review links', () => {
     expect(host!.textContent).toContain('whatever their private ratings were');
   });
 
-  it('a Basic dentist sees both fields read only with the Pro badge, can change nothing, and sees how many patients finished this month with an Upgrade link', async () => {
-    setPlan(false);
+  async function twoCases() {
     // two cases with a live page: one finished this month, one not finished
     const sp = getSpecialty('ortho');
     const done = { ...blankCase(sp), patientPage: { id: 'pg1' } as never, steps: { '0': [{ text: 'Bond upper', hl: false }], '1': [], '2': [] } };
@@ -120,6 +121,13 @@ describe('Settings -> Patient reminders: the review links', () => {
     await db.cases.add(open);
     const stage = deriveJourney(done, sp).stages.find((st) => st.steps.some((x) => x.text === 'Bond upper'))!;
     await db.cases.update(done.id, { journey: { v: 1, marks: { [markKey(stage.id, 'Bond upper')]: { s: 'done', at: Date.now() - 1000 } } } as never });
+  }
+  const engine = (free: number, pageIds: string[]) => usePatientEngine.setState({ status: 'ready', serverPro: false, free, pageIds });
+
+  it('with no free case at all (owner sets 0) a Basic dentist sees both fields read only with the Pro badge, can change nothing, and the locked card says what Pro would do for the patients who finished, with Upgrade', async () => {
+    setPlan(false);
+    engine(0, []);
+    await twoCases();
     await mount();
     for (const id of ['#reminders-review', '#reminders-review-fb']) {
       const input = q<HTMLInputElement>(id);
@@ -131,19 +139,48 @@ describe('Settings -> Patient reminders: the review links', () => {
     expect(prefs().review).toBe('');
     const badges = [...host!.querySelectorAll('span')].filter((s) => s.textContent === 'Pro');
     expect(badges.length).toBeGreaterThanOrEqual(2);
-    expect(host!.querySelector('[data-testid="reminders-review-missed"]')!.textContent).toContain('1 patient finished this month. With Pro they would be invited to review you.');
-    expect(host!.querySelector('[data-testid="reminders-review-upgrade"]')).not.toBeNull();
+    const lock = host!.querySelector('[data-testid="reminders-lock"]')!;
+    expect(lock.textContent).toContain('This is part of Pro');
+    expect(lock.textContent).toContain('1 patient finished this month: Pro would invite them to review you.');
+    expect(lock.textContent).toContain('Patients can always rate their visits');
+    expect(host!.querySelector('[data-testid="reminders-lock-upgrade"]')!.getAttribute('href')).toBe('/subscription');
   });
 
-  it('says it kindly when nobody finished this month, and in Arabic too', async () => {
+  it('while a free case is left the fields are open, the meter says "Free: 1 of 3 cases" and there is no lock; when the 3 are used the card names the silent patients and asks for Pro', async () => {
     setPlan(false);
+    engine(3, ['pg9']);
+    await twoCases();
     await mount();
-    expect(host!.querySelector('[data-testid="reminders-review-missed"]')!.textContent).toContain('With Pro, every patient who finishes is invited');
+    expect(q<HTMLInputElement>('#reminders-review').readOnly).toBe(false);
+    expect(q('[data-testid="reminders-meter"]').textContent).toContain('Free: 1 of 3 cases');
+    expect(host!.querySelector('[data-testid="reminders-lock"]')).toBeNull();
+    act(() => root?.unmount());
+    host?.remove();
+    engine(3, ['pg7', 'pg8', 'pg9']);
+    await mount();
+    const lock = host!.querySelector('[data-testid="reminders-lock"]')!;
+    expect(lock.textContent).toContain('Your 3 free cases are used');
+    expect(lock.textContent).toContain('Reminders, check-ins after surgery, patient phone notifications and review buttons work on your first 3 cases');
+    expect(q<HTMLInputElement>('#reminders-review').readOnly).toBe(false);
+  });
+
+  it('a Pro dentist sees the Pro mark and no lock', async () => {
+    setPlan(true);
+    await mount();
+    expect(q('[data-testid="reminders-meter"]').getAttribute('data-pro')).toBe('1');
+    expect(host!.querySelector('[data-testid="reminders-lock"]')).toBeNull();
+  });
+
+  it('says it with the gain when nobody finished this month, and in Arabic too', async () => {
+    setPlan(false);
+    engine(0, []);
+    await mount();
+    expect(host!.querySelector('[data-testid="reminders-lock"]')!.textContent).toContain('Pro reminds late patients for you');
     act(() => root?.unmount());
     host?.remove();
     await i18n.changeLanguage('ar');
     await mount();
     expect(host!.textContent).toContain('رابط تقييم صفحة فيسبوك');
-    expect(host!.querySelector('[data-testid="reminders-review-missed"]')!.textContent).toContain('الباقة الاحترافية');
+    expect(host!.querySelector('[data-testid="reminders-lock"]')!.textContent).toContain('برو يذكّر المرضى المتأخرين');
   });
 });

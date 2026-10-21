@@ -144,7 +144,7 @@ export function pushLink(p: { type: PushNoticeType | PushPatientType; teamCaseId
     case 'patient_call':
       return '/cases';
     case 'patient_low':
-      return '/';
+      return '/feedback';
     case 'share_ask':
       return '/cases';
     case 'team_promoted':

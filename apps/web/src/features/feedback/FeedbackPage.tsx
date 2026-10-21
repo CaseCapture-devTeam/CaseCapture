@@ -10,7 +10,6 @@ import { Button, Card, EmptyState, PageHeader, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { dateText, userTimeZone } from '@/lib/dates';
 import { useSession } from '@/features/auth/session';
-import { UpgradeLink } from '@/features/share/ShareLimitUi';
 import { BarChart, type BarItem } from '@/features/admin/ui/BarChart';
 import { TrendChart, type TrendPoint } from '@/features/admin/ui/TrendChart';
 import { deriveJourney } from '@/features/cases/journey';
@@ -18,20 +17,24 @@ import { monthLabel } from '@/features/portfolio/PublicPortfolioView';
 import { usePortfolioStatus } from '@/features/portfolio/store';
 import { fetchReviewSummary } from '@/features/patientPage/retention/api';
 import { usePatientAnswers, refreshAnswers, useAnswers } from '@/features/patientPage/retention/answers';
-import { isProDentist } from '@/features/patientPage/retention/context';
+import { AnswerRow } from '@/features/patientPage/retention/PatientAnswers';
+import { EngineLockCard, EngineMeter, useEngineLoaded } from '@/features/patientPage/retention/engineUi';
 import { visitDaysOf } from '@/features/patientPage/retention/facts';
 import { Stars } from '@/features/patientPage/retention/RatingParts';
-import type { Rating } from '@/features/patientPage/retention/ratings';
+import { alertsOf, type Rating } from '@/features/patientPage/retention/ratings';
 import { buildFeedbackStats, worstVisit, type FeedbackCase, type Group } from './stats';
 import { PickDialog } from './PickDialog';
 import { usePortfolioRatingSync, setComments } from './portfolioFeedback';
+import { BadgeProgress, FeedbackChips } from './FeedbackHead';
 import { candidatesOf, monthOf, toInput, type Candidate } from './testimonials';
 import type { CaseRecord } from '@/domain/types';
+import type { AnswerView } from '@/features/patientPage/retention/answers';
 
 /**
  * "Patient feedback": everything the dentist's patients said about their visits, in plain numbers. All of it is worked out ON THIS DEVICE from the answers it has opened (our server holds only locked boxes) and the
- * dentist's own cases (`stats.ts`). The basics are free for everyone (the average, the count, the last 3 months, the line, the patients' words); Pro adds the breakdowns (by visit, specialty and case type), who answers,
- * how fast early warnings were handled and the review invitations opened. A Basic dentist sees a locked preview with "Upgrade to Pro", never an empty hole.
+ * dentist's own cases (`stats.ts`). The basics are free for everyone (the average, the count, the last 3 months, the line, the early warnings, the patients' words); the details (by visit, specialty and case type, who answers,
+ * how fast early warnings were handled, the review invitations opened) are the patient engine: free for the dentist's first few cases (they cover those cases), Pro for all. A dentist without a free place left sees the calm
+ * locked card with what Pro would do for their patients and "Upgrade to Pro", never an empty hole.
  */
 
 const T = 'feedback.';
@@ -77,8 +80,8 @@ function Tile({ label, testId, children, foot }: { label: string; testId: string
   );
 }
 
-/** What a Basic dentist sees where Pro numbers would be: a faded sketch of the three Pro cards, what is inside them, and Upgrade. */
-function LockedPreview() {
+/** What a dentist without a free place sees where the details would be: a faded sketch of the cards, what is inside them, and Upgrade. */
+function LockedPreview({ startFree }: { startFree: number | null }) {
   const { t } = useTranslation();
   const bars = [78, 52, 64, 38];
   return (
@@ -87,6 +90,7 @@ function LockedPreview() {
         <Lock className="size-4 text-ink-3" aria-hidden />
         <h2 className="m-0 text-[16px] font-bold text-ink">{t(`${T}locked.title`)}</h2>
         <span className="rounded-full bg-warn-soft px-2 py-0.5 text-[11px] font-bold text-warn">{t(`${T}pro`)}</span>
+        <EngineMeter className="ms-auto" testId="fb-locked-meter" />
       </div>
       <div aria-hidden className="pointer-events-none mt-3 grid gap-3 opacity-60 sm:grid-cols-3" data-testid="fb-locked-sketch">
         {[0, 1, 2].map((k) => (
@@ -102,10 +106,10 @@ function LockedPreview() {
           </div>
         ))}
       </div>
-      <p className="m-0 mt-3 max-w-[68ch] text-[13.5px] leading-snug text-ink-2">{t(`${T}locked.body`)}</p>
-      <UpgradeLink className="mt-2 inline-flex min-h-11 items-center text-[13.5px] font-semibold text-accent-text underline-offset-2 hover:underline" testId="fb-upgrade">
-        {t(`${T}upgrade`)}
-      </UpgradeLink>
+      <p className="m-0 mt-3 max-w-[68ch] text-[13.5px] leading-snug text-ink-2" data-testid="fb-locked-body">
+        {startFree !== null ? t('patientEngine.details.startFree', { free: startFree }) : t(`${T}locked.body`)}
+      </p>
+      {startFree === null && <EngineLockCard className="mt-3" compact testId="fb-lock" />}
     </Card>
   );
 }
@@ -272,15 +276,30 @@ export default function FeedbackPage() {
   const cases = useLiveQuery(() => db.cases.filter((c) => !!c.patientPage && !c.deletedAt).toArray(), [], null);
   const { mine } = usePortfolioStatus();
   usePortfolioRatingSync();
-  const pro = isProDentist();
+  const engine = useEngineLoaded();
+  const pro = engine.pro;
   const [pick, setPick] = useState<Candidate | null>(null);
   const [pending, setPending] = useState(false);
 
   const feedbackCases = useMemo(() => (cases ?? []).map(feedbackCase).filter((c): c is FeedbackCase => c !== null), [cases]);
   const now = useMemo(() => Date.now(), [rows]); // eslint-disable-line react-hooks/exhaustive-deps
   const stats = useMemo(() => buildFeedbackStats(rows, feedbackCases, now, pro ? 6 : 3), [rows, feedbackCases, now, pro]);
+  // The details are the patient engine: a Pro dentist's cover every case, any other dentist's the cases that used the free engine.
+  const detailsOn = pro || engine.used > 0;
+  const covered = useMemo(() => (pro ? null : new Set(engine.used > 0 ? (feedbackCases.map((c) => c.page?.id).filter((id): id is string => !!id && engine.enrolled(id))) : [])), [pro, engine, feedbackCases]);
+  const detailStats = useMemo(
+    () => (covered === null ? stats : buildFeedbackStats(rows.filter((r) => covered.has(r.pageId)), feedbackCases.filter((c) => !!c.page && covered.has(c.page.id)), now, 3)),
+    [covered, stats, rows, feedbackCases, now],
+  );
+  const alerts = useMemo(() => alertsOf(rows), [rows]);
+  const markDone = (r: AnswerView) => {
+    void useAnswers.getState().setHandled(r.ids, !r.handled).then((ok) => {
+      if (!ok) toast(t('patientRetention.answers.doneFailed'), { tone: 'error' });
+    });
+  };
+  const showAlerts = () => document.getElementById('fb-needs-look')?.scrollIntoView({ block: 'start' });
   const candidates = useMemo(() => candidatesOf(rows), [rows]);
-  const worst = useMemo(() => worstVisit(stats.byVisit), [stats.byVisit]);
+  const worst = useMemo(() => worstVisit(detailStats.byVisit), [detailStats.byVisit]);
 
   const specialtyName = (id: string) => {
     const sp = getSpecialty(id);
@@ -357,15 +376,27 @@ export default function FeedbackPage() {
           </Tile>
           <Tile label={t(`${T}summary.alerts`)} testId="fb-alerts">
             {stats.warnings.open > 0 ? (
-              <Link to="/" className="m-0 inline-flex min-h-11 items-center gap-2 text-[16px] font-bold text-warn underline-offset-2 hover:underline" data-testid="fb-alerts-open">
-                <TriangleAlert className="size-5" aria-hidden />
-                {t(`${T}summary.alertsCount`, { count: stats.warnings.open })}
-              </Link>
+              <button type="button" onClick={showAlerts} className="m-0 inline-flex min-h-11 items-center gap-2 text-start text-[16px] font-bold text-warn underline-offset-2 hover:underline" data-testid="fb-alerts-open">
+                <TriangleAlert className="size-5 shrink-0" aria-hidden />
+                <span className="min-w-0">{t(`${T}summary.alertsCount`, { count: stats.warnings.open })}</span>
+              </button>
             ) : (
               <p className="m-0 text-[14px] font-medium text-ink-2">{t(`${T}summary.alertsNone`)}</p>
             )}
           </Tile>
         </div>
+
+        {alerts.length > 0 && (
+          <div id="fb-needs-look" className="scroll-mt-4">
+            <Section title={t('patientRetention.ratings.alerts')} hint={t('patientRetention.ratings.alertsHint')} testId="fb-needs-look" aside={<span className="inline-flex items-center gap-1.5 rounded-full bg-warn-soft px-2.5 py-0.5 text-[12.5px] font-semibold text-warn"><TriangleAlert className="size-3.5" aria-hidden />{t('patientRetention.ratings.alertsCount', { n: alerts.length })}</span>}>
+              <ul className="m-0 list-none divide-y divide-line p-0">
+                {alerts.map((r) => (
+                  <AnswerRow key={r.id} r={r} onDone={markDone} />
+                ))}
+              </ul>
+            </Section>
+          </div>
+        )}
 
         <Section title={t(`${T}trend.title`)} hint={pro ? t(`${T}trend.description`) : `${t(`${T}trend.description`)} ${t(`${T}trend.tip`)}`} testId="fb-trend" aside={<span className="text-[12.5px] text-ink-3">{t(`${T}trend.months`, { n: stats.months.length })}</span>}>
           {stats.months.every((m) => m.average === null) ? (
@@ -388,15 +419,20 @@ export default function FeedbackPage() {
           )}
         </Section>
 
-        {pro ? (
+        {detailsOn ? (
           <>
+            {!pro && (
+              <p className="m-0 rounded-xl bg-surface-2 px-3.5 py-2.5 text-[13px] leading-snug text-ink-2" data-testid="fb-details-note">
+                {t('patientEngine.details.restricted', { count: engine.used })}
+              </p>
+            )}
             <div className="grid gap-4 md:grid-cols-2">
               <Section title={t(`${T}byVisit.title`)} hint={t(`${T}byVisit.hint`)} testId="fb-by-visit">
-                {stats.byVisit.length === 0 ? (
+                {detailStats.byVisit.length === 0 ? (
                   <p className="m-0 rounded-xl bg-surface-2 px-3.5 py-3 text-[13.5px] text-ink-2">{t(`${T}byVisit.none`)}</p>
                 ) : (
                   <>
-                    <BarChart items={asBars(stats.byVisit, visitLabel)} title={t(`${T}byVisit.title`)} lang={lang} max={5} format={stars} color="var(--chart-1)" />
+                    <BarChart items={asBars(detailStats.byVisit, visitLabel)} title={t(`${T}byVisit.title`)} lang={lang} max={5} format={stars} color="var(--chart-1)" />
                     {worst && (
                       <p className="m-0 mt-3 rounded-xl bg-warn-soft px-3 py-2.5 text-[13px] font-medium text-warn" data-testid="fb-worst-visit">
                         {t(`${T}byVisit.worst`, { n: worst.key, avg: worst.average.toFixed(1) })}
@@ -406,18 +442,18 @@ export default function FeedbackPage() {
                 )}
               </Section>
               <Section title={t(`${T}response.title`)} hint={t(`${T}response.hint`)} testId="fb-response">
-                {stats.response.rate === null ? (
+                {detailStats.response.rate === null ? (
                   <p className="m-0 rounded-xl bg-surface-2 px-3.5 py-3 text-[13.5px] text-ink-2">{t(`${T}response.none`)}</p>
                 ) : (
                   <>
                     <p className="m-0 text-[24px] font-bold leading-none tabular-nums text-ink" data-testid="fb-response-rate">
-                      {t(`${T}response.rate`, { rate: `${Math.round(stats.response.rate * 100)}%` })}
+                      {t(`${T}response.rate`, { rate: `${Math.round(detailStats.response.rate * 100)}%` })}
                     </p>
                     <p className="m-0 mt-1 text-[13px] text-ink-3" data-testid="fb-response-line">
-                      {t(`${T}response.line`, { answered: stats.response.answered, asked: stats.response.asked })}
+                      {t(`${T}response.line`, { answered: detailStats.response.answered, asked: detailStats.response.asked })}
                     </p>
-                    <div className="mt-3 h-2.5 rounded-full bg-surface-3" role="img" aria-label={`${Math.round(stats.response.rate * 100)}%`}>
-                      <div className="h-full rounded-full bg-accent" style={{ width: `${Math.round(stats.response.rate * 100)}%` }} />
+                    <div className="mt-3 h-2.5 rounded-full bg-surface-3" role="img" aria-label={`${Math.round(detailStats.response.rate * 100)}%`}>
+                      <div className="h-full rounded-full bg-accent" style={{ width: `${Math.round(detailStats.response.rate * 100)}%` }} />
                     </div>
                   </>
                 )}
@@ -425,26 +461,26 @@ export default function FeedbackPage() {
             </div>
             <div className="grid gap-4 md:grid-cols-2">
               <Section title={t(`${T}bySpecialty.title`)} hint={t(`${T}bySpecialty.hint`)} testId="fb-by-specialty">
-                <BarChart items={asBars(stats.bySpecialty, (g) => specialtyName(g.key))} title={t(`${T}bySpecialty.title`)} lang={lang} max={5} format={stars} color="var(--chart-2)" />
+                <BarChart items={asBars(detailStats.bySpecialty, (g) => specialtyName(g.key))} title={t(`${T}bySpecialty.title`)} lang={lang} max={5} format={stars} color="var(--chart-2)" />
               </Section>
               <Section title={t(`${T}byCaseType.title`)} hint={t(`${T}byCaseType.hint`)} testId="fb-by-casetype">
-                <BarChart items={asBars(stats.byCaseType.slice(0, 8), (g) => g.key.slice(g.key.indexOf('|') + 1))} title={t(`${T}byCaseType.title`)} lang={lang} max={5} format={stars} color="var(--chart-2)" />
+                <BarChart items={asBars(detailStats.byCaseType.slice(0, 8), (g) => g.key.slice(g.key.indexOf('|') + 1))} title={t(`${T}byCaseType.title`)} lang={lang} max={5} format={stars} color="var(--chart-2)" />
               </Section>
             </div>
             <div className="grid gap-4 md:grid-cols-2">
-              <Section title={t(`${T}warnings.title`)} hint={t(`${T}warnings.hint`)} testId="fb-warnings" aside={stats.warnings.open > 0 ? <Link to="/" className="inline-flex min-h-11 items-center text-[13px] font-semibold text-accent-text underline-offset-2 hover:underline">{t(`${T}warnings.seeOpen`)}</Link> : undefined}>
-                {stats.warnings.total === 0 ? (
+              <Section title={t(`${T}warnings.title`)} hint={t(`${T}warnings.hint`)} testId="fb-warnings" aside={detailStats.warnings.open > 0 ? <button type="button" onClick={showAlerts} className="inline-flex min-h-11 items-center text-[13px] font-semibold text-accent-text underline-offset-2 hover:underline">{t(`${T}warnings.seeOpen`)}</button> : undefined}>
+                {detailStats.warnings.total === 0 ? (
                   <p className="m-0 rounded-xl bg-surface-2 px-3.5 py-3 text-[13.5px] text-ink-2">{t(`${T}warnings.none`)}</p>
                 ) : (
                   <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[14px] text-ink-2">
                     <li className="flex items-center gap-2 font-bold text-ink" data-testid="fb-warnings-total">
                       <BellRing className="size-4 text-warn" aria-hidden />
-                      {t(`${T}warnings.total`, { count: stats.warnings.total })}
+                      {t(`${T}warnings.total`, { count: detailStats.warnings.total })}
                     </li>
-                    <li data-testid="fb-warnings-open">{t(`${T}warnings.open`, { count: stats.warnings.open })}</li>
-                    <li data-testid="fb-warnings-handled">{t(`${T}warnings.handled`, { count: stats.warnings.handled })}</li>
-                    {stats.warnings.medianHours !== null && <li data-testid="fb-warnings-median">{t(`${T}warnings.median`, { time: hours(stats.warnings.medianHours, t) })}</li>}
-                    {stats.warnings.handled > 0 && <li data-testid="fb-warnings-day">{t(`${T}warnings.withinDay`, { count: stats.warnings.withinDay })}</li>}
+                    <li data-testid="fb-warnings-open">{t(`${T}warnings.open`, { count: detailStats.warnings.open })}</li>
+                    <li data-testid="fb-warnings-handled">{t(`${T}warnings.handled`, { count: detailStats.warnings.handled })}</li>
+                    {detailStats.warnings.medianHours !== null && <li data-testid="fb-warnings-median">{t(`${T}warnings.median`, { time: hours(detailStats.warnings.medianHours, t) })}</li>}
+                    {detailStats.warnings.handled > 0 && <li data-testid="fb-warnings-day">{t(`${T}warnings.withinDay`, { count: detailStats.warnings.withinDay })}</li>}
                   </ul>
                 )}
               </Section>
@@ -452,8 +488,9 @@ export default function FeedbackPage() {
             </div>
           </>
         ) : (
-          <LockedPreview />
+          <LockedPreview startFree={engine.left > 0 ? engine.free : null} />
         )}
+        {detailsOn && !pro && <EngineLockCard testId="fb-lock" />}
 
         <Notes ratings={stats.ratings} candidates={candidates} cases={cases ?? []} setPick={setPick} pending={pending} />
 
@@ -469,6 +506,8 @@ export default function FeedbackPage() {
   return (
     <div className="px-4 py-5 sm:px-6" data-testid="feedback-page">
       <PageHeader title={t(`${T}title`)} subtitle={t(`${T}subtitle`)} actions={headerActions} />
+      <FeedbackChips className="mt-4" />
+      {(cases ?? []).length > 0 && <BadgeProgress className="mt-3 max-w-xl" />}
       {body}
       <PickDialog
         open={pick !== null}

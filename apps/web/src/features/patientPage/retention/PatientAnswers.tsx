@@ -29,9 +29,9 @@ export function visitDateLabel(ref: string | undefined, lang: string): string | 
 function Chip({ tone, icon, children }: { tone: 'danger' | 'warn' | 'ok' | 'accent'; icon: ReactNode; children: ReactNode }) {
   const tones = { danger: 'bg-danger text-on-danger', warn: 'bg-warn-soft text-warn', ok: 'bg-ok-soft text-ok', accent: 'bg-accent-soft text-accent-text' };
   return (
-    <span className={cx('inline-flex max-w-full items-start gap-1.5 rounded-full px-2.5 py-1 text-[13px] font-semibold leading-snug [&>svg]:mt-0.5 [&>svg]:size-3.5 [&>svg]:shrink-0', tones[tone])}>
+    <span className={cx('inline-flex min-w-0 max-w-full items-start gap-1.5 rounded-2xl px-2.5 py-1 text-[13px] font-semibold leading-snug [&>svg]:mt-0.5 [&>svg]:size-3.5 [&>svg]:shrink-0', tones[tone])}>
       {icon}
-      <span className="min-w-0">{children}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
     </span>
   );
 }
@@ -79,7 +79,7 @@ export function replyText(r: AnswerView, t: (k: string, o?: Record<string, unkno
 }
 
 const actionBase =
-  'inline-flex h-10 shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-4 text-sm font-semibold transition-[background-color,border-color,filter] duration-150 pointer-coarse:h-11';
+  'inline-flex h-10 max-w-full select-none items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-4 text-sm font-semibold transition-[background-color,border-color,filter] duration-150 pointer-coarse:h-11';
 
 /** One answer with its one-tap reply. `compact` (inside a case) leaves out the specialty and the link back to the case. */
 export function AnswerRow({ r, onDone, compact = false }: { r: AnswerView; onDone: (r: AnswerView) => void; compact?: boolean }) {
@@ -97,44 +97,47 @@ export function AnswerRow({ r, onDone, compact = false }: { r: AnswerView; onDon
   const label = attention ? t(`${T}callOn`) : r.group === 'rating' && (r.rating ?? 0) >= 4 ? t(`${T}thank`) : t(`${T}reply`);
   const time = ago(r.createdAt);
   return (
-    <li data-testid="answer-row" data-group={r.group} data-handled={r.handled || undefined} className={cx('flex flex-col gap-3 rounded-xl px-3 py-3.5 sm:flex-row sm:items-center sm:gap-4', urgent && !r.handled && 'bg-danger-soft/60', r.low && !urgent && !r.handled && 'bg-warn-soft/60', r.handled && 'opacity-65')}>
-      <div className="flex min-w-0 flex-1 items-start gap-3">
-        <span aria-hidden className={cx('grid size-11 shrink-0 place-items-center rounded-full text-[14px] font-bold', urgent ? 'bg-surface text-danger' : 'bg-accent-soft text-accent-text')}>
-          {initials}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-baseline gap-x-2 text-[15px] font-bold text-ink">
-            <span>{r.patient || t('editor.untitled')}</span>
-            {!compact && <span className="text-[13px] font-normal text-ink-3">{specialty}</span>}
-          </p>
-          <p className="mt-0.5 text-[13.5px] leading-snug text-ink-2">{questionLine(r, t, lang)}</p>
-          <div className="mt-1.5">
-            <AnswerChip r={r} />
+    // The row answers to the width of the box it sits in (a container query), never to the screen: a 440 px dialog on a desktop must lay out like a phone, a wide Cases card like a row.
+    <li data-testid="answer-row" data-group={r.group} data-handled={r.handled || undefined} className={cx('@container rounded-xl px-3 py-3.5', urgent && !r.handled && 'bg-danger-soft/60', r.low && !urgent && !r.handled && 'bg-warn-soft/60', r.handled && 'opacity-65')}>
+      <div className="flex flex-col gap-3 @3xl:flex-row @3xl:items-center @3xl:gap-4">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <span aria-hidden className={cx('grid size-11 shrink-0 place-items-center rounded-full text-[14px] font-bold', urgent ? 'bg-surface text-danger' : 'bg-accent-soft text-accent-text')}>
+            {initials}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-[15px] font-bold text-ink [overflow-wrap:anywhere]">
+              <span className="min-w-0">{r.patient || t('editor.untitled')}</span>
+              {!compact && <span className="min-w-0 text-[13px] font-normal text-ink-3">{specialty}</span>}
+            </p>
+            <p className="mt-0.5 text-[13.5px] leading-snug text-ink-2">{questionLine(r, t, lang)}</p>
+            <div className="mt-1.5 flex min-w-0">
+              <AnswerChip r={r} />
+            </div>
+            <p className="mt-1.5 text-[12.5px] text-ink-3 @3xl:hidden">{time}</p>
           </div>
-          <p className="mt-1.5 text-[12.5px] text-ink-3 sm:hidden">{time}</p>
         </div>
-      </div>
-      <p className="hidden shrink-0 whitespace-nowrap text-[12.5px] text-ink-3 sm:block">{time}</p>
-      <div className="flex flex-col gap-2 sm:shrink-0 sm:flex-row sm:items-center">
-        {wa ? (
-          <a href={wa} target="_blank" rel="noopener noreferrer" className={cx(actionBase, 'bg-ok text-surface hover:brightness-110')}>
-            <MessageCircle className="size-4" aria-hidden />
-            {label}
-          </a>
-        ) : (
-          <Link to={`/cases/${r.caseId}`} className="inline-flex min-h-11 items-center text-[12.5px] font-medium leading-snug text-accent-text underline-offset-2 hover:underline">
-            {t(`${T}noPhone`)}
-          </Link>
-        )}
-        {!compact && (
-          <Link to={`/cases/${r.caseId}`} className={cx(actionBase, 'border border-line bg-surface text-ink hover:border-line-strong hover:bg-surface-2')}>
-            <ArrowUpRight className="size-4 rtl:-scale-x-100" aria-hidden />
-            {t(`${T}openCase`)}
-          </Link>
-        )}
-        <Button size="sm" variant="ghost" icon={r.handled ? <Undo2 className="size-4" /> : <Check className="size-4" />} onClick={() => onDone(r)} className="sm:self-center">
-          {r.handled ? t(`${T}undo`) : t(`${T}done`)}
-        </Button>
+        <p className="hidden shrink-0 whitespace-nowrap text-[12.5px] text-ink-3 @3xl:block">{time}</p>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 @3xl:shrink-0 @3xl:flex-nowrap">
+          {wa ? (
+            <a href={wa} target="_blank" rel="noopener noreferrer" className={cx(actionBase, 'whitespace-nowrap bg-ok text-surface hover:brightness-110')}>
+              <MessageCircle className="size-4 shrink-0" aria-hidden />
+              {label}
+            </a>
+          ) : (
+            <Link to={`/cases/${r.caseId}`} className="inline-flex min-h-11 min-w-0 items-center text-[12.5px] font-medium leading-snug text-accent-text underline-offset-2 hover:underline">
+              {t(`${T}noPhone`)}
+            </Link>
+          )}
+          {!compact && (
+            <Link to={`/cases/${r.caseId}`} className={cx(actionBase, 'whitespace-nowrap border border-line bg-surface text-ink hover:border-line-strong hover:bg-surface-2')}>
+              <ArrowUpRight className="size-4 shrink-0 rtl:-scale-x-100" aria-hidden />
+              {t(`${T}openCase`)}
+            </Link>
+          )}
+          <Button size="sm" variant="ghost" icon={r.handled ? <Undo2 className="size-4" /> : <Check className="size-4" />} onClick={() => onDone(r)}>
+            {r.handled ? t(`${T}undo`) : t(`${T}done`)}
+          </Button>
+        </div>
       </div>
     </li>
   );

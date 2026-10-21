@@ -15,7 +15,7 @@ import {
   patientPageEndsAt,
 } from './patientPage.js';
 import { TEAM_BOX_CHARS } from './teamCase.js';
-import { DEFAULT_PATIENT_PAGES_MAX, DEFAULT_PATIENT_PAGE_FREE, rulesSettingsPutSchema, rulesSettingsSchema } from './settings.js';
+import { DEFAULT_PATIENT_ENGINE_FREE, DEFAULT_PATIENT_PAGES_MAX, DEFAULT_PATIENT_PAGE_FREE, rulesSettingsPutSchema, rulesSettingsSchema } from './settings.js';
 
 const DAY = 86_400_000;
 
@@ -46,7 +46,7 @@ describe('patientPageEndsAt', () => {
 });
 
 describe('the owner setting rules.patientPagesMax', () => {
-  const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPageFree: 2, teamCaseFree: 2, videoFree: 1, shareLinksTrial: 2, shareLinksWallet: 3 } as const;
+  const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPageFree: 2, patientEngineFree: 3, teamCaseFree: 2, videoFree: 1, shareLinksTrial: 2, shareLinksWallet: 3 } as const;
 
   it('defaults to 50 and accepts whole numbers from 1 to 500 only', () => {
     expect(DEFAULT_PATIENT_PAGES_MAX).toBe(50);
@@ -69,7 +69,7 @@ describe('the owner setting rules.patientPagesMax', () => {
 });
 
 describe('the owner setting rules.patientPageFree', () => {
-  const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50, teamCaseFree: 2, videoFree: 1, shareLinksTrial: 2, shareLinksWallet: 3 } as const;
+  const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50, patientEngineFree: 3, teamCaseFree: 2, videoFree: 1, shareLinksTrial: 2, shareLinksWallet: 3 } as const;
 
   it('defaults to 2 and accepts whole numbers from 0 to 20 only', () => {
     expect(DEFAULT_PATIENT_PAGE_FREE).toBe(2);
@@ -101,5 +101,26 @@ describe('one patient, one link: the headers and the locked key', () => {
     expect(PATIENT_PAGE_KEY_BOX_RE.test('A'.repeat(TEAM_BOX_CHARS - 1))).toBe(false);
     expect(PATIENT_PAGE_KEY_BOX_RE.test('A'.repeat(TEAM_BOX_CHARS + 1))).toBe(false);
     expect(PATIENT_PAGE_KEY_BOX_RE.test('+'.repeat(TEAM_BOX_CHARS))).toBe(false);
+  });
+});
+
+describe('the owner setting rules.patientEngineFree', () => {
+  const base = { countRule: 'export', offlineGraceDays: 14, pulseEveryMs: 20_000, patientPagesMax: 50, patientPageFree: 2, teamCaseFree: 2, videoFree: 1, shareLinksTrial: 2, shareLinksWallet: 3 } as const;
+
+  it('defaults to 3 and accepts whole numbers from 0 to 20 only', () => {
+    expect(DEFAULT_PATIENT_ENGINE_FREE).toBe(3);
+    for (const ok of [0, 3, 20]) expect(rulesSettingsSchema.safeParse({ ...base, patientEngineFree: ok }).success).toBe(true);
+    for (const bad of [-1, 21, 2.5, '3', null, Number.NaN]) {
+      const parsed = rulesSettingsSchema.safeParse({ ...base, patientEngineFree: bad });
+      expect(parsed.success, String(bad)).toBe(false);
+      if (!parsed.success) expect(parsed.error.issues[0]!.message).toBe('patient_engine_free_invalid');
+    }
+  });
+
+  it('the strict schema requires it, the tolerant PUT schema lets an older console tab leave it out', () => {
+    expect(rulesSettingsSchema.safeParse(base).success).toBe(false);
+    expect(rulesSettingsPutSchema.safeParse({ countRule: 'export', offlineGraceDays: 14 }).success).toBe(true);
+    expect(rulesSettingsPutSchema.safeParse({ ...base, patientEngineFree: 0 }).success).toBe(true);
+    expect(rulesSettingsPutSchema.safeParse({ ...base, patientEngineFree: 21 }).success).toBe(false);
   });
 });

@@ -107,6 +107,7 @@ export const FIELD_ERROR_CODES = [
   'pulse_invalid',
   'patient_pages_max_invalid',
   'patient_page_free_invalid',
+  'patient_engine_free_invalid',
   'team_case_free_invalid',
   'video_free_invalid',
   'share_links_invalid',

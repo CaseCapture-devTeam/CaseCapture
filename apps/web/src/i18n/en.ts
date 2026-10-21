@@ -31,6 +31,7 @@ import { feedbackI18n } from '@/features/feedback/i18n';
 import { caseVideoI18n } from '@/features/caseVideo/i18n';
 import { patientPageI18n } from '@/features/patientPage/i18n';
 import { patientRetentionI18n } from '@/features/patientPage/retention/i18nDentist';
+import { patientEngineI18n } from '@/features/patientPage/retention/i18nEngine';
 import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
 import { pushI18n } from '@/features/push/i18n';
@@ -40,7 +41,7 @@ import { sampleI18n } from '@/features/sample/i18n';
 
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
-  nav: { menu: 'Menu', main: 'Main navigation', home: 'Home', cases: 'Cases', newCase: 'New case', settings: 'Settings', plans: 'Plans', howItWorks: 'How it works', portfolio: 'Public portfolio', myTemplates: 'My templates', account: 'Account & settings', mode: 'Mode: {{mode}}', language: 'Language: {{lang}}', collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
+  nav: { menu: 'Menu', main: 'Main navigation', home: 'Home', cases: 'Cases', feedback: 'Patient feedback', newCase: 'New case', settings: 'Settings', plans: 'Plans', howItWorks: 'How it works', portfolio: 'Public portfolio', myTemplates: 'My templates', account: 'Account & settings', mode: 'Mode: {{mode}}', language: 'Language: {{lang}}', collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
   install: {
     title: 'Install the app', hint: 'Opens faster and works offline.', cta: 'Install', done: 'CaseCapture is installed',
     why: 'Add CaseCapture to this device and open it like any other app.',
@@ -613,6 +614,7 @@ const en = {
   caseVideo: caseVideoI18n.en,
   patientPage: patientPageI18n.en,
   patientRetention: patientRetentionI18n.en,
+  patientEngine: patientEngineI18n.en,
   team: teamI18n.en,
   teamTour: teamTourI18n.en,
   push: pushI18n.en,

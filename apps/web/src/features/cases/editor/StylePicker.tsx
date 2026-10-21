@@ -93,7 +93,7 @@ export function StylePicker({
   return (
     <Card className="p-4 sm:p-5" data-testid="style-picker">
       <SectionTitle title={t('exportStyle.title')} subtitle={t('exportStyle.hint')} />
-      <div ref={ref} className="grid grid-cols-2 gap-2.5">
+      <div ref={ref} className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2.5">
         {cards.map((id) => {
           const locked = id !== CUSTOM_STYLE && !access.allows('style', id);
           const selected = current === id;

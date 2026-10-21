@@ -87,7 +87,7 @@ export function DataTable<T>({
   if (wide) {
     return (
       <Card className={cx('overflow-hidden', className)}>
-        <div className="scroll-thin overflow-x-auto">
+        <div className="scroll-thin relative overflow-x-auto">
           <table className="w-full min-w-[720px] border-collapse text-[13.5px]" aria-busy={loading || undefined}>
             <caption className="sr-only">{caption}</caption>
             <thead className="border-b border-line bg-surface-2/70">

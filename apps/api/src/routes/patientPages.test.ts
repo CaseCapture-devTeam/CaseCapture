@@ -592,7 +592,7 @@ describe('GET /v1/public/patient-page/:id', () => {
 
 describe('what the server can learn from a patient page', () => {
   const MARKER = 'PATIENT-AHMED-SPECIALTY-ORTHO LANG-AR <html><body>case text</body></html>';
-  const COLUMNS = ['aftercare_from', 'aftercare_n', 'case_ref', 'created_at', 'id', 'key_box', 'last_opened_at', 'notified_at', 'open_count', 'revoked_at', 'size', 'storage_key', 'updated_at', 'user_id'];
+  const COLUMNS = ['aftercare_from', 'aftercare_n', 'case_ref', 'created_at', 'engine_at', 'id', 'key_box', 'last_opened_at', 'notified_at', 'open_count', 'revoked_at', 'size', 'storage_key', 'updated_at', 'user_id'];
 
   it('keeps nothing about the patient: no answer and no stored row carries text, names, a language or a specialty, and the bytes are stored exactly as sent', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });

@@ -90,6 +90,7 @@ beforeEach(async () => {
         lookups.push(req);
         return caseAnswer(req);
       }
+      if (/\/patient-pages\/(engine\/status|[^/]+\/engine)$/.test(req.url)) return json({ ok: true, pro: false, free: 3, pageIds: [] });
       sent.push(req);
       return answer(req);
     }),

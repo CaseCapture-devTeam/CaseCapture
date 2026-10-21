@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { APIRequestContext, Locator, Page } from '@playwright/test';
-import { test, expect, createAccount, login, newDevice, watchErrors, fakeIp, expectNoSidewaysScroll, type TestUser } from './support/app';
+import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test';
+import { test, expect, createAccount, login, newDevice, ownerApi, watchErrors, fakeIp, expectNoSidewaysScroll, type TestUser } from './support/app';
 import { buildFullCase, chooseSuggestedTreatment, goStep, recordFinding, settleFirstRun } from './support/flows';
 import { localSql, seedExports } from './support/db';
 import { NO_BLOBS } from './support/skips';
@@ -232,21 +232,19 @@ test('J19 Pro dentist: patient feedback page, bell row, rating badge and approve
   for (const word of [...Object.values(NAMES), PUBLIC_WORDS, PRIVATE_WORDS, LOW_WORDS, 'Dina', 'stars', 'rating']) expect(notices, word).not.toContain(word);
   expect(notices).toContain('patient_low');
   await page.goto('/');
-  const homeCard = page.getByTestId('patient-ratings');
-  await expect(homeCard).toBeVisible({ timeout: 60_000 });
-  await expect(homeCard.getByTestId('ratings-alerts')).toBeVisible({ timeout: 60_000 });
-  await expect(homeCard.getByTestId('ratings-alert-count')).toContainText('2 to look at');
+  const homeRow = page.getByTestId('patient-feedback-row');
+  await expect(homeRow).toBeVisible({ timeout: 60_000 });
+  await expect(homeRow.getByTestId('feedback-row-alert')).toContainText('2 need a look', { timeout: 60_000 });
   await page.getByRole('button', { name: /Notifications/ }).filter({ visible: true }).first().click();
   const bellRow = page.getByRole('menuitem', { name: /A patient needs your attention/ });
   await expect(bellRow).toBeVisible();
   // the row says nothing about who or what
   expect(await bellRow.innerText()).not.toMatch(/Aliyah|Dina|star|rating|waited/i);
   await bellRow.click();
-  await expect(page).toHaveURL(/\/$/);
+  // the bell opens Patient feedback, where "Needs a look" lists the patients
+  await expect(page).toHaveURL(/\/feedback$/);
 
   // ---------------------------------------------------------------- the Patient feedback page (Pro)
-  await homeCard.getByTestId('ratings-see-all').click();
-  await expect(page).toHaveURL(/\/feedback$/);
   const fb = page.getByTestId('feedback-page');
   await expect(fb.getByTestId('fb-average-value')).toHaveText('3.8 of 5', { timeout: 60_000 });
   await expect(fb.getByTestId('fb-average')).toContainText('from 6 ratings');
@@ -294,9 +292,9 @@ test('J19 Pro dentist: patient feedback page, bell row, rating badge and approve
   await expect(publicNote.getByTestId('fb-note-reason')).toContainText('Switch on “Show my patient rating”');
   await fb.screenshot({ path: 'beta-shots/j19-feedback-pro.png' });
 
-  // how fast the warnings were handled: the dentist marks the 2-star low note Done on Home
-  await page.goto('/');
-  const alerts = page.getByTestId('ratings-alerts');
+  // how fast the warnings were handled: the dentist marks the 2-star low note Done in "Needs a look"
+  await page.goto('/feedback');
+  const alerts = page.getByTestId('fb-needs-look');
   await expect(alerts).toBeVisible({ timeout: 60_000 });
   await alerts.getByTestId('answer-row').filter({ hasText: LOW_WORDS }).getByRole('button', { name: 'Done' }).click();
   await expect(alerts.getByTestId('answer-row')).toHaveCount(1, { timeout: 30_000 });
@@ -408,9 +406,21 @@ test('J19 Pro dentist: patient feedback page, bell row, rating badge and approve
   await stranger.context.close();
 });
 
-test('J19 Basic dentist: the basics are free, the details are locked with Upgrade, the words still work', async ({ page, request, browser, browserName }) => {
+test('J19 Basic dentist with no free case (the owner sets 0): the basics are free, the details are locked with Upgrade, the words still work', async ({ page, request, browser, browserName }) => {
   test.skip(browserName === 'webkit', NO_BLOBS);
   test.setTimeout(600_000);
+  // the patient engine is free for a few cases (3 by default, see J20); with 0 the details are Pro only, which is what this journey looks at
+  const owner = await ownerApi(request);
+  const rules = ((await owner.get('/admin/settings')) as { rules: Record<string, number | string> }).rules;
+  await owner.put('/admin/settings/rules', { ...rules, patientEngineFree: 0 });
+  try {
+    await basicWithNoFreeCase({ page, request, browser });
+  } finally {
+    await owner.put('/admin/settings/rules', { ...rules, patientEngineFree: 3 });
+  }
+});
+
+async function basicWithNoFreeCase({ page, request, browser }: { page: Page; request: APIRequestContext; browser: Browser }) {
   const user = await createAccount(request);
   const watch = watchErrors(page, [/TensorFlow Lite XNNPACK/]);
   await login(page, user);
@@ -430,7 +440,7 @@ test('J19 Basic dentist: the basics are free, the details are locked with Upgrad
   await expect(fb.getByTestId('fb-notes')).toContainText('Very kind doctor');
   // the details are a locked preview with Upgrade, never an empty hole
   await expect(fb.getByTestId('fb-locked')).toBeVisible();
-  await expect(fb.getByTestId('fb-upgrade')).toBeVisible();
+  await expect(fb.getByTestId('fb-lock-upgrade')).toBeVisible();
   for (const id of ['fb-by-visit', 'fb-by-specialty', 'fb-by-casetype', 'fb-response', 'fb-warnings', 'fb-reviews']) await expect(fb.getByTestId(id), id).toHaveCount(0);
   await fb.screenshot({ path: 'beta-shots/j19-feedback-basic.png' });
   // the allowed words have a way to the portfolio for every plan (this dentist has none yet: it says so)
@@ -445,4 +455,4 @@ test('J19 Basic dentist: the basics are free, the details are locked with Upgrad
   expect(JSON.stringify(rows)).not.toMatch(/Very kind|Omar|Basicpatient/);
   watch.expectClean();
   await phone.context.close();
-});
+}
