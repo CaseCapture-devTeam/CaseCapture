@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, ISSUE_FORM_FACTORS, ISSUE_KINDS, ISSUE_REQUEST_KINDS, ISSUE_STATUSES, LEDGER_KINDS, PATIENT_ANSWER_BOX_MAX, PAYMENT_KINDS, ROLES, SHARE_CTAS, SORTER_KINDS, SORTER_SOURCES, SYNC_EVENT_TYPES, TEAM_ENTRY_KINDS, TEAM_MEMBER_ROLES, TEAM_SUGGESTION_STATUSES } from '@casecapture/shared';
+import { BASE_ROLES, CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, ISSUE_FORM_FACTORS, ISSUE_KINDS, ISSUE_REQUEST_KINDS, ISSUE_STATUSES, LEDGER_KINDS, PATIENT_ANSWER_BOX_MAX, PAYMENT_KINDS, ROLES, SHARE_CTAS, SORTER_KINDS, SORTER_SOURCES, SYNC_EVENT_TYPES, TEAM_ENTRY_KINDS, TEAM_MEMBER_ROLES, TEAM_SUGGESTION_STATUSES } from '@casecapture/shared';
 
 /**
  * SQLite schema (runs on D1 in the cloud, and on a plain SQLite file on a VPS or a developer's PC).
@@ -85,7 +85,7 @@ export const users = sqliteTable(
     index('users_signup_share_owner_idx').on(table.signupShareOwner),
     uniqueIndex('users_email_lower_unique').on(sql`lower(${table.email})`),
     uniqueIndex('users_phone_unique').on(table.phone),
-    check('users_role_check', sql`${table.role} IN (${sqlList(ROLES)})`),
+    check('users_role_check', sql`${table.role} IN (${sqlList(BASE_ROLES)})`),
     check('users_status_check', sql`${table.status} IN ('active', 'suspended')`),
     check('users_governorate_check', sql`${table.governorate} IS NULL OR ${table.governorate} IN (${sqlList(GOVERNORATES)})`),
     check('users_clinic_type_check', sql`${table.clinicType} IS NULL OR ${table.clinicType} IN (${sqlList(CLINIC_TYPES)})`),
@@ -698,6 +698,23 @@ export const rolePermissions = sqliteTable(
     updatedAt: nowColumn('updated_at'),
   },
   (table) => [check('role_permissions_role_check', sql`${table.role} IN (${sqlList(STAFF_ROLE_LIST)})`)],
+);
+
+/**
+ * A staff role that the `users.role` CHECK cannot hold (today only `developer`). The account itself is stored as a `viewer` (the least a staff account can be);
+ * this row says which staff role it really is, and it wins everywhere (services/staffRoles.ts). It goes with the account (cascade). Widening the `users` CHECK
+ * instead would mean rebuilding the `users` table, which every other table points at: dropping it would take their rows with it.
+ */
+export const staffRoleMarks = sqliteTable(
+  'staff_role_marks',
+  {
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+    createdAt: nowColumn('created_at'),
+  },
+  (table) => [check('staff_role_marks_role_check', sql`${table.role} IN ('developer')`)],
 );
 
 /** Authenticator-app secret of a staff member (AES-256-GCM encrypted). `enabledAt` null = set up but not confirmed yet. */

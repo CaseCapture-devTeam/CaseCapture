@@ -6,6 +6,9 @@ import {
   OWNER_ONLY_PERMISSIONS,
   PERMISSIONS,
   ROLES,
+  BASE_ROLES,
+  MARKED_ROLES,
+  baseRoleOf,
   STAFF_ROLES,
   acceptInviteSchema,
   bonusSchema,
@@ -29,14 +32,22 @@ import {
 } from './index.js';
 
 describe('roles', () => {
-  it('has the seven staff roles plus user, and treats every non-user as staff', () => {
-    expect(STAFF_ROLES).toEqual(['owner', 'manager', 'payments', 'support', 'content', 'marketing', 'viewer']);
+  it('has the eight staff roles plus user, and treats every non-user as staff', () => {
+    expect(STAFF_ROLES).toEqual(['owner', 'manager', 'payments', 'support', 'content', 'marketing', 'developer', 'viewer']);
     expect(ROLES).toEqual(['user', ...STAFF_ROLES]);
     expect(isStaff('user')).toBe(false);
     for (const r of STAFF_ROLES) expect(isStaff(r)).toBe(true);
     expect(isStaffRole('admin')).toBe(false);
     expect(isStaffRole('user')).toBe(false);
     expect(isStaffRole('viewer')).toBe(true);
+    expect(isStaffRole('developer')).toBe(true);
+  });
+
+  it('a developer is stored as a viewer account (the users role CHECK cannot hold it); every other role is stored as itself', () => {
+    expect(BASE_ROLES).toEqual(['user', 'owner', 'manager', 'payments', 'support', 'content', 'marketing', 'viewer']);
+    expect(baseRoleOf('developer')).toBe('viewer');
+    for (const r of BASE_ROLES) expect(baseRoleOf(r)).toBe(r);
+    expect([...MARKED_ROLES]).toEqual(['developer']);
   });
 });
 
@@ -47,30 +58,34 @@ describe('default permissions', () => {
     expect([...p.owner]).toEqual([...PERMISSIONS]);
   });
 
-  it('manager has everything except team management and account deletion', () => {
-    expect(PERMISSIONS.filter((x) => !p.manager.includes(x))).toEqual(['users.delete', 'team.manage']);
+  it('manager has everything except team management, account deletion and the hosting figures', () => {
+    expect(PERMISSIONS.filter((x) => !p.manager.includes(x))).toEqual(['users.delete', 'team.manage', 'usage.view']);
     expect([...OWNER_ONLY_PERMISSIONS]).toEqual(['team.manage', 'users.delete']);
   });
 
   it('payments: requests, subscriptions view, users view, may give plans', () => {
-    expect([...p.payments].sort()).toEqual(['overview.view', 'requests.decide', 'requests.view', 'subscriptions.view', 'users.grant_plan', 'users.view']);
+    expect([...p.payments].sort()).toEqual(['overview.view', 'requests.decide', 'requests.view', 'subscriptions.view', 'users.billing', 'users.contact', 'users.grant_plan', 'users.view']);
   });
 
   it('support can edit users but cannot give plans', () => {
-    expect([...p.support].sort()).toEqual(['overview.view', 'requests.view', 'support.reply', 'users.edit', 'users.view']);
+    expect([...p.support].sort()).toEqual(['overview.view', 'requests.view', 'support.reply', 'users.billing', 'users.contact', 'users.edit', 'users.view']);
     expect(p.support).not.toContain('users.grant_plan');
   });
 
-  it('content, marketing and viewer', () => {
+  it('content, marketing, developer and viewer', () => {
     expect([...p.content].sort()).toEqual(['content.edit', 'overview.view']);
-    expect([...p.marketing].sort()).toEqual(['insights.view', 'messaging.send', 'overview.view', 'users.view']);
-    expect([...p.viewer].sort()).toEqual(['audit.view', 'insights.view', 'overview.view', 'requests.view', 'settings.view', 'subscriptions.view', 'users.view']);
-    expect(p.viewer.every((x) => x.endsWith('.view'))).toBe(true);
+    expect([...p.marketing].sort()).toEqual(['insights.view', 'messaging.send', 'overview.view', 'users.billing', 'users.contact', 'users.view']);
+    expect([...p.viewer].sort()).toEqual(['audit.view', 'insights.view', 'overview.view', 'requests.view', 'settings.features', 'settings.view', 'subscriptions.view', 'users.billing', 'users.contact', 'users.view']);
+    // the viewer changes nothing: every permission it holds is a looking one
+    expect(p.viewer.filter((x) => !x.endsWith('.view') && !['users.contact', 'users.billing', 'settings.features'].includes(x))).toEqual([]);
+    expect([...p.developer].sort()).toEqual(['audit.view', 'issues.manage', 'issues.view', 'settings.features', 'support.reply', 'usage.view', 'users.view']);
   });
 
   it('every listed permission is a real one, and nobody but the owner gets the owner-only ones', () => {
     for (const role of STAFF_ROLES) for (const x of p[role]) expect(isPermission(x)).toBe(true);
     for (const role of STAFF_ROLES.filter((r) => r !== 'owner')) for (const x of OWNER_ONLY_PERMISSIONS) expect(p[role]).not.toContain(x);
+    // the developer holds nothing that touches money, accounts, plans, messaging, the team or phone numbers
+    for (const x of ['users.contact', 'users.billing', 'users.edit', 'users.grant_plan', 'users.delete', 'requests.view', 'requests.decide', 'subscriptions.view', 'subscriptions.edit', 'plans.edit', 'settings.view', 'settings.edit', 'messaging.send', 'insights.view', 'content.edit', 'overview.view'] as const) expect(p.developer).not.toContain(x);
     expect(hasPermission(['a', 'b'], 'overview.view')).toBe(false);
     expect(hasPermission(['overview.view'], 'overview.view')).toBe(true);
   });

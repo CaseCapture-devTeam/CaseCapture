@@ -13,10 +13,22 @@ import type { AdminReferralInfo, AdminReferralKpi } from './referral.js';
 
 // ---------------------------------------------------------------- roles
 
-export const STAFF_ROLES = ['owner', 'manager', 'payments', 'support', 'content', 'marketing', 'viewer'] as const;
+export const STAFF_ROLES = ['owner', 'manager', 'payments', 'support', 'content', 'marketing', 'developer', 'viewer'] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 export const ROLES = ['user', ...STAFF_ROLES] as const;
 export type Role = (typeof ROLES)[number];
+
+/**
+ * Roles the `users.role` column (and its CHECK) can hold. `developer` is NOT one of them: a developer is stored as a `viewer` account with a mark in
+ * `staff_role_marks` (rebuilding the `users` table to widen its CHECK would have to drop the table every other table points at). The mark wins: see
+ * `services/staffRoles.ts`. Everything that needs the real role reads it through that service, never from `users.role` alone.
+ */
+export const BASE_ROLES = ROLES.filter((r) => r !== 'developer');
+/** Staff roles that are kept as a mark on top of a `viewer` account. */
+export const MARKED_ROLES = ['developer'] as const;
+export type MarkedRole = (typeof MARKED_ROLES)[number];
+/** The role stored in `users.role` for a staff role (a marked role sits on a viewer account). */
+export const baseRoleOf = (role: StaffRole | 'user'): Exclude<Role, MarkedRole> => (role === 'developer' ? 'viewer' : role);
 
 /** Anyone who is not a plain dentist account is staff. */
 export function isStaffRole(role: string): role is StaffRole {
@@ -46,23 +58,41 @@ export const PERMISSIONS = [
   'insights.view',
   'messaging.send',
   'support.reply',
+  // Added with the Developer role. Everybody who could see dentists before keeps both of these (see DEFAULT_ROLE_PERMISSIONS and migration 0054).
+  'users.contact',
+  'users.billing',
+  'usage.view',
+  'issues.view',
+  'issues.manage',
+  'settings.features',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 /** Permissions that only the owner role can ever hold (the roles editor refuses to give them to anyone else). */
 export const OWNER_ONLY_PERMISSIONS: readonly Permission[] = ['team.manage', 'users.delete'];
 
+/** The manager has everything except the owner-only ones and the hosting figures (Usage & hosting stays with the owner and the developer). */
+const MANAGER_EXCLUDED: readonly Permission[] = [...OWNER_ONLY_PERMISSIONS, 'usage.view'];
+
 const viewPermissions = PERMISSIONS.filter((p) => p.endsWith('.view'));
 
 /** What each role may do out of the box. The owner can override every role except `owner` (which always has everything). */
 export const DEFAULT_ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
   owner: PERMISSIONS,
-  manager: PERMISSIONS.filter((p) => !OWNER_ONLY_PERMISSIONS.includes(p)),
-  payments: ['overview.view', 'requests.view', 'requests.decide', 'subscriptions.view', 'users.view', 'users.grant_plan'],
-  support: ['overview.view', 'users.view', 'users.edit', 'requests.view', 'support.reply'],
+  manager: PERMISSIONS.filter((p) => !MANAGER_EXCLUDED.includes(p)),
+  payments: ['overview.view', 'requests.view', 'requests.decide', 'subscriptions.view', 'users.view', 'users.contact', 'users.billing', 'users.grant_plan'],
+  support: ['overview.view', 'users.view', 'users.contact', 'users.billing', 'users.edit', 'requests.view', 'support.reply'],
   content: ['content.edit', 'overview.view'],
-  marketing: ['insights.view', 'messaging.send', 'users.view', 'overview.view'],
-  viewer: viewPermissions,
+  marketing: ['insights.view', 'messaging.send', 'users.view', 'users.contact', 'users.billing', 'overview.view'],
+  /**
+   * Developer: the people who fix problems. Support inbox (read and reply), Usage & hosting (view only; the price list is edited by the owner), Issues (view and
+   * mark status / fixed build / note), the audit log, the feature switches in Settings (view only) and a TECHNICAL view of a dentist: name, devices, app build,
+   * problem reports, sync details. No phone numbers or e-mail addresses (`users.contact`), no plans, payments or wallet (`users.billing`), no money pages, no
+   * grants, no deleting, no team, no messaging.
+   */
+  developer: ['users.view', 'support.reply', 'usage.view', 'issues.view', 'issues.manage', 'audit.view', 'settings.features'],
+  // The viewer looks at what it could look at before: Usage & hosting and Issues stay with the owner, the manager (Issues) and the developer; the owner can tick them for a viewer in the roles editor.
+  viewer: [...viewPermissions.filter((p) => p !== 'usage.view' && p !== 'issues.view'), 'users.contact', 'users.billing', 'settings.features'],
 };
 
 export function isPermission(value: string): value is Permission {
@@ -210,6 +240,7 @@ export const rolesPutSchema = z.strictObject({
       support: z.array(z.enum(PERMISSIONS, 'permission_invalid')),
       content: z.array(z.enum(PERMISSIONS, 'permission_invalid')),
       marketing: z.array(z.enum(PERMISSIONS, 'permission_invalid')),
+      developer: z.array(z.enum(PERMISSIONS, 'permission_invalid')),
       viewer: z.array(z.enum(PERMISSIONS, 'permission_invalid')),
     })
     .partial()
@@ -514,4 +545,28 @@ export interface AdminPackDto {
   price: number;
   sort: number;
   active: boolean;
+}
+
+/**
+ * The TECHNICAL view of one dentist (`GET /v1/admin/users/:id/technical`, for the Developer and anyone with `usage.view`): which devices were seen and which app build each last
+ * reported, the latest problem reports, and what the sync did over the last 7 days. Never a patient field, never a phone or e-mail.
+ */
+export interface AdminUserTechnicalDto {
+  /** The devices the dentist's app ran on (a random id made on the device, shortened), newest first, at most 10. */
+  devices: {
+    deviceId: string;
+    lastSeenAt: string;
+    /** How many sync events the device sent (all time). */
+    events: number;
+    /** From the device's latest problem report; null when it never reported one. */
+    build: string | null;
+    formFactor: string | null;
+    os: string | null;
+    browser: string | null;
+    installed: boolean | null;
+  }[];
+  /** The latest problem reports of this dentist (needs `issues.view`; empty without it), newest first, at most 20. */
+  reports: { id: string; createdAt: string; kind: string; signature: string; build: string | null; formFactor: string; os: string | null; browser: string | null; note: string | null }[];
+  /** Last 7 days of the meter for this dentist (all features together). */
+  sync: { days: number; requests: number; rowsRead: number; rowsWritten: number; cpuMs: number; lastDay: string | null; lastLoginAt: string | null; activeSessions: number };
 }

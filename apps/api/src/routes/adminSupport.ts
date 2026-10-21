@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { SUPPORT_STATUSES, supportSendSchema, supportStatusSchema } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
+import { capsOf, scrubSupportUser } from '../lib/staffView.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { auditCtx } from '../services/audit.js';
 import { adminSupportSummary, getAttachmentForStaff, getThreadForStaff, listThreads, purgeExpiredAttachments, setThreadStatus, staffReply } from '../services/support.js';
@@ -32,14 +33,18 @@ export function createAdminSupportRoutes(deps: AppDeps): Hono {
   app.get('/admin/support/threads', perm, async (c) => {
     const q = parseQuery(c, listQuerySchema);
     await purgeExpiredAttachments(deps).catch(() => undefined);
-    return c.json(await listThreads(db, { status: q.status, unread: q.unread === '1', needsHuman: q.needsHuman === '1', q: q.q, cursor: q.cursor, limit: q.limit }, now()));
+    const caps = capsOf(getStaff(c).permissions);
+    const list = await listThreads(db, { status: q.status, unread: q.unread === '1', needsHuman: q.needsHuman === '1', q: q.q, nameOnly: !caps.contact, cursor: q.cursor, limit: q.limit }, now());
+    // A role without `users.contact` / `users.billing` (the Developer) sees the dentist's name and the conversation, not the phone, the e-mail or the plan.
+    return c.json({ ...list, items: list.items.map((i) => ({ ...i, user: scrubSupportUser(i.user, caps) })) });
   });
 
   app.get('/admin/support/threads/:id', perm, async (c) => {
     const id = uuidParam(c, 'id', 'Conversation');
     const q = parseQuery(c, threadQuerySchema);
     // Opening a conversation marks it read (markRead=0 lets the page poll without clearing the unread count while nobody looks).
-    return c.json(await getThreadForStaff(db, id, { after: q.after, markRead: q.markRead !== '0' }, now()));
+    const answer = await getThreadForStaff(db, id, { after: q.after, markRead: q.markRead !== '0' }, now());
+    return c.json({ ...answer, thread: { ...answer.thread, user: scrubSupportUser(answer.thread.user, capsOf(getStaff(c).permissions)) } });
   });
 
   app.get('/admin/support/attachments/:id', perm, async (c) => {

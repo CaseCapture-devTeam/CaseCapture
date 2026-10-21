@@ -7,6 +7,7 @@ import { Dialog, toast } from '@/ui/overlays';
 import { RequestTable } from '@/features/sync/RequestTable';
 import type { PassReport, PassRequest } from '@/features/drive/passReport';
 import { adminApi } from '../api';
+import { can, useAdmin } from '../access';
 import { errorText } from '../errors';
 import { formatNumber, formatStamp } from '../format';
 import { explain, shortBuild } from '../issuesLogic';
@@ -168,6 +169,29 @@ function Track({ group, onSaved }: { group: IssueGroup; onSaved: (g: IssueGroup)
   );
 }
 
+/** What the status, fixed build and note are, for someone who may look but not change (no `issues.manage`). */
+function ReadOnlyTrack({ group }: { group: IssueGroup }) {
+  const { t } = useTranslation();
+  return (
+    <section aria-labelledby="issue-track" className="flex flex-col gap-2 rounded-xl border border-line p-3 sm:p-4" data-issues="track-readonly">
+      <h3 id="issue-track" className="m-0 text-[14px] font-bold text-ink">
+        {t('console.issues.drawer.track')}
+      </h3>
+      <p className="m-0 text-[14px] text-ink-2">{t(`console.issues.statuses.${group.status}`)}</p>
+      {group.fixedBuild && (
+        <p className="m-0 text-[13.5px] text-ink-3">
+          {t('console.issues.drawer.fixedBuildLabel')}: <span dir="ltr">{group.fixedBuild}</span>
+        </p>
+      )}
+      {group.ownerNote && (
+        <p className="m-0 whitespace-pre-wrap text-[13.5px] text-ink-2" dir="auto">
+          {group.ownerNote}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** The drawer of one group: the plain-words explanation, an example report, the newest reports, and the owner's status and note. */
 export function GroupDrawer({ signature, onClose, onChanged }: { signature: string | null; onClose: () => void; onChanged: (g: IssueGroup) => void }) {
   const { t, i18n } = useTranslation();
@@ -175,6 +199,8 @@ export function GroupDrawer({ signature, onClose, onChanged }: { signature: stri
   const loader = useLoader<IssueDetailResponse | null>(() => (signature ? adminApi.issues.group(signature) : Promise.resolve(null)), [signature]);
   const { data, error, loading, setData } = loader;
   const n = (v: number) => formatNumber(v, lang);
+  // Changing a group (status, fixed build, note) needs `issues.manage`; the server checks it again.
+  const canManage = can(useAdmin((s) => s.me?.permissions), 'issues.manage');
 
   const group = data?.group;
   const ex = group ? explain(group.signature, group.kind) : null;
@@ -238,13 +264,17 @@ export function GroupDrawer({ signature, onClose, onChanged }: { signature: stri
               <ReportList reports={data.reports} lang={lang} />
             </section>
 
-            <Track
-              group={group}
-              onSaved={(g) => {
-                setData((cur) => (cur ? { ...cur, group: g } : cur));
-                onChanged(g);
-              }}
-            />
+            {canManage ? (
+              <Track
+                group={group}
+                onSaved={(g) => {
+                  setData((cur) => (cur ? { ...cur, group: g } : cur));
+                  onChanged(g);
+                }}
+              />
+            ) : (
+              <ReadOnlyTrack group={group} />
+            )}
           </>
         )}
       </div>

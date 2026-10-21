@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { PAYMENT_KINDS, PAYMENT_METHODS, PAYMENT_STATUSES, SUBSCRIPTION_STATUSES, bulkApproveSchema, cancelSubscriptionSchema, rejectRequestSchema, type AdminMeResponse, type StaffRole } from '@casecapture/shared';
+import { PAYMENT_KINDS, PAYMENT_METHODS, PAYMENT_STATUSES, SUBSCRIPTION_STATUSES, bulkApproveSchema, cancelSubscriptionSchema, rejectRequestSchema, type AdminMeResponse } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
+import { capsOf, scrubAuditRow } from '../lib/staffView.js';
 import { csvResponse, toCsv } from '../lib/csv.js';
 import { UUID_RE } from '../lib/cursor.js';
 import { ApiError } from '../lib/errors.js';
@@ -108,7 +109,7 @@ export function createAdminRoutes(deps: AppDeps): Hono {
       await applyDueProposals(deps, now(), { actorId: staff.userId, via: 'console' }).catch((err) => console.error('[finance] could not start a scheduled change:', err instanceof Error ? err.name : 'unknown error'));
     }
     const body: AdminMeResponse = {
-      user: { id: user.id, name: user.name, email: user.email, phone: user.phone, role: user.role as StaffRole },
+      user: { id: user.id, name: user.name, email: user.email, phone: user.phone, role: staff.role },
       role: staff.role,
       permissions: staff.permissions,
       mfa: { enabled: await isTotpEnabled(db, user.id) },
@@ -174,12 +175,17 @@ export function createAdminRoutes(deps: AppDeps): Hono {
   // ---- audit log
   app.get('/admin/audit', perm('audit.view'), async (c) => {
     const { format, ...filter } = parseQuery(c, auditQuerySchema);
-    if (format !== 'csv') return c.json(await listAudit(db, filter));
+    // A role without `users.contact` (the Developer) reads the log with e-mail addresses masked, phone numbers and connection addresses left out.
+    const caps = capsOf(getStaff(c).permissions);
+    if (format !== 'csv') {
+      const page = await listAudit(db, filter);
+      return c.json({ ...page, items: page.items.map((r) => scrubAuditRow(r, caps)) });
+    }
 
     const result = await listAudit(db, { ...filter, cursor: undefined, limit: CSV_MAX_ROWS }, CSV_MAX_ROWS);
     await audit(db, ctxOf(c), 'export.audit', { type: 'export', id: 'audit' }, null, null, { rows: result.items.length });
     const headers = ['id', 'createdAt', 'actorId', 'actorEmail', 'action', 'targetType', 'targetId', 'ip', 'userAgent', 'before', 'after', 'data'];
-    const rows = result.items.map((r) => [r.id, r.createdAt, r.actor?.id, r.actor?.email, r.action, r.targetType, r.targetId, r.ip, r.userAgent, r.before, r.after, r.data]);
+    const rows = result.items.map((r) => scrubAuditRow(r, caps)).map((r) => [r.id, r.createdAt, r.actor?.id, r.actor?.email, r.action, r.targetType, r.targetId, r.ip, r.userAgent, r.before, r.after, r.data]);
     return csvResponse(c, 'audit-log.csv', toCsv(headers, rows));
   });
 

@@ -5,7 +5,7 @@ import { ISSUE_KINDS, ISSUE_STATUSES, type IssueBreakdownDim, type IssueFormFact
 import { Button, EmptyState, PageHeader, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
 import { adminApi, saveBlob } from '../api';
-import { useAdmin } from '../access';
+import { can, useAdmin } from '../access';
 import { errorText } from '../errors';
 import { formatDay, formatNumber } from '../format';
 import { shortBuild, sortGroups } from '../issuesLogic';
@@ -23,14 +23,14 @@ const FORMS: IssueFormFactor[] = ['phone', 'tablet', 'pc'];
 const PERIODS = ['7', '30', '90'] as const;
 
 /**
- * Owner Console "Issues" (owner and manager): what the app reports about its own troubles. At the top the OVERVIEW ANALYSIS (how often requests fail or are slow, and where: by internet
+ * Owner Console "Issues" (needs `issues.view`; changing a group needs `issues.manage`): what the app reports about its own troubles. At the top the OVERVIEW ANALYSIS (how often requests fail or are slow, and where: by internet
  * provider, region, data center, device, system, browser, request kind and status; the one place that stands out most; response times), then the groups: a table you can filter, and
  * a drawer for each group with the plain-words explanation, an example report, the newest reports, and your status and note.
  */
 export default function IssuesPage() {
-  const role = useAdmin((s) => s.me?.role);
+  const permissions = useAdmin((s) => s.me?.permissions);
   // The server refuses everybody else too; this keeps someone who types the address from seeing a page that can only fail.
-  if (role !== 'owner' && role !== 'manager') return <NoAccess />;
+  if (!can(permissions, 'issues.view')) return <NoAccess />;
   return <IssuesBody />;
 }
 

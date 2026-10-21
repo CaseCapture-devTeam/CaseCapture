@@ -11,7 +11,7 @@ import {
 import type { AppDeps } from '../app.js';
 import type { Db } from '../db/client.js';
 import { guard, guardExists, isUniqueViolation, optimistic, RETRY, runAtomic } from '../db/atomic.js';
-import { staffInvites, staffTotp, users } from '../db/schema.js';
+import { staffInvites, staffRoleMarks, staffTotp, users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { hashPassword, verifyPassword } from '../lib/password.js';
 import { generateOpaqueToken, hashToken } from '../lib/tokens.js';
@@ -21,6 +21,7 @@ import { notificationStmt } from './notifications.js';
 import { noticePushStmt, runAtomicPush } from './pushNotify.js';
 import { findUserByEmail, findUserByPhone } from './users.js';
 import { resetTotpStmts } from './staffMfa.js';
+import { realRole, realRoleSql, roleMarkStmts, storedRole } from './staffRoles.js';
 import { revokeAllStmt } from './sessions.js';
 import { emitNudge } from './live.js';
 
@@ -35,19 +36,20 @@ export interface Actor {
 
 export async function listTeam(db: Db, now: number): Promise<TeamResponse> {
   const rows = await db
-    .select({ user: users, totpEnabledAt: staffTotp.enabledAt })
+    .select({ user: users, totpEnabledAt: staffTotp.enabledAt, mark: staffRoleMarks.role })
     .from(users)
     .leftJoin(staffTotp, eq(staffTotp.userId, users.id))
+    .leftJoin(staffRoleMarks, eq(staffRoleMarks.userId, users.id))
     .where(ne(users.role, 'user'))
     .orderBy(asc(users.createdAt));
   const members: StaffMemberDto[] = rows
-    .filter((r) => isStaffRole(r.user.role))
+    .filter((r) => isStaffRole(realRole(r.user.role, r.mark)))
     .map((r) => ({
       id: r.user.id,
       name: r.user.name,
       email: r.user.email,
       phone: r.user.phone,
-      role: r.user.role as StaffRole,
+      role: realRole(r.user.role, r.mark) as StaffRole,
       status: r.user.status as 'active' | 'suspended',
       mfaEnabled: r.totpEnabledAt !== null,
       lastLoginAt: r.user.lastLoginAt ? r.user.lastLoginAt.toISOString() : null,
@@ -182,17 +184,19 @@ export async function acceptStaffInvite(
     guardExists(db, sql`select 1 from ${staffInvites} where ${staffInvites.id} = ${invite.id} and ${staffInvites.acceptedAt} is null and ${staffInvites.expiresAt} > ${at}`),
     db.update(staffInvites).set({ acceptedAt: new Date(at) }).where(eq(staffInvites.id, invite.id)),
     existing
-      ? db.update(users).set({ role, updatedAt: new Date(at) }).where(eq(users.id, existing.id))
+      ? db.update(users).set({ role: storedRole(role), updatedAt: new Date(at) }).where(eq(users.id, existing.id))
       : db.insert(users).values({
           id: userId,
           name: input.name,
           email: invite.email,
           phone: input.phone,
           passwordHash: passwordHash!,
-          role,
+          role: storedRole(role),
           // The invitation went to this email address, so it counts as verified.
           emailVerifiedAt: new Date(at),
         }),
+    // A developer is a viewer account plus this mark (after the account exists).
+    ...roleMarkStmts(db, userId, role, at),
     auditStmt(
       db,
       { actorId: userId, ip: meta.ip, userAgent: meta.userAgent, now: at },
@@ -222,6 +226,7 @@ const ROLE_NAMES: Record<StaffRole, { en: string; ar: string }> = {
   support: { en: 'Support', ar: 'الدعم' },
   content: { en: 'Content', ar: 'المحتوى' },
   marketing: { en: 'Marketing', ar: 'التسويق' },
+  developer: { en: 'Developer', ar: 'مطوّر' },
   viewer: { en: 'Viewer', ar: 'مشاهد' },
 };
 
@@ -264,7 +269,8 @@ export async function promoteToStaff(
       db,
       [
         guardExists(db, sql`select 1 from ${users} where ${users.id} = ${row.id} and ${users.role} = 'user' and ${users.status} = 'active'`),
-        db.update(users).set({ role: input.role, updatedAt: new Date(ctx.now) }).where(eq(users.id, row.id)),
+        db.update(users).set({ role: storedRole(input.role), updatedAt: new Date(ctx.now) }).where(eq(users.id, row.id)),
+        ...roleMarkStmts(db, row.id, input.role, ctx.now),
         ...resetTotpStmts(db, row.id),
         auditStmt(db, ctx, 'team.promoted', { type: 'user', id: row.id }, { role: 'user' }, { role: input.role }, { email: row.email }),
         notificationStmt(db, row.id, 'team_promoted', { role: input.role }, ctx.now),
@@ -294,6 +300,17 @@ export async function promoteToStaff(
 
 // ---------------------------------------------------------------- role changes
 
+/** A team member as the role rules see them: `role` is the REAL role (a developer is a viewer account plus a mark). */
+async function loadTarget(db: Db, id: string) {
+  const [row] = await db
+    .select({ user: users, mark: staffRoleMarks.role })
+    .from(users)
+    .leftJoin(staffRoleMarks, eq(staffRoleMarks.userId, users.id))
+    .where(eq(users.id, id))
+    .limit(1);
+  return row ? { ...row.user, role: realRole(row.user.role, row.mark) } : undefined;
+}
+
 async function countOtherActiveOwners(db: Db, exceptUserId: string): Promise<number> {
   const [row] = await db
     .select({ n: sql<number>`count(*)` })
@@ -311,7 +328,7 @@ async function countOtherActiveOwners(db: Db, exceptUserId: string): Promise<num
  */
 export async function changeStaffRole(db: Db, ctx: AuditCtx, actor: Actor, targetId: string, newRole: StaffRole | 'user'): Promise<{ id: string; role: StaffRole | 'user' }> {
   return optimistic(async () => {
-    const [target] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+    const target = await loadTarget(db, targetId);
     if (!target) throw new ApiError(404, 'not_found', 'Team member not found.');
     if (!isStaff(target.role)) throw new ApiError(409, 'not_staff', 'This person is not on the team.');
     if (target.id === actor.id) throw new ApiError(409, 'cannot_modify_self', 'You cannot change your own role.');
@@ -323,11 +340,12 @@ export async function changeStaffRole(db: Db, ctx: AuditCtx, actor: Actor, targe
     if (target.role === newRole) return { id: target.id, role: newRole };
 
     const done = await runAtomic(db, [
-      guardExists(db, sql`select 1 from ${users} where ${users.id} = ${target.id} and ${users.role} = ${target.role}`),
+      guardExists(db, sql`select 1 from ${users} where ${users.id} = ${target.id} and ${realRoleSql('users')} = ${target.role}`),
       ...(losesOwner
         ? [guard(db, sql`(select count(*) from ${users} where ${users.role} = 'owner' and ${users.status} = 'active' and ${users.id} <> ${target.id}) > 0`)]
         : []),
-      db.update(users).set({ role: newRole, updatedAt: new Date(ctx.now) }).where(eq(users.id, target.id)),
+      db.update(users).set({ role: storedRole(newRole), updatedAt: new Date(ctx.now) }).where(eq(users.id, target.id)),
+      ...roleMarkStmts(db, target.id, newRole, ctx.now),
       ...(newRole === 'user' ? resetTotpStmts(db, target.id) : []),
       auditStmt(db, ctx, newRole === 'user' ? 'team.remove' : 'team.change_role', { type: 'user', id: target.id }, { role: target.role }, { role: newRole }),
     ]);
@@ -339,12 +357,12 @@ export async function changeStaffRole(db: Db, ctx: AuditCtx, actor: Actor, targe
 /** Switch off a colleague's two-step login (lost phone). They must set it up again at their next login. */
 export async function resetStaffMfa(db: Db, ctx: AuditCtx, actor: Actor, targetId: string): Promise<void> {
   await optimistic(async () => {
-    const [target] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+    const target = await loadTarget(db, targetId);
     if (!target) throw new ApiError(404, 'not_found', 'Team member not found.');
     if (!isStaff(target.role)) throw new ApiError(409, 'not_staff', 'This person is not on the team.');
     if (target.role === 'owner') requireOwnerFor(actor, 'owner');
     const done = await runAtomic(db, [
-      guardExists(db, sql`select 1 from ${users} where ${users.id} = ${target.id} and ${users.role} = ${target.role}`),
+      guardExists(db, sql`select 1 from ${users} where ${users.id} = ${target.id} and ${realRoleSql('users')} = ${target.role}`),
       ...resetTotpStmts(db, target.id),
       revokeAllStmt(db, target.id, new Date(ctx.now)),
       auditStmt(db, ctx, 'team.reset_mfa', { type: 'user', id: target.id }, { mfa: true }, { mfa: false }),

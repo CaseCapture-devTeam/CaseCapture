@@ -44,7 +44,7 @@ beforeEach(async () => {
   useSession.setState({ status: 'signedIn', user: { id: 'u1', role: 'support', name: 'Dina Hassan', email: 'dina.hassan@example.com' } as never, logout });
   useAdmin.setState({
     status: 'ready',
-    me: { user: { id: 'u1', name: 'Dina Hassan', email: 'dina.hassan@example.com', phone: '+201000000001', role: 'support' }, role: 'support', permissions: ['users.view'], mfa: { enabled: true } },
+    me: { user: { id: 'u1', name: 'Dina Hassan', email: 'dina.hassan@example.com', phone: '+201000000001', role: 'support' }, role: 'support', permissions: ['overview.view', 'users.view'], mfa: { enabled: true } },
   });
 });
 afterEach(() => {

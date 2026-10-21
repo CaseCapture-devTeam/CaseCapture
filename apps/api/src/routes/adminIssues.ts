@@ -1,11 +1,9 @@
 import { Hono } from 'hono';
-import { every } from 'hono/combine';
-import type { MiddlewareHandler } from 'hono';
 import { ISSUE_SIGNATURE_RE, issuePatchSchema, issuesDrillQuerySchema, issuesExportQuerySchema, issuesListQuerySchema, issuesOverviewQuerySchema } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
 import { csvResponse, toCsv } from '../lib/csv.js';
-import { ApiError, sendError } from '../lib/errors.js';
+import { ApiError } from '../lib/errors.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { audit, auditCtx } from '../services/audit.js';
 import { exportIssueReports, getIssue, listIssues, patchIssue } from '../services/issues.js';
@@ -15,17 +13,14 @@ import { parseQuery } from './adminHelpers.js';
 const CSV_MAX_ROWS = 5000;
 
 /**
- * The Owner Console "Issues" tab: the grouped list, the overview analysis, a group's drawer, the owner's status / note, and a CSV. OWNER AND MANAGER ONLY (the role is read from the
- * database on every request, like Marketing and Finance are owner-only): no new permission is added to the roles editor.
+ * The Owner Console "Issues" tab: the grouped list, the overview analysis, a group's drawer, the status / fixed build / note, and a CSV. Reading needs `issues.view`, changing a
+ * group (status, fixed build, note) needs `issues.manage`; the owner, the manager and the developer have both. The permission is read from the database on every request.
  */
 export function createAdminIssueRoutes(deps: AppDeps): Hono {
   const app = new Hono();
   const { db, now, config } = deps;
-  const guardRole: MiddlewareHandler = every(requirePermission(config, db), async (c, next) => {
-    const role = getStaff(c).role;
-    if (role !== 'owner' && role !== 'manager') return sendError(c, 403, 'forbidden', 'Only the owner and managers can open Issues.');
-    await next();
-  });
+  const guardRole = requirePermission(config, db, 'issues.view');
+  const guardManage = requirePermission(config, db, 'issues.manage');
   const ctxOf = (c: Parameters<typeof getStaff>[0]) => auditCtx(c, getStaff(c).userId, now());
   const signatureOf = (raw: string | undefined): string => {
     if (!raw || !ISSUE_SIGNATURE_RE.test(raw)) throw new ApiError(404, 'not_found', 'Issue not found.');
@@ -52,7 +47,7 @@ export function createAdminIssueRoutes(deps: AppDeps): Hono {
 
   app.get('/admin/issues/:signature', guardRole, async (c) => c.json(await getIssue(db, signatureOf(c.req.param('signature')))));
 
-  app.patch('/admin/issues/:signature', guardRole, async (c) => {
+  app.patch('/admin/issues/:signature', guardManage, async (c) => {
     const signature = signatureOf(c.req.param('signature'));
     const patch = await parseJsonBody(c, issuePatchSchema);
     const build = config.BUILD_ID && config.BUILD_ID !== 'dev' ? config.BUILD_ID : null;

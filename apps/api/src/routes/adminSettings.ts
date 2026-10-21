@@ -15,6 +15,7 @@ import {
   paymentsSettingsPutSchema,
   rulesSettingsPutSchema,
   settingsGroupSchemas,
+  type SettingsFeaturesOnlyResponse,
   type SettingsGroup,
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
@@ -76,7 +77,16 @@ export function createAdminSettingsRoutes(deps: AppDeps): Hono {
   });
 
   // ---- settings
-  app.get('/admin/settings', perm('settings.view'), async (c) => c.json(await getSettingsResponse(db)));
+  // The whole settings need `settings.view`; a role that only has `settings.features` (the Developer) gets the feature switches alone, read-only, and nothing else.
+  app.get('/admin/settings', requirePermission(deps.config, db), async (c) => {
+    const { permissions } = getStaff(c);
+    if (permissions.includes('settings.view')) return c.json(await getSettingsResponse(db));
+    if (permissions.includes('settings.features')) {
+      const { features } = await getSettingsResponse(db);
+      return c.json({ restricted: true, features } satisfies SettingsFeaturesOnlyResponse);
+    }
+    return sendError(c, 403, 'forbidden', 'You do not have permission to do this.');
+  });
 
   // Registered before "/admin/settings/:group" so "payments/qr" (two segments) can never be mistaken for a group.
   app.post('/admin/settings/payments/qr', perm('settings.edit'), async (c) => {

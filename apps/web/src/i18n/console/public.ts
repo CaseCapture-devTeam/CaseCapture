@@ -95,13 +95,13 @@ export const mfaAr = {
 };
 
 export const publicEn = {
-  roles: { user: 'Dentist', owner: 'Owner', manager: 'Manager', payments: 'Payments', support: 'Support', content: 'Content', marketing: 'Marketing', viewer: 'Viewer' },
+  roles: { user: 'Dentist', owner: 'Owner', manager: 'Manager', payments: 'Payments', support: 'Support', content: 'Content', marketing: 'Marketing', developer: 'Developer', viewer: 'Viewer' },
   errors: { offline: 'You’re offline. Connect and try again.', invalid_mfa_code: 'That code is not correct. Wait for a new one and try again.', rate_limited: 'Too many attempts. Please wait a few minutes.', unknown: 'Something went wrong. Please try again.' },
   mfa: mfaEn,
   invite: inviteEn,
 };
 export const publicAr = {
-  roles: { user: 'طبيب', owner: 'المالك', manager: 'مدير', payments: 'المدفوعات', support: 'الدعم', content: 'المحتوى', marketing: 'التسويق', viewer: 'مشاهد' },
+  roles: { user: 'طبيب', owner: 'المالك', manager: 'مدير', payments: 'المدفوعات', support: 'الدعم', content: 'المحتوى', marketing: 'التسويق', developer: 'مطوّر', viewer: 'مشاهد' },
   errors: { offline: 'أنت غير متصل. اتصل بالإنترنت وحاول مرة أخرى.', invalid_mfa_code: 'الرمز غير صحيح. انتظر رمزًا جديدًا وحاول مرة أخرى.', rate_limited: 'محاولات كثيرة. يرجى الانتظار بضع دقائق.', unknown: 'حدث خطأ ما. يرجى المحاولة مرة أخرى.' },
   mfa: mfaAr,
   invite: inviteAr,

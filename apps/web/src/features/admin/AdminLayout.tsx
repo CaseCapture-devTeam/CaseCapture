@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
 import * as RDialog from '@radix-ui/react-dialog';
 import { AnimatePresence, motion } from 'motion/react';
 import { useMotionMode } from '@/features/motion/motion';
@@ -14,7 +14,8 @@ import { useMediaQuery } from '@/lib/hooks';
 import { useSession } from '@/features/auth/session';
 import { useLogout } from '@/features/auth/useLogout';
 import { MaintenanceBanner } from '@/features/appconfig/MaintenanceBanner';
-import { NAV_ITEMS, useAdmin, visibleNav, type NavItem } from './access';
+import { NAV_ITEMS, canOpenPath, firstAllowedPath, useAdmin, visibleNav, type NavItem } from './access';
+import { NoAccess } from './ui/States';
 import { CommandPalette } from './CommandPalette';
 import { useCrumb } from './crumb';
 import { initials } from './format';
@@ -301,7 +302,15 @@ export function AdminLayout() {
 
         <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
           <div className="mx-auto w-full max-w-[1320px]">
-            <Outlet />
+            {canOpenPath(me?.permissions, me?.role, loc.pathname) ? (
+              <Outlet />
+            ) : (
+              // A page the role may not use cannot be reached by typing its address: send them to the first page they can use.
+              (() => {
+                const first = firstAllowedPath(me?.permissions);
+                return first && first !== loc.pathname ? <Navigate to={first} replace /> : <NoAccess />;
+              })()
+            )}
           </div>
         </main>
       </div>

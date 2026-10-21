@@ -173,6 +173,12 @@ const permEn = {
   insights_view: 'See insights',
   messaging_send: 'Send announcements and campaigns',
   support_reply: 'Answer dentists in the support inbox',
+  users_contact: 'See dentists’ phone numbers and e-mail addresses',
+  users_billing: 'See dentists’ plans, payments and credits',
+  usage_view: 'See Usage & hosting (the price list stays with the owner)',
+  issues_view: 'See Issues (problems the app reports)',
+  issues_manage: 'Mark an issue’s status, fixed build and note',
+  settings_features: 'See the feature switches (read only)',
 };
 
 const permAr = {
@@ -194,6 +200,12 @@ const permAr = {
   insights_view: 'عرض التحليلات',
   messaging_send: 'إرسال الإعلانات والحملات',
   support_reply: 'الرد على الأطباء في صندوق الدعم',
+  users_contact: 'عرض هواتف الأطباء وبريدهم الإلكتروني',
+  users_billing: 'عرض باقات الأطباء ومدفوعاتهم ورصيدهم',
+  usage_view: 'عرض الاستخدام والاستضافة (قائمة الأسعار تبقى للمالك)',
+  issues_view: 'عرض المشاكل التي يبلغ عنها التطبيق',
+  issues_manage: 'تحديد حالة المشكلة والنسخة المصلحة والملاحظة',
+  settings_features: 'عرض مفاتيح الميزات (للقراءة فقط)',
 };
 
 const auditEn = {

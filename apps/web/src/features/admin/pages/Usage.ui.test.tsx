@@ -538,3 +538,20 @@ describe('Usage & hosting page (Arabic)', () => {
     expect(dialog.textContent).toContain('دولار لكل مليون');
   });
 });
+
+describe('the Developer (usage.view, not team.manage)', () => {
+  it('reads the whole page and the price list, but has no way to edit the prices', async () => {
+    useAdmin.setState({ status: 'ready', me: { permissions: ['usage.view', 'issues.view'] } as unknown as AdminMeResponse });
+    await show();
+    expect(host!.textContent).toContain('The same usage on three kinds of hosting');
+    expect(button('Edit prices')).toBeUndefined();
+    expect(document.body.textContent).not.toContain('Edit prices');
+  });
+
+  it('and in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    useAdmin.setState({ status: 'ready', me: { permissions: ['usage.view'] } as unknown as AdminMeResponse });
+    await show();
+    expect(button('عدّل الأسعار')).toBeUndefined();
+  });
+});

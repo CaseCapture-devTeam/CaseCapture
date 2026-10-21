@@ -497,6 +497,15 @@ export interface SettingsResponse {
   engagement: EngagementSettings;
 }
 
+/**
+ * What a role that may only look at the feature switches (`settings.features`, the Developer) gets from GET /v1/admin/settings instead of the whole response: the
+ * switches and nothing else (no payment numbers, no QR, no legal text). `restricted` tells the console to show only that screen, read-only.
+ */
+export interface SettingsFeaturesOnlyResponse {
+  restricted: true;
+  features: GlobalFeatures;
+}
+
 /** Response of GET /v1/app-config (public, no login). */
 export interface AppConfigResponse {
   registrationOpen: boolean;
