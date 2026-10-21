@@ -343,8 +343,11 @@ describe('the list at the top of Cases', () => {
     mockWidth(true);
     await mount(await six());
     const row = rowEls()[1]!;
-    expect(row.className).toContain('flex-col');
-    expect(row.className).toContain('sm:flex-row');
+    // the row answers to its own box (a container query), never to the screen: it stacks in a narrow dialog and sits in one line in a wide card
+    expect(row.className).toContain('@container');
+    expect(row.className).not.toMatch(/(^|\s)sm:flex-row/);
+    expect(row.firstElementChild!.className).toContain('flex-col');
+    expect(row.firstElementChild!.className).toContain('@3xl:flex-row');
     for (const b of row.querySelectorAll('a, button')) expect(b.className).toMatch(/pointer-coarse:h-11|min-h-11/);
     for (const f of host!.querySelectorAll('[data-filter]')) expect(f.className).toContain('pointer-coarse:h-11');
   });
