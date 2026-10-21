@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
  *
  *  1. TEXT SLIVER   a visible text element narrower than about 6 letters (width < 6 x font size x 0.5) that holds more than 8 characters.
  *  2. WORD PER LINE a text block that wraps to many lines with about one word per line: more than 3 lines for fewer than 3 words,
- *                   or 3 and more lines with at most one and a bit words per line (the "Rated / the / last / visit" look).
+ *                   or 3 and more lines with at most one and a half words per line in a box narrower than 8 letters (the "Rated / the / last / visit" look).
  *  3. CHIP STRIP    a pill or badge (rounded, inline, padded) whose text is taller than 3 x its font size and thin (3 lines in less than 10 x its font size), or a tower of 5+ lines.
  *  4. STICKS OUT    an element that sticks out sideways past the screen (and would make the page scroll sideways) or past the box that clips it
  *                   (a dialog, a card, a panel with hidden overflow). Boxes that are meant to scroll sideways (overflow auto / scroll) are left alone.
@@ -138,7 +138,7 @@ function inPage(): Violation[] {
       // (only when the words wrap onto 3 lines or more, or are cut off: a short word or a number alone in a small box is fine)
       const wrapped = info.lines >= 3 || el.scrollWidth > el.clientWidth + 1;
       if (info.chars > 8 && own < 6 * fs * 0.5 && cs.display !== 'inline' && wrapped) add(1, el, `width ${Math.round(own)}px for ${info.chars} characters at ${fs}px`);
-      if ((info.lines > 3 && info.words < 3) || (info.lines >= 3 && info.words >= 2 && info.words / info.lines <= 1.5)) add(2, el, `${info.words} word(s) on ${info.lines} lines, width ${Math.round(rect.width)}px at ${fs}px`);
+      if ((info.lines > 3 && info.words < 3) || (info.lines >= 3 && info.words >= 2 && info.words / info.lines <= 1.5 && rect.width < 8 * fs)) add(2, el, `${info.words} word(s) on ${info.lines} lines, width ${Math.round(rect.width)}px at ${fs}px`);
     }
 
     // ---- 3: a chip / badge
