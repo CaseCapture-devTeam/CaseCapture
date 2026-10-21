@@ -8,9 +8,10 @@ import { KEY, LINK_ID, TEAM_ID, frameFromOtherSite, routeServer, sealedBody, sto
 import { packPair } from '../src/features/export/html/langPair';
 
 /**
- * The two LINK PAGES - the shared case (/s/<id>#key) and the link for another app (/e/<id>#key, framed by another site) - at every screen size, in English and in Arabic, light and dark:
- * nothing can be dragged sideways, the top bar stays on one line with its parts apart (logo, language switch, buttons), the language switch is there with 44 px buttons and turns the whole page
- * (the bar, the direction, the case inside), the edit buttons of the app link do not sit on top of the words, and the app link fills its frame without a second scroll bar.
+ * The two LINK PAGES - the shared case (/s/<id>#key) and the link for another app (/e/<id>#key, framed by another site) - at every screen size, light and dark:
+ * nothing can be dragged sideways, the top bar stays on one line with its parts apart (logo, buttons), the edit buttons of the app link do not sit on top of the words, and the app link fills its frame
+ * without a second scroll bar. THE SHARED CASE IS ENGLISH ONLY (it is read by dentists): no language switch at any width, English words whatever the visitor's app or browser says (also `?lang=ar` and an old
+ * saved choice), an old page that holds both languages opens its English copy, an old page built only in Arabic keeps its own language, still without a switch. The app link (/e/) keeps its switch.
  *
  * Opening the pages is real (the built app in a real engine; the server's answers come from inside the browser). A picture of every size and language is saved in docs/round-39-preview/
  * (links-<page>-<width>-<language>[-dark].png) for the owner to look at. Runs on desktop Chromium only: the other engines run the same page code.
@@ -30,7 +31,7 @@ const shot = async (page: Page, name: string): Promise<void> => {
   await page.screenshot({ path: `${OUT}${name}.png` });
 };
 
-/** A made-up shared case in BOTH languages in one file, exactly the way the share dialog packs it (the two pages come from the export check page of this very engine). */
+/** A made-up shared case in BOTH languages in one file, the way the share dialog used to pack it (an OLD link; the two pages come from the export check page of this very engine). */
 async function pairedPage(testInfo: TestInfo): Promise<string> {
   const en = readFileSync(packPath(testInfo, 'en-flow'), 'utf8');
   const ar = readFileSync(packPath(testInfo, 'ar-flow'), 'utf8');
@@ -123,9 +124,8 @@ function editButtonProblems(frame: Frame): Promise<string[]> {
   });
 }
 
-/** The switch is two buttons from 360 px up and one button (the other language) below it (the app link page). The shared case page holds more in its bar: one button under 768 px (`SHARE_NARROW`), two segments (36 px drawn, 44 px tapped) from there. */
+/** The app link's switch (/e/) is two buttons from 360 px up and one button (the other language) below it. (The shared case has no switch.) */
 const NARROW = 360;
-const SHARE_NARROW = 768;
 const switchButtons = (page: Page | Frame, width: number, narrow = NARROW) => (width < narrow ? page.locator('[data-link-lang-toggle]') : page.locator('[data-link-lang] button'));
 /** Tap the language (the one-button form taps the other language, whichever that is). */
 const pickLang = (page: Page | Frame, width: number, lang: 'en' | 'ar', narrow = NARROW) => (width < narrow ? page.locator('[data-link-lang-toggle]').click() : page.getByTestId(`link-lang-${lang}`).click());
@@ -148,25 +148,13 @@ test.describe('the shared case page (/s/)', () => {
     if (testInfo.project.name === 'chromium') await ensurePack(browser, testInfo, ENTRIES.filter((e) => e.key === 'en-flow' || e.key === 'ar-flow'));
   });
 
-  /** Everything the page promises at this size and language. */
-  async function checkShare(page: Page, frame: Frame, lang: 'en' | 'ar', where: string, width: number): Promise<void> {
+  /** Everything the page promises at this size: whole, one-line bar, parts apart, NO language switch anywhere. `lang` is the language of the page itself (English, or the Arabic of an old page built only in Arabic). */
+  async function checkShare(page: Page, frame: Frame, lang: 'en' | 'ar', where: string, _width: number): Promise<void> {
     expect(await barProblems(page), `${where}: the page and its top bar`).toEqual([]);
-    expect(await overlaps(page, ['[data-share-bar] svg[role="img"]', '[data-link-lang] button', '[data-link-lang-toggle]', '[data-share-forward]', '[data-share-how]', '[data-share-cta]']), `${where}: the parts of the bar`).toEqual([]);
+    expect(await overlaps(page, ['[data-share-bar] svg[role="img"]', '[data-share-forward]', '[data-share-how]', '[data-share-cta]']), `${where}: the parts of the bar`).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), `${where}: the page itself does not scroll (the case scrolls inside its frame)`).toBe(true);
-    const sw = switchButtons(page, width, SHARE_NARROW);
-    await expect(sw).toHaveCount(width < SHARE_NARROW ? 1 : 2);
-    for (const b of await sw.all()) {
-      const box = (await b.boundingBox())!;
-      if (width < SHARE_NARROW) expect(box.height, `${where}: the one switch button is 44 px high`).toBeGreaterThanOrEqual(43.5);
-      else {
-        // two segments: 36 px drawn, and a 44 px tap area that reaches beyond the drawn button
-        expect(box.height, `${where}: the switch is 36 px tall`).toBeLessThanOrEqual(36.5);
-        expect(await b.evaluate((el) => parseFloat(getComputedStyle(el, '::after').height)), `${where}: with a 44 px tap area`).toBeGreaterThanOrEqual(43.5);
-      }
-      expect(box.width, `${where}: and 44 px wide`).toBeGreaterThanOrEqual(43.5);
-    }
-    if (width >= SHARE_NARROW) await expect(page.getByTestId(`link-lang-${lang}`)).toHaveAttribute('aria-pressed', 'true');
-    else await expect(page.locator('[data-link-lang-toggle]')).toHaveText(lang === 'en' ? 'العربية' : 'EN');
+    await expect(page.locator('[data-link-lang], [data-link-lang-toggle], [data-testid^="link-lang"]'), `${where}: no language switch anywhere`).toHaveCount(0);
+    if (lang === 'en') expect(await page.evaluate(() => /[\u0600-\u06FF]/.test(document.querySelector('[data-share-bar]')!.textContent ?? '')), `${where}: the bar has no Arabic word`).toBe(false);
     expect(await computedDir(page), `${where}: the direction of the whole page`).toBe(lang === 'ar' ? 'rtl' : 'ltr');
     expect(await computedDir(frame), `${where}: the direction of the case`).toBe(lang === 'ar' ? 'rtl' : 'ltr');
     expect(await sideways(frame), `${where}: boxes of the case that can be dragged sideways`).toEqual([]);
@@ -174,42 +162,55 @@ test.describe('the shared case page (/s/)', () => {
     expect(await triedToPan(page, frame), `${where}: a sideways push moved something`).toEqual([]);
   }
 
+  // An old link that holds both languages, opened by a visitor whose app and browser are Arabic, with ?lang=ar in the address and an old saved choice: it opens in English, with no switch.
   for (const width of WIDTHS) {
-    test(`at ${width} px: English, then the switch turns it all to Arabic - fits, one-line bar, parts apart`, async ({ page }, testInfo) => {
+    test(`at ${width} px: English only (an old two-language page, an Arabic visitor, ?lang=ar) - fits, one-line bar, parts apart, no switch`, async ({ page }, testInfo) => {
       test.setTimeout(180_000);
       await page.setViewportSize({ width, height: HEIGHT });
-      const frame = await openShare(page, await pairedPage(testInfo), 'en', 'light');
+      const frame = await openShare(page, await pairedPage(testInfo), 'ar', 'light', '?lang=ar');
       await waitForLang(frame, 'en');
       await shot(page, `links-share-${width}-en`);
       await checkShare(page, frame, 'en', `${width} en`, width);
-
-      await pickLang(page, width, 'ar', SHARE_NARROW);
-      await waitForLang(frame, 'ar');
-      await page.waitForTimeout(1500);
-      await shot(page, `links-share-${width}-ar`);
-      await checkShare(page, frame, 'ar', `${width} ar`, width);
-      // the choice is remembered in this browser: the same address opens in Arabic
+      // the choice of the past is not changed by this page (it is simply not looked at), and the dentist's own app language is untouched
       expect(await page.evaluate(() => localStorage.getItem('cc.linkLang'))).toBe('ar');
-
-      // and back to English
-      await pickLang(page, width, 'en', SHARE_NARROW);
-      await waitForLang(frame, 'en');
-      await checkShare(page, frame, 'en', `${width} en again`, width);
+      expect(await page.evaluate(() => localStorage.getItem('cc.lang'))).toBe('ar');
     });
   }
 
+  // An old link built only in Arabic keeps its own language (the dentist can press Update to get the English one) - still no switch.
+  for (const width of [360, 768, 1280] as const) {
+    test(`at ${width} px: a page built only in Arabic keeps showing Arabic, with no switch`, async ({ page }, testInfo) => {
+      test.setTimeout(180_000);
+      await page.setViewportSize({ width, height: HEIGHT });
+      const frame = await openShare(page, readFileSync(packPath(testInfo, 'ar-flow'), 'utf8'), 'ar', 'light');
+      await waitForLang(frame, 'ar');
+      await page.waitForTimeout(800);
+      await shot(page, `links-share-${width}-ar-old`);
+      await checkShare(page, frame, 'ar', `${width} ar (old, Arabic only)`, width);
+    });
+  }
+
+  // A new link: one English page (nothing packed), opened by an Arabic visitor.
+  test('a page with no second language (a new link) opens in English with the same bar', async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 390, height: HEIGHT });
+    const html = readFileSync(packPath(testInfo, 'en-flow'), 'utf8');
+    expect(html).not.toContain('x-cc-lang');
+    const frame = await openShare(page, html, 'ar', 'light');
+    await waitForLang(frame, 'en');
+    await checkShare(page, frame, 'en', 'new page 390', 390);
+  });
+
   for (const width of [360, 1280] as const) {
-    for (const lang of ['en', 'ar'] as const) {
-      test(`dark: at ${width} px in ${lang === 'en' ? 'English' : 'Arabic'}`, async ({ page }, testInfo) => {
-        test.setTimeout(120_000);
-        await page.setViewportSize({ width, height: HEIGHT });
-        await page.emulateMedia({ colorScheme: 'dark' });
-        const frame = await openShare(page, await pairedPage(testInfo), lang, 'dark');
-        await waitForLang(frame, lang);
-        await shot(page, `links-share-${width}-${lang}-dark`);
-        await checkShare(page, frame, lang, `dark ${width} ${lang}`, width);
-      });
-    }
+    test(`dark: at ${width} px, English (an Arabic visitor)`, async ({ page }, testInfo) => {
+      test.setTimeout(120_000);
+      await page.setViewportSize({ width, height: HEIGHT });
+      await page.emulateMedia({ colorScheme: 'dark' });
+      const frame = await openShare(page, await pairedPage(testInfo), 'ar', 'dark');
+      await waitForLang(frame, 'en');
+      await shot(page, `links-share-${width}-en-dark`);
+      await checkShare(page, frame, 'en', `dark ${width} en`, width);
+    });
   }
 });
 
@@ -223,13 +224,13 @@ test.describe('the Pro identity card on the product bar of a shared case', () =>
   const withClinic = async (testInfo: TestInfo): Promise<string> => (await pairedPage(testInfo)).replace('<meta charset="utf-8">', (m) => m + METAS);
 
   /** The product's own bar is whole, and the identity card is added to it in the right place for this width. */
-  async function checkClinicBar(page: Page, frame: Frame, width: number, where: string, lang: 'en' | 'ar'): Promise<void> {
+  async function checkClinicBar(page: Page, frame: Frame, width: number, where: string): Promise<void> {
     expect(await barProblems(page), `${where}: the page and its top bar`).toEqual([]);
     await expect(page.locator('header[data-share-bar]')).toBeVisible();
     await expect(page.locator('header[data-share-bar] [data-share-cta]'), `${where}: the sign-up button is still in the bar`).toBeVisible();
     await expect(page.locator('header[data-share-bar] [data-share-how]'), `${where}: and How it works`).toBeVisible();
     await expect(page.locator('[data-share-clinic-bar]')).toHaveCount(0);
-    expect(await overlaps(page, ['[data-share-bar] svg[role="img"]', '[data-share-clinic-logo]', '[data-share-clinic-name]', '[data-share-clinic-sub]', '[data-share-pro]', '[data-link-lang] button', '[data-link-lang-toggle]', '[data-share-forward]', '[data-share-how]', '[data-share-cta]']), `${where}: the parts of the bar`).toEqual([]);
+    expect(await overlaps(page, ['[data-share-bar] svg[role="img"]', '[data-share-clinic-logo]', '[data-share-clinic-name]', '[data-share-clinic-sub]', '[data-share-pro]', '[data-share-forward]', '[data-share-how]', '[data-share-cta]']), `${where}: the parts of the bar`).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${where}: the page is not wider than the screen`).toBe(true);
     const phone = width < 768;
     // ONE row: a phone shows the card as a line of the bar (a tap opens the rest), a tablet or computer shows the card with its second line; never both, never a second row
@@ -241,6 +242,7 @@ test.describe('the Pro identity card on the product bar of a shared case', () =>
     expect(name.width, `${where}: the clinic's name still has room`).toBeGreaterThanOrEqual(width < 1024 ? 56 : 90);
     // no booking button: a shared case is for colleagues
     await expect(page.locator('[data-share-book]')).toHaveCount(0);
+    await expect(page.locator('[data-link-lang], [data-link-lang-toggle]'), `${where}: no language switch`).toHaveCount(0);
     if (!phone) {
       // the Pro chip is whole (the name gives way before it does), 24 px tall, on one line, inside the card
       const chip = (await page.locator('[data-share-pro]:visible').boundingBox())!;
@@ -250,7 +252,7 @@ test.describe('the Pro identity card on the product bar of a shared case', () =>
       expect(chip.x).toBeGreaterThanOrEqual(0);
       // the second line says the specialty and the city; the clinic is called what the dentist is called, so its name is not written again
       const subText = (await page.locator('[data-share-clinic-sub]:visible').textContent()) ?? '';
-      expect(subText, `${where}: the card says the specialty and the city`).toContain(lang === 'ar' ? 'تقويم الأسنان' : 'Orthodontics');
+      expect(subText, `${where}: the card says the specialty (in English) and the city`).toContain('Orthodontics');
       expect(subText).toContain('Cairo');
     } else {
       // the whole card is one tap away
@@ -269,26 +271,17 @@ test.describe('the Pro identity card on the product bar of a shared case', () =>
       });
       expect(first, `${where}: the first section leaves room`).toBeGreaterThanOrEqual(56 + 28 - 1);
     }
-    const sw = switchButtons(page, width, SHARE_NARROW);
-    for (const b of await sw.all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(width < SHARE_NARROW ? 43.5 : 35.5);
   }
 
   for (const width of WIDTHS) {
-    test(`at ${width} px: the product bar keeps its sign-up and How it works, and the identity card with its Pro chip sits apart, in both languages`, async ({ page }, testInfo) => {
+    test(`at ${width} px: the product bar keeps its sign-up and How it works, and the identity card with its Pro chip sits apart (English, whatever the visitor's language)`, async ({ page }, testInfo) => {
       test.setTimeout(180_000);
       await page.setViewportSize({ width, height: HEIGHT });
-      const frame = await openShare(page, await withClinic(testInfo), 'en', 'light');
+      const frame = await openShare(page, await withClinic(testInfo), 'ar', 'light');
       await waitForLang(frame, 'en');
-      for (const lang of ['en', 'ar'] as const) {
-        if (lang === 'ar') {
-          await pickLang(page, width, 'ar', SHARE_NARROW);
-          await waitForLang(frame, 'ar');
-          await page.waitForTimeout(1200);
-        }
-        await shot(page, `share-bar-${width}-${lang}`);
-        await checkClinicBar(page, frame, width, `${width} ${lang}`, lang);
-        expect(await computedDir(page)).toBe(lang === 'ar' ? 'rtl' : 'ltr');
-      }
+      await shot(page, `share-bar-${width}-en`);
+      await checkClinicBar(page, frame, width, `${width} en`);
+      expect(await computedDir(page)).toBe('ltr');
     });
   }
 

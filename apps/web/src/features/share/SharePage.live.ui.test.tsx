@@ -126,8 +126,17 @@ describe('an open shared case keeps itself up to date', () => {
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
   });
 
-  it('the note is Arabic in an Arabic page', async () => {
+  it('the note is English even with ?lang=ar in the address', async () => {
     await render(`/s/${ID}?lang=ar#${KEY}`);
+    current = { n: 2, rev: 4 };
+    await every(30_000);
+    await settle(40);
+    expect(note()!.textContent).toContain('Updated just now');
+  });
+
+  it('the note is Arabic in an old page built only in Arabic', async () => {
+    mocks.decrypt.mockImplementation(async (b: Uint8Array) => pageOf(b[0]!).replace('<html', '<html lang="ar" dir="rtl"'));
+    await render();
     current = { n: 2, rev: 4 };
     await every(30_000);
     await settle(40);

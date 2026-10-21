@@ -34,13 +34,16 @@ export async function routeShare(context: BrowserContext, bytes: Buffer): Promis
   });
 }
 
-/** Open the share page for this case page in this language and wait until the case is drawn inside its frame. Returns the frame. */
-export async function openShare(page: Page, html: string, lang: 'en' | 'ar', theme?: 'light' | 'dark'): Promise<Frame> {
+/**
+ * Open the share page for this case page and wait until the case is drawn inside its frame. Returns the frame. `lang` is the VISITOR's language (the app's own language on the device and an old saved link-page choice):
+ * the shared case ignores both and is English, except a page that was built only in Arabic, which shows its own language. Pass `lang` 'ar' to prove that.
+ */
+export async function openShare(page: Page, html: string, lang: 'en' | 'ar', theme?: 'light' | 'dark', address = ''): Promise<Frame> {
   const { keyB64, bytes } = await sealPage(html);
   await page.addInitScript(([l, th]) => {
     try {
       localStorage.setItem('cc.lang', l!);
-      // a link page opens in the language its visitor chose last time (English unless chosen); a page that holds one language only speaks that one
+      // (an old saved choice of a link page: the shared case no longer looks at it)
       localStorage.setItem('cc.linkLang', l!);
       if (th) localStorage.setItem('cc.theme', th);
     } catch {
@@ -48,7 +51,7 @@ export async function openShare(page: Page, html: string, lang: 'en' | 'ar', the
     }
   }, [lang, theme ?? ''] as const);
   await routeShare(page.context(), bytes);
-  await page.goto(`/s/${newShareId()}#${keyB64}`);
+  await page.goto(`/s/${newShareId()}${address}#${keyB64}`);
   await expect(page.locator('iframe')).toBeVisible();
   const frame = page.frames().find((f) => f !== page.mainFrame())!;
   await frame.waitForSelector('.sec');

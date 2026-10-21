@@ -5,7 +5,7 @@ import { BellPlus, BellRing, Link2Off, LoaderCircle, Lock, Share2, ShieldAlert, 
 import { PORTFOLIO_HANDLE_RE, SHARE_ID_RE, SHARE_SLUG_RE, type ShareCta, type ShareDevice } from '@casecapture/shared';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { pageInLanguage, pageLanguages } from '@/features/export/html/langPair';
-import { LinkLangGate, LinkLangSwitch, chooseLinkLang } from '@/features/linkLang/LinkLangUi';
+import { LinkLangGate } from '@/features/linkLang/LinkLangUi';
 import { applyLinkLang } from '@/features/linkLang/linkLang';
 import { Button, cx } from '@/ui/primitives';
 import { formatDoctor } from '@/lib/text';
@@ -260,7 +260,7 @@ function StateScreen({ icon, title, body, action }: { icon: ReactNode; title: st
  */
 export default function SharePage() {
   return (
-    <LinkLangGate>
+    <LinkLangGate forced="en">
       <SharedCasePage />
     </LinkLangGate>
   );
@@ -269,7 +269,7 @@ export default function SharePage() {
 function SharedCasePage() {
   const { id: idRaw = '', handle, slug } = useParams();
   const { hash } = useLocation();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   // The address as it arrived: another program may have added or changed something after the key (see address.ts), the id and key are read forgivingly.
   const { id: idParam, key } = readShareAddress(idRaw, hash);
   // The page is opened by its id (`/s/<id>`) or, for a Pro link, by its readable address (`/dr/<handle>/<name>`): then the link's id is only known once the server has answered.
@@ -283,12 +283,13 @@ function SharedCasePage() {
   const frame = useRef<HTMLIFrameElement>(null);
   const id = view.kind === 'ready' || view.kind === 'password' ? view.shareId : isSlug ? '' : idParam;
   const meter = useVisitMeter(id, view.kind === 'ready', frame);
-  // The page holds one language or two (pages made before links came in two languages hold one): with two, the visitor's language picks the copy and the switch shows; with one, the page speaks for itself.
+  // THE SHARED CASE IS IN ENGLISH (it is read by dentists): there is no language switch, and the visitor's browser, app language, `?lang=` or an old saved choice change nothing. A page made when links came in
+  // two languages holds an English copy: that one opens. A page made only in Arabic (the dentist's app was Arabic then) shows its own language, with no switch, until the dentist presses Update. The words
+  // the dentist typed stay as typed in every case.
   const languages = useMemo(() => (view.kind === 'ready' ? pageLanguages(view.html) : null), [view]);
   const single = view.kind === 'ready' && !languages;
-  // (a one-language page that says which language it is in speaks for the whole page; one that does not leaves the visitor's choice alone)
   const onlyLang = single && /<html\b[^>]*\blang\s*=/i.test(view.html.slice(0, 1500)) ? pageLang(view.html) : null;
-  const lang = onlyLang ?? (i18n.language === 'ar' ? 'ar' : 'en');
+  const lang: 'en' | 'ar' = onlyLang ?? 'en';
   useEffect(() => {
     if (onlyLang) void applyLinkLang(onlyLang);
   }, [onlyLang]);
@@ -313,15 +314,12 @@ function SharedCasePage() {
   useEffect(() => {
     if (view.kind === 'ready' && key && id) rememberKey(id, key);
   }, [view.kind, id, key]);
-  // The language switch (EN | العربية): shown unless the page is one that holds a single language.
-  // (one small button on a phone, the two-segment switch from 768 px up, 36 px tall there)
-  const langSwitchEl = single ? null : <LinkLangSwitch lang={lang} onChange={(l) => void chooseLinkLang(l)} collapse="tablet" compact />;
   const [forwardOpen, setForwardOpen] = useState(false);
   const forwardBtn = useRef<HTMLButtonElement>(null);
   // The doctor's name is read from the decrypted page, here in the browser, and goes nowhere else (the beacons never carry it).
   const doctor = useMemo(() => (view.kind === 'ready' ? formatDoctor(doctorFromHtml(view.html, lang), lang) : ''), [view, lang]);
-  // (the dentist's name in both languages: the clinic's name is never written under it when it is the same name)
-  const doctorNames = useMemo(() => (view.kind === 'ready' ? [doctorFromHtml(view.html, 'en'), doctorFromHtml(view.html, 'ar')].filter(Boolean) : []), [view]);
+  // (the clinic's name is never written under the dentist's name when it is the same name)
+  const doctorNames = useMemo(() => (doctor ? [doctor] : []), [doctor]);
   // "Follow this case": the title is read from the decrypted page, here in the browser, and kept only on the dentist's own device.
   const sessionStatus = useSession((s) => s.status);
   const nav = useNavigate();
@@ -613,7 +611,6 @@ function SharedCasePage() {
             </p>
           )}
           <div className="ms-auto flex min-w-0 shrink-0 items-center gap-0.5 sm:gap-1.5">
-            {langSwitchEl}
             <Link to="/login" className={cx(linkBtn('quiet'), clinic ? 'max-lg:hidden' : 'max-md:hidden')} onClick={() => meter.tapped('login')}>
               {t('share.page.login')}
             </Link>

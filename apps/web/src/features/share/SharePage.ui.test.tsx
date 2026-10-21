@@ -393,8 +393,21 @@ describe('the page a share link opens', () => {
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('is Arabic when the browser is', async () => {
-    localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
+  it('stays English whatever the browser or an old saved choice says (the shared case has no Arabic switch)', async () => {
+    localStorage.setItem('cc.linkLang', 'ar'); // an old saved choice: no longer applies to the shared case
+    await i18n.changeLanguage('ar');
+    await render(`/s/${ID}?lang=ar#${KEY}`);
+    expect(text()).toContain('A case shared with you via CaseCapture');
+    expect(text()).toContain('Make a case like this, free');
+    expect(text()).not.toContain('اصنع حالة');
+    expect(host!.querySelector('[data-link-lang]')).toBeNull();
+    expect(host!.querySelector('[data-link-lang-toggle]')).toBeNull();
+    expect(document.documentElement.dir).toBe('ltr');
+    expect(document.title).not.toBe('حالة مشاركة — CaseCapture');
+  });
+
+  it('an old page built only in Arabic keeps its own language', async () => {
+    mocks.decrypt.mockImplementation(async () => PAGE.replace('<html', '<html lang="ar" dir="rtl"'));
     await render();
     expect(text()).toContain('حالة تمت مشاركتها معك عبر CaseCapture');
     expect(text()).toContain('اصنع حالة مثل هذه مجانًا');
@@ -419,9 +432,8 @@ describe('the dentist is named once: the bar never repeats the name the case pag
     expect(banner()).toBe('A case shared with you via CaseCapture');
   });
 
-  it('in Arabic the plain line, and the name stays out of the bar', async () => {
-    localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
-    mocks.decrypt.mockImplementation(async () => withDoctor('Sara Hassan'));
+  it('in an old page built only in Arabic the plain line is Arabic, and the name stays out of the bar', async () => {
+    mocks.decrypt.mockImplementation(async () => withDoctor('Sara Hassan').replace('<html', '<html lang="ar" dir="rtl"'));
     await render();
     expect(banner()).toBe('حالة تمت مشاركتها معك عبر CaseCapture');
     expect(text()).not.toContain('Sara Hassan');

@@ -3,6 +3,7 @@ import i18n, { applyDir, type Lang } from '@/i18n';
 /**
  * THE LANGUAGE OF A LINK PAGE (the shared case `/s/<id>`, its readable Pro address `/dr/<name>/<link>`, and the link for another app `/e/<id>`). These pages are opened by people who are not
  * (or not only) the dentist, often on a phone that has never seen CaseCapture, so they open in ENGLISH, whatever language the app or the browser is in, and the viewer can switch to Arabic.
+ * EXCEPT the shared case (`/s/<id>`, `/dr/<name>/<link>`): it is read by dentists, so it is English only, has no switch and ignores `?lang=` and the saved choice (`LinkLangGate forced="en"`).
  *
  * Which language wins, in this order: the address (`?lang=ar`, `?lang=en`: another company's system can set it), then what this browser's visitor chose last time (`cc.linkLang`), then English.
  * The choice is remembered per browser under its own key: it never touches `cc.lang`, the dentist's own app language. While a link page is open the app's words (the top bar, the messages) and the

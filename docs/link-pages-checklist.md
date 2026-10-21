@@ -1,8 +1,21 @@
-# The two link pages: English first, a language switch, and a link that does not break (branch `fix/link-pages-language-fit`)
+# The two link pages: English first, and a link that does not break (branch `fix/link-pages-language-fit`; the shared case became English ONLY on 2026-10-21, branch `fix/share-english-only`)
 
 This is about the two pages other people open: **the shared case link** (`/s/...`, also its readable Pro address `/dr/...` and the password links) and **the link for another app** (`/e/...`, the box inside your clinic system).
 
-## What changed, in plain words
+## Update 2026-10-21: the shared case is English only
+
+Your decision: **a shared case is read by dentists, so it has no Arabic version and no language buttons.** For the shared case (`/s/...`, the readable Pro address `/dr/...` and the password links):
+
+- the `EN | العربية` switch is **gone** from the top bar, at every width, and from everywhere else on the page;
+- the page is **always English** (bar, buttons, forms, messages, closing card, section titles, the steps / plan lines / findings the app writes by itself), whatever the visitor's phone, browser or app language is, whatever `?lang=` says in the address and whatever language that browser chose on an old link;
+- the words **you typed** (Arabic notes, names, your own step names) stay exactly as you typed them (Arabic text reads right to left by itself; the page around it reads left to right);
+- a **new** link is built only in English, so it is also **smaller** (no second copy of the words; the pictures were never repeated);
+- a link you shared **before**: if it holds both languages it opens its English copy; if it was built only in Arabic (your app was Arabic then) it keeps showing Arabic, still without a switch, and "Update the shared copy" gives it the English version;
+- **not changed**: the link for another app (`/e/...`) keeps its `EN | العربية` switch, the patient page keeps its own switch, the portfolio and the app itself are as before.
+
+Everything below that talks about the shared case's switch (points 1 to 3, the "Test it" steps 1 to 6 and the "Known limits") describes the **earlier** state and still holds for the **link for another app**.
+
+## What changed (the first version), in plain words
 
 1. **Both pages open in English.** Whatever language your phone, your browser or your CaseCapture app is in. This covers everything: the bar at the top, the buttons, the section titles, the words the app writes by itself (steps, plan lines, findings).
    What **you typed** (names, notes, your own step names) stays exactly as you typed it, in both languages.

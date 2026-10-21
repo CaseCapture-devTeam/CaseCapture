@@ -424,8 +424,16 @@ describe('the slide-up bar while reading', () => {
     expect(host!.querySelector('iframe')).toBeNull();
   });
 
-  it('the bar and the buttons of the page use the same words in Arabic', async () => {
-    localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
+  it('the bar and the buttons of the page stay English even when this browser once chose Arabic', async () => {
+    localStorage.setItem('cc.linkLang', 'ar'); // an old saved choice: no longer applies to the shared case
+    await render();
+    await readHalf();
+    expect(nudge()!.getAttribute('aria-label')).toBe('Try CaseCapture');
+    expect(nudge()!.textContent).not.toContain('صور');
+  });
+
+  it('the bar and the buttons of an old page built only in Arabic use the same words in Arabic', async () => {
+    mocks.decrypt.mockImplementation(async () => PAGE.replace('<html', '<html lang="ar" dir="rtl"'));
     await render();
     await readHalf();
     expect(nudge()!.getAttribute('aria-label')).toBe('جرّب CaseCapture');

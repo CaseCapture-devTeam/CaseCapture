@@ -145,8 +145,15 @@ describe('"Follow this case" on the shared page', () => {
     expect(btn()).toBeNull();
   });
 
-  it('Arabic: the words are Arabic and the button keeps its 44 px height', async () => {
-    localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
+  it('English even when this browser once chose Arabic', async () => {
+    localStorage.setItem('cc.linkLang', 'ar'); // an old saved choice: no longer applies to the shared case
+    await render();
+    expect(btn()!.textContent).not.toBe('تابع');
+    expect(btn()!.getAttribute('aria-label')).toBe('Follow this case');
+  });
+
+  it('an old page built only in Arabic: the words are Arabic and the button keeps its 44 px height', async () => {
+    mocks.decrypt.mockImplementation(async () => PAGE.replace('<html', '<html lang="ar" dir="rtl"'));
     await render();
     expect(btn()!.textContent).toBe('تابع');
     expect(btn()!.getAttribute('aria-label')).toBe('تابع هذه الحالة');
