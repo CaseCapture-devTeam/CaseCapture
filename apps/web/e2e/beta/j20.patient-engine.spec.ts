@@ -35,7 +35,7 @@ test('J20 patient engine: 3 free cases, then locked; the owner and Pro open it; 
   test.skip(browserName === 'webkit', NO_BLOBS);
   test.setTimeout(1_500_000);
   const user = await createAccount(request);
-  const watch = watchErrors(page, [/TensorFlow Lite XNNPACK/]);
+  const watch = watchErrors(page, [/TensorFlow Lite XNNPACK/, /ERR_NETWORK_CHANGED/]);
   await login(page, user);
   const userId = await waitAccountLock(user.email);
   const owner = await ownerApi(request);
