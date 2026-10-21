@@ -62,6 +62,18 @@ describe('Update the shared copy', () => {
     expect(kept!.sharedAt).toBeGreaterThan(1);
   });
 
+  it('remembers on the device whether the page now carries the Pro identity card, so a link made before the card existed is brought up to date once', async () => {
+    mocks.build.mockResolvedValue({ html: '<html>with card</html>', bytes: 22, hasFacePhotos: false, card: true });
+    const out = await run();
+    expect(out.kind).toBe('done');
+    expect((await loadShares(caseId))[0]!.card).toBe(true);
+    // an update that built no card (the dentist is not on Pro now) clears the memory
+    await rememberShare({ ...local, card: true });
+    mocks.build.mockResolvedValue({ html: '<html>plain</html>', bytes: 18, hasFacePhotos: false, card: false });
+    await updateSharedCopy({ c: { ...blankCase(sp), id: caseId }, sp, local: { ...local, card: true }, journey: true });
+    expect((await loadShares(caseId))[0]!.card).toBeUndefined();
+  });
+
   it('asks about a new face photo before anything is sent, and goes on once the dentist says yes', async () => {
     mocks.build.mockResolvedValue({ html: 'x', bytes: 1, hasFacePhotos: true });
     expect((await run()).kind).toBe('consent');

@@ -11,6 +11,11 @@ import {
   POSITION_KEEP,
   SCROLL_PROBE,
   SHARE_BAR_STYLE,
+  SHARE_CARD_STYLE,
+  SHARE_DOCK_ROOM_PX,
+  SHARE_DOCK_STYLE,
+  SHARE_ONE_NAME_CSS,
+  SAME_NAME_PROBE,
   VISITOR_STORAGE_KEY,
   beaconBody,
   ctaPlaceFromMessage,
@@ -226,7 +231,7 @@ describe('what the share page adds to the case frame', () => {
   it('adds the scroll counter, the closing card, the top row moved below the bar and the picture notice, just before the end of the page', () => {
     const page = '<!doctype html><html><body><h1>x</h1></body></html>';
     const out = injectShareFrame(page);
-    expect(out).toBe(`<!doctype html><html><body><h1>x</h1><script>${SCROLL_PROBE}</script>${endCardHtml('en', '')}<style>${SHARE_BAR_STYLE}</style><script>${LIGHTBOX_PROBE}</script><script>${POSITION_KEEP}</script></body></html>`);
+    expect(out).toBe(`<!doctype html><html><body><h1>x</h1><script>${SCROLL_PROBE}</script>${endCardHtml('en', '')}<style>${SHARE_BAR_STYLE}</style><script>${LIGHTBOX_PROBE}</script><script>${POSITION_KEEP}</script><script>${SAME_NAME_PROBE}</script></body></html>`);
     expect(SHARE_BAR_STYLE).toContain('.topbar{top:calc(56px');
   });
 
@@ -350,7 +355,7 @@ describe('what the share page adds to the case frame', () => {
     expect(END_CARD_STYLE.length).toBeLessThan(5600);
   });
 
-  it('signs the card with the doctor when the page names one, and says so without when it does not', () => {
+  it('the closing card names the doctor only when it is asked to, and the shared page never asks (the closing page above it says "Presented by")', () => {
     expect(endCardHtml('en', 'Dr. Sara Hassan')).toContain('Dr. Sara Hassan made this case with CaseCapture in minutes.');
     expect(endCardHtml('en', '')).toContain('This case was made with CaseCapture in minutes.');
     expect(endCardHtml('ar', 'د. سارة')).toContain('أعدّ د. سارة هذه الحالة بواسطة CaseCapture في دقائق.');
@@ -359,9 +364,50 @@ describe('what the share page adds to the case frame', () => {
     expect(endCardHtml('en', '<img src=x onerror=alert(1)>')).not.toContain('<img');
     expect(endCardHtml('en', "$& $1 $'")).toContain("$&amp; $1 $&#39;");
     const page = '<html lang="en"><head><meta charset="utf-8"><meta name="cc-doctor" content="Sara Hassan"></head><body></body></html>';
-    expect(injectShareFrame(page)).toContain('Dr. Sara Hassan made this case');
+    expect(injectShareFrame(page)).toContain('This case was made with CaseCapture in minutes.');
+    expect(injectShareFrame(page)).not.toContain('Sara Hassan made this case');
     const titled = '<html lang="ar"><head><meta name="cc-doctor" content="د. سارة"></head><body></body></html>';
-    expect(injectShareFrame(titled)).toContain('أعدّ د. سارة هذه الحالة');
+    expect(injectShareFrame(titled)).toContain('أُعدّت هذه الحالة بواسطة CaseCapture في دقائق.');
+  });
+
+  it('a link with the identity card loses the case page\'s own top row (the dentist is named once, by the card); a link without it keeps it; room for the bottom bar is kept when asked for', () => {
+    const page = '<!doctype html><html><body><h1>x</h1></body></html>';
+    const card = injectShareFrame(page, undefined, { card: true });
+    expect(card).toContain(`<style>${SHARE_BAR_STYLE}${SHARE_CARD_STYLE}</style>`);
+    expect(SHARE_CARD_STYLE).toContain('.topbar{display:none!important}');
+    expect(SHARE_CARD_STYLE).toMatch(/\.sec\{padding-top:max\(8vh,calc\(env\(safe-area-inset-top,0px\) \+ 84px\)\)!important\}/);
+    expect(injectShareFrame(page)).not.toContain(SHARE_CARD_STYLE);
+    const dock = injectShareFrame(page, undefined, { dock: true });
+    expect(dock).toContain(SHARE_DOCK_STYLE);
+    expect(SHARE_DOCK_STYLE).toContain(`calc(env(safe-area-inset-bottom,0px) + ${SHARE_DOCK_ROOM_PX}px)`);
+    expect(SHARE_DOCK_STYLE).toContain('.scrollcue{bottom:');
+    expect(SHARE_DOCK_STYLE.startsWith('@media screen{')).toBe(true); // print is untouched
+    expect(injectShareFrame(page)).not.toContain(SHARE_DOCK_STYLE);
+  });
+
+  it('the closing page does not name the dentist again (the fixed top row or the card already does): its signature and the clinic name under the logo are hidden in a shared view', () => {
+    expect(SHARE_ONE_NAME_CSS).toBe('.presedby,.cl-closing b{display:none!important}');
+    expect(SHARE_BAR_STYLE).toContain(SHARE_ONE_NAME_CSS);
+    expect(SHARE_ONE_NAME_CSS).not.toContain('img'); // the logo stays
+  });
+
+  it('the same-name script hides the clinic name when it is the presenter name on the top row, and nothing else', () => {
+    expect(() => new Function(SAME_NAME_PROBE)).not.toThrow();
+    for (const banned of ['fetch', 'XMLHttpRequest', 'localStorage', 'cookie', 'eval', 'location', 'postMessage']) expect(SAME_NAME_PROBE, banned).not.toContain(banned);
+    const run = (body: string) => {
+      document.body.innerHTML = body;
+      new Function(SAME_NAME_PROBE)();
+      return Array.from(document.querySelectorAll<HTMLElement>('b')).map((b) => b.style.display === 'none');
+    };
+    // the same name (a title and the punctuation do not count): the clinic's is hidden, the presenter's stays
+    expect(run('<header class="topbar"><div class="clinic"><b>Yousef Samy Abbas</b></div><div class="presenter"><b>Dr. Yousef Samy Abbas</b></div></header>')).toEqual([true, false]);
+    expect(run('<header class="topbar"><div class="clinic"><b>يوسف سامي عباس</b></div><div class="presenter"><b>د. يوسف سامي عباس</b></div></header>')).toEqual([true, false]);
+    // a clinic with a name of its own keeps both
+    expect(run('<header class="topbar"><div class="clinic"><b>Noor Dental</b></div><div class="presenter"><b>Dr. Yousef Samy Abbas</b></div></header>')).toEqual([false, false]);
+    // no clinic, no presenter, or neither: nothing happens and nothing throws
+    expect(run('<header class="topbar"><div class="presenter"><b>Dr. A</b></div></header>')).toEqual([false]);
+    expect(run('<p>x</p>')).toEqual([]);
+    document.body.innerHTML = '';
   });
 
   it('the card looks like the page: it uses the page\'s own colour variables, 44 px targets, a focus ring, and is dropped from the print', () => {

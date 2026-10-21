@@ -71,6 +71,9 @@ function stickingOut(frame: Frame): Promise<string[]> {
     const out: string[] = [];
     for (const el of Array.from(document.body.querySelectorAll('*'))) {
       if (el.closest('.clin-scroll, .clin-pic, .lb, .nav, .glow, .cc-end') || el.classList.contains('sec') || el.classList.contains('ba-before')) continue;
+      // (a section of the cinematic deck that is not on screen is invisible and scaled up a little: it does not count)
+      const hiddenSec = el.closest('.sec');
+      if (hiddenSec && getComputedStyle(hiddenSec).opacity === '0') continue;
       const cs = getComputedStyle(el);
       if (cs.display === 'none' || cs.position === 'fixed') continue;
       const r = el.getBoundingClientRect();
@@ -120,11 +123,12 @@ function editButtonProblems(frame: Frame): Promise<string[]> {
   });
 }
 
-/** The switch is two buttons from 360 px up and one button (the other language) below it. */
+/** The switch is two buttons from 360 px up and one button (the other language) below it (the app link page). The shared case page holds more in its bar: one button under 768 px (`SHARE_NARROW`), two segments (36 px drawn, 44 px tapped) from there. */
 const NARROW = 360;
-const switchButtons = (page: Page | Frame, width: number) => (width < NARROW ? page.locator('[data-link-lang-toggle]') : page.locator('[data-link-lang] button'));
+const SHARE_NARROW = 768;
+const switchButtons = (page: Page | Frame, width: number, narrow = NARROW) => (width < narrow ? page.locator('[data-link-lang-toggle]') : page.locator('[data-link-lang] button'));
 /** Tap the language (the one-button form taps the other language, whichever that is). */
-const pickLang = (page: Page | Frame, width: number, lang: 'en' | 'ar') => (width < NARROW ? page.locator('[data-link-lang-toggle]').click() : page.getByTestId(`link-lang-${lang}`).click());
+const pickLang = (page: Page | Frame, width: number, lang: 'en' | 'ar', narrow = NARROW) => (width < narrow ? page.locator('[data-link-lang-toggle]').click() : page.getByTestId(`link-lang-${lang}`).click());
 const computedDir = (f: Page | Frame) => f.evaluate(() => getComputedStyle(document.documentElement).direction);
 
 const langOf = (frame: Frame): Promise<string> => frame.evaluate(() => document.documentElement.lang).catch(() => '');
@@ -149,14 +153,19 @@ test.describe('the shared case page (/s/)', () => {
     expect(await barProblems(page), `${where}: the page and its top bar`).toEqual([]);
     expect(await overlaps(page, ['[data-share-bar] svg[role="img"]', '[data-link-lang] button', '[data-link-lang-toggle]', '[data-share-forward]', '[data-share-how]', '[data-share-cta]']), `${where}: the parts of the bar`).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), `${where}: the page itself does not scroll (the case scrolls inside its frame)`).toBe(true);
-    const sw = switchButtons(page, width);
-    await expect(sw).toHaveCount(width < NARROW ? 1 : 2);
+    const sw = switchButtons(page, width, SHARE_NARROW);
+    await expect(sw).toHaveCount(width < SHARE_NARROW ? 1 : 2);
     for (const b of await sw.all()) {
       const box = (await b.boundingBox())!;
-      expect(box.height, `${where}: the switch buttons are at least 44 px high`).toBeGreaterThanOrEqual(43.5);
+      if (width < SHARE_NARROW) expect(box.height, `${where}: the one switch button is 44 px high`).toBeGreaterThanOrEqual(43.5);
+      else {
+        // two segments: 36 px drawn, and a 44 px tap area that reaches beyond the drawn button
+        expect(box.height, `${where}: the switch is 36 px tall`).toBeLessThanOrEqual(36.5);
+        expect(await b.evaluate((el) => parseFloat(getComputedStyle(el, '::after').height)), `${where}: with a 44 px tap area`).toBeGreaterThanOrEqual(43.5);
+      }
       expect(box.width, `${where}: and 44 px wide`).toBeGreaterThanOrEqual(43.5);
     }
-    if (width >= NARROW) await expect(page.getByTestId(`link-lang-${lang}`)).toHaveAttribute('aria-pressed', 'true');
+    if (width >= SHARE_NARROW) await expect(page.getByTestId(`link-lang-${lang}`)).toHaveAttribute('aria-pressed', 'true');
     else await expect(page.locator('[data-link-lang-toggle]')).toHaveText(lang === 'en' ? 'العربية' : 'EN');
     expect(await computedDir(page), `${where}: the direction of the whole page`).toBe(lang === 'ar' ? 'rtl' : 'ltr');
     expect(await computedDir(frame), `${where}: the direction of the case`).toBe(lang === 'ar' ? 'rtl' : 'ltr');
@@ -174,7 +183,7 @@ test.describe('the shared case page (/s/)', () => {
       await shot(page, `links-share-${width}-en`);
       await checkShare(page, frame, 'en', `${width} en`, width);
 
-      await pickLang(page, width, 'ar');
+      await pickLang(page, width, 'ar', SHARE_NARROW);
       await waitForLang(frame, 'ar');
       await page.waitForTimeout(1500);
       await shot(page, `links-share-${width}-ar`);
@@ -183,7 +192,7 @@ test.describe('the shared case page (/s/)', () => {
       expect(await page.evaluate(() => localStorage.getItem('cc.linkLang'))).toBe('ar');
 
       // and back to English
-      await pickLang(page, width, 'en');
+      await pickLang(page, width, 'en', SHARE_NARROW);
       await waitForLang(frame, 'en');
       await checkShare(page, frame, 'en', `${width} en again`, width);
     });
@@ -223,39 +232,45 @@ test.describe('the Pro identity card on the product bar of a shared case', () =>
     expect(await overlaps(page, ['[data-share-bar] svg[role="img"]', '[data-share-clinic-logo]', '[data-share-clinic-name]', '[data-share-clinic-sub]', '[data-share-pro]', '[data-link-lang] button', '[data-link-lang-toggle]', '[data-share-forward]', '[data-share-how]', '[data-share-cta]']), `${where}: the parts of the bar`).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${where}: the page is not wider than the screen`).toBe(true);
     const phone = width < 768;
-    const slot = page.locator('[data-share-clinic-slot]');
-    const row = page.locator('[data-share-clinic-row]');
-    await expect(phone ? row : slot).toBeVisible();
-    await expect(phone ? slot : row).toBeHidden();
+    // ONE row: a phone shows the card as a line of the bar (a tap opens the rest), a tablet or computer shows the card with its second line; never both, never a second row
+    await expect(page.locator(phone ? '[data-share-clinic-slot-phone]' : '[data-share-clinic-slot]')).toBeVisible();
+    await expect(page.locator(phone ? '[data-share-clinic-slot]' : '[data-share-clinic-slot-phone]')).toBeHidden();
+    await expect(page.locator('[data-share-clinic-row]')).toHaveCount(0);
+    expect((await page.locator('header[data-share-bar]').boundingBox())!.height, `${where}: the bar is one 56 px row`).toBeLessThanOrEqual(57);
     const name = (await page.locator('[data-share-clinic-name]:visible').boundingBox())!;
     expect(name.width, `${where}: the clinic's name still has room`).toBeGreaterThanOrEqual(width < 1024 ? 56 : 90);
     // no booking button: a shared case is for colleagues
     await expect(page.locator('[data-share-book]')).toHaveCount(0);
-    // the Pro chip is whole (the name gives way before it does), 24 px tall, on one line, inside the card
-    const chip = (await page.locator('[data-share-pro]:visible').boundingBox())!;
-    expect(chip.height, `${where}: the Pro chip is 24 px`).toBeCloseTo(24, 0);
-    expect(chip.width, `${where}: the Pro chip is not squeezed`).toBeGreaterThanOrEqual(40);
-    expect(chip.x + chip.width, `${where}: the chip is on the screen`).toBeLessThanOrEqual(width);
-    expect(chip.x).toBeGreaterThanOrEqual(0);
-    const subText = (await page.locator('[data-share-clinic-sub]:visible').textContent()) ?? '';
-    expect(subText, `${where}: the card says the clinic, the specialty and the city`).toContain('Smile Clinic');
-    expect(subText).toContain(lang === 'ar' ? 'تقويم الأسنان' : 'Orthodontics');
-    expect(subText).toContain('Cairo');
-    if (phone) {
-      const r = (await row.boundingBox())!;
-      expect(r.height, `${where}: the clinic row is slim`).toBeLessThanOrEqual(41);
-      expect(r.y, `${where}: it sits right under the bar`).toBeGreaterThanOrEqual(55);
-      // the case's own top row starts below the bar and this row
-      const top = await frame.evaluate(() => document.querySelector('.topbar')?.getBoundingClientRect().top ?? -1);
-      expect(top, `${where}: the case's top row is below the clinic row`).toBeGreaterThanOrEqual(r.y + r.height - 1);
+    if (!phone) {
+      // the Pro chip is whole (the name gives way before it does), 24 px tall, on one line, inside the card
+      const chip = (await page.locator('[data-share-pro]:visible').boundingBox())!;
+      expect(chip.height, `${where}: the Pro chip is 24 px`).toBeCloseTo(24, 0);
+      expect(chip.width, `${where}: the Pro chip is not squeezed`).toBeGreaterThanOrEqual(40);
+      expect(chip.x + chip.width, `${where}: the chip is on the screen`).toBeLessThanOrEqual(width);
+      expect(chip.x).toBeGreaterThanOrEqual(0);
+      // the second line says the specialty and the city; the clinic is called what the dentist is called, so its name is not written again
+      const subText = (await page.locator('[data-share-clinic-sub]:visible').textContent()) ?? '';
+      expect(subText, `${where}: the card says the specialty and the city`).toContain(lang === 'ar' ? 'تقويم الأسنان' : 'Orthodontics');
+      expect(subText).toContain('Cairo');
+    } else {
+      // the whole card is one tap away
+      await page.locator('[data-share-clinic-phone]').click();
+      const pop = page.locator('[data-share-clinic-pop]');
+      await expect(pop).toBeVisible();
+      await expect(pop).toContainText('Cairo');
+      await expect(pop.locator('[data-share-pro]')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(pop).toHaveCount(0);
+      // the case's own top row is taken away and the first section leaves room for the bar only
+      expect(await frame.evaluate(() => getComputedStyle(document.querySelector('.topbar')!).display), `${where}: the case page's own top row is gone`).toBe('none');
       const first = await frame.evaluate(() => {
         const sec = document.querySelector('.sec');
         return sec ? parseFloat(getComputedStyle(sec).paddingTop) : 0;
       });
-      expect(first, `${where}: the first section leaves room`).toBeGreaterThanOrEqual(56 + 40 + 56);
+      expect(first, `${where}: the first section leaves room`).toBeGreaterThanOrEqual(56 + 28 - 1);
     }
-    const sw = switchButtons(page, width);
-    for (const b of await sw.all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+    const sw = switchButtons(page, width, SHARE_NARROW);
+    for (const b of await sw.all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(width < SHARE_NARROW ? 43.5 : 35.5);
   }
 
   for (const width of WIDTHS) {
@@ -266,7 +281,7 @@ test.describe('the Pro identity card on the product bar of a shared case', () =>
       await waitForLang(frame, 'en');
       for (const lang of ['en', 'ar'] as const) {
         if (lang === 'ar') {
-          await pickLang(page, width, 'ar');
+          await pickLang(page, width, 'ar', SHARE_NARROW);
           await waitForLang(frame, 'ar');
           await page.waitForTimeout(1200);
         }
@@ -284,11 +299,11 @@ test.describe('the Pro identity card on the product bar of a shared case', () =>
     await waitForLang(frame, 'en');
     await shot(page, 'share-bar-basic-390-en');
     await expect(page.locator('header[data-share-bar] [data-share-cta]')).toBeVisible();
-    await expect(page.locator('[data-share-clinic-row], [data-share-clinic-slot], [data-share-pro]')).toHaveCount(0);
+    await expect(page.locator('[data-share-clinic-row], [data-share-clinic-slot], [data-share-clinic-slot-phone], [data-share-pro]')).toHaveCount(0);
     expect(await barProblems(page)).toEqual([]);
   });
 
-  test('the taps: How it works opens its page, a picture hides both rows, sign-up reports "signup" and goes to the sign-up page of this link', async ({ page, context }, testInfo) => {
+  test('the taps: How it works opens its page, a picture hides the bar, sign-up reports "signup" and goes to the sign-up page of this link', async ({ page, context }, testInfo) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 390, height: HEIGHT });
     const frame = await openShare(page, await withClinic(testInfo), 'en', 'light');
@@ -305,18 +320,17 @@ test.describe('the Pro identity card on the product bar of a shared case', () =>
     expect(new URL(how.url()).pathname).toBe('/how-it-works');
     await how.close();
 
-    // a picture opened full screen: the bar and the clinic row both step aside, and come back
+    // a picture opened full screen: the bar steps aside, and comes back
     await frame.evaluate(() => document.getElementById('lb')?.classList.add('on'));
     await expect(page.locator('header[data-share-bar]')).toHaveAttribute('data-hidden', '');
-    await expect(page.locator('[data-share-clinic-row]')).toHaveAttribute('data-hidden', '');
     await expect
       .poll(async () => {
-        const b = (await page.locator('[data-share-clinic-row]').boundingBox())!;
+        const b = (await page.locator('header[data-share-bar]').boundingBox())!;
         return b.y + b.height;
       })
       .toBeLessThanOrEqual(0);
     await frame.evaluate(() => document.getElementById('lb')?.classList.remove('on'));
-    await expect(page.locator('[data-share-clinic-row]')).not.toHaveAttribute('data-hidden', '');
+    await expect(page.locator('header[data-share-bar]')).not.toHaveAttribute('data-hidden', '');
 
     // Create your free account -> the beacon says "signup", then the sign-up page of this link
     await page.locator('[data-share-cta]').click();

@@ -16,12 +16,12 @@ export function HowItWorksRing() {
  * It moves on every phone: for people who asked for less motion it wears `cue-gentle` and draws 1.6 times slower. Without the animation the base style is the
  * finished picture: frame, lines and tick all drawn.
  */
-export function HowItWorksGlyph({ className }: { className?: string }) {
+export function HowItWorksGlyph({ className, size = 20 }: { className?: string; size?: number }) {
   return (
     <svg
       className={className ? `hm-g cue-gentle ${className}` : 'hm-g cue-gentle'}
-      width={20}
-      height={20}
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"

@@ -93,7 +93,7 @@ describe('an open shared case keeps itself up to date', () => {
   it('asks the version every 30 seconds and leaves the page alone while it is the same', async () => {
     await render();
     const f = frame();
-    expect(f.getAttribute('srcdoc')).toBe(injectShareFrame(pageOf(1), ID));
+    expect(f.getAttribute('srcdoc')).toBe(injectShareFrame(pageOf(1), ID, { dock: true }));
     await every(31_000);
     await settle();
     expect(metas()).toEqual([`/v1/public/share/${ID}/meta`]);
@@ -114,7 +114,7 @@ describe('an open shared case keeps itself up to date', () => {
     await settle(40);
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
     expect(frame()).toBe(f);
-    expect(f.getAttribute('srcdoc')).toBe(injectShareFrame(pageOf(2), ID));
+    expect(f.getAttribute('srcdoc')).toBe(injectShareFrame(pageOf(2), ID, { dock: true }));
     expect(note()!.textContent).toContain('Updated just now');
     expect(JSON.parse(sessionStorage.getItem(`share.view.${ID}`)!).html).toBe(pageOf(2));
     expect(posted).not.toHaveBeenCalledWith(expect.objectContaining({ t: 'cc-restore' }), '*');
@@ -144,7 +144,7 @@ describe('an open shared case keeps itself up to date', () => {
     await settle();
     expect(metas()).toHaveLength(2);
     expect(host!.querySelector('[data-share-view]')!.getAttribute('data-share-view')).toBe('ready');
-    expect(frame().getAttribute('srcdoc')).toBe(injectShareFrame(pageOf(1), ID));
+    expect(frame().getAttribute('srcdoc')).toBe(injectShareFrame(pageOf(1), ID, { dock: true }));
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
   });
 

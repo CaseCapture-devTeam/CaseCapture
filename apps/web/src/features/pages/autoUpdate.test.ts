@@ -483,6 +483,51 @@ describe('the shared case', () => {
     expect(state.shareSent).toEqual(['S'.repeat(16)]);
   });
 
+  describe('the Pro identity card', () => {
+    /** A link made before the card existed: up to date by the case's own clock (no fingerprint), no `card` on it. */
+    const old = () => kit({ page: null, link: { sharedSig: undefined, sharedAt: T0 - minutes(20) } });
+    const remembersCard = (state: ReturnType<typeof kit>['state']): Partial<AutoDeps> => ({
+      sendShare: async (_c, local) => {
+        state.shareSent.push(local.shareId);
+        state.link = { ...local, sharedAt: Date.now(), card: true };
+        return { kind: 'done', dto: {} as ShareDto, local: state.link };
+      },
+    });
+
+    it('a Pro link whose page lacks the card is brought up to date by itself the next time the app runs, though the case did not change, and then left alone', async () => {
+      const { state, deps } = old();
+      startAutoUpdate(() => undefined, { ...deps, ...remembersCard(state), cardWanted: () => true });
+      await settle(START_DELAY_MS + 2_000);
+      expect(state.shareSent).toEqual(['S'.repeat(16)]);
+      expect(state.link!.card).toBe(true);
+      // once per link: the next looks find it in step
+      await settle(minutes(30));
+      noteChange('c1');
+      await settle(minutes(5));
+      expect(state.shareSent).toEqual(['S'.repeat(16)]);
+    });
+
+    it('nothing is sent for a dentist whose plan gives no card, or for a link that already has it', async () => {
+      const basic = old();
+      startAutoUpdate(() => undefined, { ...basic.deps, ...remembersCard(basic.state), cardWanted: () => false });
+      await settle(START_DELAY_MS + minutes(5));
+      expect(basic.state.shareSent).toEqual([]);
+
+      resetAutoUpdateForTests();
+      const done = kit({ page: null, link: { sharedSig: undefined, sharedAt: T0 - minutes(20), card: true } });
+      startAutoUpdate(() => undefined, { ...done.deps, ...remembersCard(done.state), cardWanted: () => true });
+      await settle(START_DELAY_MS + minutes(5));
+      expect(done.state.shareSent).toEqual([]);
+    });
+
+    it('a dentist who switched the automatic update off for the case is not updated behind their back (the dialog offers the button)', async () => {
+      const { state, deps } = kit({ page: null, case: { shareAuto: false }, link: { sharedSig: undefined, sharedAt: T0 - minutes(20) } });
+      startAutoUpdate(() => undefined, { ...deps, ...remembersCard(state), cardWanted: () => true });
+      await settle(START_DELAY_MS + minutes(5));
+      expect(state.shareSent).toEqual([]);
+    });
+  });
+
   it('the patient page and the shared case both follow one change', async () => {
     const { state, deps } = kit();
     startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });

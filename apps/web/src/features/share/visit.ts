@@ -1,5 +1,4 @@
 import { SHARE_ID_RE, SHARE_VISITOR_RE, SHARE_VISIT_MAX_SECONDS, SHARE_ZOOM_LABEL_MAX, type ShareBeaconBody, type ShareCta, type ShareDevice } from '@casecapture/shared';
-import { formatDoctor } from '@/lib/text';
 import { FIT_CSS } from '@/features/export/html/fitCss';
 import { SHARE_HIDE_BRAND_CSS, WIDE_CSS } from '@/features/export/html/wideCss';
 import { CUE_GENTLE_STYLE, HOW_GLYPH_STYLE, HOW_GLYPH_SVG, HOW_RING_HTML, HOW_RING_STYLE } from './howGlyph';
@@ -145,10 +144,30 @@ const SHARE_TOUCH_STYLE = '.js .scroller{touch-action:manipulation}';
  * screens, 76 px phones), plus the bar; screen only (print is untouched).
  */
 export const SHARE_SECTION_TOP_STYLE = `@media screen{.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${56 + SHARE_BAR_PX}px))!important}}@media screen and (max-width:820px){.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${76 + SHARE_BAR_PX}px))!important}}`;
-export const SHARE_BAR_STYLE = `.topbar{top:calc(${SHARE_BAR_PX}px + env(safe-area-inset-top,0px))!important}` + SHARE_SECTION_TOP_STYLE + SHARE_TOUCH_STYLE + FIT_CSS + WIDE_CSS + SHARE_HIDE_BRAND_CSS;
-/** The slim clinic row of a Pro link on a phone (under the bar, 40 px): the case page's own top row and the room its sections leave move down by it. Phones only (under 768 px, where the clinic is not in the bar itself). */
-export const SHARE_CLINIC_ROW_PX = 40;
-export const SHARE_CLINIC_ROW_STYLE = `@media screen and (max-width:767px){.topbar{top:calc(${SHARE_BAR_PX + SHARE_CLINIC_ROW_PX}px + env(safe-area-inset-top,0px))!important}.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${76 + SHARE_BAR_PX + SHARE_CLINIC_ROW_PX}px))!important}}`;
+/**
+ * The case page's fixed top row (or, on a Pro link, the viewer's card) names the dentist on every screen, so the closing page does not name them again: its signature line ("Presented by Dr ...") and the clinic's name under the logo are
+ * hidden in a shared view; the logo stays. (The page itself, as a file, keeps both.)
+ */
+export const SHARE_ONE_NAME_CSS = '.presedby,.cl-closing b{display:none!important}';
+export const SHARE_BAR_STYLE = `.topbar{top:calc(${SHARE_BAR_PX}px + env(safe-area-inset-top,0px))!important}` + SHARE_SECTION_TOP_STYLE + SHARE_TOUCH_STYLE + FIT_CSS + WIDE_CSS + SHARE_HIDE_BRAND_CSS + SHARE_ONE_NAME_CSS;
+/**
+ * A link that carries the dentist's identity card (Pro): the viewer's own top bar names the dentist ONCE (logo, name, Pro chip, specialty and city), so the case page's own top row (the clinic's logo and name on one side,
+ * "Presented by Dr ..." on the other) is taken away, and the sections need to leave room for the bar only. A Basic link has no card: its page keeps that row, the only place its dentist is named.
+ * Screen only (print is untouched: the page prints its own header).
+ */
+export const SHARE_CARD_STYLE = `@media screen{.topbar{display:none!important}.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${SHARE_BAR_PX + 28}px))!important}}`;
+/**
+ * The viewer's one bottom bar (the action dock, see ActionDock.tsx) floats over the case, so every section keeps its text clear of it: the room is reserved for good (not only while the bar is on screen), so nothing
+ * moves when the bar slides in and nothing is ever covered. The "Scroll" cue of the first screen stands above it too. Screen only.
+ */
+export const SHARE_DOCK_ROOM_PX = 76;
+export const SHARE_DOCK_STYLE = `@media screen{.sec{padding-bottom:max(8vh,calc(env(safe-area-inset-bottom,0px) + ${SHARE_DOCK_ROOM_PX}px))!important}.scrollcue{bottom:calc(env(safe-area-inset-bottom,0px) + ${SHARE_DOCK_ROOM_PX}px)!important}}`;
+/**
+ * The dentist is named once: a link with no identity card (Basic) keeps the case page's own top row, which can say the same name twice when the clinic is called what the dentist is called (the clinic's name on one side, "Presented by Dr ..."
+ * on the other). This small script, added to every shared page (older ones too), hides the clinic's NAME when it is the presenter's name (a title like "Dr." and punctuation do not count), on the top row; the clinic's logo stays. A clinic with a different
+ * name keeps both. It only reads two text lines and may set one style; plain ES5.
+ */
+export const SAME_NAME_PROBE = String.raw`(function(){try{function k(t){return String(t||'').toLowerCase().replace(/^\s*(dr\.?|doctor|د\.?|الدكتورة?|دكتورة?)\s+/,'').replace(/[^a-z0-9؀-ۿ]+/g,'')}var c=document.querySelector('.topbar .clinic b'),p=document.querySelector('.topbar .presenter b');if(c&&p&&k(c.textContent)&&k(c.textContent)===k(p.textContent))c.style.display='none'}catch(e){}})();`;
 export const LIGHTBOX_PROBE = `(function(){try{var lb=document.getElementById('lb');if(!lb||!window.MutationObserver)return;var was=null;function lab(){var t='';try{var l=window.__lbList&&window.__lbList();if(l&&l.at>=0)t=l.labels[l.at]||''}catch(e){}return String(t).replace(/\\s+/g,' ').trim().slice(0,${SHARE_ZOOM_LABEL_MAX})}function say(){var on=lb.classList.contains('on');if(on===was)return;was=on;var m={t:'cc-lb',on:on};if(on){var l=lab();if(l)m.label=l}parent.postMessage(m,'*');}new MutationObserver(say).observe(lb,{attributes:true,attributeFilter:['class']});say();}catch(e){}})();`;
 
 /* ------------------------------ the doctor's name, read only here in the browser ------------------------------ */
@@ -344,15 +363,16 @@ export function endCardHtml(lang: 'en' | 'ar', doctor: string, shareId?: string)
  * page, the closing card. The ONE place where the shared page is changed. A text with no `</body>` (not a page of ours) gets the style and the two probes at its
  * very end and no card.
  */
-export function injectShareFrame(html: string, shareId?: string, opts?: { clinicRow?: boolean }): string {
+export function injectShareFrame(html: string, shareId?: string, opts?: { card?: boolean; dock?: boolean }): string {
   const probed = injectScrollProbe(html);
-  const extra = `<style>${SHARE_BAR_STYLE}${opts?.clinicRow ? SHARE_CLINIC_ROW_STYLE : ''}</style><script>${LIGHTBOX_PROBE}</script><script>${POSITION_KEEP}</script>`;
+  const extra = `<style>${SHARE_BAR_STYLE}${opts?.card ? SHARE_CARD_STYLE : ''}${opts?.dock ? SHARE_DOCK_STYLE : ''}</style><script>${LIGHTBOX_PROBE}</script><script>${POSITION_KEEP}</script><script>${SAME_NAME_PROBE}</script>`;
   const tailLen = Math.min(probed.length, 6000);
   const at = probed.slice(probed.length - tailLen).toLowerCase().lastIndexOf('</body');
   if (at < 0) return probed + extra;
   const cut = probed.length - tailLen + at;
   const lang = pageLang(html);
-  const card = endCardHtml(lang, formatDoctor(doctorFromHtml(html), lang), shareId);
+  // (the closing page right above already says "Presented by Dr ...": the card never names the dentist again)
+  const card = endCardHtml(lang, '', shareId);
   return probed.slice(0, cut) + card + extra + probed.slice(cut);
 }
 
