@@ -204,39 +204,128 @@ test.describe('the shared case page (/s/)', () => {
   }
 });
 
-test.describe('the Pro clinic bar of a shared case', () => {
+test.describe('the Pro identity card on the product bar of a shared case', () => {
   test.beforeAll(async ({ browser }, testInfo) => {
     test.setTimeout(900_000);
     if (testInfo.project.name === 'chromium') await ensurePack(browser, testInfo, ENTRIES.filter((e) => e.key === 'en-flow' || e.key === 'ar-flow'));
   });
 
-  for (const width of [320, 360, 390, 820, 1280] as const) {
-    test(`at ${width} px: the clinic's name, the language switch and the Book button sit apart in both languages`, async ({ page }, testInfo) => {
+  const METAS = '<meta name="cc-clinic" content="Smile Clinic of Dr Sara Hassan"><meta name="cc-doctor" content="Sara Hassan"><meta name="cc-brand" content="#0f5c6e,#f2c14e"><meta name="cc-spec" content="Orthodontics"><meta name="cc-spec-ar" content="تقويم الأسنان"><meta name="cc-city" content="Cairo"><meta name="cc-pro" content="1">';
+  const withClinic = async (testInfo: TestInfo): Promise<string> => (await pairedPage(testInfo)).replace('<meta charset="utf-8">', (m) => m + METAS);
+
+  /** The product's own bar is whole, and the identity card is added to it in the right place for this width. */
+  async function checkClinicBar(page: Page, frame: Frame, width: number, where: string, lang: 'en' | 'ar'): Promise<void> {
+    expect(await barProblems(page), `${where}: the page and its top bar`).toEqual([]);
+    await expect(page.locator('header[data-share-bar]')).toBeVisible();
+    await expect(page.locator('header[data-share-bar] [data-share-cta]'), `${where}: the sign-up button is still in the bar`).toBeVisible();
+    await expect(page.locator('header[data-share-bar] [data-share-how]'), `${where}: and How it works`).toBeVisible();
+    await expect(page.locator('[data-share-clinic-bar]')).toHaveCount(0);
+    expect(await overlaps(page, ['[data-share-bar] svg[role="img"]', '[data-share-clinic-logo]', '[data-share-clinic-name]', '[data-share-clinic-sub]', '[data-share-pro]', '[data-link-lang] button', '[data-link-lang-toggle]', '[data-share-forward]', '[data-share-how]', '[data-share-cta]']), `${where}: the parts of the bar`).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${where}: the page is not wider than the screen`).toBe(true);
+    const phone = width < 768;
+    const slot = page.locator('[data-share-clinic-slot]');
+    const row = page.locator('[data-share-clinic-row]');
+    await expect(phone ? row : slot).toBeVisible();
+    await expect(phone ? slot : row).toBeHidden();
+    const name = (await page.locator('[data-share-clinic-name]:visible').boundingBox())!;
+    expect(name.width, `${where}: the clinic's name still has room`).toBeGreaterThanOrEqual(width < 1024 ? 56 : 90);
+    // no booking button: a shared case is for colleagues
+    await expect(page.locator('[data-share-book]')).toHaveCount(0);
+    // the Pro chip is whole (the name gives way before it does), 24 px tall, on one line, inside the card
+    const chip = (await page.locator('[data-share-pro]:visible').boundingBox())!;
+    expect(chip.height, `${where}: the Pro chip is 24 px`).toBeCloseTo(24, 0);
+    expect(chip.width, `${where}: the Pro chip is not squeezed`).toBeGreaterThanOrEqual(40);
+    expect(chip.x + chip.width, `${where}: the chip is on the screen`).toBeLessThanOrEqual(width);
+    expect(chip.x).toBeGreaterThanOrEqual(0);
+    const subText = (await page.locator('[data-share-clinic-sub]:visible').textContent()) ?? '';
+    expect(subText, `${where}: the card says the clinic, the specialty and the city`).toContain('Smile Clinic');
+    expect(subText).toContain(lang === 'ar' ? 'تقويم الأسنان' : 'Orthodontics');
+    expect(subText).toContain('Cairo');
+    if (phone) {
+      const r = (await row.boundingBox())!;
+      expect(r.height, `${where}: the clinic row is slim`).toBeLessThanOrEqual(41);
+      expect(r.y, `${where}: it sits right under the bar`).toBeGreaterThanOrEqual(55);
+      // the case's own top row starts below the bar and this row
+      const top = await frame.evaluate(() => document.querySelector('.topbar')?.getBoundingClientRect().top ?? -1);
+      expect(top, `${where}: the case's top row is below the clinic row`).toBeGreaterThanOrEqual(r.y + r.height - 1);
+      const first = await frame.evaluate(() => {
+        const sec = document.querySelector('.sec');
+        return sec ? parseFloat(getComputedStyle(sec).paddingTop) : 0;
+      });
+      expect(first, `${where}: the first section leaves room`).toBeGreaterThanOrEqual(56 + 40 + 56);
+    }
+    const sw = switchButtons(page, width);
+    for (const b of await sw.all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+  }
+
+  for (const width of WIDTHS) {
+    test(`at ${width} px: the product bar keeps its sign-up and How it works, and the identity card with its Pro chip sits apart, in both languages`, async ({ page }, testInfo) => {
       test.setTimeout(180_000);
       await page.setViewportSize({ width, height: HEIGHT });
-      const metas = '<meta name="cc-clinic" content="Smile Clinic of Dr Sara Hassan"><meta name="cc-brand" content="#0f5c6e,#f2c14e"><meta name="cc-whatsapp" content="201001234567">';
-      const html = (await pairedPage(testInfo)).replace('<meta charset="utf-8">', (m) => m + metas);
-      const frame = await openShare(page, html, 'en', 'light');
+      const frame = await openShare(page, await withClinic(testInfo), 'en', 'light');
       await waitForLang(frame, 'en');
       for (const lang of ['en', 'ar'] as const) {
         if (lang === 'ar') {
-          await pickLang(page, width < 640 ? 0 : 1000, 'ar');
+          await pickLang(page, width, 'ar');
           await waitForLang(frame, 'ar');
           await page.waitForTimeout(1200);
         }
-        await shot(page, `links-share-clinic-${width}-${lang}`);
-        await expect(page.locator('[data-share-clinic-bar]')).toBeVisible();
-        expect(await overlaps(page, ['[data-share-clinic-logo]', '[data-share-clinic-name]', '[data-share-made-with]', '[data-link-lang] button', '[data-link-lang-toggle]', '[data-share-book]']), `${width} ${lang}: the parts of the clinic bar`).toEqual([]);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${width} ${lang}: the page is not wider than the screen`).toBe(true);
-        expect(await page.evaluate(() => (document.querySelector('[data-share-clinic-bar]') as HTMLElement).getBoundingClientRect().height), `${width} ${lang}: the bar is one line`).toBeLessThanOrEqual(60);
-        const name = (await page.locator('[data-share-clinic-name]').boundingBox())!;
-        expect(name.width, `${width} ${lang}: the clinic's name still has room`).toBeGreaterThanOrEqual(width < 400 ? 48 : 90);
-        const sw = switchButtons(page, width < 640 ? 0 : 1000);
-        for (const b of await sw.all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+        await shot(page, `share-bar-${width}-${lang}`);
+        await checkClinicBar(page, frame, width, `${width} ${lang}`, lang);
         expect(await computedDir(page)).toBe(lang === 'ar' ? 'rtl' : 'ltr');
       }
     });
   }
+
+  test('a Basic link has the same bar and no identity card', async ({ page }, testInfo) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 390, height: HEIGHT });
+    const frame = await openShare(page, await pairedPage(testInfo), 'en', 'light');
+    await waitForLang(frame, 'en');
+    await shot(page, 'share-bar-basic-390-en');
+    await expect(page.locator('header[data-share-bar] [data-share-cta]')).toBeVisible();
+    await expect(page.locator('[data-share-clinic-row], [data-share-clinic-slot], [data-share-pro]')).toHaveCount(0);
+    expect(await barProblems(page)).toEqual([]);
+  });
+
+  test('the taps: How it works opens its page, a picture hides both rows, sign-up reports "signup" and goes to the sign-up page of this link', async ({ page, context }, testInfo) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width: 390, height: HEIGHT });
+    const frame = await openShare(page, await withClinic(testInfo), 'en', 'light');
+    await waitForLang(frame, 'en');
+    const id = new URL(page.url()).pathname.split('/').pop()!;
+    const beacons: string[] = [];
+    page.on('request', (req) => {
+      if (req.method() === 'POST' && /\/beacon$/.test(req.url())) beacons.push(req.postData() ?? '');
+    });
+
+    // How it works -> a new tab on /how-it-works
+    const [how] = await Promise.all([context.waitForEvent('page'), page.locator('[data-share-how]').click()]);
+    await how.waitForLoadState('domcontentloaded');
+    expect(new URL(how.url()).pathname).toBe('/how-it-works');
+    await how.close();
+
+    // a picture opened full screen: the bar and the clinic row both step aside, and come back
+    await frame.evaluate(() => document.getElementById('lb')?.classList.add('on'));
+    await expect(page.locator('header[data-share-bar]')).toHaveAttribute('data-hidden', '');
+    await expect(page.locator('[data-share-clinic-row]')).toHaveAttribute('data-hidden', '');
+    await expect
+      .poll(async () => {
+        const b = (await page.locator('[data-share-clinic-row]').boundingBox())!;
+        return b.y + b.height;
+      })
+      .toBeLessThanOrEqual(0);
+    await frame.evaluate(() => document.getElementById('lb')?.classList.remove('on'));
+    await expect(page.locator('[data-share-clinic-row]')).not.toHaveAttribute('data-hidden', '');
+
+    // Create your free account -> the beacon says "signup", then the sign-up page of this link
+    await page.locator('[data-share-cta]').click();
+    await expect(page).toHaveURL(new RegExp(`/register\\?src=share&sh=${id}`));
+    expect(
+      beacons.some((b) => b.includes('signup')),
+      `a beacon with "signup" was sent: ${JSON.stringify(beacons)}`,
+    ).toBe(true);
+  });
 });
 
 /* ------------------------------------------------------------------------------------------------ the link for another app */

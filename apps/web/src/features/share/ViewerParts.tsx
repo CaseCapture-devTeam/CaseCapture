@@ -1,18 +1,16 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Download, Lock, MessageCircle } from 'lucide-react';
+import { Award, Download, Lock, MessageCircle } from 'lucide-react';
 import { SHARE_ASK_QUESTION_MAX } from '@casecapture/shared';
-import { BrandLogo } from '@/ui/BrandLogo';
 import { Button, cx } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
 import { decryptBytes, importKey } from './crypto';
 import { fetchPublicSharePdf, fetchShareAskKey, postShareAsk } from './api';
-import { cleanQuestion, lockQuestion, normalPhone, whatsappChatUrl } from './leads';
+import { cleanQuestion, lockQuestion, normalPhone } from './leads';
 import { getVisitorId, type ClinicMeta } from './visit';
 
 /**
- * The parts of the PUBLIC page a link opens that only some links have (round 37, set 6): the clinic's own bar of a Pro link, the password form of a locked link, a viewer's question to the doctor and the PDF download.
+ * The parts of the PUBLIC page a link opens that only some links have (round 37, set 6): the identity card of a Pro link, the password form of a locked link, a viewer's question to the doctor and the PDF download.
  * Everything here runs in the viewer's browser; what reaches the server is the locked question and the plain taps (see api.ts and visit.ts).
  */
 
@@ -26,54 +24,46 @@ export function readableOn(hex: string): string {
 }
 
 /**
- * The clinic's bar of a Pro link: its logo and name, a small "Made with CaseCapture" (a quiet invitation) and "Book at <clinic>" (WhatsApp, only when the dentist gave a number). The colours are the clinic's own.
- * Same height as the plain bar (56 px), so the case under it sits where it always did.
+ * The dentist's identity card on the share page of a Pro link (round 39): the clinic's small logo (or the first letter of its name on the clinic's own colour), the dentist's name (else the clinic's) in bold and, under it, the clinic,
+ * the specialty and the city, whichever the page carries. A shared case goes from dentist to dentist (a colleague, a study club, a referral): this is a quiet signal of who it comes from, never a booking button.
+ * It sits NEXT TO CaseCapture's own see-through bar (CaseCapture's logo, "How it works" and "Create your free account" always stay): the card is added to the bar, never in its place.
  */
-export function ClinicBar({ clinic, shareId, hidden, onMadeWith, langSwitch }: { clinic: ClinicMeta; shareId: string; hidden?: boolean; onMadeWith: () => void; langSwitch?: ReactNode }) {
+export function ClinicIdentity({ clinic, doctor, lang, className }: { clinic: ClinicMeta; doctor?: string; lang: 'en' | 'ar'; className?: string }) {
   const { t } = useTranslation();
   const primary = clinic.primary || '#0f5c6e';
-  const accent = clinic.accent || '#f2c14e';
-  const style = { backgroundColor: primary, color: readableOn(primary), '--clinic-accent': accent } as CSSProperties;
-  const chat = clinic.whatsapp ? whatsappChatUrl(clinic.whatsapp) : null;
+  const specialty = (lang === 'ar' ? clinic.specialtyAr || clinic.specialty : clinic.specialty || clinic.specialtyAr) || '';
+  const title = doctor || clinic.name;
+  const sub = [doctor ? clinic.name : '', specialty, clinic.city].filter(Boolean).join(' \u00B7 ');
   return (
-    <header
-      data-share-bar
-      data-share-clinic-bar
-      data-hidden={hidden ? '' : undefined}
-      style={style}
-      className={cx('safe-top absolute inset-x-0 top-0 z-10 border-b border-black/10 transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none', hidden && 'pointer-events-none -translate-y-full opacity-0')}
-    >
-      <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-2.5 px-2.5 sm:px-4">
-        {clinic.logo ? (
-          <img src={clinic.logo} alt="" className="size-9 shrink-0 rounded-lg bg-white/90 object-contain p-0.5" data-share-clinic-logo />
-        ) : (
-          <BrandLogo variant="mark" className="h-8 w-auto shrink-0" />
-        )}
-        <div className="min-w-0 flex-1 leading-tight">
-          <p className="truncate text-[15px] font-bold" dir="auto" data-share-clinic-name>
-            {clinic.name}
+    <div className={cx('flex min-w-0 items-center gap-2.5', className)} data-share-clinic>
+      {clinic.logo ? (
+        <img src={clinic.logo} alt="" className="size-9 shrink-0 rounded-lg bg-white/90 object-contain p-0.5" data-share-clinic-logo />
+      ) : (
+        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg text-[15px] font-bold" style={{ backgroundColor: primary, color: readableOn(primary) }} data-share-clinic-logo>
+          {Array.from(clinic.name)[0] ?? ''}
+        </span>
+      )}
+      <div className="min-w-[2.5rem] flex-1 leading-tight">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <p className="min-w-0 truncate text-[14.5px] font-bold text-ink" dir="auto" data-share-clinic-name>
+            {title}
           </p>
-          <Link to={`/register?src=share&sh=${shareId}`} onClick={onMadeWith} className="block truncate text-[11.5px] underline-offset-2 opacity-80 hover:underline" data-share-made-with>
-            {t('share.page.madeWith')}
-          </Link>
-        </div>
-        {langSwitch}
-        {chat && (
-          <a
-            href={chat}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-share-book
-            className="inline-flex h-11 max-w-[58%] max-sm:max-w-[40%] shrink-0 select-none items-center justify-center gap-1.5 truncate rounded-full px-4 text-sm font-bold outline-none focus-visible:ring-[3px] focus-visible:ring-white/70 max-sm:px-3 max-sm:text-[13px]"
-            style={{ backgroundColor: accent, color: readableOn(accent) }}
-          >
-            <span className="truncate" dir="auto">
-              {t('share.page.book', { clinic: clinic.name })}
+          {clinic.pro ? (
+            // A quiet membership mark (never "verified": it says nothing about credentials). The words are for a screen reader; the tooltip is the same.
+            <span title={t('share.page.proChip')} data-share-pro className="inline-flex h-6 shrink-0 select-none items-center gap-1 whitespace-nowrap rounded-full bg-accent-soft px-2 text-[11px] font-semibold text-accent-text">
+              <Award className="size-3.5" aria-hidden />
+              <span aria-hidden>Pro</span>
+              <span className="sr-only">{t('share.page.proChip')}</span>
             </span>
-          </a>
-        )}
+          ) : null}
+        </div>
+        {sub ? (
+          <p className="truncate text-[12px] text-ink-2" dir="auto" data-share-clinic-sub>
+            {sub}
+          </p>
+        ) : null}
       </div>
-    </header>
+    </div>
   );
 }
 
