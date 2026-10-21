@@ -6,6 +6,7 @@ import {
   PATIENT_PAGE_ID_RE,
   PATIENT_PAGE_KEY_BOX_HEADER,
   PATIENT_PAGE_REPLACE_HEADER,
+  chatPreviewBodySchema,
   type CreatePatientPageResponse, type ListPatientPagesResponse, type PatientEngineClaimResponse, type PatientNotifyResponse, patientNotifyBodySchema, type UpdatePatientPageResponse,
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
@@ -13,6 +14,7 @@ import { ApiError, sendError } from '../lib/errors.js';
 import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { parseJsonBody } from '../lib/validate.js';
+import { deleteChatPreview, putChatPreview } from '../services/chatPreview.js';
 import { notifyPatientPage } from '../services/patientRetention.js';
 import { claimEngine, getEngineStatus } from '../services/patientEngine.js';
 import { patientPageInsights, patientReviewSummary } from '../services/patientVisits.js';
@@ -74,6 +76,20 @@ export function createPatientPageRoutes(deps: AppDeps): Hono {
     });
     const body: UpdatePatientPageResponse = { page };
     return c.json(body);
+  });
+
+  // The chat link preview of one page (CLAUDE.md rule 7, the eighth stated exception): readable words and a card picture that a chat app may show when the link is pasted into a chat. The device builds them.
+  const previewLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 60 });
+  app.put('/patient-pages/:id/preview', rateLimitMiddleware(previewLimiter, now, byUser('patient-page-preview')), async (c) => {
+    const id = c.req.param('id');
+    if (!PATIENT_PAGE_ID_RE.test(id)) throw new ApiError(404, 'page_gone', 'This page is no longer available.');
+    const body = await parseJsonBody(c, chatPreviewBodySchema);
+    return c.json({ ok: true, ...(await putChatPreview({ db, storage }, 'patient', getAuth(c).userId, id, body, now())) });
+  });
+  app.delete('/patient-pages/:id/preview', rateLimitMiddleware(previewLimiter, now, byUser('patient-page-preview')), async (c) => {
+    const id = c.req.param('id');
+    if (!PATIENT_PAGE_ID_RE.test(id) || !(await deleteChatPreview({ db, storage }, 'patient', getAuth(c).userId, id, now()))) throw new ApiError(404, 'page_gone', 'This page is no longer available.');
+    return c.json({ ok: true });
   });
 
   app.get('/patient-pages', rateLimitMiddleware(listLimiter, now, byUser('patient-page-list')), async (c) => {

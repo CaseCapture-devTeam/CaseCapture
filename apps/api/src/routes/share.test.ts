@@ -417,14 +417,14 @@ describe('what the server can learn from a share link', () => {
     texts.push(await (await revoke(ctx, u.token, share.id)).text());
     texts.push(await (await open(ctx, share.id, '198.51.100.9')).text());
 
-    const stored = JSON.stringify(await rows(ctx));
+    const stored = JSON.stringify(await rows(ctx)).replace(/"preview_\w+":null,?/g, ''); // (the chat-preview columns are null here: they hold nothing until a device sends a record, see chatPreview.test.ts)
     for (const text of [...texts, stored]) {
       // `hidePatient` / `hide_patient` are the names of a yes/no choice, not text about a patient.
       expect(text.replace(/"hidePatient"|"hide_patient"/g, '"hide"')).not.toMatch(/patient|specialty|<html|name|ortho|ahmed/i);
     }
     // Only these columns exist, so there is nowhere to hold anything else.
     const columns = (await ctx.db.all<{ name: string }>(sql`select name from pragma_table_info('share_links')`)).map((c) => c.name);
-    expect(columns.sort()).toEqual(['case_ref', 'created_at', 'first_opened_at', 'hide_patient', 'id', 'key_box', 'last_opened_at', 'no_expiry', 'open_count', 'pdf_key', 'pdf_size', 'pw_box', 'renewed_at', 'rev', 'revoked_at', 'scope', 'size', 'slug', 'storage_key', 'updated_at', 'user_id']);
+    expect(columns.sort()).toEqual([...['case_ref', 'created_at', 'first_opened_at', 'hide_patient', 'id', 'key_box', 'last_opened_at', 'no_expiry', 'open_count', 'pdf_key', 'pdf_size', 'pw_box', 'renewed_at', 'rev', 'revoked_at', 'scope', 'size', 'slug', 'storage_key', 'updated_at', 'user_id'], 'preview_at', 'preview_by', 'preview_card', 'preview_desc', 'preview_image_key', 'preview_lang', 'preview_ribbon', 'preview_title'].sort());
   });
 
   it('the stored row is only ids, a size, times and a count', async () => {
@@ -433,7 +433,7 @@ describe('what the server can learn from a share link', () => {
     const { id } = await create(ctx, u, new TextEncoder().encode(MARKER));
     await open(ctx, id);
     const stored = (await row(ctx, id))!;
-    expect(Object.keys(stored).sort()).toEqual(['case_ref', 'created_at', 'first_opened_at', 'hide_patient', 'id', 'key_box', 'last_opened_at', 'no_expiry', 'open_count', 'pdf_key', 'pdf_size', 'pw_box', 'renewed_at', 'rev', 'revoked_at', 'scope', 'size', 'slug', 'storage_key', 'updated_at', 'user_id']);
+    expect(Object.keys(stored).sort()).toEqual([...['case_ref', 'created_at', 'first_opened_at', 'hide_patient', 'id', 'key_box', 'last_opened_at', 'no_expiry', 'open_count', 'pdf_key', 'pdf_size', 'pw_box', 'renewed_at', 'rev', 'revoked_at', 'scope', 'size', 'slug', 'storage_key', 'updated_at', 'user_id'], 'preview_at', 'preview_by', 'preview_card', 'preview_desc', 'preview_image_key', 'preview_lang', 'preview_ribbon', 'preview_title'].sort());
     expect(String(stored.id)).toMatch(SHARE_ID_RE);
     expect(String(stored.storage_key)).toMatch(/^[a-f0-9]{48}$/);
     expect(stored.size).toBe(MARKER.length);

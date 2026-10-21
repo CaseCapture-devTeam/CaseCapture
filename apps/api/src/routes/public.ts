@@ -11,9 +11,10 @@ import { getPublicQr } from '../services/qr.js';
 import { readerAvailable } from '../services/receiptReads.js';
 import { openPatientPage, peekPatientPageRev } from '../services/patientPages.js';
 import { previewTeamInvite } from '../services/teamCases.js';
+import { getPublicPreview, getPublicSharePreviewBySlug, openPreviewImage } from '../services/chatPreview.js';
 import { OpenThrottle, openShare, openShareBySlug, peekShareRevById, peekShareRevBySlug, type OpenedShare } from '../services/share.js';
 import { askKeyOf, createShareAsk, openSharePdf } from '../services/shareRevenue.js';
-import { openPublicPicture, openPublicPortfolio, reportPortfolio } from '../services/portfolio.js';
+import { getPortfolioPreview, openPublicPicture, openPublicPortfolio, reportPortfolio } from '../services/portfolio.js';
 import { placeOf, recordBeacon, recordVisit } from '../services/shareVisits.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { createPublicPatientRoutes } from './publicPatient.js';
@@ -168,6 +169,54 @@ export function createPublicRoutes(deps: AppDeps): Hono {
     });
   });
 
+  // ---- CHAT LINK PREVIEWS (CLAUDE.md rule 7, the eighth stated exception). What a chat app may show for a link: the readable record the dentist's device sent (title, line of words, ribbon, language, card) and the card picture. The Pages
+  // function (apps/pages/functions) asks here when a link-preview bot fetches /s/<id>, /p/<id> or /dr/<handle>/<name>, and writes the answer into the page's <head>. Reading changes NOTHING: no open is counted, no clock starts, nothing is
+  // renewed. One 404 for no record, an unknown, a stopped and an ended link. The answers carry no secret (the id is already in the link), so a short public cache is fine; the high limit is because the Pages function asks for every bot.
+  const previewLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 1200 });
+  const previewLimit = rateLimitMiddleware(previewLimiter, deps.now, (c) => clientIp(c));
+  const sendPreview = (c: Context, found: Awaited<ReturnType<typeof getPublicPreview>>, goneCode: string) => {
+    c.header('X-Robots-Tag', 'noindex');
+    if (!found) {
+      c.header('Cache-Control', 'no-store');
+      return sendError(c, 404, goneCode, 'This link is no longer available.');
+    }
+    c.header('Cache-Control', 'public, max-age=300');
+    return c.json(found);
+  };
+  app.get('/public/share/by/:handle/:slug/preview', previewLimit, async (c) => {
+    const handle = c.req.param('handle');
+    const slug = c.req.param('slug');
+    const found = PORTFOLIO_HANDLE_RE.test(handle) && SHARE_SLUG_RE.test(slug) ? await getPublicSharePreviewBySlug({ db, storage: deps.storage }, handle, slug, deps.now()) : null;
+    return sendPreview(c, found, 'share_gone');
+  });
+  app.get('/public/share/:id/preview', previewLimit, async (c) => {
+    const id = c.req.param('id');
+    return sendPreview(c, SHARE_ID_RE.test(id) ? await getPublicPreview({ db, storage: deps.storage }, 'share', id, deps.now()) : null, 'share_gone');
+  });
+  app.get('/public/patient-page/:id/preview', previewLimit, async (c) => {
+    const id = c.req.param('id');
+    return sendPreview(c, PATIENT_PAGE_ID_RE.test(id) ? await getPublicPreview({ db, storage: deps.storage }, 'patient', id, deps.now()) : null, 'page_gone');
+  });
+  // The card picture. The record may say there is one while the store has lost it: then the ready-made card of the specialty answers (a redirect), never a broken picture.
+  const sendPreviewImage = async (c: Context, kind: 'share' | 'patient', id: string, valid: boolean) => {
+    c.header('X-Robots-Tag', 'noindex');
+    const found = valid ? await openPreviewImage({ db, storage: deps.storage }, kind, id, deps.now()) : null;
+    if (!found) {
+      c.header('Cache-Control', 'no-store');
+      return sendError(c, 404, kind === 'share' ? 'share_gone' : 'page_gone', 'This link is no longer available.');
+    }
+    if ('fallback' in found) {
+      c.header('Cache-Control', 'public, max-age=300');
+      return c.redirect(`/og/${found.fallback.card}-${found.fallback.lang}.jpg`, 302);
+    }
+    return new Response(found.bytes.slice().buffer as ArrayBuffer, {
+      status: 200,
+      headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(found.bytes.byteLength), 'Cache-Control': 'public, max-age=300', 'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex' },
+    });
+  };
+  app.get('/public/share/:id/preview.jpg', previewLimit, (c) => sendPreviewImage(c, 'share', c.req.param('id'), SHARE_ID_RE.test(c.req.param('id'))));
+  app.get('/public/patient-page/:id/preview.jpg', previewLimit, (c) => sendPreviewImage(c, 'patient', c.req.param('id'), PATIENT_PAGE_ID_RE.test(c.req.param('id'))));
+
   // ---- "Is there a newer copy?" for a page that is open on someone's screen: only the version number, one plain read, no open counted. The open page asks every half minute while it is on screen, so
   // the allowance is generous (a few tabs of one clinic's network). One answer for unknown and dead pages. Never cached by anyone.
   const metaLimiter = createRateLimiter({ windowMs: 10 * 60 * 1000, max: 240 });
@@ -284,6 +333,19 @@ export function createPublicRoutes(deps: AppDeps): Hono {
     if (!found) return portfolioGone(c);
     c.header('Cache-Control', 'public, max-age=30');
     robots(c, found.indexable);
+    return c.json(found);
+  });
+
+  // A portfolio page's chat card: only what the page itself shows to anyone; reading counts no open.
+  app.get('/public/portfolio/:handle/preview', previewLimit, async (c) => {
+    const handle = c.req.param('handle');
+    c.header('X-Robots-Tag', 'noindex');
+    const found = PORTFOLIO_HANDLE_RE.test(handle) ? await getPortfolioPreview(db, handle) : null;
+    if (!found) {
+      c.header('Cache-Control', 'no-store');
+      return sendError(c, 404, 'portfolio_gone', 'This page is not available.');
+    }
+    c.header('Cache-Control', 'public, max-age=300');
     return c.json(found);
   });
 

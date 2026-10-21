@@ -8,6 +8,7 @@ import {
   SHARE_REPLACE_HEADER,
   SHARE_SCOPE_HEADER,
   buyShareExtraBodySchema,
+  chatPreviewBodySchema,
   shareOptionsBodySchema,
   type BuyShareExtraResponse,
   type CreateShareResponse,
@@ -25,6 +26,7 @@ import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { deleteShareAsk, deleteSharePdf, listShareAsks, putSharePdf, registerShareExtra, setShareOptions, shareInsights } from '../services/shareRevenue.js';
+import { deleteChatPreview, putChatPreview } from '../services/chatPreview.js';
 import { createShare, followShare, listFollows, listShares, listSharesForCase, revokeShare, setShareKeyBox, unfollowShare, updateShare } from '../services/share.js';
 
 /**
@@ -161,6 +163,20 @@ export function createShareRoutes(deps: AppDeps): Hono {
   app.delete('/share/:id/pdf', rateLimitMiddleware(pdfLimiter, now, byUser('share-pdf')), async (c) => {
     const id = c.req.param('id');
     if (!SHARE_ID_RE.test(id) || !(await deleteSharePdf({ db, storage }, getAuth(c).userId, id, now()))) return sendError(c, 404, 'not_found', 'Share link not found.');
+    return c.json({ ok: true });
+  });
+
+  // The chat link preview of one link (CLAUDE.md rule 7, the eighth stated exception): the readable words and the card picture a chat app may show when the link is pasted into a chat. The device builds them.
+  const previewLimiter = createRateLimiter({ windowMs: 10 * 60_000, max: 60 });
+  app.put('/share/:id/preview', rateLimitMiddleware(previewLimiter, now, byUser('share-preview')), async (c) => {
+    const id = c.req.param('id');
+    if (!SHARE_ID_RE.test(id)) return sendError(c, 404, 'share_gone', 'Share link not found.');
+    const body = await parseJsonBody(c, chatPreviewBodySchema);
+    return c.json({ ok: true, ...(await putChatPreview({ db, storage }, 'share', getAuth(c).userId, id, body, now())) });
+  });
+  app.delete('/share/:id/preview', rateLimitMiddleware(previewLimiter, now, byUser('share-preview')), async (c) => {
+    const id = c.req.param('id');
+    if (!SHARE_ID_RE.test(id) || !(await deleteChatPreview({ db, storage }, 'share', getAuth(c).userId, id, now()))) return sendError(c, 404, 'share_gone', 'Share link not found.');
     return c.json({ ok: true });
   });
 

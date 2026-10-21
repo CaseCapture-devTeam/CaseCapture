@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, eq, sql, type SQL } from 'drizzle-orm';
+import { and, sql, type SQL } from 'drizzle-orm';
 import {
   SHARE_DAILY_CREATE_LIMIT,
   SHARE_MAX_BYTES,
@@ -24,6 +24,7 @@ import { num } from '../db/sql.js';
 import { normalCaseRef, normalKeyBox } from '../lib/caseBox.js';
 import { ApiError } from '../lib/errors.js';
 import { newStorageKey, type FileStorage } from './files.js';
+import { clearPreviewSql } from './chatPreviewSql.js';
 import { baseCapSql, capSql, limitsSelect, planKindSql, toLimits, type ShareLimitRow } from './shareLimits.js';
 import { noticePushStmt } from './pushNotify.js';
 import { emitPush } from './pushOutbox.js';
@@ -177,8 +178,8 @@ export async function deleteShareBlobs(storage: FileStorage, keys: readonly stri
   );
 }
 
-/** The file-store keys of rows that carry `storage_key` and, when a link had a PDF, `pdf_key`. */
-const keysOf = (rows: Record<string, unknown>[]): string[] => rows.flatMap((r) => [String(r.storage_key), ...(r.pdf_key ? [String(r.pdf_key)] : [])]);
+/** The file-store keys of rows that carry `storage_key` and, when a link had a PDF, `pdf_key`, and, when it had a chat-preview picture, `preview_image_key`. */
+const keysOf = (rows: Record<string, unknown>[]): string[] => rows.flatMap((r) => [String(r.storage_key), ...(r.pdf_key ? [String(r.pdf_key)] : []), ...(r.preview_image_key ? [String(r.preview_image_key)] : [])]);
 
 /** Which limit refused a create. With `replacing`, the links of that case do not count as alive: the refused batch would have stopped them first. */
 async function blockedBy(db: Db, userId: string, now: number, replacing: string | null): Promise<'share_limit_active' | 'share_limit_daily' | null> {
@@ -231,9 +232,11 @@ export async function createShare(deps: ShareDeps, userId: string, bytes: Uint8A
       items.push(
         db.all(
           replace
-            ? sql`select storage_key, pdf_key from share_links where (${purgeableSql(userId, now)}) or (user_id = ${userId} and case_ref = ${caseRef} and revoked_at = ${now})`
-            : sql`select storage_key, pdf_key from share_links where ${purgeableSql(userId, now)}`,
+            ? sql`select storage_key, pdf_key, preview_image_key from share_links where (${purgeableSql(userId, now)}) or (user_id = ${userId} and case_ref = ${caseRef} and revoked_at = ${now})`
+            : sql`select storage_key, pdf_key, preview_image_key from share_links where ${purgeableSql(userId, now)}`,
         ),
+        // A link that was stopped (here, or earlier) holds no chat-preview record any more; its picture's key was just read above.
+        db.run(sql`update share_links set ${clearPreviewSql} where user_id = ${userId} and revoked_at is not null and (preview_title is not null or preview_image_key is not null)`),
         db.run(sql`delete from share_links where ${purgeableSql(userId, now)}`),
         db.run(
           sql`insert into share_links (id, user_id, storage_key, size, created_at, case_ref, key_box, scope, hide_patient) values (${id}, ${userId}, ${storageKey}, ${bytes.byteLength}, ${now}, ${caseRef}, ${keyBox}, ${scope}, ${hidePatient})`,
@@ -265,7 +268,7 @@ export async function createShare(deps: ShareDeps, userId: string, bytes: Uint8A
 export async function listShares(deps: ShareDeps, userId: string, now: number): Promise<{ shares: ShareDto[]; active: number; max: number; baseMax: number; plan: ShareLimitRow['kind']; extras: number; pro: boolean }> {
   const { db, storage } = deps;
   const raw = (await db.batch([
-    db.all(sql`select storage_key, pdf_key from share_links where ${purgeableSql(userId, now)}`),
+    db.all(sql`select storage_key, pdf_key, preview_image_key from share_links where ${purgeableSql(userId, now)}`),
     db.run(sql`delete from share_links where ${purgeableSql(userId, now)}`),
     dropNoExpiryStmt(db, userId, now),
     db.all(sql`select ${SHARE_ROW_COLUMNS} from share_links where user_id = ${userId} and ${aliveSql(now)} order by created_at desc, id limit ${LIST_LIMIT}`),
@@ -293,13 +296,14 @@ export async function listSharesForCase(deps: ShareDeps, userId: string, ref: st
 /** Stop a link now (its owner only). False when there is no such link of theirs that was not revoked already. */
 export async function revokeShare(deps: ShareDeps, userId: string, id: string, now: number): Promise<boolean> {
   const { db, storage } = deps;
-  const rows = await db
-    .update(shareLinks)
-    .set({ revokedAt: new Date(now), slug: null })
-    .where(and(eq(shareLinks.id, id), eq(shareLinks.userId, userId), sql`${shareLinks.revokedAt} is null`))
-    .returning({ storageKey: shareLinks.storageKey, pdfKey: shareLinks.pdfKey });
+  // ONE call: the link is stopped and its chat-preview record (words and picture) is taken away in the same step.
+  const raw = (await db.batch([
+    db.all(sql`update share_links set revoked_at = ${now}, slug = null where id = ${id} and user_id = ${userId} and revoked_at is null returning storage_key, pdf_key, preview_image_key`),
+    db.run(sql`update share_links set ${clearPreviewSql} where id = ${id} and user_id = ${userId} and revoked_at = ${now}`),
+  ] as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
+  const rows = rowsOfBatchEntry(raw[0]);
   if (rows.length === 0) return false;
-  await deleteShareBlobs(storage, rows.flatMap((r) => [r.storageKey, ...(r.pdfKey ? [r.pdfKey] : [])]));
+  await deleteShareBlobs(storage, keysOf(rows));
   return true;
 }
 
@@ -374,12 +378,13 @@ async function openWhere(deps: ShareDeps, match: SQL, now: number, opts: { count
   }
 
   // Not alive. If the row is still there, finish it off: delete the bytes and mark it revoked (the owner's list and the daily limit read the row as before).
-  const dead = await db
-    .update(shareLinks)
-    .set({ revokedAt: sql`coalesce(${shareLinks.revokedAt}, ${now})`, slug: null })
-    .where(match)
-    .returning({ storageKey: shareLinks.storageKey, pdfKey: shareLinks.pdfKey });
-  if (dead.length > 0) await deleteShareBlobs(storage, dead.flatMap((r) => [r.storageKey, ...(r.pdfKey ? [r.pdfKey] : [])]));
+  const raw = (await db.batch([
+    db.all(sql`update share_links set revoked_at = coalesce(revoked_at, ${now}), slug = null where ${match} returning storage_key, pdf_key, preview_image_key`),
+    // the chat-preview record of a dead link goes with it
+    db.run(sql`update share_links set ${clearPreviewSql} where (${match}) and revoked_at is not null`),
+  ] as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
+  const dead = rowsOfBatchEntry(raw[0]);
+  if (dead.length > 0) await deleteShareBlobs(storage, keysOf(dead));
   return null;
 }
 
