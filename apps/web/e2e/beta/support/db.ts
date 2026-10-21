@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createClient } from '@libsql/client';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const dbFile = resolve(here, '../../.generated/beta/beta.db');
+const dbFile = resolve(here, '../../..', process.env.BETA_STATE_DIR ?? 'e2e/.generated/beta', 'beta.db');
 
 /** Only for the throw-away local database of this test stack: run one SQL statement. */
 export async function localSql(sql: string, args: (string | number | null)[] = []) {

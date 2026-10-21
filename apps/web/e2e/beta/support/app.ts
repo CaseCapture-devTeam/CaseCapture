@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { test as base, expect, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const logFile = resolve(here, '../../.generated/beta/api.log');
+const logFile = resolve(here, '../../..', process.env.BETA_STATE_DIR ?? 'e2e/.generated/beta', 'api.log');
 
 export const OWNER = { email: 'owner-beta@example.test', password: 'Beta-Owner-pass-1' };
 export const PASSWORD = 'Beta-Pass-2026x';
