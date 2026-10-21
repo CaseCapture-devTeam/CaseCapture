@@ -122,6 +122,8 @@ export interface ChatPreviewWords {
   by: string;
   /** The line the dentist's "Send on WhatsApp" / Share / Copy puts before the link. */
   message: string;
+  /** The three lines of the branded card (no photo): the big one, the quieter one under it and the one at the bottom. Drawn on the device, never sent as such. */
+  card: { big: string; sub: string; bottom: string };
 }
 
 const DOT = ' · ';
@@ -149,6 +151,7 @@ export function buildChatPreviewText(input: ChatPreviewInput): ChatPreviewWords 
     ribbon: cleanPreviewText(words.ribbon, CHAT_PREVIEW_RIBBON_MAX),
     by: cleanPreviewText(words.by, CHAT_PREVIEW_BY_MAX),
     message: words.message,
+    card: { big: cleanPreviewText(words.card.big, 60), sub: cleanPreviewText(words.card.sub, 60), bottom: cleanPreviewText(words.card.bottom, 70) },
   });
 
   if (input.kind === 'patient') {
@@ -161,6 +164,11 @@ export function buildChatPreviewText(input: ChatPreviewInput): ChatPreviewWords 
       message: ar
         ? `${first ? `أهلاً ${first}،` : 'أهلاً،'} هذه رحلة علاجك${short ? ` مع ${short}` : ''}:`
         : `${first ? `Hi ${first},` : 'Hi,'} here is your treatment journey${short ? ` with ${short}` : ''}:`,
+      card: {
+        big: journey,
+        sub: [first, short ? (ar ? `عيادة ${short}` : `${short}'s clinic`) : ''].filter(Boolean).join(DOT),
+        bottom: ar ? 'رابط خاص أُعدّ لك' : 'A private link made for you',
+      },
     });
   }
 
@@ -175,5 +183,10 @@ export function buildChatPreviewText(input: ChatPreviewInput): ChatPreviewWords 
     message: ar
       ? `${short ? `شاركك ${short}` : 'شاركك طبيب'} حالة${specialty ? ` ${specialty}` : ''}:`
       : `${short || 'A dentist'} shared ${specialty ? `${aOrAn(specialty)} ${specialty}` : 'a'} case with you:`,
+    card: {
+      big: specialty || caseType || title,
+      sub: [first, specialty ? caseType : ''].filter(Boolean).join(DOT),
+      bottom: doctor ? (ar ? `شاركه ${doctor}` : `Shared by ${doctor}`) : '',
+    },
   });
 }

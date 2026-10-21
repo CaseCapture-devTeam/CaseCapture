@@ -152,6 +152,8 @@ export async function duplicateCase(id: string, asTemplate = false): Promise<str
   // A copy must never be able to update (or stop) another patient's page: the page, with its key, stays with the case it was made for.
   delete copy.patientPage;
   delete copy.shareAuto;
+  // ...and the patient's agreement to a photo in the chat card belongs to this case's patient: a copy starts without it.
+  delete copy.previewPhoto;
   // ...and it is a new case for the page charge too: its own page costs its own case.
   delete copy.patientPageCharge;
   // A copy must never be able to publish over (or stop) another case's team case, and it is a new case for the charge too.

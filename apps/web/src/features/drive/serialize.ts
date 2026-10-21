@@ -7,6 +7,7 @@ import { parsePointKinds } from '@/features/cases/pointKinds';
 import { parseProblemPlans } from '@/features/cases/problemPlans';
 import { parsePointPhotos } from '@/features/cases/pointPhotos';
 import { parsePatientPage, parsePatientPageCharge } from '@/features/patientPage/model';
+import { parsePreviewPhoto } from '@/features/chatPreview/model';
 import { parseCaseTeam, parseCaseTeamCharge } from '@/features/team/model';
 import { parseCaseVideoCharge, parseCaseVideoStudio } from '@/features/caseVideo/model';
 import { TINY_KEYS } from '@/features/photos/tiny';
@@ -134,6 +135,12 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
     const page = parsePatientPage(c.patientPage);
     if (page) c.patientPage = page;
     else delete c.patientPage;
+  }
+  // The photo picked for the chat link card: a damaged record is dropped (never half-read, so a photo can never be shown in a preview without the agreement that goes with it).
+  if ('previewPhoto' in c) {
+    const photo = parsePreviewPhoto(c.previewPhoto);
+    if (photo) c.previewPhoto = photo;
+    else delete c.previewPhoto;
   }
   // Only ever `false` (the shared-case link is not kept up to date by itself); anything else means "on" and is not stored.
   if ('shareAuto' in c && c.shareAuto !== false) delete c.shareAuto;

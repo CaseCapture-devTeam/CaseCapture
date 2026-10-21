@@ -4,7 +4,8 @@ import { closeUserDb, deleteUserDb, openUserDb } from '@/storage/db';
 import { getSpecialty } from '@/app/stores';
 import { blankCase } from '@/features/cases/repo';
 
-const mocks = vi.hoisted(() => ({ put: vi.fn(), build: vi.fn(), photos: vi.fn(), fullPhotos: vi.fn(), readable: vi.fn() }));
+const mocks = vi.hoisted(() => ({ put: vi.fn(), build: vi.fn(), photos: vi.fn(), fullPhotos: vi.fn(), readable: vi.fn(), sendPreview: vi.fn() }));
+vi.mock('@/features/chatPreview/sync', async (orig) => ({ ...(await orig<typeof import('@/features/chatPreview/sync')>()), sendPreview: mocks.sendPreview }));
 vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), updateShareCopy: mocks.put }));
 vi.mock('./build', async (orig) => ({ ...(await orig<typeof import('./build')>()), buildShareHtml: mocks.build }));
 vi.mock('@/features/cases/repo', async (orig) => ({ ...(await orig<typeof import('@/features/cases/repo')>()), listPhotos: mocks.photos }));
@@ -38,6 +39,7 @@ beforeEach(async () => {
   mocks.readable.mockResolvedValue(undefined);
   mocks.build.mockResolvedValue({ html: '<html>new copy</html>', bytes: 21, hasFacePhotos: false });
   mocks.put.mockResolvedValue(dto);
+  mocks.sendPreview.mockResolvedValue('sent');
 });
 afterEach(async () => {
   closeUserDb();
@@ -47,6 +49,29 @@ afterEach(async () => {
 const run = (over: { faceOk?: boolean } = {}) => updateSharedCopy({ c: { ...blankCase(sp), id: caseId }, sp, local, journey: true, ...over });
 
 describe('Update the shared copy', () => {
+  it('sends the chat preview card again with the page: the same link, and only the first name of the patient, and only when the link shows the name', async () => {
+    await run();
+    expect(mocks.sendPreview).toHaveBeenCalledTimes(1);
+    expect(mocks.sendPreview.mock.calls[0]![0]).toMatchObject({ kind: 'share', id: dto.id, showName: true }); // hidePatient is false on this link
+    mocks.sendPreview.mockClear();
+    local = { ...local, hidePatient: true };
+    await run();
+    expect(mocks.sendPreview.mock.calls[0]![0]).toMatchObject({ kind: 'share', id: dto.id, showName: false });
+  });
+
+  it('a card that cannot be sent never fails the update', async () => {
+    mocks.sendPreview.mockResolvedValue('failed');
+    expect((await run()).kind).toBe('done');
+  });
+
+  it('does not send the card when the page itself was not updated (a face to confirm, too large, gone)', async () => {
+    mocks.build.mockResolvedValue({ html: '<html></html>', bytes: 21, hasFacePhotos: true });
+    expect((await run()).kind).toBe('consent');
+    mocks.build.mockResolvedValue({ html: '<html></html>', bytes: SHARE_MAX_BYTES, hasFacePhotos: false });
+    expect((await run()).kind).toBe('too_large');
+    expect(mocks.sendPreview).not.toHaveBeenCalled();
+  });
+
   it('builds again with the choices the link was made with, locks it with the SAME key and replaces it under the same link', async () => {
     const out = await run();
     expect(out.kind).toBe('done');

@@ -33,6 +33,7 @@ export const EXCLUDED_FIELDS: ReadonlySet<string> = new Set([
   'exportedAt',
   'sharedAt',
   'shareAuto',
+  'previewPhoto',
   'patientPage',
   'patientPageCharge',
   'team',

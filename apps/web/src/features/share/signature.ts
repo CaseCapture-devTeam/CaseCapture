@@ -15,6 +15,7 @@ const NOT_CONTENT: ReadonlySet<string> = new Set([
   'patientPage',
   'patientPageCharge',
   'shareAuto',
+  'previewPhoto',
   'team',
   'teamCharge',
   'videoCharge',

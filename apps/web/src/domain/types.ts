@@ -300,6 +300,14 @@ export interface CasePatientPage {
  * has not yet been registered with the server: the next page made for it asks the server to swap one of the account's "grandfathered" tokens for it.
  * No money is stored here, only that it was paid.
  */
+/** The photo the dentist picked for the chat link card, and the moment of the patient's agreement (ms). See `CaseRecord.previewPhoto`. */
+export interface CasePreviewPhoto {
+  /** The id of one of this case's photos (an intra-oral one). */
+  id: string;
+  /** When the dentist ticked that the patient agreed. */
+  at: number;
+}
+
 export interface CasePatientPageCharge {
   chargedAt?: number;
   legacy?: true;
@@ -468,6 +476,11 @@ export interface CaseRecord {
    * one device) so every device of the dentist agrees.
    */
   shareAuto?: false;
+  /**
+   * CHAT LINK PREVIEW (the eighth stated exception in CLAUDE.md rule 7): the teeth-only photo (an intra-oral photo of this case) the dentist picked for the card a chat app shows when the case's shared link or patient page is pasted into a chat,
+   * and when the dentist ticked "The patient agreed to show this photo in the link preview". Absent = no photo: the cards are branded, with no photo at all. A copy of the case never carries it (the patient's consent belongs to this case).
+   */
+  previewPhoto?: CasePreviewPhoto;
   /** Whether this case's patient page has been charged (see `CasePatientPageCharge`). Missing = never made, or made before pages cost a case (then `patientPage` exists). */
   patientPageCharge?: CasePatientPageCharge;
   /** The team case this case is shared as, while it is shared (see `CaseTeam`). The key in it is the only copy on the lead's side and is never sent to the server. */

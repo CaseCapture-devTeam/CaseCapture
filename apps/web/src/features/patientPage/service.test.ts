@@ -40,8 +40,12 @@ interface Sent {
   url: string;
   headers: Record<string, string>;
   body: Uint8Array | null;
+  /** The JSON text of a request that sends JSON (the chat-preview record). */
+  text?: string;
 }
 let sent: Sent[] = [];
+/** The chat-preview records the pages sent (`PUT /patient-pages/<id>/preview`): kept apart so the older tests count only uploads, stops and charges. */
+let previews: Sent[] = [];
 /** The look-ups "which page does this case have?" (`GET /patient-pages/case/<ref>`): kept apart so the older tests count only uploads, stops and charges. */
 let lookups: Sent[] = [];
 /** What the stand-in server says to a look-up: by default the case has no page. */
@@ -75,6 +79,7 @@ beforeEach(async () => {
   userId = `pp-service-${++n}`;
   await openUserDb(userId);
   sent = [];
+  previews = [];
   lookups = [];
   caseAnswer = () => json({ error: { code: 'page_none', message: 'none' } }, 404);
   track.mockClear();
@@ -91,6 +96,11 @@ beforeEach(async () => {
         return caseAnswer(req);
       }
       if (/\/patient-pages\/(engine\/status|[^/]+\/engine)$/.test(req.url)) return json({ ok: true, pro: false, free: 3, pageIds: [] });
+      // the card a chat app shows for the page: kept apart (see the last describe of this file)
+      if (/\/patient-pages\/[^/]+\/preview$/.test(req.url)) {
+        previews.push({ ...req, text: typeof init.body === 'string' ? init.body : undefined });
+        return json({ ok: true, hasImage: false });
+      }
       sent.push(req);
       return answer(req);
     }),
@@ -812,5 +822,59 @@ describe('what a page costs (once per case)', () => {
       expect(r.linkChanged).toBe(true);
       expect(charge).toHaveBeenCalledWith({ caseRef: CASE_REF, cycle: 1, reason: 'first', kind: 'patient_page', legacy: true });
     });
+  });
+});
+
+describe('the card a chat app shows for the page (CLAUDE.md rule 7, the eighth stated exception)', () => {
+  it('is sent with the page, in the case\'s language, and carries the dentist\'s words but never the patient\'s name, surname or phone while the name switch is off', async () => {
+    const c = aCase();
+    c.patient.phone = '+201012345678';
+    c.doctor = 'Yousef Samy Abbas';
+    await open(c);
+    await createOrUpdate(useEditor.getState().c!, base({ showName: false }));
+    expect(previews).toHaveLength(1);
+    expect(previews[0]!.method).toBe('PUT');
+    expect(previews[0]!.url).toContain(`/patient-pages/${ID1}/preview`);
+    const body = JSON.parse(previews[0]!.text!) as Record<string, string>;
+    expect(body).toMatchObject({ title: 'Your treatment journey · Dr. Yousef Samy Abbas', description: 'Follow your progress, next visit and tips. A private link made for you.', ribbon: 'Your treatment journey', by: 'Dr. Yousef Samy Abbas', lang: 'en', card: 'ortho' });
+    const all = previews[0]!.text!;
+    for (const secret of ['Mona', 'Hassan', 'Ali', NAME, '1012345678', 'front teeth', TYPED, 'Roth']) expect(all, secret).not.toContain(secret);
+    // no canvas in this place: the words go alone and the picture the page has stays
+    expect('image' in body).toBe(false);
+  });
+
+  it('names the patient by FIRST name only when the name switch is on', async () => {
+    const c = aCase();
+    c.doctor = 'Yousef Samy Abbas';
+    await open(c);
+    await createOrUpdate(useEditor.getState().c!, base({ showName: true }));
+    const body = JSON.parse(previews[0]!.text!) as Record<string, string>;
+    expect(body.ribbon).toBe('Mona · Your treatment journey');
+    expect(previews[0]!.text!).not.toContain('Hassan');
+    expect(previews[0]!.text!).not.toContain('Ali');
+  });
+
+  it('an update sends it again; a server that refuses or is offline never fails the page', async () => {
+    const c = aCase();
+    await open(c);
+    await createOrUpdate(useEditor.getState().c!, base());
+    await createOrUpdate(useEditor.getState().c!, base());
+    expect(previews).toHaveLength(2);
+    expect(previews[1]!.url).toContain(`/patient-pages/${ID1}/preview`);
+    const original = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => (/\/preview$/.test(String(url)) ? Promise.reject(new TypeError('offline')) : (original as typeof fetch)(url, init))));
+    const r = await createOrUpdate(useEditor.getState().c!, base());
+    expect(r.page.id).toBe(ID1); // the page was updated all the same
+  });
+
+  it('follows the case language: an Arabic case gets an Arabic card', async () => {
+    const c = aCase();
+    c.output.lang = 'ar';
+    c.doctor = 'يوسف سامي عباس';
+    await open(c);
+    await createOrUpdate(useEditor.getState().c!, base());
+    const body = JSON.parse(previews[0]!.text!) as Record<string, string>;
+    expect(body.lang).toBe('ar');
+    expect(body.title).toBe('رحلة علاجك · د. يوسف سامي عباس');
   });
 });
