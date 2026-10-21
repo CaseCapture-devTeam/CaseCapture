@@ -78,8 +78,8 @@ const ALLOWED: Record<Role, string[]> = {
   support: ['overview', 'users.list', 'users.note', 'wallet.view', 'requests.list', 'support.threads', 'users.whatsapp_block', 'users.features', 'referrals', 'portfolios'],
   content: ['overview', 'content.draft', 'content.versions'],
   marketing: ['overview', 'users.list', 'users.features', 'referrals', 'portfolios', 'wallet.view', 'insights', 'segments.list', 'segments.preview', 'campaigns.list', 'campaigns.create', 'autopilot.list', 'autopilot.settings', 'whatsapp.list', 'whatsapp.template', 'whatsapp.contacted', 'email.status', 'email.audience', 'email.stats', 'email.send', 'email.test'],
-  // The viewer gets every *.view permission, so Usage & hosting and Issues (view only) came with the Developer role.
-  viewer: ['overview', 'users.list', 'users.features', 'referrals', 'portfolios', 'wallet.view', 'requests.list', 'subs.list', 'settings.get', 'audit', 'insights', 'usage.summary', 'usage.dentists', 'usage.prices', 'users.technical', 'issues.list'],
+  // The viewer does not get Usage & hosting or Issues (owner, manager for Issues, developer); the owner can tick them in the roles editor.
+  viewer: ['overview', 'users.list', 'users.features', 'referrals', 'portfolios', 'wallet.view', 'requests.list', 'subs.list', 'settings.get', 'audit', 'insights'],
   // The developer fixes problems: support inbox, usage (view), issues (view and manage), audit, the feature switches (read-only, see settings.get), a technical view of a dentist. No money, no accounts.
   developer: ['users.list', 'support.threads', 'usage.summary', 'usage.dentists', 'usage.prices', 'issues.list', 'issues.patch', 'audit', 'settings.get', 'users.technical', 'users.features'],
   user: [],

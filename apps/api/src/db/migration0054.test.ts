@@ -116,7 +116,10 @@ describe('migration 0054 (the Developer staff role)', () => {
     expect(await perms(db, 'payments')).toEqual(['overview.view', 'requests.view', 'users.view', 'users.contact', 'users.billing']);
     expect(await perms(db, 'content')).toEqual(['content.edit', 'overview.view']);
     expect(await perms(db, 'manager')).toEqual(['overview.view', 'users.view', 'settings.view', 'audit.view', 'users.contact', 'users.billing', 'settings.features', 'issues.view', 'issues.manage']);
-    expect(await perms(db, 'viewer')).toEqual(['overview.view', 'users.view', 'settings.view', 'audit.view', 'users.contact', 'users.billing', 'settings.features', 'issues.view', 'usage.view']);
+    expect(await perms(db, 'viewer')).toEqual(['overview.view', 'users.view', 'settings.view', 'audit.view', 'users.contact', 'users.billing', 'settings.features']);
+    // a stored viewer row never gets Usage & hosting or Issues from this migration
+    expect(await perms(db, 'viewer')).not.toContain('usage.view');
+    expect(await perms(db, 'viewer')).not.toContain('issues.view');
     expect(await perms(db, 'developer')).toBeUndefined();
     close();
   });

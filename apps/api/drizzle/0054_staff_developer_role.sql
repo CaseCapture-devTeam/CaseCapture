@@ -5,7 +5,7 @@
 --   `staff_role_marks` table (the mark wins, see services/staffRoles.ts); `users` is untouched. The two tables that only name a role and are pointed at by nobody
 --   (`role_permissions`, `staff_invites`) are rebuilt to accept 'developer'.
 -- The last part gives the roles that already have a stored row the new permissions they effectively had before (seeing phone/e-mail and plans of a dentist, the feature
---   switches, Issues for the manager, the new view pages for the viewer). A role with no stored row simply uses the new defaults in code.
+--   switches, Issues for the manager, Issues for the manager; Usage & hosting stays with the owner and the developer, and the viewer gets neither Usage nor Issues). A role with no stored row simply uses the new defaults in code.
 CREATE TABLE `staff_role_marks` (
 	`user_id` text PRIMARY KEY NOT NULL,
 	`role` text NOT NULL,
@@ -48,6 +48,5 @@ CREATE INDEX `staff_invites_email_idx` ON `staff_invites` (lower("email"));;--> 
 UPDATE `role_permissions` SET `permissions` = json_insert(`permissions`, '$[#]', 'users.contact') WHERE `role` <> 'developer' AND EXISTS (SELECT 1 FROM json_each(`role_permissions`.`permissions`) WHERE `value` = 'users.view') AND NOT EXISTS (SELECT 1 FROM json_each(`role_permissions`.`permissions`) WHERE `value` = 'users.contact');--> statement-breakpoint
 UPDATE `role_permissions` SET `permissions` = json_insert(`permissions`, '$[#]', 'users.billing') WHERE `role` <> 'developer' AND EXISTS (SELECT 1 FROM json_each(`role_permissions`.`permissions`) WHERE `value` = 'users.view') AND NOT EXISTS (SELECT 1 FROM json_each(`role_permissions`.`permissions`) WHERE `value` = 'users.billing');--> statement-breakpoint
 UPDATE `role_permissions` SET `permissions` = json_insert(`permissions`, '$[#]', 'settings.features') WHERE `role` <> 'developer' AND EXISTS (SELECT 1 FROM json_each(`role_permissions`.`permissions`) WHERE `value` = 'settings.view') AND NOT EXISTS (SELECT 1 FROM json_each(`role_permissions`.`permissions`) WHERE `value` = 'settings.features');--> statement-breakpoint
-UPDATE `role_permissions` SET `permissions` = json_insert(`permissions`, '$[#]', 'issues.view') WHERE `role` IN ('manager', 'viewer') AND NOT EXISTS (SELECT 1 FROM json_each(`role_permissions`.`permissions`) WHERE `value` = 'issues.view');--> statement-breakpoint
-UPDATE `role_permissions` SET `permissions` = json_insert(`permissions`, '$[#]', 'issues.manage') WHERE `role` = 'manager' AND NOT EXISTS (SELECT 1 FROM json_each(`role_permissions`.`permissions`) WHERE `value` = 'issues.manage');--> statement-breakpoint
-UPDATE `role_permissions` SET `permissions` = json_insert(`permissions`, '$[#]', 'usage.view') WHERE `role` = 'viewer' AND NOT EXISTS (SELECT 1 FROM json_each(`role_permissions`.`permissions`) WHERE `value` = 'usage.view');
+UPDATE `role_permissions` SET `permissions` = json_insert(`permissions`, '$[#]', 'issues.view') WHERE `role` = 'manager' AND NOT EXISTS (SELECT 1 FROM json_each(`role_permissions`.`permissions`) WHERE `value` = 'issues.view');--> statement-breakpoint
+UPDATE `role_permissions` SET `permissions` = json_insert(`permissions`, '$[#]', 'issues.manage') WHERE `role` = 'manager' AND NOT EXISTS (SELECT 1 FROM json_each(`role_permissions`.`permissions`) WHERE `value` = 'issues.manage');

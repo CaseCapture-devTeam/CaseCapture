@@ -43,7 +43,7 @@ describe('Owner Console Issues', () => {
   afterAll(() => ctx.close());
 
   describe('who may open it', () => {
-    it('needs issues.view to read and issues.manage to change: no token 401, a dentist and staff without them 403, on every route', async () => {
+    it('is for the owner, managers and developers (issues.view to read, issues.manage to change); a viewer has neither unless the owner ticks it: no token 401, a dentist and staff without them 403, on every route', async () => {
       const support = await makeUser(ctx, 'support');
       const viewer = await makeUser(ctx, 'viewer');
       const developer = await makeUser(ctx, 'developer');
@@ -60,8 +60,8 @@ describe('Owner Console Issues', () => {
         expect((await api(ctx, dentists[0]!.token, path, { method, body: b })).status, `${method} ${path} as a dentist`).toBe(403);
         expect((await api(ctx, support.token, path, { method, body: b })).status, `${method} ${path} as support`).toBe(403);
       }
-      // A viewer may look (issues.view) but not change; the developer may do both (the change itself is tested below).
-      expect((await api(ctx, viewer.token, '/v1/admin/issues')).status).toBe(200);
+      // The viewer has neither by default; the developer has both (the change itself is tested below).
+      expect((await api(ctx, viewer.token, '/v1/admin/issues')).status).toBe(403);
       expect((await api(ctx, viewer.token, '/v1/admin/issues/sync.slow.send', { method: 'PATCH', body: { status: 'watching' } })).status).toBe(403);
       expect((await api(ctx, developer.token, '/v1/admin/issues')).status).toBe(200);
       expect((await api(ctx, manager.token, '/v1/admin/issues')).status).toBe(200);

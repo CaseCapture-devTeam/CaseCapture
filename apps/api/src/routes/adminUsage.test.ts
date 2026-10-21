@@ -38,10 +38,10 @@ describe('Usage & hosting (owner console)', () => {
   describe('who may read it', () => {
     const routes = ['/v1/admin/usage/summary', '/v1/admin/usage/dentists', '/v1/admin/usage/dentist/00000000-0000-4000-8000-000000000001', '/v1/admin/usage/prices'];
 
-    it('refuses nobody-signed-in (401), a dentist, a manager and the roles without usage.view (403); the owner, the developer and the viewer may read; only the owner changes prices', async () => {
+    it('refuses nobody-signed-in (401), a dentist, a manager and the roles without usage.view (403); the owner and the developer may read; only the owner changes prices', async () => {
       const dentist = await makeUser(ctx);
-      const staff = await Promise.all((['manager', 'payments', 'support', 'content', 'marketing'] as const).map((role) => makeUser(ctx, role)));
-      const readers = await Promise.all((['developer', 'viewer'] as const).map((role) => makeUser(ctx, role)));
+      const staff = await Promise.all((['manager', 'payments', 'support', 'content', 'marketing', 'viewer'] as const).map((role) => makeUser(ctx, role)));
+      const readers = await Promise.all((['developer'] as const).map((role) => makeUser(ctx, role)));
       for (const path of routes) {
         expect((await api(ctx, null, path)).status).toBe(401);
         expect((await api(ctx, dentist.token, path)).status).toBe(403);

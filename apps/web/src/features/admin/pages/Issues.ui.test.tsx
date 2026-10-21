@@ -88,10 +88,10 @@ const click = async (el: HTMLElement | undefined | null) => {
 const button = (label: string, scope: ParentNode = document) => $$('button', scope).find((b) => norm(b.textContent) === label);
 
 describe('Issues: the console entry', () => {
-  it('is in the Admin group for whoever holds issues.view (the owner, managers, developers, viewers); the other roles do not get it', () => {
+  it('is in the Admin group for whoever holds issues.view (the owner, managers, developers); the other roles, the viewer included, do not get it', () => {
     const ids = (role: StaffRole) => visibleNav(DEFAULT_ROLE_PERMISSIONS[role], role).flatMap((g) => g.items.map((i) => i.id));
-    for (const role of ['owner', 'manager', 'developer', 'viewer'] as const) expect(ids(role), role).toContain('issues');
-    for (const role of ['support', 'payments', 'content', 'marketing'] as const) expect(ids(role), role).not.toContain('issues');
+    for (const role of ['owner', 'manager', 'developer'] as const) expect(ids(role), role).toContain('issues');
+    for (const role of ['viewer', 'support', 'payments', 'content', 'marketing'] as const) expect(ids(role), role).not.toContain('issues');
     expect(NAV_ITEMS.find((i) => i.id === 'issues')).toMatchObject({ to: '/admin/issues', group: 'admin', permission: 'issues.view' });
   });
 

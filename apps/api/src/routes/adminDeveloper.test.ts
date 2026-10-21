@@ -458,7 +458,9 @@ describe('the Developer role (end to end)', () => {
         const list = (await json(await api(ctx, who.token, '/v1/admin/users?role=user'))).items.find((u: any) => u.id === layla.id);
         expect(list).toMatchObject({ phone: SECRET_PHONE, planCode: 'basic' });
       }
-      expect((await api(ctx, viewer.token, '/v1/admin/usage/summary')).status).toBe(200);
+      // Usage & hosting and Issues stay closed to the viewer
+      expect((await api(ctx, viewer.token, '/v1/admin/usage/summary')).status).toBe(403);
+      expect((await api(ctx, viewer.token, '/v1/admin/issues')).status).toBe(403);
       expect((await api(ctx, viewer.token, `/v1/admin/users/${layla.id}/notes`, { body: { text: 'x' } })).status).toBe(403);
     });
 

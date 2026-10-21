@@ -75,7 +75,7 @@ describe('default permissions', () => {
   it('content, marketing, developer and viewer', () => {
     expect([...p.content].sort()).toEqual(['content.edit', 'overview.view']);
     expect([...p.marketing].sort()).toEqual(['insights.view', 'messaging.send', 'overview.view', 'users.billing', 'users.contact', 'users.view']);
-    expect([...p.viewer].sort()).toEqual(['audit.view', 'insights.view', 'issues.view', 'overview.view', 'requests.view', 'settings.features', 'settings.view', 'subscriptions.view', 'usage.view', 'users.billing', 'users.contact', 'users.view']);
+    expect([...p.viewer].sort()).toEqual(['audit.view', 'insights.view', 'overview.view', 'requests.view', 'settings.features', 'settings.view', 'subscriptions.view', 'users.billing', 'users.contact', 'users.view']);
     // the viewer changes nothing: every permission it holds is a looking one
     expect(p.viewer.filter((x) => !x.endsWith('.view') && !['users.contact', 'users.billing', 'settings.features'].includes(x))).toEqual([]);
     expect([...p.developer].sort()).toEqual(['audit.view', 'issues.manage', 'issues.view', 'settings.features', 'support.reply', 'usage.view', 'users.view']);

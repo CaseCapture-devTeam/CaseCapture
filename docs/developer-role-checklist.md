@@ -33,6 +33,6 @@ Two-step login is still required before a Developer can open the console.
 ## Things to know
 
 - **Database change (migration 0054).** Written assuming migration 0053 (another branch) exists. A Developer is stored as a "Viewer" account plus a small mark in a new table, because widening the role list of the `users` table would mean rebuilding it, and every other table points at it (dropping it would delete their rows). Nothing in `users` changes. The mark only counts on a Viewer account, so it can never lift a plain dentist into the console.
-- Roles that already had saved permissions get what they effectively had before: the new permissions "see phone and e-mail" and "see plans and payments" go to every role that could already see dentists, the manager gets Issues, the viewer gets the two new look-only pages (Usage & hosting, Issues).
-- The **viewer** role now also sees Usage & hosting and Issues (look only), as decided.
-- The **manager** still does not see Usage & hosting (it stays with the owner and the Developer).
+- Roles that already had saved permissions get what they effectively had before: the new permissions "see phone and e-mail" and "see plans and payments" go to every role that could already see dentists, the manager gets Issues.
+- Usage & hosting stays with the owner and the Developer; Issues is for the owner, the manager and the Developer. The **viewer** gets neither (the owner can tick them for the viewer in Team, Roles).
+- The **manager** does not see Usage & hosting.

@@ -91,7 +91,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> 
    * grants, no deleting, no team, no messaging.
    */
   developer: ['users.view', 'support.reply', 'usage.view', 'issues.view', 'issues.manage', 'audit.view', 'settings.features'],
-  viewer: [...viewPermissions, 'users.contact', 'users.billing', 'settings.features'],
+  // The viewer looks at what it could look at before: Usage & hosting and Issues stay with the owner, the manager (Issues) and the developer; the owner can tick them for a viewer in the roles editor.
+  viewer: [...viewPermissions.filter((p) => p !== 'usage.view' && p !== 'issues.view'), 'users.contact', 'users.billing', 'settings.features'],
 };
 
 export function isPermission(value: string): value is Permission {

@@ -38,10 +38,10 @@ describe('console menu by permission', () => {
     expect(list).not.toContain('team');
   });
 
-  it('Usage & hosting is in the menu of whoever holds usage.view: the owner, the developer and the viewer, not the manager or the money roles', () => {
+  it('Usage & hosting is in the menu of whoever holds usage.view: the owner and the developer, not the manager, the viewer or the money roles', () => {
     expect(ids(DEFAULT_ROLE_PERMISSIONS.owner)).toContain('usage');
-    for (const role of ['developer', 'viewer'] as const) expect(ids(DEFAULT_ROLE_PERMISSIONS[role]), role).toContain('usage');
-    for (const role of ['manager', 'payments', 'support', 'content', 'marketing'] as const) expect(ids(DEFAULT_ROLE_PERMISSIONS[role]), role).not.toContain('usage');
+    expect(ids(DEFAULT_ROLE_PERMISSIONS.developer)).toContain('usage');
+    for (const role of ['manager', 'viewer', 'payments', 'support', 'content', 'marketing'] as const) expect(ids(DEFAULT_ROLE_PERMISSIONS[role]), role).not.toContain('usage');
     expect(ids(PERMISSIONS.filter((p) => p !== 'usage.view'))).not.toContain('usage');
     expect(NAV_ITEMS.find((i) => i.id === 'usage')).toMatchObject({ to: '/admin/usage', permission: 'usage.view', group: 'admin' });
   });
