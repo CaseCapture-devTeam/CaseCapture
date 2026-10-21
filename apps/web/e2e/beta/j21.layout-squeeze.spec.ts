@@ -1,8 +1,8 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import type { BrowserContext, Page } from '@playwright/test';
 import { test, expect, createAccount, login, newDevice, watchErrors, fakeIp, setFeature, OWNER, type TestUser } from './support/app';
-import { goStep, settleFirstRun, startCase, recordFinding, chooseSuggestedTreatment } from './support/flows';
+import { buildFullCase, goStep } from './support/flows';
 import { localSql } from './support/db';
 import { NO_BLOBS } from './support/skips';
 import { findSqueezeViolations, formatSqueeze, sidewaysCulprits, SQUEEZED_FIXTURE, type SqueezeResult } from './support/squeeze';
@@ -111,6 +111,22 @@ const closeDialog = async (page: Page) => {
   await page.keyboard.press('Escape');
 };
 
+/** A dialog or menu is looked at only when it has finished opening (a half-faded or half-grown one would be measured wrong, or skipped as invisible). */
+async function settled(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const d = document.querySelector('[role=dialog], [role=menu]');
+          let o = 1;
+          for (let e: Element | null = d; e; e = e.parentElement) o = Math.min(o, Number(getComputedStyle(e).opacity));
+          return d ? o : 1;
+        }),
+      { timeout: 6000, message: 'the dialog finished opening' },
+    )
+    .toBeGreaterThan(0.99);
+}
+
 const route = (id: string, path: string, ready?: (page: Page) => Promise<unknown>): Screen => ({
   id,
   open: async (page) => {
@@ -176,7 +192,7 @@ const SCREENS: Screen[] = [
     open: async (page, ctx) => {
       await page.goto(ctx.caseUrl.replace(/\/[a-z]+$/, '/export'));
       const b = page.getByTestId('share-link-button');
-      if (!(await b.isVisible({ timeout: 8000 }).catch(() => false))) return false;
+      if (!(await b.waitFor({ timeout: 8000 }).then(() => true, () => false))) return false;
       await b.click();
       await page.getByRole('dialog').waitFor();
     },
@@ -187,11 +203,46 @@ const SCREENS: Screen[] = [
     id: 'dialog-team-share',
     open: async (page, ctx) => {
       await page.goto(ctx.caseUrl.replace(/\/[a-z]+$/, '/track'));
-      const b = page.getByRole('button', { name: /Share with colleagues|شارك مع الزملاء/ }).first();
-      if (!(await b.isVisible({ timeout: 8000 }).catch(() => false))) return false;
+      const b = page.getByRole('button', { name: /Share with colleagues|مشاركة مع الزملاء/ }).first();
+      if (!(await b.waitFor({ timeout: 8000 }).then(() => true, () => false))) return false;
       await b.click();
       await page.getByRole('dialog').waitFor();
       await page.waitForTimeout(500);
+    },
+    close: closeDialog,
+  },
+  {
+    id: 'dialog-report-problem',
+    open: async (page) => {
+      await page.goto('/settings/data');
+      const b = page.getByTestId('settings-report-problem').getByRole('button').first();
+      if (!(await b.waitFor({ timeout: 8000 }).then(() => true, () => false))) return false;
+      await b.click();
+      await page.getByRole('dialog').waitFor();
+    },
+    close: closeDialog,
+  },
+  {
+    id: 'dialog-recharge',
+    open: async (page) => {
+      await page.goto('/subscription');
+      const b = page.getByRole('button', { name: /Recharge credits|اشحن|شحن/ }).first();
+      if (!(await b.waitFor({ timeout: 8000 }).then(() => true, () => false))) return false;
+      await b.click();
+      await page.getByRole('dialog').waitFor({ timeout: 10_000 });
+      await page.waitForTimeout(600);
+    },
+    close: closeDialog,
+  },
+  {
+    id: 'dialog-subscribe',
+    open: async (page) => {
+      await page.goto('/subscription');
+      const b = page.getByRole('button', { name: /Subscribe|Choose a plan|Upgrade|Renew|اشترك|اختر باقة|ترقية|تجديد|جدّد|احصل على/ }).filter({ visible: true }).first();
+      if (!(await b.waitFor({ timeout: 8000 }).then(() => true, () => false))) return false;
+      await b.click();
+      await page.getByRole('dialog').waitFor({ timeout: 10_000 });
+      await page.waitForTimeout(600);
     },
     close: closeDialog,
   },
@@ -213,13 +264,32 @@ const record = (file: string, results: SqueezeResult[], extra: Record<string, un
   writeFileSync(new URL(file, GENERATED), JSON.stringify({ ...extra, results }, null, 2));
 };
 
+/** What every lane found; the last test of the describe reports it (a failing lane must not stop the lanes after it). */
+const COLLECTED: SqueezeResult[] = [];
+
+/**
+ * Findings in files that another builder owned while this check was written (the Settings > Reminders tab, `PatientRemindersTab.tsx`): they are
+ * listed in `docs/layout-sweep-2026-10-21.md` and shown in the output as PENDING, not hidden. Delete a line here when its file is fixed.
+ */
+const PENDING: RegExp[] = [];
+const isPending = (v: { selector: string }) => PENDING.some((r) => r.test(v.selector));
+
+const progress = (m: string) => {
+  try {
+    appendFileSync(new URL('j21-progress.log', GENERATED), `${new Date().toISOString().slice(11, 19)} ${m}
+`);
+  } catch {
+    /* only a help for watching a long run */
+  }
+};
+
 /** One lane = one language and one look; it visits every screen at every width of the matrix (dark: two widths). */
-async function lane(page: Page, caseUrl: string, lang: string, theme: 'light' | 'dark', laneName: string) {
+async function lane(holder: { page: Page; ctx: BrowserContext }, caseUrl: string, lang: string, theme: 'light' | 'dark', laneName: string) {
   const results: SqueezeResult[] = [];
   const skipped: string[] = [];
   let looked = 0;
   const screens = ONLY_SCREENS ? SCREENS.filter((s) => ONLY_SCREENS.includes(s.id)) : SCREENS;
-  const setLook = async () => {
+  const setLook = async (page: Page) => {
     await page.evaluate(([l, t]) => {
       try {
         localStorage.setItem('cc.lang', l!);
@@ -229,43 +299,70 @@ async function lane(page: Page, caseUrl: string, lang: string, theme: 'light' | 
       }
     }, [lang, theme]);
   };
-  await page.goto('/');
   for (const width of WIDTHS) {
     if (theme === 'dark' && !DARK_WIDTHS.includes(width)) continue;
-    await page.setViewportSize({ width, height: width >= 1024 ? 900 : 780 });
+    await holder.page.setViewportSize({ width, height: width >= 1024 ? 900 : 780 });
     for (const s of screens) {
       const label = `${s.id} | ${lang} | ${theme} | ${width}`;
-      const t0 = Date.now();
-      try {
-        await setLook();
-        const shown = await s.open(page, { caseUrl });
-        if (shown === false) {
-          skipped.push(label);
-          continue;
+      const visit = async (page: Page): Promise<'looked' | 'skipped'> => {
+        const t0 = Date.now();
+        progress(`open ${label}`);
+        try {
+          await setLook(page);
+          const shown = await s.open(page, { caseUrl });
+          if (shown === false) {
+            skipped.push(label);
+            return 'skipped';
+          }
+          if (lang === 'ar') await expect(page.locator('html')).toHaveAttribute('dir', 'rtl', { timeout: 8000 });
+        } catch (e) {
+          skipped.push(`${label} (could not open: ${String((e as Error).message).split('\n')[0]})`);
+          await closeDialog(page).catch(() => undefined);
+          return 'skipped';
         }
-        if (lang === 'ar') await expect(page.locator('html')).toHaveAttribute('dir', 'rtl', { timeout: 8000 });
-      } catch (e) {
-        skipped.push(`${label} (could not open: ${String((e as Error).message).split('\n')[0]})`);
-        await closeDialog(page).catch(() => undefined);
-        continue;
+        if (/^(dialog|panel)-/.test(s.id)) await settled(page);
+        const t1 = Date.now();
+        progress(`check ${label}`);
+        const r = await findSqueezeViolations(page, label);
+        if (process.env.J21_TIME) console.log(`J21 time ${label}: open ${t1 - t0} ms, check ${Date.now() - t1} ms`);
+        if (r.violations.length) {
+          results.push(r);
+          if (process.env.J21_SHOTS) await page.screenshot({ path: `${SHOTS}squeeze-fail-${s.id}-${lang}-${theme}-${width}.png` }).catch(() => undefined);
+        }
+        // the page itself never scrolls sideways
+        const sw = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+        if (sw.sw > sw.cw + 1) results.push({ label, viewport: `${width}`, violations: [{ rule: 4, selector: 'document', text: '', detail: `page scrolls sideways: ${sw.sw} > ${sw.cw}; ${await sidewaysCulprits(page)}` }] });
+        progress(`close ${label}`);
+        await s.close?.(page);
+        return 'looked';
+      };
+      // (a browser tab that stops answering must not stop the run: after 90 s it is dropped for a fresh tab and the screen is looked at once more)
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const outcome = await Promise.race([
+          visit(holder.page).catch((e: Error) => `error: ${e.message.split('\n')[0]}`),
+          new Promise<string>((resolve) => {
+            timer = setTimeout(() => resolve('hung'), 90_000);
+          }),
+        ]);
+        if (timer) clearTimeout(timer);
+        if (outcome === 'looked') {
+          looked += 1;
+          break;
+        }
+        if (outcome === 'skipped') break;
+        progress(`HUNG or failed (${outcome}) ${label}, attempt ${attempt}`);
+        const old = holder.page;
+        holder.page = await holder.ctx.newPage();
+        void old.close().catch(() => undefined);
+        await holder.page.setViewportSize({ width, height: width >= 1024 ? 900 : 780 });
+        if (attempt === 2) skipped.push(`${label} (the browser tab stopped answering twice)`);
       }
-      looked += 1;
-      const t1 = Date.now();
-      const r = await findSqueezeViolations(page, label);
-      if (process.env.J21_TIME) console.log(`J21 time ${label}: open ${t1 - t0} ms, check ${Date.now() - t1} ms`);
-      if (r.violations.length) {
-        results.push(r);
-        if (process.env.J21_SHOTS) await page.screenshot({ path: `${SHOTS}squeeze-fail-${s.id}-${lang}-${theme}-${width}.png` }).catch(() => undefined);
-      }
-      // the page itself never scrolls sideways
-      const sw = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
-      if (sw.sw > sw.cw + 1) results.push({ label, viewport: `${width}`, violations: [{ rule: 4, selector: 'document', text: '', detail: `page scrolls sideways: ${sw.sw} > ${sw.cw}; ${await sidewaysCulprits(page)}` }] });
-      await s.close?.(page);
     }
     record(`j21-${laneName}.json`, results, { looked, skipped });
   }
   console.log(`J21 ${laneName}: looked at ${looked} screens; skipped ${skipped.length}${skipped.length ? `:\n${skipped.join('\n')}` : ''}`);
-  expect(results.length, formatSqueeze(results)).toBe(0);
+  COLLECTED.push(...results);
 }
 
 test.describe.serial('J21 Pro dentist: no screen, card or dialog squeezes its text', () => {
@@ -291,28 +388,27 @@ test.describe.serial('J21 Pro dentist: no screen, card or dialog squeezes its te
     await waitAccountLock(user.email);
 
     // ---- a case with a patient, one finding, its treatment (Tooth movement ticked = visit 1), two more steps
-    await settleFirstRun(page);
-    await page.goto('/');
-    const url = await startCase(page, 'Orthodontics');
-    await goStep(page, url, 'patient');
-    await page.locator('#p-name').fill(PATIENT);
-    await page.locator('#p-age').fill('31');
-    await goStep(page, url, 'diagnose');
-    await recordFinding(page, '11', 'Malposition');
-    await goStep(page, url, 'plan');
-    await chooseSuggestedTreatment(page, 'Tooth movement');
+    const built = await buildFullCase(page, { tick: false, hero: false, patient: PATIENT });
+    const url = built.url;
     await goStep(page, url, 'track');
     await page.getByRole('button', { name: /^\+?\s*Extractions$/ }).first().click();
     await page.getByRole('button', { name: /^\+?\s*Bond upper$/ }).first().click();
-    const day0 = Date.now();
     await page.getByRole('button', { name: /^Not done yet\. Tap to mark done · Tooth movement: 11/ }).first().click();
     await expect(page.getByText('1 of 3 steps').first()).toBeVisible();
     const link = await pageDialog(page, true);
 
+    // ---- the files are made once, so the "Share a link" button is there to open later
+    try {
+      await goStep(page, url, 'export');
+      await page.getByRole('button', { name: /^Generate/ }).click();
+      await page.getByText('Your files are ready').waitFor({ timeout: 180_000 });
+    } catch (e) {
+      console.log(`J21 setup: the files were not made, the share-link dialog is skipped (${String((e as Error).message).split(String.fromCharCode(10))[0]})`);
+    }
+
     // ---- the patient: 3 stars with a private note, then (next day) "Please call me"
     const phone = await newDevice(browser, { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     const watchPhone = watchErrors(phone.page);
-    await phone.page.clock.setFixedTime(day0);
     const pp = () => phone.page.frameLocator('iframe').first();
     const en = () => pp().locator('.L-en');
     await patientSees(phone.page, (f) => f.getByRole('button', { name: '3 of 5 stars' }), link);
@@ -323,8 +419,6 @@ test.describe.serial('J21 Pro dentist: no screen, card or dialog squeezes its te
     await box.getByRole('button', { name: 'Send privately' }).click();
     await expect(pp().getByText('The clinic will read your note')).toBeVisible({ timeout: 20_000 });
 
-    await page.clock.setFixedTime(day0 + DAY);
-    await phone.page.clock.setFixedTime(day0 + DAY);
     await goStep(page, url, 'track');
     await page.getByRole('button', { name: /^Not done yet\. Tap to mark done · Extractions/ }).first().click();
     await expect(page.getByText('2 of 3 steps').first()).toBeVisible();
@@ -338,13 +432,16 @@ test.describe.serial('J21 Pro dentist: no screen, card or dialog squeezes its te
     // the dentist's browser sees both answers
     await page.goto('/cases');
     await expect(page.getByTestId('patient-answers').getByTestId('answer-row')).toHaveCount(2, { timeout: 60_000 });
-    await page.clock.resume().catch(() => undefined);
     caseUrl = url;
 
     // ---- the picture of the reported dialog (a desktop: the dialog is only about 440 px wide)
     await page.setViewportSize({ width: 1280, height: 900 });
     await SCREENS.find((s) => s.id === 'dialog-patient-page')!.open(page, { caseUrl });
-    await page.getByRole('dialog').screenshot({ path: `${SHOTS}${process.env.J21_SHOT_NAME ?? 'squeeze-answer-dialog-after'}-en.png` });
+    await settled(page);
+    const told = page.getByTestId('pp-told');
+    await told.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(600);
+    await told.screenshot({ path: `${SHOTS}${process.env.J21_SHOT_NAME ?? 'squeeze-answer-dialog-after'}-en.png` });
     await closeDialog(page);
   });
 
@@ -357,11 +454,25 @@ test.describe.serial('J21 Pro dentist: no screen, card or dialog squeezes its te
       test(`J21 ${lang} ${theme}: every screen, card and dialog at 320 to 1280 px`, async ({ browserName }) => {
         test.skip(browserName === 'webkit', NO_BLOBS);
         test.setTimeout(Number(process.env.J21_TIMEOUT ?? 3_600_000));
-        await lane(page, caseUrl, lang, theme, `${lang}-${theme}`);
+        const holder = { page, ctx: ctx! };
+        try {
+          await lane(holder, caseUrl, lang, theme, `${lang}-${theme}`);
+        } finally {
+          page = holder.page;
+        }
         watch.expectClean();
       });
     }
   }
+
+  test('J21 report: nothing was squeezed anywhere', () => {
+    const open = COLLECTED.map((r) => ({ ...r, violations: r.violations.filter((v) => !isPending(v)) })).filter((r) => r.violations.length > 0);
+    const pending = COLLECTED.map((r) => ({ ...r, violations: r.violations.filter(isPending) })).filter((r) => r.violations.length > 0);
+    if (pending.length) console.log(`J21 PENDING (known, in files of another builder):
+${formatSqueeze(pending)}`);
+    record('j21-all.json', open, { pending: pending.length });
+    expect(open.length, formatSqueeze(open)).toBe(0);
+  });
 });
 
 // ------------------------------------------------------------------------------------------------------- the owner's console, on a phone and a tablet

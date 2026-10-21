@@ -41,15 +41,16 @@ const statusSelect = (userId: string, now: number): SQL =>
     (select coalesce(json_group_array(id), '[]') from (select id from patient_pages where user_id = ${userId} and engine_at is not null order by engine_at desc, id)) as ids`;
 
 function toStatus(row: Record<string, unknown> | undefined): PatientEngineStatus {
-  let ids: string[] = [];
-  try {
-    const parsed: unknown = JSON.parse(typeof row?.ids === 'string' ? row.ids : '[]');
-    ids = Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    ids = [];
-  }
+  const ids = (): string[] => {
+    try {
+      const parsed: unknown = JSON.parse(typeof row?.ids === 'string' ? row.ids : '[]');
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  };
   const free = num(row?.free);
-  return { pro: row?.kind === 'pro', free: Number.isFinite(free) ? free : PATIENT_ENGINE_FREE_DEFAULT, pageIds: ids };
+  return { pro: row?.kind === 'pro', free: Number.isFinite(free) ? free : PATIENT_ENGINE_FREE_DEFAULT, pageIds: ids() };
 }
 
 /** `GET /patient-pages/engine/status`. ONE statement. */

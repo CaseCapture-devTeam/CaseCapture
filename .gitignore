@@ -30,8 +30,8 @@ apps/web/dist-update*
 apps/web/playwright-report-update
 apps/web/test-results-update*
 apps/web/e2e/.generated
-apps/web/dist-beta
+apps/web/dist-beta*
 apps/web/playwright-report-beta
-apps/web/test-results-beta
+apps/web/test-results-beta*
 apps/web/beta-shots
 docs/round-30-preview/*.mp4
