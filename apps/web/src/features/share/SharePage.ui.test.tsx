@@ -81,7 +81,7 @@ describe('the page a share link opens', () => {
     const sandbox = (f.getAttribute('sandbox') ?? '').split(' ');
     expect(sandbox).toEqual(expect.arrayContaining(['allow-scripts', 'allow-popups', 'allow-popups-to-escape-sandbox']));
     expect(sandbox).not.toContain('allow-same-origin');
-    expect(f.getAttribute('srcdoc')).toBe(injectShareFrame(PAGE, ID)); // the page itself plus the tiny scroll counter and the bar's two helpers, nothing else
+    expect(f.getAttribute('srcdoc')).toBe(injectShareFrame(PAGE, ID, { dock: true })); // the page itself plus the tiny scroll counter, the bar's helpers and room for the bottom bar, nothing else
     expect(f.getAttribute('title')).toBe('Shared case');
     expect(text()).toContain('A case shared with you via CaseCapture');
     // The key from the address is what opens it, and only the encrypted bytes were downloaded.
@@ -111,11 +111,13 @@ describe('the page a share link opens', () => {
   it('the page clips anything sticking out sideways, and the bar keeps its room on a narrow phone: no small mark under 380 px, tighter buttons, the sign-up button always there', async () => {
     await render();
     const wrapper = host!.querySelector<HTMLElement>('[data-share-view]')!;
-    expect(wrapper.className).toContain('overflow-x-clip');
+    expect(wrapper.className).toContain('overflow-clip');
     const bar = host!.querySelector('header[data-share-bar]')!;
     expect(bar.querySelector('svg, img')).not.toBeNull();
-    const mark = Array.from(bar.querySelectorAll<HTMLElement>('[class*="sm:hidden"]')).find((el) => (el.getAttribute('class') ?? '').includes('max-[379px]:hidden'));
+    // (a link with no card has the room: the small mark shows on every phone and gives way to the full name from 640 px; a link with a card hides it under 380 px, see the Pro tests)
+    const mark = Array.from(bar.querySelectorAll<HTMLElement>('[class*="sm:hidden"]'))[0];
     expect(mark).toBeTruthy();
+    expect(mark!.getAttribute('class')).not.toContain('max-[379px]:hidden');
     // ("How it works" is the little picture alone under 768 px - a round 44 px button - and the sign-up button has tighter sides on a phone)
     expect(bar.querySelector<HTMLElement>('[data-share-how]')!.className).toContain('max-md:w-11');
     expect(bar.querySelector<HTMLElement>('[data-share-cta]')!.className).toContain('max-sm:px-3');
@@ -179,11 +181,20 @@ describe('the page a share link opens', () => {
     expect(glyph.getAttribute('aria-hidden')).toBe('true');
     expect(glyph.getAttribute('focusable')).toBe('false');
     expect(how.textContent).toBe('How it works');
-    expect(how.getAttribute('aria-label')).toBeNull();
+    // (the round phone button has its name for screen readers and a tooltip)
+    expect(how.getAttribute('aria-label')).toBe('How it works');
+    expect(how.getAttribute('title')).toBe('How it works');
     expect(how.getAttribute('href')).toBe('/how-it-works');
     expect(how.getAttribute('target')).toBe('_blank');
-    // a fixed 20 px box, Lucide weight, the ink of the button
+    // a fixed 20 px box (24 px on a phone, by its class), Lucide weight, the ink of the button
     expect([glyph.getAttribute('width'), glyph.getAttribute('height'), glyph.getAttribute('stroke-width'), glyph.getAttribute('stroke')]).toEqual(['20', '20', '2', 'currentColor']);
+    // on a phone the round button has a still, soft copy of the finished picture under the moving one, so it is never an empty circle between two drawings (no animation, no gentle class, gone from 768 px up where the words stand beside it)
+    const ghost = how.querySelector('svg[data-share-how-ghost]')!;
+    expect(ghost).not.toBeNull();
+    expect(ghost.getAttribute('aria-hidden')).toBe('true');
+    expect(ghost.getAttribute('class')).toContain('md:hidden');
+    expect(ghost.querySelectorAll('.hm-d, .cue-gentle')).toHaveLength(0);
+    expect(ghost.querySelectorAll('rect, path')).toHaveLength(5);
     // the button keeps its height and its look, and does not glow: the sign-up button is the only one that does
     expect(how.className).toMatch(/(^|\s)h-11(\s|$)/);
     expect(how.className).not.toContain('cta-glow');
@@ -212,7 +223,7 @@ describe('the page a share link opens', () => {
     expect(how.textContent).toBe('How it works');
     expect(how.getAttribute('href')).toBe('/how-it-works');
     expect(how.getAttribute('target')).toBe('_blank');
-    expect(how.getAttribute('aria-label')).toBeNull();
+    expect(how.getAttribute('aria-label')).toBe('How it works');
     expect(how.className).toMatch(/(^|\s)h-11(\s|$)/);
     expect(how.hasAttribute('data-share-how')).toBe(true);
     // the ring never glows: only the sign-up button has the glow, and only it, the picture and the ring carry the gentle class
@@ -395,36 +406,25 @@ describe('the page a share link opens', () => {
 const withDoctor = (name: string) => `<!doctype html><html><head><meta charset="utf-8"><meta name="cc-doctor" content="${name}"></head><body><h1>Case</h1></body></html>`;
 const banner = () => host!.querySelector('[data-share-banner]')!.textContent;
 
-describe('the bar greets the visitor with the doctor of the shared page', () => {
-  it('"Dr. Sara Hassan shared this case with you" when the decrypted page names its doctor (Dr is not doubled)', async () => {
+describe('the dentist is named once: the bar never repeats the name the case page already shows', () => {
+  it('a page that names its doctor still gets the plain line in the bar (the case page own top row says "Presented by Dr ...")', async () => {
     mocks.decrypt.mockImplementation(async () => withDoctor('Dr. Sara Hassan'));
     await render();
-    expect(banner()).toBe('Dr. Sara Hassan shared this case with you');
+    expect(banner()).toBe('A case shared with you via CaseCapture');
+    expect(text()).not.toContain('Sara Hassan');
   });
 
-  it('a name without a title gets one', async () => {
-    mocks.decrypt.mockImplementation(async () => withDoctor('Sara Hassan'));
-    await render();
-    expect(banner()).toBe('Dr. Sara Hassan shared this case with you');
-  });
-
-  it('is the old line when the page names nobody', async () => {
+  it('the same line when the page names nobody', async () => {
     await render();
     expect(banner()).toBe('A case shared with you via CaseCapture');
   });
 
-  it('in Arabic: شارك معك د. … هذه الحالة', async () => {
+  it('in Arabic the plain line, and the name stays out of the bar', async () => {
     localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
     mocks.decrypt.mockImplementation(async () => withDoctor('Sara Hassan'));
     await render();
-    expect(banner()).toBe('شارك معك د. Sara Hassan هذه الحالة');
-  });
-
-  it('a name with markup is only text', async () => {
-    mocks.decrypt.mockImplementation(async () => withDoctor('&lt;b&gt;Dr&lt;/b&gt; Sara &amp; Co'));
-    await render();
-    expect(banner()).toBe('Dr. <b>Dr</b> Sara & Co shared this case with you');
-    expect(host!.querySelector('[data-share-banner] b')).toBeNull();
+    expect(banner()).toBe('حالة تمت مشاركتها معك عبر CaseCapture');
+    expect(text()).not.toContain('Sara Hassan');
   });
 
   it('the banner stays desktop-only (a phone has no room for it under the bar)', async () => {
@@ -432,11 +432,12 @@ describe('the bar greets the visitor with the doctor of the shared page', () => 
     expect(host!.querySelector('[data-share-banner]')!.className).toContain('max-md:hidden');
   });
 
-  it('the frame carries the closing card, signed with the same doctor', async () => {
+  it('the closing card in the frame does not sign the case with the doctor again (the closing page above it says "Presented by")', async () => {
     mocks.decrypt.mockImplementation(async () => withDoctor('Dr. Sara Hassan'));
     await render();
     const srcdoc = frame()!.getAttribute('srcdoc')!;
-    expect(srcdoc).toContain('Dr. Sara Hassan made this case with CaseCapture in minutes.');
+    expect(srcdoc).toContain('This case was made with CaseCapture in minutes.');
+    expect(srcdoc).not.toContain('Dr. Sara Hassan made this case');
     expect(srcdoc).toContain(`href="/register?src=share&amp;sh=${ID}&amp;via=end"`);
   });
 });
@@ -497,7 +498,7 @@ describe('a page that was opened stays readable on this device', () => {
     mocks.fetch.mockResolvedValue('gone');
     await render(`/s/${ID}`); // even a return without the key in the address
     expect(view()).toBe('ready');
-    expect(frame()!.getAttribute('srcdoc')).toBe(injectShareFrame(PAGE, ID));
+    expect(frame()!.getAttribute('srcdoc')).toBe(injectShareFrame(PAGE, ID, { dock: true }));
     expect(mocks.fetch).not.toHaveBeenCalled();
   });
 

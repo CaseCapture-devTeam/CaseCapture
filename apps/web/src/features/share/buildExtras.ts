@@ -23,6 +23,11 @@ export async function refreshAskAvailable(): Promise<boolean> {
 /** Is the signed-in dentist on a Pro plan (the licence card's plan code starts with "pro")? The server decides what it allows; this only decides what the page is built with. */
 export const isProPlan = (): boolean => /^pro/i.test(useSession.getState().licence?.plan?.id ?? '');
 
+/** Would a page built now carry the dentist's identity card? A Pro plan with branding, and a clinic name to put on it (the same conditions `shareBuildExtras` and `buildShareHtml` use). */
+export function proCardWanted(): boolean {
+  return isProPlan() && useSession.getState().licence?.features?.branding !== false && !!useSettings.getState().clinic?.trim();
+}
+
 export function shareBuildExtras(lang: 'en' | 'ar', journey: boolean): Pick<ShareBuildOptions, 'brand' | 'watermark' | 'journey' | 'pro'> {
   const settings = useSettings.getState();
   const features = useSession.getState().licence?.features;

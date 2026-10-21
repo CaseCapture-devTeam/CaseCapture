@@ -63,6 +63,29 @@ describe('the link card: followers and updating the shared copy', () => {
     expect(host!.querySelector('[data-testid="share-update-button"]')).toBeNull();
   });
 
+  it('a Pro link whose page has no identity card yet says so quietly and offers the update, even when the case did not change', async () => {
+    const onUpdate = vi.fn();
+    await render(<ShareLinkCard share={local} dto={dto()} lang="en" onRemove={() => undefined} update={{ stale: false, card: true, busy: false, onUpdate }} />);
+    const panel = host!.querySelector('[data-testid="share-update"]')!;
+    expect(host!.querySelector('[data-testid="share-update-card"]')!.textContent).toContain('Update the shared copy to show your Pro identity card.');
+    expect(panel.textContent).not.toContain('up to date');
+    expect(panel.textContent).toContain('The link stays the same.');
+    await act(async () => void host!.querySelector<HTMLElement>('[data-testid="share-update-button"]')!.click());
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    await act(async () => root!.unmount());
+    host!.remove();
+    // Arabic, and no card line once the case itself is behind (that line wins: the update brings both)
+    await i18n.changeLanguage('ar');
+    await render(<ShareLinkCard share={local} dto={dto()} lang="ar" onRemove={() => undefined} update={{ stale: false, card: true, busy: false, onUpdate }} />);
+    expect(host!.querySelector('[data-testid="share-update-card"]')!.textContent).toContain('حدّث النسخة المشاركة لتظهر بطاقة هويتك كعضو Pro.');
+    await act(async () => root!.unmount());
+    host!.remove();
+    await i18n.changeLanguage('en');
+    await render(<ShareLinkCard share={local} dto={dto()} lang="en" onRemove={() => undefined} update={{ stale: true, card: true, busy: false, onUpdate }} />);
+    expect(host!.querySelector('[data-testid="share-update-card"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="share-update"]')!.textContent).toContain('The case changed after you shared it.');
+  });
+
   it('"Keep this page up to date by itself": on, with the time it was last updated; tapping it asks to switch it off; the stale line says it goes out by itself', async () => {
     const onChange = vi.fn();
     const at = new Date(2026, 9, 18, 10, 42).getTime();

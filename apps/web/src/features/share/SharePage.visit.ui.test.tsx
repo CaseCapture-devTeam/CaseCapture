@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({ fetch: vi.fn(), visit: vi.fn(), beacon: vi.fn(
 vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), fetchPublicShare: mocks.fetch, postShareVisit: mocks.visit, sendShareBeacon: mocks.beacon }));
 vi.mock('./crypto', async (orig) => ({ ...(await orig<typeof import('./crypto')>()), hasWebCrypto: () => true, importKey: mocks.importKey, decryptHtml: mocks.decrypt }));
 
-import SharePage, { NUDGE_AFTER_MS, shareNudgeKey } from './SharePage';
+import SharePage, { NUDGE_AFTER_MS, NUDGE_SHOWN_MS, shareNudgeKey } from './SharePage';
 import { ShareDecryptError } from './crypto';
 
 vi.setConfig({ testTimeout: 20000 });
@@ -274,9 +274,39 @@ describe('the slide-up bar while reading', () => {
     expect(nudgeClose()!.className).toContain('size-11'); // 44 px target
     expect(document.activeElement).toBe(before);
     expect(bar.contains(document.activeElement)).toBe(false);
-    // it clears the page's own fixed "Made with CaseCapture" line and the phone's home bar
-    expect(bar.parentElement!.className).toContain('bottom-[calc(2.75rem+env(safe-area-inset-bottom,0px))]');
+    // it takes the ONE bottom bar's place (the action dock steps aside), clear of the phone's home bar
+    const slot = host!.querySelector('[data-share-bottom]')!;
+    expect(slot.className).toContain('bottom-0');
+    expect(slot.className).toContain('safe-area-inset-bottom');
+    expect(slot.getAttribute('data-mode')).toBe('nudge');
+    expect(host!.querySelectorAll('[data-share-bottom]')).toHaveLength(1);
     expect(bar.className).toContain('share-nudge');
+  });
+
+  it('goes by itself after about 8 seconds and gives the bottom back to the dock; it stays while the visitor points at it', async () => {
+    await render();
+    await readHalf();
+    expect(nudge()).not.toBeNull();
+    await tick(NUDGE_SHOWN_MS - 500);
+    expect(nudge()).not.toBeNull();
+    await tick(1_000);
+    expect(nudge()).toBeNull();
+    expect(host!.querySelector('[data-share-bottom]')!.getAttribute('data-mode')).not.toBe('nudge');
+    message({ t: 'cc-scroll', pct: 100 });
+    await tick(60_000);
+    expect(nudge()).toBeNull(); // once per link and browser
+  });
+
+  it('is held while the visitor points at it or has the keyboard on it', async () => {
+    await render();
+    await readHalf();
+    const dock = host!.querySelector('[data-share-dock]')!;
+    act(() => void dock.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
+    await tick(NUDGE_SHOWN_MS * 3);
+    expect(nudge()).not.toBeNull();
+    act(() => void dock.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })));
+    await tick(NUDGE_SHOWN_MS + 500);
+    expect(nudge()).toBeNull();
   });
 
   it('closes with its button, and does not come back in this visit', async () => {
@@ -429,15 +459,16 @@ describe('privacy: the doctor of the page never leaves the browser', () => {
   it('is on the bar and the card, and in no beacon, no visit call and no stored value', async () => {
     mocks.decrypt.mockImplementation(async () => DOCTOR_PAGE);
     await render();
-    expect(host!.querySelector('[data-share-banner]')!.textContent).toBe('Dr. Sara Hassan shared this case with you');
-    expect(host!.querySelector('iframe')!.getAttribute('srcdoc')).toContain('Dr. Sara Hassan made this case');
+    // (the doctor's name is read here, in the browser, and the bar never repeats it: the case page's own top row says it once)
+    expect(host!.querySelector('[data-share-banner]')!.textContent).toBe('A case shared with you via CaseCapture');
+    expect(host!.querySelector('iframe')!.getAttribute('srcdoc')).toContain('content="Dr. Sara Hassan"');
     message({ t: 'cc-scroll', pct: 80 });
     message({ t: 'cc-end', on: true });
     await tick(NUDGE_AFTER_MS);
     message({ t: 'cc-end', on: false });
     expect(nudge()).not.toBeNull();
     message({ t: 'cc-cta', place: 'end' });
-    await tick(15_000);
+    await tick(3_000);
     await click(nudgeCta());
     expect(bodies().map((x) => x.cta).filter(Boolean)).toEqual(['signup_end', 'signup_nudge']);
     const allowed = new Set(['visitor', 'seconds', 'scroll', 'cta', 'device', 'zoomed']); // the kind of screen and the picture group names are the two small additions of the Pro insights

@@ -37,6 +37,9 @@ function stickingOut(frame: Frame): Promise<string[]> {
     const out: string[] = [];
     for (const el of Array.from(document.body.querySelectorAll('*'))) {
       if (el.closest('.clin-scroll, .clin-pic, .lb, .nav, .glow, .cc-end') || el.classList.contains('sec') || el.classList.contains('ba-before')) continue;
+      // (a section of the cinematic deck that is not on screen is invisible and scaled up a little: it does not count)
+      const hiddenSec = el.closest('.sec');
+      if (hiddenSec && getComputedStyle(hiddenSec).opacity === '0') continue;
       const cs = getComputedStyle(el);
       if (cs.display === 'none' || cs.position === 'fixed') continue;
       const r = el.getBoundingClientRect();

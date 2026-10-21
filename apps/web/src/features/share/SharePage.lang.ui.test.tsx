@@ -92,7 +92,7 @@ describe('English first', () => {
     await i18n.changeLanguage('ar');
     localStorage.setItem('cc.lang', 'ar');
     await render();
-    expect(text()).toContain('Dr. Sara Hassan shared this case with you');
+    expect(text()).toContain('A case shared with you via CaseCapture');
     expect(text()).toContain('Make a case like this, free');
     expect(srcdoc()).toContain('Hello case');
     expect(srcdoc()).toContain('lang="en"');
@@ -101,7 +101,7 @@ describe('English first', () => {
     expect(i18n.language).toBe('en');
   });
 
-  it('has the switch in the bar: two buttons, English on, each at least 44 px, reachable by keyboard', async () => {
+  it('has the switch in the bar: two buttons, English on, each 36 px drawn with a 44 px tap area, reachable by keyboard', async () => {
     await render();
     const bar = host!.querySelector('[data-share-bar]')!;
     expect(bar.contains(btn('en')!)).toBe(true);
@@ -112,7 +112,9 @@ describe('English first', () => {
     for (const l of ['en', 'ar'] as const) {
       expect(btn(l)!.tagName).toBe('BUTTON');
       expect(btn(l)!.tabIndex).toBeGreaterThanOrEqual(0);
-      expect(btn(l)!.className).toContain('h-11');
+      // (36 px drawn from 768 px up, with a 44 px tap area that reaches beyond the drawn button; one 44 px button on a phone)
+      expect(btn(l)!.className).toContain('h-9');
+      expect(btn(l)!.className).toContain('after:-inset-y-[4px]');
       expect(btn(l)!.className).toContain('min-w-11');
     }
     expect(host!.querySelector('[data-link-lang]')!.getAttribute('aria-label')).toBe('Language');
@@ -124,7 +126,7 @@ describe('the switch', () => {
     localStorage.setItem('cc.lang', 'en');
     await render();
     await tap(btn('ar')!);
-    expect(text()).toContain('شارك معك د. سارة حسن هذه الحالة');
+    expect(text()).toContain('حالة تمت مشاركتها معك عبر CaseCapture');
     expect(text()).toContain('اصنع حالة مثل هذه مجانًا');
     expect(document.documentElement.dir).toBe('rtl');
     expect(srcdoc()).toContain('مرحبا بالحالة');

@@ -98,7 +98,8 @@ describe('"Follow this case" on the shared page', () => {
     host!.remove();
     mocks.fetch.mockImplementation(async () => new Uint8Array([1]));
     await render();
-    expect(btn()!.textContent).toBe('Follow this case');
+    expect(btn()!.textContent).toBe('Follow'); // the dock's short word; the whole sentence is its name for screen readers and its tooltip
+    expect(btn()!.getAttribute('aria-label')).toBe('Follow this case');
   });
 
   it('signed out: keeps the link (id, key, title, doctor) on this browser for a day and goes to sign-up; nothing is sent to the server', async () => {
@@ -121,7 +122,7 @@ describe('"Follow this case" on the shared page', () => {
     expect(await loadFollow(ID)).toMatchObject({ key: KEY, title: 'Orthodontics · Crowding', doctor: 'Dr. Sara Hassan' });
     await click(btn());
     expect(mocks.unfollow).toHaveBeenCalledWith(ID);
-    expect(btn()!.textContent).toBe('Follow this case');
+    expect(btn()!.textContent).toBe('Follow');
     expect(await loadFollow(ID)).toBeNull();
   });
 
@@ -147,7 +148,8 @@ describe('"Follow this case" on the shared page', () => {
   it('Arabic: the words are Arabic and the button keeps its 44 px height', async () => {
     localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
     await render();
-    expect(btn()!.textContent).toBe('تابع هذه الحالة');
+    expect(btn()!.textContent).toBe('تابع');
+    expect(btn()!.getAttribute('aria-label')).toBe('تابع هذه الحالة');
     expect(btn()!.className).toContain('h-11');
     await i18n.changeLanguage('en');
   });

@@ -38,7 +38,24 @@ export async function chooseLinkLang(lang: LinkLang): Promise<void> {
  * On a screen too narrow for two buttons next to the bar's other buttons it becomes ONE button that says the other language ("العربية" on the English page, "EN" on the Arabic one): under 360 px
  * wide, or (`collapse="phone"`, for a bar that holds more) under 640 px. Only one of the two is on screen at a time.
  */
-export function LinkLangSwitch({ lang, onChange, className, tone, collapse = 'narrow' }: { lang: LinkLang; onChange: (lang: LinkLang) => void; className?: string; /** `bar`: on a bar with colours of its own (the clinic's bar): the words keep the bar's colour. */ tone?: 'bar'; collapse?: 'narrow' | 'phone' }) {
+export function LinkLangSwitch({
+  lang,
+  onChange,
+  className,
+  tone,
+  collapse = 'narrow',
+  compact = false,
+}: {
+  lang: LinkLang;
+  onChange: (lang: LinkLang) => void;
+  className?: string;
+  /** `bar`: on a bar with colours of its own (the clinic's bar): the words keep the bar's colour. */
+  tone?: 'bar';
+  /** `tablet`: one button under 768 px (the share page's bar, which holds more), two segments from there up. */
+  collapse?: 'narrow' | 'phone' | 'tablet';
+  /** The two segments are 36 px tall instead of 44 (the tap area stays 44 px high: it reaches beyond the drawn button), for a bar on a wide screen where a 44 px pill looks heavy. */
+  compact?: boolean;
+}) {
   const { t } = useTranslation();
   const bar = tone === 'bar';
   const focus = 'outline-none focus-visible:ring-[3px] focus-visible:ring-accent/50';
@@ -53,7 +70,8 @@ export function LinkLangSwitch({ lang, onChange, className, tone, collapse = 'na
       data-testid={`link-lang-${l}`}
       onClick={() => lang !== l && onChange(l)}
       className={cx(
-        'inline-flex h-11 min-w-11 select-none items-center justify-center rounded-full px-2.5 text-[13px] font-semibold leading-none',
+        'relative inline-flex min-w-11 select-none items-center justify-center rounded-full px-2.5 text-[13px] font-semibold leading-none',
+        compact ? 'h-9 after:absolute after:inset-x-0 after:-inset-y-[4px] after:content-[""]' : 'h-11',
         focus,
         'transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none',
         bar ? (lang === l ? 'bg-current/20' : 'opacity-75 hover:bg-current/10') : lang === l ? 'bg-accent text-on-accent' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
@@ -70,7 +88,7 @@ export function LinkLangSwitch({ lang, onChange, className, tone, collapse = 'na
         role="group"
         aria-label={t('linkLang.label')}
         data-link-lang
-        className={cx('inline-flex h-11 shrink-0 items-stretch rounded-full ring-1 ring-inset', bar ? 'ring-current/35' : 'ring-line', collapse === 'phone' ? 'max-sm:hidden' : 'max-[359px]:hidden', className)}
+        className={cx('inline-flex shrink-0 items-stretch rounded-full ring-1 ring-inset', compact ? 'h-9' : 'h-11', bar ? 'ring-current/35' : 'ring-line', collapse === 'tablet' ? 'max-md:hidden' : collapse === 'phone' ? 'max-sm:hidden' : 'max-[359px]:hidden', className)}
       >
         {one('en', 'EN', 'English')}
         {one('ar', 'العربية', 'العربية')}
@@ -84,11 +102,12 @@ export function LinkLangSwitch({ lang, onChange, className, tone, collapse = 'na
         data-link-lang-toggle
         onClick={() => onChange(other)}
         className={cx(
-          'inline-flex h-11 min-w-11 shrink-0 select-none items-center justify-center rounded-full px-2.5 text-[13px] font-semibold leading-none ring-1 ring-inset',
+          'inline-flex h-11 min-w-11 shrink-0 select-none items-center justify-center rounded-full text-[13px] font-semibold leading-none ring-1 ring-inset',
+          compact ? 'px-2' : 'px-2.5',
           focus,
           'transition-[background-color,color] duration-150 ease-out motion-reduce:transition-none',
           bar ? 'ring-current/35 hover:bg-current/10' : 'text-ink-2 ring-line hover:bg-surface-2 hover:text-ink',
-          collapse === 'phone' ? 'sm:hidden' : 'min-[360px]:hidden',
+          collapse === 'tablet' ? 'md:hidden' : collapse === 'phone' ? 'sm:hidden' : 'min-[360px]:hidden',
           className,
         )}
       >

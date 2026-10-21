@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Award, Download, Lock, MessageCircle } from 'lucide-react';
+import * as Popover from '@radix-ui/react-popover';
+import { Award, Download, LoaderCircle, Lock, MessageCircle } from 'lucide-react';
 import { SHARE_ASK_QUESTION_MAX } from '@casecapture/shared';
 import { Button, cx } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
@@ -8,6 +9,7 @@ import { decryptBytes, importKey } from './crypto';
 import { fetchPublicSharePdf, fetchShareAskKey, postShareAsk } from './api';
 import { cleanQuestion, lockQuestion, normalPhone } from './leads';
 import { getVisitorId, type ClinicMeta } from './visit';
+import { dockBtn } from './ActionDock';
 
 /**
  * The parts of the PUBLIC page a link opens that only some links have (round 37, set 6): the identity card of a Pro link, the password form of a locked link, a viewer's question to the doctor and the PDF download.
@@ -23,34 +25,62 @@ export function readableOn(hex: string): string {
   return lum > 0.6 ? '#10202a' : '#ffffff';
 }
 
+/** A name without its title ("Dr.", "د."), letters and digits only, lower case: two names that differ only by a title or punctuation are the same name. */
+export function nameKey(name: string): string {
+  return name
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/^\s*(dr\.?|doctor|د\.?|الدكتور|الدكتورة|دكتور|دكتورة)\s+/u, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
 /**
- * The dentist's identity card on the share page of a Pro link (round 39): the clinic's small logo (or the first letter of its name on the clinic's own colour), the dentist's name (else the clinic's) in bold and, under it, the clinic,
- * the specialty and the city, whichever the page carries. A shared case goes from dentist to dentist (a colleague, a study club, a referral): this is a quiet signal of who it comes from, never a booking button.
- * It sits NEXT TO CaseCapture's own see-through bar (CaseCapture's logo, "How it works" and "Create your free account" always stay): the card is added to the bar, never in its place.
+ * What the identity card says, as two lines. The first line is the dentist's name (else the clinic's). The second never repeats it: the clinic's name only when it is a different name from the dentist's
+ * (a clinic called "Smile Studio", not the dentist's own name again), then the specialty and the city, whichever the page carries.
  */
-export function ClinicIdentity({ clinic, doctor, lang, className }: { clinic: ClinicMeta; doctor?: string; lang: 'en' | 'ar'; className?: string }) {
-  const { t } = useTranslation();
-  const primary = clinic.primary || '#0f5c6e';
+export function clinicLines(clinic: ClinicMeta, doctor: string | undefined, lang: 'en' | 'ar', sameAs: readonly string[] = []): { title: string; sub: string; specialty: string } {
   const specialty = (lang === 'ar' ? clinic.specialtyAr || clinic.specialty : clinic.specialty || clinic.specialtyAr) || '';
   const title = doctor || clinic.name;
-  const sub = [doctor ? clinic.name : '', specialty, clinic.city].filter(Boolean).join(' \u00B7 ');
+  // (the clinic's name is written once, in one script: on the Arabic page the dentist's name in English, `sameAs`, counts as the same name too)
+  const names = [doctor ?? '', ...sameAs].filter(Boolean).map(nameKey);
+  const clinicPart = doctor && !names.includes(nameKey(clinic.name)) ? clinic.name : '';
+  return { title, specialty, sub: [clinicPart, specialty, clinic.city].filter(Boolean).join(' · ') };
+}
+
+const proChipClass = 'inline-flex h-6 shrink-0 select-none items-center gap-1 whitespace-nowrap rounded-full bg-accent-soft px-2 text-[11px] font-semibold text-accent-text';
+
+function ClinicLogo({ clinic, className }: { clinic: ClinicMeta; className?: string }) {
+  const primary = clinic.primary || '#0f5c6e';
+  return clinic.logo ? (
+    <img src={clinic.logo} alt="" className={cx('shrink-0 rounded-lg bg-white/90 object-contain p-0.5', className ?? 'size-9')} data-share-clinic-logo />
+  ) : (
+    <span aria-hidden className={cx('grid shrink-0 place-items-center rounded-lg text-[15px] font-bold', className ?? 'size-9')} style={{ backgroundColor: primary, color: readableOn(primary) }} data-share-clinic-logo>
+      {Array.from(clinic.name)[0] ?? ''}
+    </span>
+  );
+}
+
+/**
+ * The dentist's identity card on the share page of a Pro link (round 39), the version for a bar with room (768 px and wider, and the small pop-up of a phone): the clinic's logo (or the first letter of its name on the clinic's own colour),
+ * the dentist's name (else the clinic's) in bold with the small "Pro" chip and, under it, the specialty and the city (and the clinic's name only when it is a different name from the dentist's: the dentist is never named twice).
+ * A shared case goes from dentist to dentist (a colleague, a study club, a referral): this is a quiet signal of who it comes from, never a booking button.
+ * It sits NEXT TO CaseCapture's own see-through bar (CaseCapture's logo, "How it works" and "Create your free account" always stay): the card is added to the bar, never in its place.
+ * `wrap`: the pop-up lets the name take its lines instead of cutting it.
+ */
+export function ClinicIdentity({ clinic, doctor, lang, className, wrap, sameAs }: { clinic: ClinicMeta; doctor?: string; lang: 'en' | 'ar'; className?: string; wrap?: boolean; sameAs?: readonly string[] }) {
+  const { t } = useTranslation();
+  const { title, sub } = clinicLines(clinic, doctor, lang, sameAs);
   return (
     <div className={cx('flex min-w-0 items-center gap-2.5', className)} data-share-clinic>
-      {clinic.logo ? (
-        <img src={clinic.logo} alt="" className="size-9 shrink-0 rounded-lg bg-white/90 object-contain p-0.5" data-share-clinic-logo />
-      ) : (
-        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg text-[15px] font-bold" style={{ backgroundColor: primary, color: readableOn(primary) }} data-share-clinic-logo>
-          {Array.from(clinic.name)[0] ?? ''}
-        </span>
-      )}
+      <ClinicLogo clinic={clinic} />
       <div className="min-w-[2.5rem] flex-1 leading-tight">
         <div className="flex min-w-0 items-center gap-1.5">
-          <p className="min-w-0 truncate text-[14.5px] font-bold text-ink" dir="auto" data-share-clinic-name>
+          <p className={cx('min-w-0 text-[14.5px] font-bold text-ink', wrap ? 'break-words' : 'truncate')} dir="auto" data-share-clinic-name>
             {title}
           </p>
           {clinic.pro ? (
             // A quiet membership mark (never "verified": it says nothing about credentials). The words are for a screen reader; the tooltip is the same.
-            <span title={t('share.page.proChip')} data-share-pro className="inline-flex h-6 shrink-0 select-none items-center gap-1 whitespace-nowrap rounded-full bg-accent-soft px-2 text-[11px] font-semibold text-accent-text">
+            <span title={t('share.page.proChip')} data-share-pro className={proChipClass}>
               <Award className="size-3.5" aria-hidden />
               <span aria-hidden>Pro</span>
               <span className="sr-only">{t('share.page.proChip')}</span>
@@ -58,12 +88,59 @@ export function ClinicIdentity({ clinic, doctor, lang, className }: { clinic: Cl
           ) : null}
         </div>
         {sub ? (
-          <p className="truncate text-[12px] text-ink-2" dir="auto" data-share-clinic-sub>
+          <p className={cx('text-[12px] text-ink-2', wrap ? 'break-words' : 'truncate')} dir="auto" data-share-clinic-sub>
             {sub}
           </p>
         ) : null}
       </div>
     </div>
+  );
+}
+
+/**
+ * The identity card on a phone (under 768 px): ONE line of the bar. The logo with a small Pro badge on its corner and the dentist's name (two short lines at most, cut with an ellipsis); a tap opens the whole card (name, specialty and city) in a small pop-up under the bar,
+ * so the bar never grows a second row. On a narrower screen (under 420 px) the logo steps aside and the name keeps the room (the Pro mark stays, small, before it).
+ */
+export function ClinicIdentityPhone({ clinic, doctor, lang, sameAs }: { clinic: ClinicMeta; doctor?: string; lang: 'en' | 'ar'; sameAs?: readonly string[] }) {
+  const { t } = useTranslation();
+  const { title } = clinicLines(clinic, doctor, lang);
+  return (
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <button
+          type="button"
+          data-share-clinic-phone
+          aria-label={t('share.page.identityOpen', { name: title })}
+          className="flex h-11 min-w-0 flex-1 items-center gap-1.5 rounded-xl px-1 text-start text-ink outline-none transition-colors duration-150 hover:bg-white/10 focus-visible:ring-[3px] focus-visible:ring-accent/50 motion-reduce:transition-none"
+        >
+          <span className="relative shrink-0 max-[419px]:hidden">
+            <ClinicLogo clinic={clinic} className="size-8" />
+            {clinic.pro ? (
+              <span aria-hidden title={t('share.page.proChip')} data-share-pro-badge className="absolute -bottom-1 -end-1 grid size-4 place-items-center rounded-full bg-accent text-on-accent ring-2 ring-surface">
+                <Award className="size-2.5" />
+              </span>
+            ) : null}
+          </span>
+          <span className="line-clamp-2 min-w-0 text-[13px] font-bold leading-[1.15]" dir="auto" data-share-clinic-name>
+            {/* (a narrow phone has no room for the logo: the Pro mark stays, small, before the name) */}
+            {clinic.pro ? <Award className="me-1 inline size-3.5 align-[-2px] text-accent-text min-[420px]:hidden" aria-hidden /> : null}
+            {title}
+          </span>
+          {clinic.pro ? <span className="sr-only">{t('share.page.proChip')}</span> : null}
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          align="start"
+          sideOffset={6}
+          collisionPadding={12}
+          data-share-clinic-pop
+          className="z-[calc(var(--z-modal)_+_2)] w-[min(21rem,calc(100vw-1.5rem))] rounded-2xl border border-line bg-surface p-3 shadow-lg outline-none data-[state=open]:animate-[menu-in_140ms_ease-out]"
+        >
+          <ClinicIdentity clinic={clinic} doctor={doctor} lang={lang} sameAs={sameAs} wrap />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 
@@ -113,10 +190,11 @@ export function PasswordForm({ onSubmit, busy, wrong }: { onSubmit: (password: s
 type AskState = 'idle' | 'sending' | 'sent' | 'failed' | 'gone' | 'full' | 'bad';
 
 /**
- * "Ask Dr X about this case" and its small form (a question, a WhatsApp number, a tick). The question is LOCKED in this browser with the dentist's account public key before it leaves (see leads.ts), so the server stores
- * a text nobody can read; the dentist's device opens it. The button shows only while the link can take questions (the server says so by handing out the key).
+ * "Discuss" (this case with the dentist) and its small form (a question, a WhatsApp number, a tick). A button of the action dock: the action never repeats the dentist's name (the identity card says who it is); the form's own title does.
+ * The question is LOCKED in this browser with the dentist's account public key before it leaves (see leads.ts), so the server stores a text nobody can read; the dentist's device opens it. The button shows only while the link can take
+ * questions (the server says so by handing out the key); `onAvailable` tells the page whether it does, so the dock never shows an empty slot.
  */
-export function AskDoctor({ shareId, doctor, onSent, onOpenChange, label }: { shareId: string; doctor: string; onSent: () => void; onOpenChange?: (open: boolean) => void; label?: string }) {
+export function AskDoctor({ shareId, doctor, onSent, onOpenChange, onAvailable, label }: { shareId: string; doctor: string; onSent: () => void; onOpenChange?: (open: boolean) => void; onAvailable?: (available: boolean) => void; label?: string }) {
   const { t } = useTranslation();
   const [key, setKey] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -128,10 +206,15 @@ export function AskDoctor({ shareId, doctor, onSent, onOpenChange, label }: { sh
 
   useEffect(() => {
     let live = true;
-    void fetchShareAskKey(shareId).then((k) => live && setKey(k));
+    void fetchShareAskKey(shareId).then((k) => {
+      if (!live) return;
+      setKey(k);
+      onAvailable?.(!!k);
+    });
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- asked once per link; the callback is only told the answer
   }, [shareId]);
   useEffect(() => onOpenChange?.(open), [open, onOpenChange]);
   if (!key) return null;
@@ -168,11 +251,12 @@ export function AskDoctor({ shareId, doctor, onSent, onOpenChange, label }: { sh
           setOpen(true);
         }}
         data-share-ask
-        className="pointer-events-auto inline-flex h-11 max-w-full select-none items-center gap-2 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent shadow-lg outline-none transition-colors duration-150 hover:bg-accent-hover focus-visible:ring-[3px] focus-visible:ring-accent/50 motion-reduce:transition-none"
+        aria-haspopup="dialog"
+        className={dockBtn('primary')}
       >
         <MessageCircle className="size-4 shrink-0" aria-hidden />
         <span className="truncate" dir="auto">
-          {label ?? t('share.page.ask', { doctor: who })}
+          {label ?? t('share.page.askShort')}
         </span>
       </button>
       <Dialog
@@ -246,15 +330,19 @@ export function AskDoctor({ shareId, doctor, onSent, onOpenChange, label }: { sh
   );
 }
 
-/** "Download this case (PDF)": fetches the link's encrypted PDF, opens it here with the page's key and saves it. Nothing but the tap is reported. */
-export function DownloadPdf({ shareId, pageKey, onTapped }: { shareId: string; pageKey: string; onTapped: () => void }) {
+/** "Save PDF": fetches the link's encrypted PDF, opens it here with the page's key and saves it. A button of the action dock; nothing but the tap is reported. `onFailed` tells the dock to say that it did not work. */
+export function DownloadPdf({ shareId, pageKey, onTapped, onFailed }: { shareId: string; pageKey: string; onTapped: () => void; onFailed?: (failed: boolean) => void }) {
   const { t } = useTranslation();
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
+  const set = (s: 'idle' | 'busy' | 'failed') => {
+    setState(s);
+    onFailed?.(s === 'failed');
+  };
   const run = async () => {
-    setState('busy');
+    set('busy');
     try {
       const sealed = await fetchPublicSharePdf(shareId);
-      if (sealed === 'gone') return setState('failed');
+      if (sealed === 'gone') return set('failed');
       const bytes = await decryptBytes(sealed, await importKey(pageKey));
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }));
       const a = document.createElement('a');
@@ -265,28 +353,15 @@ export function DownloadPdf({ shareId, pageKey, onTapped }: { shareId: string; p
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
       onTapped();
-      setState('idle');
+      set('idle');
     } catch {
-      setState('failed');
+      set('failed');
     }
   };
   return (
-    <div className="flex flex-col items-start gap-1.5">
-      {state === 'failed' && (
-        <p role="alert" className="pointer-events-auto max-w-xs rounded-xl border border-danger/30 bg-surface px-3 py-2 text-[13px] leading-snug text-ink shadow-lg" data-share-download-error>
-          {t('share.page.downloadFailed')}
-        </p>
-      )}
-      <button
-        type="button"
-        onClick={() => void run()}
-        disabled={state === 'busy'}
-        data-share-download
-        className="pointer-events-auto inline-flex h-11 select-none items-center gap-2 rounded-full border border-line bg-white px-4 text-sm font-semibold text-[#10202a] shadow-lg outline-none transition-colors duration-150 hover:bg-white/90 focus-visible:ring-[3px] focus-visible:ring-accent/50 disabled:opacity-70 motion-reduce:transition-none"
-      >
-        <Download className="size-4 shrink-0" aria-hidden />
-        {state === 'busy' ? t('share.page.downloadBusy') : t('share.page.download')}
-      </button>
-    </div>
+    <button type="button" onClick={() => void run()} disabled={state === 'busy'} aria-busy={state === 'busy'} data-share-download aria-label={t('share.page.download')} title={t('share.page.download')} className={dockBtn('plain')}>
+      {state === 'busy' ? <LoaderCircle className="size-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden /> : <Download className="size-4 shrink-0" aria-hidden />}
+      <span className="truncate">{t('share.page.downloadShort')}</span>
+    </button>
   );
 }

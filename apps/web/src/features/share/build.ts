@@ -48,6 +48,8 @@ export interface ShareBuild {
   bytes: number;
   /** A face photo is part of the page: the dentist must be told before sharing (a face can identify the patient even without a name). */
   hasFacePhotos: boolean;
+  /** The page carries the dentist's identity card (a Pro link): the device remembers it (`ShareLocal.card`), so a link made before the card existed can be brought up to date. */
+  card: boolean;
 }
 
 /**
@@ -91,5 +93,5 @@ export async function buildShareHtml(c: CaseRecord, sp: Specialty, photos: Photo
         return ctx.photos.filter((p) => ids.has(p.id));
       })()
     : ctx.photos;
-  return { html, bytes: new TextEncoder().encode(html).length, hasFacePhotos: onPage.some((p) => faceCategories.has(p.category)) };
+  return { html, bytes: new TextEncoder().encode(html).length, hasFacePhotos: onPage.some((p) => faceCategories.has(p.category)), card: clinic.includes('name="cc-clinic"') };
 }
