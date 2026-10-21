@@ -4,7 +4,8 @@ import { test, expect } from '@playwright/test';
 import { openCalm, scrollCase, type Opened, type Plan } from './support/calmView';
 
 /**
- * The calm shared-case view (docs/share-view-audit-2026-10-21.md, pictures docs/round-39-preview/view-calm-<width>-<lang>-<plan>.png): the dentist is named ONCE, the top is ONE 56 px row, the bottom of the screen
+ * The calm shared-case view (docs/share-view-audit-2026-10-21.md, pictures docs/round-39-preview/view-calm-<width>-<lang>-<plan>.png; <lang> = the VISITOR's language: the page is English only, no language switch, whatever it is;
+ * 'ar' = an Arabic visitor opening the link of a dentist whose app and typed words are Arabic): the dentist is named ONCE, the top is ONE 56 px row, the bottom of the screen
  * holds ONE bar at a time (the action dock), nothing covers the case. Opened for real in the development server with a Basic and a Pro dentist's link (see support/calmView.ts); every server answer comes from inside the
  * browser. Not part of the normal run: switch it on with
  *   SHARE_CALM=1 npx playwright test -c e2e/share-view-calm.config.ts
@@ -83,10 +84,10 @@ const overlapsOf = (list: Box[]): string[] => {
   return out;
 };
 
-const BAR_PARTS = ['[data-share-bar] svg[role="img"]', '[data-share-clinic-phone]', '[data-share-clinic]', '[data-share-banner]', '[data-link-lang]', '[data-link-lang-toggle]', '[data-share-forward]', '[data-share-how]', '[data-share-cta]'];
+const BAR_PARTS = ['[data-share-bar] svg[role="img"]', '[data-share-clinic-phone]', '[data-share-clinic]', '[data-share-banner]', '[data-share-forward]', '[data-share-how]', '[data-share-cta]'];
 
-/** Everything the top bar promises at this size: one row, nothing sticks out or sits on another part, every tap target is 44 px high (the compact language switch reaches 44 px with its tap area). */
-async function barChecks(page: Page, where: string, w: number): Promise<void> {
+/** Everything the top bar promises at this size: one row, nothing sticks out or sits on another part, every tap target is 44 px high, and there is no language switch at all. */
+async function barChecks(page: Page, where: string, _w: number): Promise<void> {
   const vw = await page.evaluate(() => document.documentElement.clientWidth);
   const bar = await page.locator('[data-share-bar]').boundingBox();
   expect(bar!.height, `${where}: the bar is one 56 px row`).toBeLessThanOrEqual(57 + 0.5);
@@ -99,20 +100,16 @@ async function barChecks(page: Page, where: string, w: number): Promise<void> {
   }
   // the identity card (two lines on wide screens) is a text block inside the bar: only the parts that are tapped need 44 px
   expect(overlapsOf(list), `${where}: parts of the bar on top of each other`).toEqual([]);
-  for (const sel of ['[data-share-forward]', '[data-share-how]', '[data-share-cta]', '[data-share-clinic-phone]', '[data-link-lang-toggle]']) {
+  for (const sel of ['[data-share-forward]', '[data-share-how]', '[data-share-cta]', '[data-share-clinic-phone]']) {
     for (const b of list.filter((x) => x.name.startsWith(sel))) {
       expect(b.b - b.t, `${where}: ${sel} is at least 44 px high`).toBeGreaterThanOrEqual(43.5);
       expect(b.r - b.l, `${where}: ${sel} is at least 44 px wide`).toBeGreaterThanOrEqual(43.5);
     }
   }
-  if (w >= 768) {
-    // the two-segment switch: 36 px drawn, 44 px tapped
-    const tap = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('[data-link-lang] button')).map((b) => [b.getBoundingClientRect().height, parseFloat(getComputedStyle(b, '::after').height)]));
-    for (const [h, after] of tap!) {
-      expect(h, `${where}: the language switch is 36 px tall`).toBeLessThanOrEqual(36.5);
-      expect((after ?? 0) + 0, `${where}: with a 44 px tap area`).toBeGreaterThanOrEqual(43.5);
-    }
-  }
+  // no language switch anywhere on the shared case, and the page around the case is left to right, English
+  await expect(page.locator('[data-link-lang], [data-link-lang-toggle], [data-testid^="link-lang"]'), `${where}: no language switch`).toHaveCount(0);
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).direction), `${where}: the page frame is left to right`).toBe('ltr');
+  expect(await page.evaluate(() => /[\u0600-\u06FF]/.test(document.querySelector('[data-share-bar] [data-share-cta]')!.textContent ?? '') || /[\u0600-\u06FF]/.test(document.querySelector('[data-share-how]')!.getAttribute('aria-label') ?? '')), `${where}: the bar words are English`).toBe(false);
 }
 
 /** The part of the frame's text that sits in the dock's room (the bottom `room` px) and in its horizontal range: should be nothing at the top of the case and at its end. */
@@ -145,7 +142,7 @@ for (const plan of ['basic', 'pro'] as const) {
       test(`${names(plan)} ${lang} ${w}: one name, one 56 px row, nothing sticking out`, async ({ page }) => {
         test.skip(!on, 'only when SHARE_CALM=1');
         mkdirSync(OUT, { recursive: true });
-        const o = await openCalm(page, { plan, ask: plan === 'pro', pdf: true }, lang, 'light', { width: w, height: height(w) });
+        const o = await openCalm(page, { plan, ask: plan === 'pro', pdf: true, arabicDentist: lang === 'ar' }, lang, 'light', { width: w, height: height(w) });
         await page.screenshot({ path: `${OUT}view-calm-${w}-${lang}-${plan}.png` });
         const where = `${names(plan)} ${lang} ${w}`;
         expect(await nameSightings(page, o.frame, lang), `${where}: the dentist is named once on the first screen`).toHaveLength(1);
@@ -165,12 +162,12 @@ for (const plan of ['basic', 'pro'] as const) {
   }
 }
 
-/* ------------------------------------------------------------------------------------ a long Arabic name, dark, an old Pro link */
+/* ------------------------------------------------------------------------------------ a long name typed in Arabic, dark, an old Pro link */
 for (const [w, lang] of [[320, 'ar'], [390, 'ar'], [390, 'en'], [768, 'ar'], [1280, 'ar']] as const) {
   test(`Pro with a long name ${lang} ${w}`, async ({ page }) => {
     test.skip(!on, 'only when SHARE_CALM=1');
     mkdirSync(OUT, { recursive: true });
-    const o = await openCalm(page, { plan: 'pro', ask: true, pdf: true, longName: true }, lang, 'light', { width: w, height: height(w) });
+    const o = await openCalm(page, { plan: 'pro', ask: true, pdf: true, longName: true, arabicDentist: lang === 'ar' }, lang, 'light', { width: w, height: height(w) });
     await page.screenshot({ path: `${OUT}view-calm-long-${w}-${lang}-pro.png` });
     await barChecks(page, `long ${lang} ${w}`, w);
     expect(await nameSightings(page, o.frame, lang, true), 'the long name is on the first screen once').toHaveLength(1);
@@ -181,7 +178,7 @@ for (const [w, lang, plan] of [[390, 'en', 'basic'], [390, 'ar', 'pro'], [1280, 
   test(`dark: ${names(plan)} ${lang} ${w}`, async ({ page }) => {
     test.skip(!on, 'only when SHARE_CALM=1');
     mkdirSync(OUT, { recursive: true });
-    const o = await openCalm(page, { plan, ask: plan === 'pro', pdf: true }, lang, 'dark', { width: w, height: height(w) });
+    const o = await openCalm(page, { plan, ask: plan === 'pro', pdf: true, arabicDentist: lang === 'ar' }, lang, 'dark', { width: w, height: height(w) });
     await page.screenshot({ path: `${OUT}view-calm-${w}-${lang}-${plan}-dark.png` });
     await barChecks(page, `dark ${lang} ${w}`, w);
     expect(await nameSightings(page, o.frame, lang)).toHaveLength(1);
@@ -298,27 +295,64 @@ test.describe('the one bottom bar', () => {
     await expect.poll(() => o.seen.beacons.some((b) => b.cta === 'signup_nudge')).toBe(true);
   });
 
-  test('Arabic (right to left): the bar, the identity pop-up and the dock follow the direction', async ({ page }) => {
+  test('an Arabic visitor of an Arabic dentist: the bar, the identity pop-up and the dock are English and left to right; the words the dentist typed stay Arabic', async ({ page }) => {
     test.skip(!on, 'only when SHARE_CALM=1');
     test.setTimeout(120_000);
     mkdirSync(OUT, { recursive: true });
     await page.clock.install();
-    const o = await openCalm(page, { plan: 'pro', ask: true, pdf: true }, 'ar', 'light', { width: 390, height: 780 });
-    expect(await page.evaluate(() => getComputedStyle(document.documentElement).direction)).toBe('rtl');
+    const o = await openCalm(page, { plan: 'pro', ask: true, pdf: true, arabicDentist: true }, 'ar', 'light', { width: 390, height: 780 });
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).direction)).toBe('ltr');
+    await expect(page.locator('[data-share-cta]')).toContainText('Try it free');
     await page.clock.runFor(4200);
     await expect(page.locator('[data-share-dock]')).toHaveAttribute('data-state', 'shown');
+    await expect(page.locator('[data-share-ask]')).toHaveText('Discuss');
+    await expect(page.locator('[data-share-download]')).toHaveText('Save PDF');
+    await expect(page.locator('[data-share-follow]')).toHaveText('Follow');
     await page.waitForTimeout(600);
     await page.screenshot({ path: `${OUT}view-calm-390-ar-pro-dock.png` });
     const first = await boxes(page, ['[data-share-ask]', '[data-share-follow]']);
-    expect(first[0]!.r, 'Discuss is first, on the right').toBeGreaterThan(first[1]!.r);
+    expect(first[0]!.l, 'Discuss is first, on the left').toBeLessThan(first[1]!.l);
+    // the words the dentist typed are still Arabic, inside the English page
+    expect(await o.frame.evaluate(() => document.documentElement.lang)).toBe('en');
+    expect(await o.frame.evaluate(() => /[\u0600-\u06FF]/.test(document.body.innerText)), 'typed Arabic words are in the case').toBe(true);
     // the identity pop-up
     await page.locator('[data-share-clinic-phone]').click();
     await expect(page.locator('[data-share-clinic-pop]')).toBeVisible();
+    await expect(page.locator('[data-share-clinic-pop]')).toContainText('Orthodontics');
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${OUT}view-calm-390-ar-pro-identity.png` });
     await page.keyboard.press('Escape');
     await expect(page.locator('[data-share-clinic-pop]')).toHaveCount(0);
-    void o;
+  });
+
+  test('an Arabic visitor, Pro link: Discuss, Save PDF, Follow and Create account all still work', async ({ page }) => {
+    test.skip(!on, 'only when SHARE_CALM=1');
+    test.setTimeout(120_000);
+    await page.clock.install();
+    const o = await openCalm(page, { plan: 'pro', ask: true, pdf: true, arabicDentist: true }, 'ar', 'light', { width: 390, height: 780 });
+    await page.clock.runFor(4200);
+    await page.locator('[data-share-ask]').click();
+    await expect(page.locator('[data-share-ask-form]')).toBeVisible();
+    await page.locator('[data-share-ask-question]').fill('كم استغرقت مرحلة التثبيت؟');
+    await page.locator('[data-share-ask-phone]').fill('+20 100 123 4567');
+    await page.locator('[data-share-ask-consent]').check();
+    await page.locator('[data-share-ask-send]').click();
+    await expect(page.locator('[data-share-ask-sent]')).toBeVisible();
+    expect(await openedQuestion(page, o, o.seen.asks[0]!.box)).toMatchObject({ q: 'كم استغرقت مرحلة التثبيت؟', consent: true });
+    await page.getByRole('button', { name: 'Done' }).click();
+    const download = page.waitForEvent('download');
+    await page.locator('[data-share-download]').click();
+    expect((await download).suggestedFilename()).toBe('case.pdf');
+    await page.locator('[data-share-follow]').click();
+    await expect(page).toHaveURL(/\/register\?src=share&sh=.+&follow=/);
+  });
+
+  test('an Arabic visitor, Basic link: Create account goes to the sign-up of this link', async ({ page }) => {
+    test.skip(!on, 'only when SHARE_CALM=1');
+    const o = await openCalm(page, { plan: 'basic', arabicDentist: true }, 'ar', 'light', { width: 390, height: 780 });
+    await page.locator('[data-share-cta]').click();
+    await expect(page).toHaveURL(/\/register\?src=share&sh=/);
+    await expect.poll(() => o.seen.beacons.some((b) => b.cta === 'signup')).toBe(true);
   });
 
   test('English: the identity pop-up shows the whole card', async ({ page }) => {

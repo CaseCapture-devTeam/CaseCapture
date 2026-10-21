@@ -307,8 +307,17 @@ describe('when the address has lost its key part', () => {
 });
 
 describe('Arabic', () => {
-  it('the button, the sheet, the line that is sent and the lifetime sentence are in Arabic, and the sheet reads right to left with the link left to right', async () => {
-    localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
+  it('stays English even when this browser once chose Arabic', async () => {
+    localStorage.setItem('cc.linkLang', 'ar'); // an old saved choice: no longer applies to the shared case
+    await render();
+    expect(btn().getAttribute('aria-label')).not.toBe('إعادة توجيه');
+    await openSheet();
+    expect(document.querySelector('[role="dialog"]')!.textContent).not.toContain('أرسل هذه الحالة إلى زميل');
+    expect(q('[data-forward-message]').getAttribute('dir')).toBe('ltr');
+  });
+
+  it('an old page built only in Arabic: the button, the sheet, the line that is sent and the lifetime sentence are in Arabic, and the sheet reads right to left with the link left to right', async () => {
+    mocks.decrypt.mockImplementation(async () => PAGE.replace('<html', '<html lang="ar" dir="rtl"'));
     await render();
     expect(btn().getAttribute('aria-label')).toBe('إعادة توجيه');
     await openSheet();

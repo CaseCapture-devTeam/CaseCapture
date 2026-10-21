@@ -119,8 +119,16 @@ describe('the dock: Discuss, Follow, Save PDF in ONE bar at the bottom', () => {
     expect(dock()!.getAttribute('aria-label')).toBe('Actions for this case');
   });
 
-  it('Arabic: the short words are Arabic', async () => {
-    localStorage.setItem('cc.linkLang', 'ar');
+  it('the short words are English even when this browser once chose Arabic (the shared case has no Arabic switch)', async () => {
+    localStorage.setItem('cc.linkLang', 'ar'); // an old saved choice: it no longer applies to the shared case
+    await render();
+    await tick(DOCK_AFTER_MS + 100);
+    expect([...dock()!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Discuss', 'Follow']);
+    expect(dock()!.getAttribute('aria-label')).toBe('Actions for this case');
+  });
+
+  it('an old page built only in Arabic keeps its own words', async () => {
+    mocks.decrypt.mockImplementation(async () => PRO.replace('<html', '<html lang="ar" dir="rtl"'));
     await render();
     await tick(DOCK_AFTER_MS + 100);
     expect([...dock()!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['ناقش', 'تابع']);
