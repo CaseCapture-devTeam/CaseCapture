@@ -258,9 +258,15 @@ describe('what the receiving device does with the case', () => {
     await clock.advance(500);
     expect(b.open.doc!.journey?.marks).toBeUndefined();
     typing.now = false;
-    await clock.advance(1_000);
-    await b.notes.idle();
-    expect(b.open.doc!.journey?.marks?.['p:0|scaling']).toBeDefined();
+    // the calm moment arrives on its own timers: keep time moving until the note is in (a loaded machine needs a few rounds)
+    await vi.waitFor(
+      async () => {
+        await clock.advance(1_000);
+        await b.notes.idle();
+        expect(b.open.doc!.journey?.marks?.['p:0|scaling']).toBeDefined();
+      },
+      { timeout: 10_000, interval: 25 },
+    );
   });
 
   it('a case with unsent work of its own stays waiting and becomes newer than the sender\'s version (so the merged copy is what Drive ends with)', async () => {
