@@ -23,7 +23,7 @@ import { LOADER_APP_PCT, LOADER_DOWNLOAD_END, LOADER_UNLOCK_END, afterPaint, dow
 import { ForwardSheet } from './ForwardSheet';
 import { forwardLink, isLinkKey, recallKey, rememberKey } from './forward';
 import { stashFollow } from './followStash';
-import { HowItWorksGlyph, HowItWorksRing } from './HowItWorksGlyph';
+import { HowItWorksGhost, HowItWorksGlyph, HowItWorksRing } from './HowItWorksGlyph';
 import { BEACON_EVERY_MS, beaconBody, clinicFromHtml, ctaPlaceFromMessage, deviceKind, doctorFromHtml, endCardFromMessage, getVisitorId, injectShareFrame, lightboxFromMessage, lightboxLabelFromMessage, pageLang, positionFromMessage, scrollFromMessage, titleFromHtml } from './visit';
 import { decryptHtml as decryptPageHtml } from './crypto';
 
@@ -637,6 +637,7 @@ function SharedCasePage() {
             {/* "How it works": a 44 px round button with the small animated picture on a phone (its words are for screen readers and the tooltip), the picture and the words from 768 px up */}
             <Link to="/how-it-works" target="_blank" rel="noopener" className={linkBtn('glass')} data-share-how aria-label={t('share.page.how')} title={t('share.page.how')}>
               <HowItWorksRing />
+              <HowItWorksGhost className="pointer-events-none absolute inset-0 m-auto size-6 opacity-40 md:hidden" size={24} />
               <HowItWorksGlyph className="max-md:size-6" />
               <span className="max-md:sr-only">{t('share.page.how')}</span>
             </Link>

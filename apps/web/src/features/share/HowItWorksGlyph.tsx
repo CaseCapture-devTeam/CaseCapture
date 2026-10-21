@@ -43,3 +43,24 @@ export function HowItWorksGlyph({ className, size = 20 }: { className?: string; 
     </svg>
   );
 }
+
+/**
+ * The same picture, finished and standing still, laid under the moving one (a phone's round "How it works" button, which has no words beside it): the moving picture draws itself from nothing and fades between rounds,
+ * and a button that is blank for a moment looks empty. This ghost is always there, softly, so the button is never an empty circle. It has no animation and no `cue-gentle`; it mirrors in right-to-left pages like the moving one.
+ * The button it sits in must be `relative`; hidden from screen readers.
+ */
+export function HowItWorksGhost({ className, size = 20 }: { className?: string; size?: number }) {
+  return (
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" data-share-how-ghost>
+      <g className="hm-fl">
+        <rect {...HOW_GLYPH_FRAME} />
+        {HOW_GLYPH_LINES.map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </g>
+      <g className="hm-tk">
+        <path d={HOW_GLYPH_TICK} />
+      </g>
+    </svg>
+  );
+}

@@ -188,6 +188,13 @@ describe('the page a share link opens', () => {
     expect(how.getAttribute('target')).toBe('_blank');
     // a fixed 20 px box (24 px on a phone, by its class), Lucide weight, the ink of the button
     expect([glyph.getAttribute('width'), glyph.getAttribute('height'), glyph.getAttribute('stroke-width'), glyph.getAttribute('stroke')]).toEqual(['20', '20', '2', 'currentColor']);
+    // on a phone the round button has a still, soft copy of the finished picture under the moving one, so it is never an empty circle between two drawings (no animation, no gentle class, gone from 768 px up where the words stand beside it)
+    const ghost = how.querySelector('svg[data-share-how-ghost]')!;
+    expect(ghost).not.toBeNull();
+    expect(ghost.getAttribute('aria-hidden')).toBe('true');
+    expect(ghost.getAttribute('class')).toContain('md:hidden');
+    expect(ghost.querySelectorAll('.hm-d, .cue-gentle')).toHaveLength(0);
+    expect(ghost.querySelectorAll('rect, path')).toHaveLength(5);
     // the button keeps its height and its look, and does not glow: the sign-up button is the only one that does
     expect(how.className).toMatch(/(^|\s)h-11(\s|$)/);
     expect(how.className).not.toContain('cta-glow');
