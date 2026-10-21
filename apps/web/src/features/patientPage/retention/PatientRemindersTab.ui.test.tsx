@@ -229,11 +229,11 @@ describe('Settings > Patient reminders (phone)', () => {
     await mount();
     const r = row('ortho');
     expect(r.className).toContain('flex-col');
-    const labels = [...r.querySelectorAll('span.sm\\:hidden')].map((s) => s.textContent);
+    const labels = [...r.querySelectorAll('span.\\@2xl\\:hidden')].map((s) => s.textContent);
     expect(labels).toEqual(['Visit every', 'Gentle reminder after']);
     for (const g of r.querySelectorAll('[role="group"]')) expect(g.className).toContain('w-full');
     // The header row of the table is for wide screens only.
-    expect(host!.querySelector('.sm\\:grid.hidden')).not.toBeNull();
+    expect(host!.querySelector('.\\@2xl\\:grid.hidden')).not.toBeNull();
     await click(stepBtn('ortho', 'every', 'up'));
     expect(prefs().rhythm.ortho.every).toBe(5);
   });
