@@ -235,6 +235,7 @@ async function lane(page: Page, caseUrl: string, lang: string, theme: 'light' | 
     await page.setViewportSize({ width, height: width >= 1024 ? 900 : 780 });
     for (const s of screens) {
       const label = `${s.id} | ${lang} | ${theme} | ${width}`;
+      const t0 = Date.now();
       try {
         await setLook();
         const shown = await s.open(page, { caseUrl });
@@ -249,7 +250,9 @@ async function lane(page: Page, caseUrl: string, lang: string, theme: 'light' | 
         continue;
       }
       looked += 1;
+      const t1 = Date.now();
       const r = await findSqueezeViolations(page, label);
+      if (process.env.J21_TIME) console.log(`J21 time ${label}: open ${t1 - t0} ms, check ${Date.now() - t1} ms`);
       if (r.violations.length) {
         results.push(r);
         if (process.env.J21_SHOTS) await page.screenshot({ path: `${SHOTS}squeeze-fail-${s.id}-${lang}-${theme}-${width}.png` }).catch(() => undefined);

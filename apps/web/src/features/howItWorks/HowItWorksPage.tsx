@@ -440,7 +440,7 @@ function PartPlayer({
           </div>
 
           {!loop && (
-            <div className="mt-1 flex items-center gap-2">
+            <div className="mt-1 flex flex-wrap items-center gap-2">
               <IconButton variant="secondary" label={t('howItWorks.prev')} className="!size-11" disabled={index === 0} onClick={() => player.step('prev')}>
                 <ChevronLeft className="size-5 rtl:rotate-180" aria-hidden />
               </IconButton>

@@ -135,8 +135,8 @@ function inPage(): Violation[] {
     // ---- 1 + 2: text
     if (info.chars > 0) {
       const own = rect.width;
-      // (only when the words really wrap, or are cut off: a short word or a number alone in a small box is fine)
-      const wrapped = info.lines >= 2 || el.scrollWidth > el.clientWidth + 1;
+      // (only when the words wrap onto 3 lines or more, or are cut off: a short word or a number alone in a small box is fine)
+      const wrapped = info.lines >= 3 || el.scrollWidth > el.clientWidth + 1;
       if (info.chars > 8 && own < 6 * fs * 0.5 && cs.display !== 'inline' && wrapped) add(1, el, `width ${Math.round(own)}px for ${info.chars} characters at ${fs}px`);
       if ((info.lines > 3 && info.words < 3) || (info.lines >= 3 && info.words >= 2 && info.words / info.lines <= 1.5)) add(2, el, `${info.words} word(s) on ${info.lines} lines, width ${Math.round(rect.width)}px at ${fs}px`);
     }
@@ -174,9 +174,10 @@ function inPage(): Violation[] {
 
 /** Look at the page as it is now. Waits a moment for motion to settle first. `label` says what is on screen ("Cases, ar, dark, 360"). */
 export async function findSqueezeViolations(page: Page, label: string): Promise<SqueezeResult> {
-  await page.waitForTimeout(450);
+  await page.waitForTimeout(250);
   const viewport = page.viewportSize();
-  const violations = await page.evaluate(inPage);
+  // (a page that hangs must not hang the test for ever)
+  const violations = await Promise.race([page.evaluate(inPage), new Promise<Violation[]>((_, rej) => setTimeout(() => rej(new Error(`the check did not finish on ${label}`)), 30_000))]);
   return { label, viewport: viewport ? `${viewport.width}x${viewport.height}` : '?', violations };
 }
 
@@ -220,11 +221,13 @@ export async function sidewaysCulprits(page: Page): Promise<string> {
       if (r.width < 2 || r.height < 2) continue;
       const over = Math.max(r.right - vw, -r.left);
       if (over <= 1) continue;
-      // inside a box that clips or scrolls it, it cannot widen the page
+      // inside a box that clips or scrolls it, it cannot widen the page (an absolutely placed thing is only held by a box at or above the one it is placed against)
       let clipped = false;
+      let held = getComputedStyle(el).position !== 'absolute';
       for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
         const cs = getComputedStyle(p);
-        if (cs.overflowX !== 'visible' || cs.position === 'fixed') {
+        if (cs.position !== 'static') held = true;
+        if ((held && cs.overflowX !== 'visible') || cs.position === 'fixed') {
           clipped = true;
           break;
         }

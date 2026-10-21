@@ -58,7 +58,7 @@ export function CephEditor(props: WidgetEditorProps<unknown> & { reader?: Partia
     <div className="flex flex-col gap-5">
       {ocrOn && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius)] border border-accent/30 bg-accent-soft px-4 py-3">
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-56">
             <div className="text-[14px] font-bold text-ink">{t('cephReader.banner')}</div>
             <p className="text-[12.5px] text-ink-2">{t('cephReader.hint')}</p>
           </div>

@@ -138,8 +138,9 @@ export function Columns({
         </div>
       )}
       {runningLabel && points.some((p) => p.running) && <p className="m-0 mt-1 text-[12px] text-ink-3">{runningLabel}</p>}
+      {/* A table never shrinks below its content, so on its own a hidden one widens the page: the wrapper clips it. */}
       <div className="sr-only">
-        <table>
+        <table className="sr-only">
           <caption>{title}</caption>
           <thead>
             <tr>
