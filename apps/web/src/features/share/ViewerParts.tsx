@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Download, Lock, MessageCircle } from 'lucide-react';
+import { Award, Download, Lock, MessageCircle } from 'lucide-react';
 import { SHARE_ASK_QUESTION_MAX } from '@casecapture/shared';
 import { Button, cx } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
 import { decryptBytes, importKey } from './crypto';
 import { fetchPublicSharePdf, fetchShareAskKey, postShareAsk } from './api';
-import { cleanQuestion, lockQuestion, normalPhone, whatsappChatUrl } from './leads';
+import { cleanQuestion, lockQuestion, normalPhone } from './leads';
 import { getVisitorId, type ClinicMeta } from './visit';
 
 /**
- * The parts of the PUBLIC page a link opens that only some links have (round 37, set 6): the clinic's identity and Book button of a Pro link, the password form of a locked link, a viewer's question to the doctor and the PDF download.
+ * The parts of the PUBLIC page a link opens that only some links have (round 37, set 6): the identity card of a Pro link, the password form of a locked link, a viewer's question to the doctor and the PDF download.
  * Everything here runs in the viewer's browser; what reaches the server is the locked question and the plain taps (see api.ts and visit.ts).
  */
 
@@ -24,13 +24,18 @@ export function readableOn(hex: string): string {
 }
 
 /**
- * The clinic's identity on the share page of a Pro link (round 39): its small logo (or the first letter of its name on the clinic's own colour), its name with the doctor under it, and "Book at <clinic>" (WhatsApp,
- * only when the dentist gave a number). They sit INSIDE CaseCapture's own see-through bar (CaseCapture's logo, "How it works" and "Create your free account" always stay): the clinic is added to the bar, never in its place.
+ * The dentist's identity card on the share page of a Pro link (round 39): the clinic's small logo (or the first letter of its name on the clinic's own colour), the dentist's name (else the clinic's) in bold and, under it, the clinic,
+ * the specialty and the city, whichever the page carries. A shared case goes from dentist to dentist (a colleague, a study club, a referral): this is a quiet signal of who it comes from, never a booking button.
+ * It sits NEXT TO CaseCapture's own see-through bar (CaseCapture's logo, "How it works" and "Create your free account" always stay): the card is added to the bar, never in its place.
  */
-export function ClinicIdentity({ clinic, doctor }: { clinic: ClinicMeta; doctor?: string }) {
+export function ClinicIdentity({ clinic, doctor, lang, className }: { clinic: ClinicMeta; doctor?: string; lang: 'en' | 'ar'; className?: string }) {
+  const { t } = useTranslation();
   const primary = clinic.primary || '#0f5c6e';
+  const specialty = (lang === 'ar' ? clinic.specialtyAr || clinic.specialty : clinic.specialty || clinic.specialtyAr) || '';
+  const title = doctor || clinic.name;
+  const sub = [doctor ? clinic.name : '', specialty, clinic.city].filter(Boolean).join(' \u00B7 ');
   return (
-    <div className="flex min-w-0 items-center gap-2.5" data-share-clinic>
+    <div className={cx('flex min-w-0 items-center gap-2.5', className)} data-share-clinic>
       {clinic.logo ? (
         <img src={clinic.logo} alt="" className="size-9 shrink-0 rounded-lg bg-white/90 object-contain p-0.5" data-share-clinic-logo />
       ) : (
@@ -38,52 +43,27 @@ export function ClinicIdentity({ clinic, doctor }: { clinic: ClinicMeta; doctor?
           {Array.from(clinic.name)[0] ?? ''}
         </span>
       )}
-      <div className="min-w-0 leading-tight">
-        <p className="truncate text-[14.5px] font-bold text-ink" dir="auto" data-share-clinic-name>
-          {clinic.name}
-        </p>
-        {doctor ? (
-          <p className="truncate text-[12px] text-ink-2 max-md:hidden" dir="auto" data-share-clinic-doctor>
-            {doctor}
+      <div className="min-w-[2.5rem] flex-1 leading-tight">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <p className="min-w-0 truncate text-[14.5px] font-bold text-ink" dir="auto" data-share-clinic-name>
+            {title}
+          </p>
+          {clinic.pro ? (
+            // A quiet membership mark (never "verified": it says nothing about credentials). The words are for a screen reader; the tooltip is the same.
+            <span title={t('share.page.proChip')} data-share-pro className="inline-flex h-6 shrink-0 select-none items-center gap-1 whitespace-nowrap rounded-full bg-accent-soft px-2 text-[11px] font-semibold text-accent-text">
+              <Award className="size-3.5" aria-hidden />
+              <span aria-hidden>Pro</span>
+              <span className="sr-only">{t('share.page.proChip')}</span>
+            </span>
+          ) : null}
+        </div>
+        {sub ? (
+          <p className="truncate text-[12px] text-ink-2" dir="auto" data-share-clinic-sub>
+            {sub}
           </p>
         ) : null}
       </div>
     </div>
-  );
-}
-
-/** "Book at <clinic>" (a WhatsApp chat with the clinic); `short` = just "Book"; `auto` = "Book" below 1024 px and "Book at <clinic>" from there up. Nothing when the dentist gave no number. */
-export function BookButton({ clinic, short, className }: { clinic: ClinicMeta; short?: boolean | 'auto'; className?: string }) {
-  const { t } = useTranslation();
-  const chat = clinic.whatsapp ? whatsappChatUrl(clinic.whatsapp) : null;
-  if (!chat) return null;
-  const accent = clinic.accent || '#f2c14e';
-  const full = t('share.page.book', { clinic: clinic.name });
-  return (
-    <a
-      href={chat}
-      target="_blank"
-      rel="noopener noreferrer"
-      data-share-book
-      aria-label={short ? full : undefined}
-      className={cx('inline-flex shrink-0 select-none items-center justify-center rounded-full text-sm font-bold outline-none focus-visible:ring-[3px] focus-visible:ring-white/70', className)}
-      style={{ backgroundColor: accent, color: readableOn(accent) }}
-    >
-      {short === 'auto' ? (
-        <>
-          <span className="truncate lg:hidden" dir="auto">
-            {t('share.page.bookShort')}
-          </span>
-          <span className="truncate max-lg:hidden" dir="auto">
-            {full}
-          </span>
-        </>
-      ) : (
-        <span className="truncate" dir="auto">
-          {short ? t('share.page.bookShort') : full}
-        </span>
-      )}
-    </a>
   );
 }
 

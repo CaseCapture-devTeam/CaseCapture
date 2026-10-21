@@ -2,6 +2,7 @@ import { useSettings } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
 import { useContent } from '@/features/content/store';
 import { watermarkFor } from '@/features/content/access';
+import { SPECIALTY_NAMES } from '@/features/portfolio/specialtyNames';
 import type { ShareBuildOptions } from './build';
 
 /**
@@ -25,11 +26,12 @@ export const isProPlan = (): boolean => /^pro/i.test(useSession.getState().licen
 export function shareBuildExtras(lang: 'en' | 'ar', journey: boolean): Pick<ShareBuildOptions, 'brand' | 'watermark' | 'journey' | 'pro'> {
   const settings = useSettings.getState();
   const features = useSession.getState().licence?.features;
+  const mine = useSession.getState().user;
   return {
     brand: features?.branding === false ? undefined : { clinic: settings.clinic, logoDataUrl: settings.logoDataUrl },
     watermark: features?.watermark ? watermarkFor(useContent.getState().doc, lang) : null,
     journey,
-    // A Pro dentist's links carry the clinic's own bar and the "Ask Dr ..." button (the account lock decides whether questions can be taken: see `canTakeQuestions`).
-    ...(isProPlan() && features?.branding !== false ? { pro: { whatsapp: settings.clinicWhatsApp, ask: askAvailable } } : {}),
+    // A Pro dentist's links carry the dentist's identity card (clinic, specialty, city: a signal of standing for the colleague who opens it) and the "Discuss this case" button (the account lock decides whether questions can be taken: see `canTakeQuestions`).
+    ...(isProPlan() && features?.branding !== false ? { pro: { ask: askAvailable, specialty: mine?.mainSpecialty && Object.hasOwn(SPECIALTY_NAMES, mine.mainSpecialty) ? SPECIALTY_NAMES[mine.mainSpecialty]! : null, city: mine?.city ?? '' } } : {}),
   };
 }

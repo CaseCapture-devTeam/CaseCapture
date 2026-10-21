@@ -16,7 +16,7 @@ import { useLivePage } from './liveMeta';
 import { UpdatedNote } from './UpdatedNote';
 import { fetchPublicShare, postShareVisit, sendShareBeacon, type PublicShareInfo, type ShareRef } from './api';
 import { unwrapKeyWithPassword } from './pwLock';
-import { AskDoctor, BookButton, ClinicIdentity, DownloadPdf, PasswordForm } from './ViewerParts';
+import { AskDoctor, ClinicIdentity, DownloadPdf, PasswordForm } from './ViewerParts';
 import { useNoPageZoom } from './useNoPageZoom';
 import { LOADER_APP_PCT, LOADER_DOWNLOAD_END, LOADER_UNLOCK_END, afterPaint, downloadMeter, loaderDone, loaderFail, loaderSet } from '@/lib/bootLoader';
 import { ForwardSheet } from './ForwardSheet';
@@ -554,10 +554,9 @@ function SharedCasePage() {
           <BrandLogo variant="full" className="h-7 w-auto shrink-0 max-sm:hidden" />
           {/* On a phone the bar has no room for a line, and one under it would cover the case's own top row: there the doctor's name is on the closing card. */}
           {clinic ? (
-            // A Pro link: the clinic (small logo, name, the doctor) and its Book button take the banner's place, in the same slot.
-            <div className="flex min-w-0 flex-1 items-center gap-3 max-md:hidden" data-share-clinic-slot>
-              <ClinicIdentity clinic={clinic} doctor={doctor} />
-              <BookButton clinic={clinic} short="auto" className="h-11 max-w-[16rem] px-4" />
+            // A Pro link: the dentist's identity card (clinic logo, name, specialty, city) takes the banner's place, in the same slot.
+            <div className="flex min-w-0 flex-1 items-center max-md:hidden" data-share-clinic-slot>
+              <ClinicIdentity clinic={clinic} doctor={doctor} lang={lang} className="max-w-[26rem]" />
             </div>
           ) : (
             <p className="min-w-0 flex-1 truncate text-[13px] text-ink-2 max-md:hidden" data-share-banner>
@@ -566,7 +565,7 @@ function SharedCasePage() {
           )}
           <div className="ms-auto flex min-w-0 items-center gap-1 sm:gap-1.5">
             {langSwitchEl()}
-            <Link to="/login" className={cx(linkBtn('quiet'), 'max-md:hidden')} onClick={() => meter.tapped('login')}>
+            <Link to="/login" className={cx(linkBtn('quiet'), clinic ? 'max-lg:hidden' : 'max-md:hidden')} onClick={() => meter.tapped('login')}>
               {t('share.page.login')}
             </Link>
             {/* Quiet on purpose: an icon, no glow. Kept in the layout (just invisible) until the case is shown, so nothing in the bar moves when it opens. */}
@@ -599,7 +598,7 @@ function SharedCasePage() {
         </div>
       </header>
       {clinic && (
-        // On a phone the bar has no room for the clinic: it sits in a slim second row under it, the same see-through glass, and steps aside with the bar.
+        // On a phone the bar has no room for the identity card: it sits in a slim second row under it, the same see-through glass, and steps aside with the bar.
         <div
           data-share-clinic-row
           data-hidden={pictureOpen ? '' : undefined}
@@ -609,11 +608,8 @@ function SharedCasePage() {
             pictureOpen && 'pointer-events-none -translate-y-[calc(100%+3.5rem+env(safe-area-inset-top,0px))] opacity-0',
           )}
         >
-          <div className="flex h-10 items-center gap-2 px-2.5 sm:px-4">
-            <div className="min-w-0 flex-1">
-              <ClinicIdentity clinic={clinic} />
-            </div>
-            <BookButton clinic={clinic} className="relative h-8 px-3.5 text-[13px] before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']" />
+          <div className="flex h-10 items-center px-2.5 sm:px-4">
+            <ClinicIdentity clinic={clinic} doctor={doctor} lang={lang} className="size-full" />
           </div>
         </div>
       )}

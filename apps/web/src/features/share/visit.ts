@@ -190,8 +190,8 @@ export function titleFromHtml(html: string, lang: 'en' | 'ar' = 'en'): string {
 /* ------------------------------ the clinic's own bar (Pro), read only here in the browser ------------------------------ */
 
 /**
- * A Pro dentist's link opens under the CLINIC'S bar: its logo, its colours, a "Book at <clinic>" button (WhatsApp) beside a small "Made with CaseCapture". All of it is written by the dentist's device into small
- * `<meta>` tags INSIDE the encrypted page (`cc-clinic`, `cc-logo`, `cc-brand`, `cc-whatsapp`, and `cc-ask` when the dentist can take questions), so it reaches us only as part of the ciphertext and is read
+ * A Pro dentist's link carries the dentist's identity card for a colleague (clinic logo, name, specialty, city) next to CaseCapture's own bar; it is a dentist-to-dentist tool, so there is no booking button. All of it is written by the dentist's device into small
+ * `<meta>` tags INSIDE the encrypted page (`cc-clinic`, `cc-logo`, `cc-brand`, `cc-spec`, `cc-spec-ar`, `cc-city`, `cc-pro` (the small "CaseCapture Pro" chip: the card exists for Pro links only) and `cc-ask` when the dentist can take questions), so it reaches us only as part of the ciphertext and is read
  * here, from the decrypted text, in the browser. Nothing of it is ever put in a request.
  */
 export interface ClinicMeta {
@@ -201,8 +201,13 @@ export interface ClinicMeta {
   /** Two colours, `#rrggbb`: the bar and its button. */
   primary: string;
   accent: string;
-  /** Digits only (no plus), '' = none: the "Book at ..." button opens this WhatsApp chat. */
-  whatsapp: string;
+  /** The dentist's specialty in English and in Arabic, '' = none. */
+  specialty: string;
+  specialtyAr: string;
+  /** The dentist's city, '' = none. */
+  city: string;
+  /** The page was made by a Pro dentist: the card shows the small "CaseCapture Pro" chip (a membership mark, never a claim of credentials). */
+  pro: boolean;
   /** The page offers "Ask Dr ... about this case". */
   ask: boolean;
 }
@@ -214,12 +219,15 @@ const LOGO_RE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 export function clinicMetas(m: Partial<ClinicMeta>): string {
   const name = (m.name ?? '').replace(/\s+/g, ' ').trim().slice(0, CLINIC_NAME_MAX);
   const tag = (n: string, v: string) => `<meta name="${n}" content="${escAttr(v)}">`;
-  const wa = (m.whatsapp ?? '').replace(/[^0-9]/g, '');
+  const short = (x: string | undefined) => (x ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
   return [
     name ? tag('cc-clinic', name) : '',
     m.logo && m.logo.length <= LOGO_MAX_CHARS && LOGO_RE.test(m.logo) ? tag('cc-logo', m.logo) : '',
     m.primary && HEX.test(m.primary) && m.accent && HEX.test(m.accent) ? tag('cc-brand', `${m.primary},${m.accent}`) : '',
-    wa.length >= 8 && wa.length <= 16 ? tag('cc-whatsapp', wa) : '',
+    short(m.specialty) ? tag('cc-spec', short(m.specialty)) : '',
+    short(m.specialtyAr) ? tag('cc-spec-ar', short(m.specialtyAr)) : '',
+    short(m.city) ? tag('cc-city', short(m.city)) : '',
+    m.pro ? tag('cc-pro', '1') : '',
     m.ask ? tag('cc-ask', '1') : '',
   ].join('');
 }
@@ -235,13 +243,15 @@ export function clinicFromHtml(html: string): ClinicMeta | null {
   if (!name) return null;
   const logo = read('cc-logo');
   const [p, a] = read('cc-brand').split(',');
-  const wa = read('cc-whatsapp').replace(/[^0-9]/g, '');
   return {
     name,
     logo: logo.length <= LOGO_MAX_CHARS && LOGO_RE.test(logo) ? logo : '',
     primary: p && HEX.test(p) ? p : '',
     accent: a && HEX.test(a) ? a : '',
-    whatsapp: wa.length >= 8 && wa.length <= 16 ? wa : '',
+    specialty: read('cc-spec').slice(0, 60),
+    specialtyAr: read('cc-spec-ar').slice(0, 60),
+    city: read('cc-city').slice(0, 60),
+    pro: read('cc-pro') === '1',
     ask: read('cc-ask') === '1',
   };
 }
