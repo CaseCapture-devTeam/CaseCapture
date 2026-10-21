@@ -80,7 +80,7 @@ describe('buildShareHtml: the page is English only', () => {
   it('holds one page in English: no second (Arabic) copy, one <html>, no pairing block, even for a dentist whose app is Arabic', async () => {
     for (const lang of ['en', 'ar'] as const) {
       const f = caseWith(3, lang);
-      const { html } = await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: false, scope: 'full', origin: ORIGIN });
+      const { html } = await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: true, scope: 'full', origin: ORIGIN });
       expect(html.match(/<html/g)).toHaveLength(1);
       expect(html).toContain('<html lang="en"');
       expect(html).not.toContain('dir="rtl" class="no-js"');
