@@ -270,11 +270,12 @@ describe('the result screens', () => {
     expect(box.className).toContain('bg-ok-soft');
   });
 
-  it('not approved: "Received · being checked" with the owner name, amber, and no extra line for being_checked', async () => {
+  it('not approved: "Received · being checked" in the system voice (no person is named), amber, and no extra line for being_checked', async () => {
     await sendWith(decision(false, 'being_checked'));
     const box = dialog().querySelector('[data-outcome="received"]')!;
     expect(clean(box.textContent)).toContain('Received · being checked');
-    expect(clean(box.textContent)).toContain('Dr Yousef Samy will confirm it shortly. You will get a notification.');
+    expect(clean(box.textContent)).toContain('We will confirm it shortly. You will get a notification.');
+    expect(clean(box.textContent)).not.toMatch(/Dr |Yousef/);
     expect(box.className).toContain('bg-warn-soft');
     expect(box.hasAttribute('data-notice')).toBe(true);
     expect(clean(box.textContent)).not.toMatch(/screenshot is from|does not look like|did not complete|different from this recharge/);

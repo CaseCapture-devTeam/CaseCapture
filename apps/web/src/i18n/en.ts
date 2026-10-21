@@ -722,7 +722,7 @@ const en = {
     runsUntil: 'It will run until {{date}}.',
     packNever: 'Extra cases never expire and are used after your monthly cases run out.',
     continueToPay: 'Continue to payment', iPaid: 'I’ve paid — add receipt', submit: 'Send request',
-    method: 'Payment method', instapay: 'InstaPay', vodafone: 'Vodafone Cash', sendExactly: 'Send exactly', ipa: 'InstaPay address', instapayNumber: 'InstaPay phone number', accountName: 'Account name',
+    method: 'Payment method', instapay: 'InstaPay', vodafone: 'Vodafone Cash', sendExactly: 'Send exactly', ipa: 'InstaPay address', instapayNumber: 'InstaPay phone number', accountName: 'Account name your bank shows',
     walletNumber: 'Wallet number', openInstapay: 'Open InstaPay', qrAlt: 'QR code for the InstaPay payment address',
     methodUnavailable: 'This payment method isn’t set up yet. Please use the other one.', payUnavailable: 'Payment details aren’t available right now. Check your connection and try again.',
     keepReceipt: 'After paying, keep the receipt screenshot — you’ll upload it in the next step.', copyFailed: 'Couldn’t copy. Select the text and copy it manually.',
@@ -748,7 +748,7 @@ const en = {
     iPaidShot: 'I’ve paid — attach the screenshot', send: 'Send', subtitle3Read: 'Attach the payment screenshot. We check it for you.',
     approvedTitle: 'Approved · {{amount}} added', approvedTitlePaid: 'Approved · {{amount}} confirmed',
     approvedBody: 'Your credits are ready.', approvedBodyPaid: 'Your payment is confirmed.', referenceIs: 'Reference {{ref}}.',
-    receivedTitle: 'Received · being checked', receivedBody: 'Dr {{owner}} will confirm it shortly. You will get a notification.', receivedBodyPlain: 'We will confirm it shortly. You will get a notification.',
+    receivedTitle: 'Received · being checked', receivedBodyPlain: 'We will confirm it shortly. You will get a notification.',
     read: {
       title: 'Pay {{amount}}, then attach the screenshot',
       instapay: 'InstaPay: on the success screen open “More details”, then take a screenshot', vodafone: 'Vodafone Cash: take a screenshot of the success screen, with the transaction number showing',

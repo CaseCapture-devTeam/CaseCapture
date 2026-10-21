@@ -123,8 +123,6 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
   // whether it can (`paymentsRead`: the owner's switch is on AND a reader is available); otherwise the classic receipt step with a required transaction id is shown.
   const readOn = receiptReadSwitchedOn(useAppConfig((s) => s.config));
   const screenshotMode = readOn;
-  const payee = useBilling((s) => s.plans?.payment);
-  const owner = (payee?.instapay.holder || payee?.vodafone_cash.holder || '').trim();
 
   // A yearly checkout needs a yearly price: without one the plan is treated as unavailable (the server refuses it too).
   const yearlyMissing = !!plan && target.kind === 'plan' && billing === 'yearly' && !hasYearly(plan);
@@ -339,7 +337,7 @@ function CheckoutFlow({ target }: { target: CheckoutTarget }) {
         {!outcome && <StepIndicator step={step} />}
 
         {outcome ? (
-          <OutcomeView outcome={outcome} owner={owner} onChooseMethod={chooseMethodAgain} />
+          <OutcomeView outcome={outcome} onChooseMethod={chooseMethodAgain} />
         ) : pricesPending ? (
           <PricesState failed={asked && plansState.status === 'error'} offline={plansState.error === 'offline' || !sessionOnline || navigator.onLine === false} onRetry={loadPrices} />
         ) : noPlanToBuy ? (
@@ -873,7 +871,7 @@ function PayStep({ method, onMethod, amount, lang }: { method: PaymentMethod; on
               <div className="flex w-full min-w-0 flex-1 flex-col gap-2.5">
                 {insta.ipa && <RecipientRow label={t('checkout.ipa')} value={insta.ipa} />}
                 {insta.number && <RecipientRow label={t('checkout.instapayNumber')} value={insta.number} />}
-                {insta.holder && <RecipientRow label={t('checkout.accountName')} value={insta.holder} plain />}
+                {insta.holder && <RecipientRow label={t('checkout.accountName')} value={maskName(insta.holder)} plain />}
                 {httpUrl(insta.link) && (
                   <a
                     href={insta.link.trim()}
@@ -893,7 +891,7 @@ function PayStep({ method, onMethod, amount, lang }: { method: PaymentMethod; on
         ) : voda.number ? (
           <div className="flex flex-col gap-2.5">
             <RecipientRow label={t('checkout.walletNumber')} value={voda.number} />
-            {voda.holder && <RecipientRow label={t('checkout.accountName')} value={voda.holder} plain />}
+            {voda.holder && <RecipientRow label={t('checkout.accountName')} value={maskName(voda.holder)} plain />}
           </div>
         ) : (
           <Alert tone="warn">{t('checkout.methodUnavailable')}</Alert>
@@ -907,6 +905,19 @@ function PayStep({ method, onMethod, amount, lang }: { method: PaymentMethod; on
       </p>
     </div>
   );
+}
+
+/**
+ * The payment account's holder is a person, and the dentist talks to CaseCapture, never to a person: only the shape of the name is shown ("D*** E***"), so the dentist can match what the bank
+ * displays while making the transfer, and nothing in the app names anybody.
+ */
+export function maskName(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => `${Array.from(w)[0] ?? ''}***`)
+    .join(' ');
 }
 
 function RecipientRow({ label, value, plain }: { label: string; value: string; plain?: boolean }) {
@@ -1261,7 +1272,7 @@ function ScreenshotStep({
 
 /* ------------------------------ done ------------------------------ */
 
-function OutcomeView({ outcome, owner, onChooseMethod }: { outcome: NonNullable<Outcome>; owner: string; onChooseMethod: () => void }) {
+function OutcomeView({ outcome, onChooseMethod }: { outcome: NonNullable<Outcome>; onChooseMethod: () => void }) {
   const { t, i18n } = useTranslation();
   if (outcome.kind === 'queued') {
     return (
@@ -1301,7 +1312,7 @@ function OutcomeView({ outcome, owner, onChooseMethod }: { outcome: NonNullable<
           {t('checkout.receivedTitle')}
         </h3>
         {notice && notice !== 'being_checked' && <p className="text-[14px] font-medium leading-relaxed text-ink">{t(`checkout.read.notice.${notice}`, { method: nameOf(outcome.method), other: nameOf(other) })}</p>}
-        <p className="text-[14px] leading-relaxed text-ink-2">{owner ? t('checkout.receivedBody', { owner }) : t('checkout.receivedBodyPlain')}</p>
+        <p className="text-[14px] leading-relaxed text-ink-2">{t('checkout.receivedBodyPlain')}</p>
         <p className="mt-1 text-[13px] text-ink-3">{t('checkout.referenceIs', { ref: outcome.referenceCode })}</p>
         {notice === 'method_mismatch' && (
           <Button variant="secondary" className="mt-2 self-start" onClick={onChooseMethod}>

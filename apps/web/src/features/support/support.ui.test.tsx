@@ -80,7 +80,8 @@ describe('Conversation', () => {
     );
     const text = host!.textContent ?? '';
     expect(text).toContain('CaseCapture assistant');
-    expect(text).toContain('Sara · Support team');
+    expect(text).toContain('CaseCapture Support');
+    expect(text).not.toContain('Sara');
     expect(text).toContain('You');
     expect(text).toContain('How many cases do I have left?');
     expect(text).not.toContain('I forgot my password'); // older chips are gone
