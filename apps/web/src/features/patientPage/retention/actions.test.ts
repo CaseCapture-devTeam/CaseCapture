@@ -65,6 +65,12 @@ describe('which taps are answers', () => {
     expect(answerOf(msg('review', 'rate'), d)).toEqual({ kind: 'review', value: 'sent', ref: '1792227600000', at: NOW });
     expect(answerOf(msg('review', 'done'), d)).toEqual({ kind: 'review', value: 'sent', ref: 'done', at: NOW });
   });
+  it('the patient own tick (the doctor may show my words) goes inside the same locked answer, only with a note and only when ticked', () => {
+    const d = deps({}, { rating: { ref: '1792227600000', v: 5 } }).d;
+    expect(answerOf({ ...msg('note', 'rate', '', 'Lovely visit'), share: true }, d)).toEqual({ kind: 'rating', value: '5', ref: '1792227600000', note: 'Lovely visit', share: true, at: NOW });
+    expect(answerOf(msg('note', 'rate', '', 'Lovely visit'), d)).toEqual({ kind: 'rating', value: '5', ref: '1792227600000', note: 'Lovely visit', at: NOW });
+    expect(answerOf({ ...msg('note', 'rate', '', ''), share: true }, d)).toBeNull();
+  });
   it('a private note goes with the rating the patient gave, and only when there is a note', () => {
     expect(answerOf(msg('note', 'rate', '', '  waited long '), deps({}, { rating: { ref: '1792227600000', v: 2 } }).d)).toEqual({ kind: 'rating', value: '2', ref: '1792227600000', note: 'waited long', at: NOW });
     expect(answerOf(msg('note', 'rate', '', ''), deps({}, { rating: { ref: 'x', v: 2 } }).d)).toBeNull();
@@ -106,6 +112,15 @@ describe('what the parent does with a tap', () => {
     const n = deps({}, { rating: { ref: '1792227600000', v: 2 } });
     await handleFrameMessage(msg('note', 'rate', '', 'too long a wait'), n.d);
     expect(n.sent[0]!.answer).toMatchObject({ kind: 'rating', value: '2', note: 'too long a wait' });
+  });
+
+  it('a note that could not be sent goes back to the pane it was written in: the good one after 4 or 5 stars, the low one after fewer', async () => {
+    const good = deps({ send: async () => false }, { rating: { ref: '1792227600000', v: 5 } });
+    await handleFrameMessage({ ...msg('note', 'rate', '', 'Lovely'), share: true }, good.d);
+    expect(good.shown).toEqual([['rate', 'good']]);
+    const low = deps({ send: async () => false }, { rating: { ref: '1792227600000', v: 2 } });
+    await handleFrameMessage(msg('note', 'rate', '', 'Too long'), low.d);
+    expect(low.shown).toEqual([['rate', 'low']]);
   });
 
   it('a wrong-answer reply is put back in the pane it was in, in Arabic words for an Arabic page', async () => {

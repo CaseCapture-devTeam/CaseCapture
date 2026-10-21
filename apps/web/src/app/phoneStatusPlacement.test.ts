@@ -22,7 +22,7 @@ function shellRoutes(): string[] {
 
 describe('the phone status cluster: every page of the app shell has a home for it', () => {
   it('the pages under the shell are the ones this test knows about', () => {
-    expect(shellRoutes()).toEqual(['/', '/cases', '/cases/templates', '/cases/shared', '/cases/shared/:id', '/cases/:id/:step?', '/settings/templates', '/settings/sync', '/settings/:tab?', '/export-check', '/subscription', '/portfolio', '/how-it-works']);
+    expect(shellRoutes()).toEqual(['/', '/cases', '/cases/templates', '/cases/shared', '/cases/shared/:id', '/cases/:id/:step?', '/settings/templates', '/settings/sync', '/settings/:tab?', '/export-check', '/subscription', '/portfolio', '/feedback', '/how-it-works']);
   });
 
   it('Home puts it in the box\'s first row (the box is the page\'s first element), not in a page header', () => {
@@ -40,7 +40,7 @@ describe('the phone status cluster: every page of the app shell has a home for i
   });
 
   it('Cases, Settings, Plans and the export check use the page header, which carries the cluster at the end of its title row', () => {
-    for (const page of ['features/cases/Library.tsx', 'features/cases/TemplatesTabPage.tsx', 'features/team/SharedWithMe.tsx', 'features/team/page/Header.tsx', 'features/settings/SettingsPage.tsx', 'features/sync/SyncDetailsPage.tsx', 'features/subscription/SubscriptionPage.tsx', 'features/export/check/ExportCheckPage.tsx']) {
+    for (const page of ['features/cases/Library.tsx', 'features/cases/TemplatesTabPage.tsx', 'features/team/SharedWithMe.tsx', 'features/team/page/Header.tsx', 'features/settings/SettingsPage.tsx', 'features/sync/SyncDetailsPage.tsx', 'features/subscription/SubscriptionPage.tsx', 'features/export/check/ExportCheckPage.tsx', 'features/feedback/FeedbackPage.tsx']) {
       expect(src(page), page).toContain('<PageHeader');
     }
     const primitives = src('ui/primitives.tsx');

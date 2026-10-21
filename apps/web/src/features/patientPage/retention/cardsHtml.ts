@@ -196,6 +196,17 @@ function careCard(o: CardsOptions): string {
   );
 }
 
+/**
+ * The patient's few words (a textarea) and their OWN tick "the doctor may show my words on their public page, without my name" (off by default). The tick travels inside the locked answer; nothing is public unless the patient ticked it
+ * AND the dentist then chooses the words.
+ */
+function noteBox(placeholder: string, w: { shareTick: string; shareHint: string }): string {
+  return (
+    `<textarea class="cn" rows="3" maxlength="400" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}"></textarea>` +
+    `<label class="ck"><input type="checkbox" class="cs"><span>${esc(w.shareTick)}</span></label><p class="cch3">${esc(w.shareHint)}</p>`
+  );
+}
+
 /** Five stars after EVERY visit, private: a low one offers a private note to the doctor. No rating decides who is offered a public review (that is the finished-treatment card's job, for everyone). */
 function rateCard(o: CardsOptions): string {
   if (!o.facts.on.confirm || o.facts.lastVisitAt === null || o.facts.finished) return '';
@@ -206,8 +217,8 @@ function rateCard(o: CardsOptions): string {
     open('rate', o, 'ask') +
     head(o, 'rate', 'heart', w.rate.kicker) +
     pane('ask', title(o, 'rate', w.rate.title) + stars) +
-    pane('good', `<h2 class="cct" id="${o.p}cc-rate-h-good">${esc(w.rate.goodTitle)}</h2>` + stars + `<p class="ccp">${esc(w.rate.goodBody)}</p>`) +
-    pane('low', `<h2 class="cct" id="${o.p}cc-rate-h-low">${esc(w.rate.lowTitle)}</h2>` + stars + `<p class="ccp">${esc(w.rate.lowBody(doctor))}</p><textarea class="cn" rows="3" maxlength="400" placeholder="${esc(w.rate.placeholder)}" aria-label="${esc(w.rate.placeholder)}"></textarea>` + button({ label: w.rate.send, kind: 'p', icon: 'chat', a: 'note', to: 'thanks' }) + `<p class="cch">${esc(w.rate.private)}</p>`) +
+    pane('good', `<h2 class="cct" id="${o.p}cc-rate-h-good">${esc(w.rate.goodTitle)}</h2>` + stars + `<p class="ccp">${esc(w.rate.goodBody)}</p><p class="ccl">${esc(w.rate.goodNote)}</p>` + noteBox(w.rate.goodPlaceholder, w.rate) + button({ label: w.rate.goodSend, kind: 'p', icon: 'chat', a: 'note', to: 'thanks' })) +
+    pane('low', `<h2 class="cct" id="${o.p}cc-rate-h-low">${esc(w.rate.lowTitle)}</h2>` + stars + `<p class="ccp">${esc(w.rate.lowBody(doctor))}</p>` + noteBox(w.rate.placeholder, w.rate) + button({ label: w.rate.send, kind: 'p', icon: 'chat', a: 'note', to: 'thanks' }) + `<p class="cch">${esc(w.rate.private)}</p>`) +
     pane('thanks', `<h2 class="cct" id="${o.p}cc-rate-h-thanks">${esc(w.rate.thanksTitle)}</h2><p class="ccp">${esc(w.rate.thanksBody)}</p>`) +
     `</section>`
   );
@@ -330,6 +341,7 @@ export const RETENTION_CSS =
   '.srow2{display:flex;justify-content:space-between;color:var(--ink2);font-size:15px;margin-block-end:8px}' +
   '.cc[data-s=good]{background:var(--ok-soft);border-color:var(--ok)}.cc[data-s=low]{background:var(--warn-soft);border-color:var(--warn)}' +
   '.cn{box-sizing:border-box;display:block;width:100%;margin-block-end:4px;padding:12px 14px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:18px;resize:vertical}' +
+  '.ck{display:flex;gap:12px;align-items:center;box-sizing:border-box;min-height:56px;margin-block:8px 4px;padding:10px 14px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-size:17px;line-height:1.35;cursor:pointer}.cs{flex:none;width:28px;height:28px;margin:0;accent-color:var(--accent-fill)}.cs:focus-visible{outline:3px solid var(--accent);outline-offset:3px}.cch3{margin:0 0 6px;color:var(--ink2);font-size:15px}' +
   '.cch2s{margin:0 0 4px;color:var(--ink2);font-size:16px}.chips{display:flex;flex-wrap:wrap;gap:8px;margin-block:6px 4px}.chip{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font:inherit;font-size:17px;cursor:pointer}.chip:focus-visible{outline:3px solid var(--accent);outline-offset:3px}' +
   '.pairw{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-block:12px}.pairw figure{margin:0}' +
   '.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-block:12px}.nums div{display:flex;flex-direction:column;align-items:center;padding:10px 4px;border-radius:12px;background:var(--card);text-align:center}.nums b{font-size:24px;line-height:1.2;color:var(--ok)}.nums span{font-size:15px;color:var(--ink2)}' +

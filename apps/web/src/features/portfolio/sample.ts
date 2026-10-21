@@ -29,6 +29,8 @@ export const SAMPLE_PORTFOLIO: PublicPortfolioResponse = {
   specialty: 'cosmetic',
   whatsapp: null,
   indexable: false,
+  rating: null,
+  testimonials: [],
   cases: [
     {
       id: 'sample-1',

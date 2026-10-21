@@ -2,6 +2,7 @@ import {
   type PortfolioCaseBody,
   type PortfolioCaseDto,
   type PortfolioCasePatch,
+  type PortfolioFeedbackBody,
   type PortfolioHandleCheckResponse,
   type PortfolioMineResponse,
   type PortfolioPageBody,
@@ -20,6 +21,11 @@ export const checkHandle = (handle: string): Promise<PortfolioHandleCheckRespons
 
 export async function savePage(body: PortfolioPageBody): Promise<PortfolioPageDto> {
   return (await authedCall<{ page: PortfolioPageDto }>('PUT', '/portfolio', body)).page;
+}
+
+/** "Show my patient rating": the switch, the overall rating this device worked out and the comments patients allowed (`PUT /portfolio/feedback`). */
+export async function saveFeedback(body: PortfolioFeedbackBody): Promise<PortfolioPageDto> {
+  return (await authedCall<{ page: PortfolioPageDto }>('PUT', '/portfolio/feedback', body)).page;
 }
 
 export const deletePage = (): Promise<{ ok: true }> => authedCall<{ ok: true }>('DELETE', '/portfolio');

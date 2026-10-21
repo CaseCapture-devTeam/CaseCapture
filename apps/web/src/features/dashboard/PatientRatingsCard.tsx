@@ -16,6 +16,7 @@ import { finishedThisMonth } from '@/features/patientPage/retention/finishedCoun
 import { AnswerRow } from '@/features/patientPage/retention/PatientAnswers';
 import { Stars } from '@/features/patientPage/retention/RatingParts';
 import { alertsOf, monthStart, ratingsOf, summarize } from '@/features/patientPage/retention/ratings';
+import { usePortfolioRatingSync } from '@/features/feedback/portfolioFeedback';
 
 /**
  * "Patient ratings" on Home: how your patients rated each visit (private stars, asked after every visit), an EARLY WARNING for the ones who need a look (a low rating, some pain, a call request), and how many patients
@@ -98,6 +99,8 @@ export function PatientRatingsCard() {
   // The dentist's cases that have a live patient page: the card is only for them.
   const cases = useLiveQuery(() => db.cases.filter((c) => !!c.patientPage && !c.deletedAt).toArray(), [], null);
   const hasAnyPage = (cases ?? []).length > 0;
+  // While "Show my patient rating" is on, the public rating follows the answers (quietly, whichever page the dentist opens first).
+  usePortfolioRatingSync();
   const on = features.patientPage !== false;
   useEffect(() => {
     if (on) refreshAnswers(60_000);
@@ -132,6 +135,10 @@ export function PatientRatingsCard() {
         )}
       </div>
       <p className="mt-1 max-w-[68ch] text-[13px] leading-snug text-ink-3">{t(`${T}helper`)}</p>
+      <Link to="/feedback" className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-[13.5px] font-semibold text-accent-text underline-offset-2 hover:underline" data-testid="ratings-see-all">
+        {t('feedback.seeAll')}
+        <ArrowRight className="size-4 rtl:-scale-x-100" aria-hidden />
+      </Link>
 
       {alerts.length > 0 && (
         <div className="mt-3 rounded-xl border border-warn/30 bg-warn-soft/40 p-1.5" data-testid="ratings-alerts">

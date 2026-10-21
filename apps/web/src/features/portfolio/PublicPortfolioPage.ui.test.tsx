@@ -21,6 +21,8 @@ const DATA: PublicPortfolioResponse = {
   specialty: 'cosmetic',
   whatsapp: null,
   indexable: false,
+  rating: null,
+  testimonials: [],
   cases: [
     {
       id: 'c1',
@@ -96,6 +98,48 @@ describe('the public portfolio page', () => {
     const signup = [...host!.querySelectorAll('a')].filter((a) => a.getAttribute('href') === '/register?src=portfolio');
     expect(signup.length).toBe(2);
     expect(document.title).toBe('Dr. Sara Hassan · CaseCapture');
+  });
+
+  it('shows no rating and no comment unless the dentist switched them on and there is something to show', async () => {
+    await render();
+    expect(host!.querySelector('[data-testid="portfolio-rating"]')).toBeNull();
+    expect(host!.querySelector('[data-testid="portfolio-testimonials"]')).toBeNull();
+    expect(text()).not.toContain('What patients say');
+  });
+
+  it('shows the overall rating as "4.8★ from 37 patients" (one patient reads singular) and the comments patients allowed, with a month and a year and no name', async () => {
+    mocks.fetch.mockResolvedValue({
+      ...DATA,
+      rating: { average: 4.8, count: 37 },
+      testimonials: [
+        { id: 't1', text: 'Gentle and kind. I was not afraid at all.', month: '2026-10' },
+        { id: 't2', text: 'مرتاحة جدًا مع الدكتورة', month: '2026-09' },
+      ],
+    });
+    await render();
+    expect(host!.querySelector('[data-testid="portfolio-rating"]')!.textContent).toBe('4.8★ from 37 patients');
+    const quotes = [...host!.querySelectorAll('[data-testid="portfolio-testimonial"]')];
+    expect(quotes).toHaveLength(2);
+    expect(quotes[0]!.textContent).toContain('Gentle and kind. I was not afraid at all.');
+    expect(quotes[0]!.textContent).toContain('A patient · Oct 2026');
+    expect(quotes[1]!.querySelector('p')!.getAttribute('dir')).toBe('auto');
+    expect(text()).toContain('What patients say');
+    mocks.fetch.mockResolvedValue({ ...DATA, rating: { average: 5, count: 1 } });
+    await act(async () => root!.unmount());
+    root = null;
+    host!.remove();
+    await render();
+    expect(host!.querySelector('[data-testid="portfolio-rating"]')!.textContent).toBe('5.0★ from 1 patient');
+  });
+
+  it('is written in Arabic when the page is read in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    mocks.fetch.mockResolvedValue({ ...DATA, rating: { average: 4.8, count: 37 }, testimonials: [{ id: 't1', text: 'كلمات المريض', month: '2026-10' }] });
+    await render();
+    expect(host!.querySelector('[data-testid="portfolio-rating"]')!.textContent).toBe('4.8★ من 37 مريض');
+    expect(text()).toContain('ماذا يقول المرضى');
+    expect(text()).toContain('كلمات المريض');
+    await i18n.changeLanguage('en');
   });
 
   it('says noindex until the owner allows search engines', async () => {

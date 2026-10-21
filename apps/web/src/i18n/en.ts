@@ -27,6 +27,7 @@ import { casesTabsI18n } from '@/features/cases/tabs.i18n';
 import { rewardsI18n } from '@/features/hero/i18n';
 import { shareI18n } from '@/features/share/i18n';
 import { portfolioI18n } from '@/features/portfolio/i18n';
+import { feedbackI18n } from '@/features/feedback/i18n';
 import { caseVideoI18n } from '@/features/caseVideo/i18n';
 import { patientPageI18n } from '@/features/patientPage/i18n';
 import { patientRetentionI18n } from '@/features/patientPage/retention/i18nDentist';
@@ -608,6 +609,7 @@ const en = {
   rewards: rewardsI18n.en,
   share: shareI18n.en,
   portfolio: portfolioI18n.en,
+  feedback: feedbackI18n.en,
   caseVideo: caseVideoI18n.en,
   patientPage: patientPageI18n.en,
   patientRetention: patientRetentionI18n.en,
@@ -798,6 +800,7 @@ const en = {
     stageSpecialist: 'Dr {{name}} named you specialist for the {{stage}} stage of a case. Case sharing is coming soon.',
     shareSignup: 'A colleague joined from a case you shared',
     shareAsk: 'New question about a shared case',
+    patientLow: 'A patient needs your attention',
     shareUpdated: 'Dr {{name}} updated a case you follow',
     shareUpdatedAnon: 'A colleague updated a case you follow',
     stageSpecialistAnon: 'A colleague named you specialist for the {{stage}} stage of a case. Case sharing is coming soon.',

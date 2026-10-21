@@ -42,11 +42,14 @@ export const patientAnswerSchema = z
     value: z.string().min(1).max(20),
     ref: z.string().max(24).optional(),
     note: z.string().max(PATIENT_NOTE_MAX).optional(),
+    /** The patient ticked "the doctor may show my words on their public page, without my name". Only ever `true`, only with a note; locked inside the box like the note itself. */
+    share: z.literal(true).optional(),
     at: z.number().int().min(0).max(9_999_999_999_999),
   })
   .strict()
   .refine((a) => (PATIENT_ANSWER_VALUES[a.kind] as readonly string[]).includes(a.value), { path: ['value'], message: 'answer_value_invalid' })
-  .refine((a) => a.note === undefined || a.kind === 'rating', { path: ['note'], message: 'answer_note_not_allowed' });
+  .refine((a) => a.note === undefined || a.kind === 'rating', { path: ['note'], message: 'answer_note_not_allowed' })
+  .refine((a) => a.share === undefined || (a.kind === 'rating' && a.note !== undefined), { path: ['share'], message: 'answer_share_not_allowed' });
 export type PatientAnswer = z.infer<typeof patientAnswerSchema>;
 
 /**

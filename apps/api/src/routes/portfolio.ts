@@ -3,6 +3,7 @@ import {
   PORTFOLIO_MAX_PICTURES,
   portfolioCaseBodySchema,
   portfolioCasePatchSchema,
+  portfolioFeedbackBodySchema,
   portfolioHandleSchema,
   portfolioPageBodySchema,
 } from '@casecapture/shared';
@@ -12,7 +13,7 @@ import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { UUID_RE } from '../lib/cursor.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { parseJsonBody } from '../lib/validate.js';
-import { addPortfolioCase, checkHandle, deletePortfolioPage, getMyPortfolio, patchPortfolioCase, removePortfolioCase, savePortfolioPage, type UploadedPicture } from '../services/portfolio.js';
+import { addPortfolioCase, checkHandle, deletePortfolioPage, getMyPortfolio, patchPortfolioCase, removePortfolioCase, savePortfolioFeedback, savePortfolioPage, type UploadedPicture } from '../services/portfolio.js';
 
 /**
  * The dentist's own public portfolio (see services/portfolio.ts). Every answer is `private, no-store`. A case is added with `multipart/form-data`: the part `meta`
@@ -47,6 +48,12 @@ export function createPortfolioRoutes(deps: AppDeps): Hono {
   app.put('/portfolio', rateLimitMiddleware(writeLimiter, now, byUser('portfolio-save')), async (c) => {
     const body = await parseJsonBody(c, portfolioPageBodySchema);
     return c.json({ page: await savePortfolioPage(d, getAuth(c).userId, body, now()) });
+  });
+
+  // "Show my patient rating": the switch, the overall rating the device worked out and the comments patients allowed (see services/portfolio.ts).
+  app.put('/portfolio/feedback', rateLimitMiddleware(writeLimiter, now, byUser('portfolio-feedback')), async (c) => {
+    const body = await parseJsonBody(c, portfolioFeedbackBodySchema);
+    return c.json({ page: await savePortfolioFeedback(d, getAuth(c).userId, body, now()) });
   });
 
   app.delete('/portfolio', rateLimitMiddleware(writeLimiter, now, byUser('portfolio-delete')), async (c) => {

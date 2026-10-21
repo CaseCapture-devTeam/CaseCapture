@@ -128,6 +128,8 @@ export function notificationText(
       return { title: t('notice.shareSignup'), body: '' };
     case 'share_ask':
       return { title: t('notice.shareAsk'), body: '' };
+    case 'patient_low':
+      return { title: t('notice.patientLow'), body: '' };
     case 'share_updated':
       return { title: v.fromName ? t('notice.shareUpdated', { name: plainName(v.fromName) }) : t('notice.shareUpdatedAnon'), body: '' };
     case 'shared':

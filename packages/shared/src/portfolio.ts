@@ -192,6 +192,12 @@ export interface PortfolioPageDto {
   /** Earliest moment the address may be changed again (ms), or null when it may be changed now. */
   handleChangeableAt: number | null;
   cases: PortfolioCaseDto[];
+  /** "Show my patient rating" is on (see `portfolioFeedbackBodySchema`). Off by default. */
+  ratingOn: boolean;
+  /** The numbers the device last sent (null = none yet, or fewer than 5 patients). */
+  rating: PortfolioRating | null;
+  /** The comments the dentist chose to show. */
+  testimonials: PortfolioTestimonialDto[];
 }
 
 /** `GET /portfolio`: how far the dentist is, and the page (null before they made one). */
@@ -229,6 +235,10 @@ export interface PublicPortfolioResponse {
   /** The owner's "Portfolios may appear on Google" setting: false = the page says `noindex`. */
   indexable: boolean;
   cases: PublicPortfolioCase[];
+  /** The overall patient rating, only while the dentist's switch is on and 5 or more patients are behind it. */
+  rating: PortfolioRating | null;
+  /** The comments patients allowed and the dentist chose (empty unless the switch is on). */
+  testimonials: PublicPortfolioTestimonial[];
 }
 
 export const PORTFOLIO_REPORT_REASONS = ['not_real', 'shows_a_person', 'misleading', 'other'] as const;
@@ -272,4 +282,68 @@ export interface AdminPortfolioRow {
 }
 export interface AdminPortfoliosResponse {
   items: AdminPortfolioRow[];
+}
+
+// ---------------------------------------------------------------- patient feedback on the public page (rating badge and approved comments)
+
+/**
+ * "Show my patient rating": an OVERALL rating and the comments patients allowed, on the public page. The rating is worked out on the dentist's device from the private ratings (our server cannot read them) and sent as
+ * two numbers; it is shown only from {@link PORTFOLIO_RATING_MIN_COUNT} patients on, so one angry or one friendly patient never makes a score. A comment is the patient's own words, only when the patient ticked
+ * "the doctor may show my words, without my name" on the page; the dentist may shorten it, never rewrite it. It carries no name and no day (a month and a year only).
+ */
+export const PORTFOLIO_RATING_MIN_COUNT = 5;
+export const PORTFOLIO_TESTIMONIAL_MAX = 280;
+/** The most comments one page shows. */
+export const PORTFOLIO_TESTIMONIALS_MAX = 6;
+export const PORTFOLIO_TESTIMONIAL_SOURCE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export const portfolioRatingSchema = z
+  .object({
+    /** 1.0 to 5.0, one decimal. */
+    average: z.number('rating_invalid').min(1, 'rating_invalid').max(5, 'rating_invalid'),
+    /** The number of patients it comes from. */
+    count: z.number('rating_invalid').int('rating_invalid').min(PORTFOLIO_RATING_MIN_COUNT, 'rating_too_few').max(1_000_000, 'rating_invalid'),
+  })
+  .strict();
+export type PortfolioRating = z.infer<typeof portfolioRatingSchema>;
+
+/** The headline written for the badge: "4.8" (one decimal, a dot). */
+export const formatPortfolioRating = (average: number): string => (Math.round(average * 10) / 10).toFixed(1);
+
+export const portfolioTestimonialInputSchema = z
+  .object({
+    /** The id of the stored answer it came from (random, says nothing about the patient): it lets the dentist's devices tell which comments are already chosen. */
+    sourceId: z.string('source_invalid').toLowerCase().regex(PORTFOLIO_TESTIMONIAL_SOURCE_RE, 'source_invalid'),
+    text: z.string('text_invalid').trim().min(1, 'text_invalid').max(PORTFOLIO_TESTIMONIAL_MAX, 'text_invalid'),
+    month: z.string('month_invalid').regex(PORTFOLIO_MONTH_RE, 'month_invalid'),
+  })
+  .strict();
+export type PortfolioTestimonialInput = z.infer<typeof portfolioTestimonialInputSchema>;
+
+/**
+ * `PUT /portfolio/feedback`. `on: false` switches it off and removes the rating and every comment at once. With `on: true`: `rating` replaces the numbers (null or left out = none, e.g. fewer than 5 patients);
+ * `testimonials`, when given, is the whole set of chosen comments (left out = leave the chosen ones as they are).
+ */
+export const portfolioFeedbackBodySchema = z
+  .object({
+    on: z.boolean('flag_invalid'),
+    rating: portfolioRatingSchema.nullable().optional(),
+    testimonials: z.array(portfolioTestimonialInputSchema).max(PORTFOLIO_TESTIMONIALS_MAX, 'too_many_testimonials').optional(),
+  })
+  .strict()
+  .refine((b) => b.on || (b.rating == null && (b.testimonials === undefined || b.testimonials.length === 0)), { path: ['on'], message: 'feedback_off_empty' })
+  .refine((b) => new Set((b.testimonials ?? []).map((t) => t.sourceId)).size === (b.testimonials ?? []).length, { path: ['testimonials'], message: 'testimonial_duplicate' });
+export type PortfolioFeedbackBody = z.infer<typeof portfolioFeedbackBodySchema>;
+
+export interface PortfolioTestimonialDto {
+  id: string;
+  sourceId: string;
+  text: string;
+  month: string;
+}
+/** A comment as anyone sees it: no id of an answer, no name, a month only. */
+export interface PublicPortfolioTestimonial {
+  id: string;
+  text: string;
+  month: string;
 }

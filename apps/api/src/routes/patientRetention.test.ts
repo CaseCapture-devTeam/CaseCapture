@@ -175,6 +175,28 @@ describe('POST /v1/public/patient-page/:id/answer', () => {
     expect(Object.keys((await answerRows())[0]!).sort()).toEqual(['box', 'created_at', 'handled_at', 'id', 'owner_user_id', 'page_id', 'urgent']);
   });
 
+  it('writes ONE generic bell row (patient_low, no data) for a low answer or a call request, in the same batch as the answer; a plain answer, a refused one and a second low one while the first is unread write none', async () => {
+    const notices = () => rows<Record<string, unknown>>(ctx, sql`select user_id, type, data, read_at from notifications where type = 'patient_low'`);
+    expect((await postAnswer(page, { box: answerBox() })).status).toBe(200);
+    expect(await notices()).toEqual([]);
+    expect((await postAnswer(newPageId(), { box: answerBox(), low: true })).status).toBe(404);
+    expect(await notices()).toEqual([]);
+    expect((await postAnswer(page, { box: answerBox(), low: true })).status).toBe(200);
+    expect(await notices()).toEqual([{ user_id: owner.id, type: 'patient_low', data: '{}', read_at: null }]);
+    // a second one while the first is still unread does not pile up
+    expect((await postAnswer(page, { box: answerBox(), urgent: true }, '198.51.100.2')).status).toBe(200);
+    expect(await notices()).toHaveLength(1);
+    // once the dentist has read it, the next low answer rings the bell again
+    await ctx.db.run(sql`update notifications set read_at = 1 where type = 'patient_low'`);
+    expect((await postAnswer(page, { box: answerBox(), low: true }, '198.51.100.3')).status).toBe(200);
+    expect(await notices()).toHaveLength(2);
+    // the dentist's bell list shows it, with nothing that says who or what
+    const list = await api(ctx, owner.token, '/v1/notifications');
+    const body = await json(list);
+    const row = body.notifications.find((n: { type: string }) => n.type === 'patient_low');
+    expect(row).toMatchObject({ type: 'patient_low', data: {} });
+  });
+
   it('sends nothing when the dentist has no phone, and nothing at all for an answer that was refused', async () => {
     expect((await postAnswer(page, { box: answerBox() })).status).toBe(200);
     await settle();

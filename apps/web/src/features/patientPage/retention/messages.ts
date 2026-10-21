@@ -14,6 +14,8 @@ export interface FrameMessage {
   /** Date, choice or number, already checked against the act. */
   v: string;
   note?: string;
+  /** With a note: the patient's own tick "the doctor may show my words on their public page, without my name". Only ever `true` here. */
+  share?: true;
 }
 
 /** Values each act may carry (a pattern; the empty text for "no value"). */
@@ -72,5 +74,14 @@ export function parseFrameMessage(data: unknown, from: unknown, frame: unknown):
   if (typeof v !== 'string' || v.length > 20 || !VALUE[act as FrameAct].test(v)) return null;
   const note = m.note;
   if (note !== undefined && (typeof note !== 'string' || act !== 'note')) return null;
-  return { act: act as FrameAct, card: card as FrameCard, v, ...(typeof note === 'string' ? { note: note.replace(/\s+/g, ' ').trim().slice(0, 400) } : {}) };
+  const share = m.share;
+  if (share !== undefined && (typeof share !== 'boolean' || act !== 'note')) return null;
+  return {
+    act: act as FrameAct,
+    card: card as FrameCard,
+    v,
+    ...(typeof note === 'string' ? { note: note.replace(/\s+/g, ' ').trim().slice(0, 400) } : {}),
+    // The patient's own tick travels with a note only, and only when it is on.
+    ...(share === true && typeof note === 'string' ? { share: true as const } : {}),
+  };
 }

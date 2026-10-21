@@ -13,6 +13,10 @@ import {
   type PortfolioCaseBody,
   type PortfolioCaseDto,
   type PortfolioCasePatch,
+  type PortfolioFeedbackBody,
+  type PortfolioRating,
+  type PortfolioTestimonialDto,
+  type PublicPortfolioTestimonial,
   type PortfolioHandleCheckResponse,
   type PortfolioHighlights,
   type PortfolioMineResponse,
@@ -81,7 +85,14 @@ interface PageRow {
   updated_at: unknown;
   handle_changed_at: unknown;
   taken_down_at: unknown;
+  rating_on: unknown;
+  rating_avg10: unknown;
+  rating_count: unknown;
 }
+
+/** The overall rating as stored (tenths and a patient count), or null while there is none. */
+const ratingOf = (avg10: unknown, count: unknown): PortfolioRating | null =>
+  avg10 === null || avg10 === undefined || count === null || count === undefined ? null : { average: num(avg10) / 10, count: num(count) };
 
 const parseHighlights = (raw: unknown): PortfolioHighlights => {
   try {
@@ -102,7 +113,7 @@ function picturesByCase(rows: Record<string, unknown>[]): Map<string, PortfolioP
   return out;
 }
 
-export function toPageDto(row: PageRow, cases: PortfolioCaseDto[], now: number): PortfolioPageDto {
+export function toPageDto(row: PageRow, cases: PortfolioCaseDto[], now: number, testimonials: PortfolioTestimonialDto[] = []): PortfolioPageDto {
   const changedAt = row.handle_changed_at === null || row.handle_changed_at === undefined ? null : num(row.handle_changed_at);
   const until = changedAt === null ? null : handleWaitEnd(changedAt);
   return {
@@ -120,6 +131,9 @@ export function toPageDto(row: PageRow, cases: PortfolioCaseDto[], now: number):
     updatedAt: num(row.updated_at),
     handleChangeableAt: until !== null && until > now ? until : null,
     cases,
+    ratingOn: num(row.rating_on) === 1,
+    rating: num(row.rating_on) === 1 ? ratingOf(row.rating_avg10, row.rating_count) : null,
+    testimonials,
   };
 }
 
@@ -140,16 +154,18 @@ function toCaseDto(r: Record<string, unknown>, pics: Map<string, PortfolioPictur
 
 /** The dentist's own page, its cases and how far they are towards the unlock: ONE database call. */
 export async function getMyPortfolio(deps: PortfolioDeps, userId: string, now: number): Promise<PortfolioMineResponse> {
-  const [pageRows, caseRows, picRows, flagRows] = await selectBatch(deps.db, [
+  const [pageRows, caseRows, picRows, flagRows, noteRows] = await selectBatch(deps.db, [
     sql`select * from portfolio_pages where user_id = ${userId}`,
     sql`select * from portfolio_cases where user_id = ${userId} order by position, id`,
     sql`select storage_key, case_id, role from portfolio_pictures where user_id = ${userId} order by case_id, position`,
     sql`select ${doneSql(userId)} as done, ${unlockNeedSql()} as need, (${featureOnSql}) as enabled`,
+    sql`select id, source_id, text, month from portfolio_testimonials where user_id = ${userId} order by position, id`,
   ]);
   const done = nonNeg(flagRows?.[0]?.done);
   const need = nonNeg(flagRows?.[0]?.need) || PORTFOLIO_UNLOCK_CASES;
   const pics = picturesByCase(picRows ?? []);
-  const page = pageRows?.[0] ? toPageDto(pageRows[0] as unknown as PageRow, (caseRows ?? []).map((r) => toCaseDto(r, pics)), now) : null;
+  const notes: PortfolioTestimonialDto[] = (noteRows ?? []).map((r) => ({ id: String(r.id), sourceId: String(r.source_id), text: String(r.text), month: String(r.month) }));
+  const page = pageRows?.[0] ? toPageDto(pageRows[0] as unknown as PageRow, (caseRows ?? []).map((r) => toCaseDto(r, pics)), now, notes) : null;
   return { enabled: num(flagRows?.[0]?.enabled) === 1, unlock: { done, need, open: done >= need }, page };
 }
 
@@ -236,7 +252,9 @@ export async function savePortfolioPage(deps: PortfolioDeps, userId: string, bod
           ]
         : []),
       db.run(sql`update portfolio_pages set ${change ? sql`handle = ${body.handle}, handle_changed_at = ${now},` : sql``} name = ${body.name}, clinic = ${body.clinic}, city = ${body.city}, specialty = ${specialty},
-        whatsapp_on = ${whatsappOn}, whatsapp = ${whatsapp}, published = ${publish}, updated_at = ${now} where user_id = ${userId}`),
+        whatsapp_on = ${whatsappOn}, whatsapp = ${whatsapp}, published = ${publish}, updated_at = ${now}${publish === 0 ? sql`, rating_on = 0, rating_avg10 = null, rating_count = null` : sql``} where user_id = ${userId}`),
+      // Taking the page down takes the patients' comments off our server too (switching the rating on again starts from nothing).
+      ...(publish === 0 ? [db.run(sql`delete from portfolio_testimonials where user_id = ${userId}`)] : []),
     ];
     const ok = await runAtomicProbe(db, items, null, { onUniqueViolation: 'portfolio_pages' });
     if (ok.ok) return true;
@@ -386,6 +404,7 @@ export async function deletePortfolioPage(deps: PortfolioDeps, userId: string, n
       queuePictureKeysStmt(db, sql`user_id = ${userId}`, now),
       db.run(sql`delete from portfolio_pictures where user_id = ${userId}`),
       db.run(sql`delete from portfolio_cases where user_id = ${userId}`),
+      db.run(sql`delete from portfolio_testimonials where user_id = ${userId}`),
       db.run(sql`delete from portfolio_reports where user_id = ${userId}`),
       db.run(sql`delete from portfolio_pages where user_id = ${userId}`),
     ];
@@ -410,13 +429,14 @@ export interface PublicPortfolio {
  */
 export async function openPublicPortfolio(deps: PortfolioDeps, handle: string, now: number, opts: { count: boolean }): Promise<PublicPortfolioResponse | null> {
   const where = sql`p.handle = ${handle} and p.published = 1 and p.taken_down_at is null and ${featureOnSql}`;
-  const [pageRows, caseRows, picRows, flagRows] = await selectBatch(
+  const [pageRows, caseRows, picRows, flagRows, noteRows] = await selectBatch(
     deps.db,
     [
-      sql`select p.name, p.clinic, p.city, p.specialty, p.whatsapp_on, p.whatsapp, p.handle from portfolio_pages p where ${where}`,
+      sql`select p.name, p.clinic, p.city, p.specialty, p.whatsapp_on, p.whatsapp, p.handle, p.rating_on, p.rating_avg10, p.rating_count from portfolio_pages p where ${where}`,
       sql`select c.id, c.title, c.specialty, c.month, c.highlights from portfolio_cases c join portfolio_pages p on p.user_id = c.user_id where ${where} order by c.position, c.id`,
       sql`select pic.storage_key, pic.case_id, pic.role from portfolio_pictures pic join portfolio_pages p on p.user_id = pic.user_id where ${where} order by pic.case_id, pic.position`,
       sql`select ${indexableSql} as indexable`,
+      sql`select t.id, t.text, t.month from portfolio_testimonials t join portfolio_pages p on p.user_id = t.user_id where ${where} and p.rating_on = 1 order by t.position, t.id`,
     ],
     opts.count ? [sql`update portfolio_pages set open_count = open_count + 1, last_opened_at = ${now} where handle = ${handle} and published = 1 and taken_down_at is null`] : [],
   );
@@ -431,6 +451,8 @@ export async function openPublicPortfolio(deps: PortfolioDeps, handle: string, n
     specialty: page.specialty === null ? null : String(page.specialty),
     whatsapp: num(page.whatsapp_on) === 1 && page.whatsapp ? String(page.whatsapp) : null,
     indexable: num(flagRows?.[0]?.indexable) === 1,
+    rating: num(page.rating_on) === 1 ? ratingOf(page.rating_avg10, page.rating_count) : null,
+    testimonials: num(page.rating_on) === 1 ? (noteRows ?? []).map((r): PublicPortfolioTestimonial => ({ id: String(r.id), text: String(r.text), month: String(r.month) })) : [],
     cases: (caseRows ?? []).map((c) => {
       const h = parseHighlights(c.highlights);
       return { id: String(c.id), title: String(c.title), specialty: String(c.specialty), month: String(c.month), plan: h.plan, done: h.done, pictures: pics.get(String(c.id)) ?? [] };
@@ -464,4 +486,49 @@ export async function reportPortfolio(db: Db, handle: string, reason: PortfolioR
     db.all(sql`select 1 as x from portfolio_pages where handle = ${handle} and published = 1`),
   ] as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
   return rowsOfBatchEntry(raw[1]).length > 0;
+}
+
+// ---------------------------------------------------------------- patient feedback on the page (the rating badge and the comments patients allowed)
+
+/**
+ * Switch "Show my patient rating" on or off and store what the dentist's device worked out. ONE guarded batch: the feature is on, the dentist has a page, and the page is published when it is switched on. Off
+ * removes the rating and every comment at once. `rating` is stored in tenths (4.8 -> 48); `testimonials`, when given, is the whole set (comments no longer in it go, new ones come in order). The numbers are the
+ * device's claim (our server cannot read the private ratings); only their shape is checked. Returns the page as it is now.
+ */
+export async function savePortfolioFeedback(deps: PortfolioDeps, userId: string, body: PortfolioFeedbackBody, now: number): Promise<PortfolioPageDto> {
+  const { db } = deps;
+  await optimistic(async () => {
+    const [pageRows, flagRows] = await selectBatch(db, [sql`select user_id, published, taken_down_at from portfolio_pages where user_id = ${userId}`, sql`select (${featureOnSql}) as enabled`]);
+    if (num(flagRows?.[0]?.enabled) !== 1) throw new ApiError(404, PORTFOLIO_ERROR.off, 'Not available.');
+    const existing = pageRows?.[0];
+    if (!existing) throw new ApiError(404, PORTFOLIO_ERROR.noPage, 'Make your portfolio page first.');
+    if (body.on && num(existing.published) !== 1) throw new ApiError(409, 'portfolio_not_published', 'Publish your page first.');
+    const items: BatchItem<'sqlite'>[] = [guard(db, featureOnSql), guardExists(db, sql`select 1 from portfolio_pages where user_id = ${userId}`)];
+    if (!body.on) {
+      items.push(
+        db.run(sql`delete from portfolio_testimonials where user_id = ${userId}`),
+        db.run(sql`update portfolio_pages set rating_on = 0, rating_avg10 = null, rating_count = null, updated_at = ${now} where user_id = ${userId}`),
+      );
+    } else {
+      items.push(guard(db, sql`exists (select 1 from portfolio_pages where user_id = ${userId} and published = 1)`));
+      const avg10 = body.rating ? Math.round(body.rating.average * 10) : null;
+      items.push(
+        db.run(sql`update portfolio_pages set rating_on = 1, rating_avg10 = ${avg10}, rating_count = ${body.rating ? body.rating.count : null}, updated_at = ${now} where user_id = ${userId}`),
+      );
+      if (body.testimonials) {
+        const keep = JSON.stringify(body.testimonials.map((t) => t.sourceId));
+        items.push(db.run(sql`delete from portfolio_testimonials where user_id = ${userId} and source_id not in (select value from json_each(${keep}))`));
+        body.testimonials.forEach((t, i) => {
+          items.push(
+            db.run(sql`insert into portfolio_testimonials (id, user_id, source_id, text, month, position, created_at) values (${crypto.randomUUID()}, ${userId}, ${t.sourceId}, ${t.text}, ${t.month}, ${i}, ${now})
+              on conflict (user_id, source_id) do update set text = excluded.text, month = excluded.month, position = excluded.position`),
+          );
+        });
+      }
+    }
+    return (await runAtomicProbe(db, items, null)).ok ? true : RETRY;
+  });
+  const mine = await getMyPortfolio(deps, userId, now);
+  if (!mine.page) throw new ApiError(404, PORTFOLIO_ERROR.noPage, 'No page.');
+  return mine.page;
 }

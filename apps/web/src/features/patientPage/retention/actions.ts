@@ -57,7 +57,8 @@ export function answerOf(msg: FrameMessage, d: Pick<ActionDeps, 'facts' | 'decis
     case 'note': {
       const r = d.memory().rating;
       const note = msg.note?.trim();
-      return r && note && visitRefOf(d.facts) !== null ? { kind: 'rating', value: String(r.v), ref: visitRefOf(d.facts)!, note, at } : null;
+      // The patient's own tick travels inside the locked answer, with the note and nowhere else.
+      return r && note && visitRefOf(d.facts) !== null ? { kind: 'rating', value: String(r.v), ref: visitRefOf(d.facts)!, note, ...(msg.share === true ? { share: true as const } : {}), at } : null;
     }
     case 'review':
       return { kind: 'review', value: 'sent', ref: msg.card === 'done' ? 'done' : d.facts.lastVisitAt !== null ? String(d.facts.lastVisitAt) : 'done', at };
@@ -118,7 +119,8 @@ export async function handleFrameMessage(msg: FrameMessage, d: ActionDeps): Prom
     if (!answer) return;
     const ok = await d.send(answer, isUrgentAnswer(answer), isLowAnswer(answer));
     if (!ok) {
-      const back = BACK[msg.act];
+      // A note goes back to the pane it was written in: the good one (4 or 5 stars) or the low one.
+      const back = msg.act === 'note' ? ((d.memory().rating?.v ?? 0) >= 4 ? 'good' : 'low') : BACK[msg.act];
       if (back) d.show(msg.card, back);
       d.say(w.offline);
       return;

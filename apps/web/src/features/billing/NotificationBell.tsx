@@ -12,7 +12,7 @@ import { describeNotification, noticeTarget } from './logic';
 import { notificationText } from './notifications';
 import { LeadCard, useLeads } from '@/features/share/LeadsInbox';
 
-const ICON: Record<string, LucideIcon> = { plan_active: CircleCheck, pack_added: Layers, rejected: CircleX, submitted: Receipt, expiring: Clock, level_reached: Trophy, referral_reward: Gift, team_promoted: ShieldCheck, stage_specialist: UserCheck, share_signup: Users, share_ask: MessageCircle, share_updated: BellRing, shared_invited: UserPlus, shared_joined: Users, shared_activity: MessageCircle, shared_removed: UserMinus, shared_turn: Flag, shared_mention: AtSign, shared_suggested: UserPlus, portfolio_taken_down: TriangleAlert, unknown: Bell };
+const ICON: Record<string, LucideIcon> = { plan_active: CircleCheck, pack_added: Layers, rejected: CircleX, submitted: Receipt, expiring: Clock, level_reached: Trophy, referral_reward: Gift, team_promoted: ShieldCheck, stage_specialist: UserCheck, share_signup: Users, share_ask: MessageCircle, patient_low: TriangleAlert, share_updated: BellRing, shared_invited: UserPlus, shared_joined: Users, shared_activity: MessageCircle, shared_removed: UserMinus, shared_turn: Flag, shared_mention: AtSign, shared_suggested: UserPlus, portfolio_taken_down: TriangleAlert, unknown: Bell };
 const TONE: Record<string, string> = {
   plan_active: 'bg-ok-soft text-ok',
   pack_added: 'bg-ok-soft text-ok',
@@ -25,6 +25,7 @@ const TONE: Record<string, string> = {
   stage_specialist: 'bg-accent-soft text-accent-text',
   share_signup: 'bg-reward-soft text-reward-text',
   share_ask: 'bg-ok-soft text-ok',
+  patient_low: 'bg-warn-soft text-warn',
   share_updated: 'bg-accent-soft text-accent-text',
   shared_invited: 'bg-accent-soft text-accent-text',
   shared_joined: 'bg-accent-soft text-accent-text',

@@ -16,6 +16,7 @@ import { clientIp, createRateLimiter, rateLimitMiddleware } from '../lib/rateLim
 import { parseJsonBody } from '../lib/validate.js';
 import { recordPatientBeacon, recordPatientVisit, placeOf } from '../services/patientVisits.js';
 import { forgetPatientPhone, getPageOwnerKey, savePatientPhone, storePatientAnswer } from '../services/patientRetention.js';
+import { emitNudge } from '../services/live.js';
 import { emitProbe } from '../services/pushNotify.js';
 import { ensureVapid, isPushEndpointAllowed } from '../services/webPush.js';
 import { keysUsable, parsePushJson } from './push.js';
@@ -75,6 +76,8 @@ export function createPublicPatientRoutes(deps: AppDeps): Hono {
     if (result.status === 'limit') return sendError(c, 429, 'answers_limit', 'Too many answers today. Please try again tomorrow.');
     // The dentist's phones: `{type, lang}` and nothing about the patient. The rows go to the request's outbox and are sent after the answer.
     emitProbe(result.pushRows);
+    // The bell row of a low answer: the dentist's open apps look at their bell now.
+    if (result.bellFor) emitNudge(result.bellFor, 'bell');
     return c.json({ ok: true as const });
   });
 

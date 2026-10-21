@@ -41,6 +41,11 @@ function doneSteps(view: JourneyView): Array<{ at: number; chip: string; text: s
   return out;
 }
 
+/** The days (`YYYY-MM-DD`, oldest first) a step was ticked on: every one of them was a visit, and the patient is asked about each one. */
+export function visitDaysOf(view: JourneyView): string[] {
+  return [...new Set(doneSteps(view).map((d) => toDateInput(d.at)))].sort();
+}
+
 /** When the last step of a FINISHED plan was ticked (ms), or null when the plan is not finished (or has no step). */
 export function finishedAtOf(view: JourneyView): number | null {
   if (!view.complete || view.stepsTotal <= 0) return null;

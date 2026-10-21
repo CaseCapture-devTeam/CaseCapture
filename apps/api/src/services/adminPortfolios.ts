@@ -41,7 +41,9 @@ export async function takeDownPortfolio(db: Db, ctx: AuditCtx, userId: string): 
   await optimistic(async () => {
     const done = await runAtomic(db, [
       guardExists(db, sql`select 1 from portfolio_pages where user_id = ${userId}`),
-      db.run(sql`update portfolio_pages set published = 0, taken_down_at = ${ctx.now}, updated_at = ${ctx.now} where user_id = ${userId}`),
+      db.run(sql`update portfolio_pages set published = 0, taken_down_at = ${ctx.now}, updated_at = ${ctx.now}, rating_on = 0, rating_avg10 = null, rating_count = null where user_id = ${userId}`),
+      // The patients' comments go with the page.
+      db.run(sql`delete from portfolio_testimonials where user_id = ${userId}`),
       notificationStmt(db, userId, 'portfolio_taken_down', {}, ctx.now),
       auditStmt(db, ctx, 'portfolio.take_down', { type: 'user', id: userId }, { published: true }, { published: false }),
     ]);

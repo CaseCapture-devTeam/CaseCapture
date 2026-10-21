@@ -19,6 +19,7 @@ import { confirmDialog, Dialog, toast } from '@/ui/overlays';
 import { Button, EmptyState, Field, Input, PageHeader, Switch, cx } from '@/ui/primitives';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { formatDoctor } from '@/lib/text';
+import { PortfolioRatingCard } from '@/features/feedback/PortfolioRatingCard';
 import { AddCasesDialog } from './AddCasesDialog';
 import { checkHandle, deletePage, patchCase, refusalOf, removeCase, savePage } from './api';
 import { monthLabel } from './PublicPortfolioView';
@@ -369,6 +370,8 @@ function Manage({ page, offline }: { page: PortfolioPageDto; offline: boolean })
           </p>
         )}
       </section>
+
+      <PortfolioRatingCard page={page} offline={offline} />
 
       <section aria-labelledby="pf-cases">
         <div className="flex flex-wrap items-center justify-between gap-2">
