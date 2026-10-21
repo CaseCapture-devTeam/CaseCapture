@@ -6,7 +6,7 @@ import {
   PATIENT_PAGE_ID_RE,
   PATIENT_PAGE_KEY_BOX_HEADER,
   PATIENT_PAGE_REPLACE_HEADER,
-  type CreatePatientPageResponse, type ListPatientPagesResponse, type PatientNotifyResponse, patientNotifyBodySchema, type UpdatePatientPageResponse,
+  type CreatePatientPageResponse, type ListPatientPagesResponse, type PatientEngineClaimResponse, type PatientNotifyResponse, patientNotifyBodySchema, type UpdatePatientPageResponse,
 } from '@casecapture/shared';
 import type { AppDeps } from '../app.js';
 import { ApiError, sendError } from '../lib/errors.js';
@@ -14,6 +14,7 @@ import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { notifyPatientPage } from '../services/patientRetention.js';
+import { claimEngine, getEngineStatus } from '../services/patientEngine.js';
 import { patientPageInsights, patientReviewSummary } from '../services/patientVisits.js';
 import { createPatientPage, getPatientPageForCase, listPatientPages, stopPatientPage, updatePatientPage } from '../services/patientPages.js';
 
@@ -85,6 +86,17 @@ export function createPatientPageRoutes(deps: AppDeps): Hono {
     const found = await getPatientPageForCase({ db, storage }, getAuth(c).userId, c.req.param('ref'), now());
     if (!found) return sendError(c, 404, 'page_none', 'This case has no patient page.');
     return c.json(found);
+  });
+
+  // The patient engine (reminders, check-ins, phone notifications, review buttons, feedback details, portfolio rating) is free for a few cases and Pro after that: where this dentist stands.
+  app.get('/patient-pages/engine/status', rateLimitMiddleware(insightsLimiter, now, byUser('patient-page-engine')), async (c) => c.json(await getEngineStatus(db, getAuth(c).userId, now())));
+
+  // This page used the engine (idempotent). 402 `patient_engine_locked` when the free cases are used and the dentist is not on Pro; not their page: 404 `page_gone`.
+  app.post('/patient-pages/:id/engine', rateLimitMiddleware(updateLimiter, now, byUser('patient-page-engine-claim')), async (c) => {
+    const id = c.req.param('id');
+    if (!PATIENT_PAGE_ID_RE.test(id)) return sendError(c, 404, 'page_gone', 'This page is no longer available.');
+    const body: PatientEngineClaimResponse = { ok: true, ...(await claimEngine(db, getAuth(c).userId, id, now())) };
+    return c.json(body);
   });
 
   // Review invitations opened across all pages since the start of the month (the app passes it): Pro gets numbers, everyone else `pro: false`.

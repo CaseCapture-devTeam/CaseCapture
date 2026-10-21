@@ -131,7 +131,7 @@ const meta = (photos: readonly PhotoRecord[]) => photos.map((p) => ({ id: p.id, 
  * and what `needsUpdate` compares. `photos` may be the records without their pictures' worth of work, only their ids, categories and order are read.
  */
 export function contentFor(c: CaseRecord, sp: Specialty, wording: PageWording | null, choices: PageChoices, photos: readonly Pick<PhotoRecord, 'id' | 'category' | 'cover' | 'order'>[], brand: PageBrand = pageBrand(), today?: string): BilingualContent {
-  return patientPageContents(c, sp, wording, { ...choices, photos, ...brand, today, specialtyName: nameOfSpecialty, retention: retentionOption() });
+  return patientPageContents(c, sp, wording, { ...choices, photos, ...brand, today, specialtyName: nameOfSpecialty, retention: retentionOption(c) });
 }
 
 /**

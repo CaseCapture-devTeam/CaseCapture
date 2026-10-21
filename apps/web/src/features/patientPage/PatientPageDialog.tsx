@@ -43,6 +43,7 @@ import { photoLinks } from './photoLinks';
 import { PatientLinkCard } from './PatientLinkCard';
 import { PatientPageInsights } from './retention/PatientPageInsights';
 import { PatientToldYou } from './retention/PatientToldYou';
+import { CaseEngineLine } from './retention/engineUi';
 import { isProDentist } from './retention/context';
 import { renderPatientPage } from './template';
 import { PatientPageChargeError, adoptKnownPage, commitPatientPage, createOrUpdate, loadPagePhotos, stop } from './service';
@@ -944,6 +945,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
       {statusBoxes}
       {page && <PatientLinkCard page={page} dto={off ? null : item} specialty={c.specialty} phone={c.patient.phone} caption={{ content: content?.[noteLang] ?? null, fresh: !stale, firstName: page.showName ? firstNameOf(c.patient.name) : null }} />}
 
+      {page && !off && <CaseEngineLine pageId={page.id} />}
       {page && !off && online && <PatientPageInsights pageId={page.id} pro={isProDentist()} refreshKey={item?.openCount ?? 0} />}
       {page && !off && <PatientToldYou pageId={page.id} />}
 

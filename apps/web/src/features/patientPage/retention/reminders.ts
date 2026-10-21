@@ -3,6 +3,7 @@ import { PATIENT_AFTERCARE_PER_WEEK, PATIENT_NOTIFY_INTERVAL_MS, PATIENT_REMINDE
 import type { CaseRecord } from '@/domain/types';
 import { db } from '@/storage/db';
 import { isLive } from '@/features/patientPage/model';
+import { engineNow, usePatientEngine, PatientEngineLockedError } from './engine';
 import { factsOfCase } from './facts';
 import { NotifyTooSoonError, notifyPage } from './api';
 import { readSentMemory, writeSentMemory, type PageSent, type SentMemory } from './sentMemory';
@@ -134,6 +135,10 @@ export interface TickDeps {
   cases: () => Promise<CaseRecord[]>;
   factsOf: (c: CaseRecord, prefs: PatientReminders) => RetentionFacts | null;
   notify: (pageId: string, kind: PatientNotifyKind) => Promise<PatientNotifyResponse>;
+  /** May this page use the patient engine (Pro, a page that already used it, or a free case left)? A page that may not is left alone: nothing is asked of the server and nothing is remembered. */
+  engineAllows: (pageId: string) => boolean;
+  /** The page used the engine (the server sent its news): remember it for the free-cases count. */
+  engineUsed: (pageId: string) => void;
   readMemory: () => SentMemory;
   writeMemory: (m: SentMemory) => void;
 }
@@ -150,6 +155,8 @@ async function realDeps(): Promise<TickDeps> {
     },
     factsOf: (c, prefs) => factsOfCase(c, prefs),
     notify: notifyPage,
+    engineAllows: (pageId) => engineNow().allows(pageId),
+    engineUsed: (pageId) => usePatientEngine.getState().note(pageId),
     readMemory: readSentMemory,
     writeMemory: writeSentMemory,
   };
@@ -178,6 +185,8 @@ export async function remindersTick(override: Partial<TickDeps> = {}): Promise<n
       livePages.add(page.id);
       const entry: PageSent = memory[page.id] ?? { sent: {} };
       if (entry.tried === today) continue;
+      // Reminders are the patient engine: free for a few cases, Pro after that.
+      if (!d.engineAllows(page.id)) continue;
       let due: Due | undefined;
       try {
         due = dueReminders({ facts: d.factsOf(c, prefs), prefs, now, pageId: page.id, memory })[0];
@@ -193,9 +202,12 @@ export async function remindersTick(override: Partial<TickDeps> = {}): Promise<n
         if (res.sent > 0) {
           memory[page.id] = { sent: { ...entry.sent, [due.key]: now }, tried: today };
           told++;
+          d.engineUsed(page.id);
         }
       } catch (e) {
         if (e instanceof NotifyTooSoonError) memory[page.id] = { sent: { ...entry.sent, [due.key]: now }, tried: today };
+        // The server says the free cases are used (another device took the last one): look again, so every screen shows the locked state.
+        if (e instanceof PatientEngineLockedError) void usePatientEngine.getState().load();
       }
     }
     // Pages that are gone (stopped, ended, deleted) leave the memory.

@@ -33,6 +33,7 @@ import { feedbackI18n } from '@/features/feedback/i18n';
 import { caseVideoI18n } from '@/features/caseVideo/i18n';
 import { patientPageI18n } from '@/features/patientPage/i18n';
 import { patientRetentionI18n } from '@/features/patientPage/retention/i18nDentist';
+import { patientEngineI18n } from '@/features/patientPage/retention/engineI18n';
 import { teamI18n } from '@/features/team/i18n';
 import { teamTourI18n } from '@/features/team/tour/i18n';
 import { pushI18n } from '@/features/push/i18n';
@@ -42,7 +43,7 @@ import { sampleI18n } from '@/features/sample/i18n';
 
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
-  nav: { menu: 'القائمة', main: 'التنقل الرئيسي', home: 'الرئيسية', cases: 'الحالات', newCase: 'حالة جديدة', settings: 'الإعدادات', plans: 'الباقات', howItWorks: 'كيف يعمل', portfolio: 'معرض الأعمال العام', myTemplates: 'قوالبي', account: 'الحساب والإعدادات', mode: 'المظهر: {{mode}}', language: 'اللغة: {{lang}}', collapse: 'طي القائمة', expand: 'توسيع القائمة' },
+  nav: { menu: 'القائمة', main: 'التنقل الرئيسي', home: 'الرئيسية', cases: 'الحالات', feedback: 'آراء المرضى', newCase: 'حالة جديدة', settings: 'الإعدادات', plans: 'الباقات', howItWorks: 'كيف يعمل', portfolio: 'معرض الأعمال العام', myTemplates: 'قوالبي', account: 'الحساب والإعدادات', mode: 'المظهر: {{mode}}', language: 'اللغة: {{lang}}', collapse: 'طي القائمة', expand: 'توسيع القائمة' },
   install: {
     title: 'ثبّت التطبيق', hint: 'يفتح أسرع ويعمل بدون إنترنت.', cta: 'تثبيت', done: 'تم تثبيت CaseCapture',
     why: 'أضف CaseCapture إلى هذا الجهاز وافتحه مثل أي تطبيق آخر.',
@@ -653,6 +654,7 @@ const ar = {
   caseVideo: caseVideoI18n.ar,
   patientPage: patientPageI18n.ar,
   patientRetention: patientRetentionI18n.ar,
+  patientEngine: patientEngineI18n.ar,
   team: teamI18n.ar,
   teamTour: teamTourI18n.ar,
   push: pushI18n.ar,

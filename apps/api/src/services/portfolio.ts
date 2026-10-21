@@ -1,4 +1,4 @@
-import { DEFAULT_TIME_ZONE, addCalendarDays } from '@casecapture/shared';
+import { DEFAULT_TIME_ZONE, PATIENT_ENGINE_ERROR, addCalendarDays } from '@casecapture/shared';
 import { sql, type SQL } from 'drizzle-orm';
 import {
   PORTFOLIO_ERROR,
@@ -30,6 +30,8 @@ import {
 import type { Db } from '../db/client.js';
 import { guard, guardExists, optimistic, RETRY, rowsOfBatchEntry, runAtomicProbe, selectBatch, type BatchItem } from '../db/atomic.js';
 import { num } from '../db/sql.js';
+import { engineUsedSql } from './patientEngine.js';
+import { planKindSql } from './shareLimits.js';
 import { ApiError } from '../lib/errors.js';
 import { detectReceiptType, newStorageKey, type FileStorage } from './files.js';
 
@@ -498,11 +500,17 @@ export async function reportPortfolio(db: Db, handle: string, reason: PortfolioR
 export async function savePortfolioFeedback(deps: PortfolioDeps, userId: string, body: PortfolioFeedbackBody, now: number): Promise<PortfolioPageDto> {
   const { db } = deps;
   await optimistic(async () => {
-    const [pageRows, flagRows] = await selectBatch(db, [sql`select user_id, published, taken_down_at from portfolio_pages where user_id = ${userId}`, sql`select (${featureOnSql}) as enabled`]);
+    const [pageRows, flagRows, engineRows] = await selectBatch(db, [sql`select user_id, published, taken_down_at from portfolio_pages where user_id = ${userId}`, sql`select (${featureOnSql}) as enabled`, sql`select ${planKindSql(userId, now)} as kind, ${engineUsedSql(userId)} as used`]);
     if (num(flagRows?.[0]?.enabled) !== 1) throw new ApiError(404, PORTFOLIO_ERROR.off, 'Not available.');
     const existing = pageRows?.[0];
     if (!existing) throw new ApiError(404, PORTFOLIO_ERROR.noPage, 'Make your portfolio page first.');
     if (body.on && num(existing.published) !== 1) throw new ApiError(409, 'portfolio_not_published', 'Publish your page first.');
+    // The rating on the public page is part of the patient engine: Pro, or a dentist whose free engine cases are in use and who claims no more patients than those cases (a patient is a page).
+    if (body.on) {
+      const engine = engineRows?.[0];
+      const used = num(engine?.used);
+      if (engine?.kind !== 'pro' && (used === 0 || (body.rating && body.rating.count > used))) throw new ApiError(402, PATIENT_ENGINE_ERROR.locked, 'The patient rating on your public page needs Pro (or more free cases).');
+    }
     const items: BatchItem<'sqlite'>[] = [guard(db, featureOnSql), guardExists(db, sql`select 1 from portfolio_pages where user_id = ${userId}`)];
     if (!body.on) {
       items.push(

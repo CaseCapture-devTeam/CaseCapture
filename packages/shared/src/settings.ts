@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { isEmail, normalizePhone } from './phone.js';
 import { TEAM_CASE_FREE_DEFAULT, TEAM_CASE_FREE_MAX, TEAM_CASE_FREE_MIN } from './teamCase.js';
 import { CASE_VIDEO_FREE_DEFAULT, CASE_VIDEO_FREE_MAX, CASE_VIDEO_FREE_MIN } from './caseVideo.js';
+import { PATIENT_ENGINE_FREE_DEFAULT, PATIENT_ENGINE_FREE_MAX, PATIENT_ENGINE_FREE_MIN } from './patientRetention.js';
 import { PATIENT_PAGES_MAX_DEFAULT, PATIENT_PAGES_MAX_MAX, PATIENT_PAGES_MAX_MIN, PATIENT_PAGE_FREE_DEFAULT, PATIENT_PAGE_FREE_MAX, PATIENT_PAGE_FREE_MIN } from './patientPage.js';
 import { PULSE_DEFAULT_MS, PULSE_MAX_MS, PULSE_MIN_MS } from './pulse.js';
 import { SHARE_LINKS_DEFAULTS, SHARE_LINKS_MAX, SHARE_LINKS_MIN } from './share.js';
@@ -124,6 +125,12 @@ const rulesShape = {
     .int('patient_page_free_invalid')
     .min(PATIENT_PAGE_FREE_MIN, 'patient_page_free_invalid')
     .max(PATIENT_PAGE_FREE_MAX, 'patient_page_free_invalid'),
+  /** How many cases a dentist WITHOUT Pro may use the patient engine on (reminders, check-ins, phone notifications, review buttons, full feedback details); Pro is unlimited. */
+  patientEngineFree: z
+    .number('patient_engine_free_invalid')
+    .int('patient_engine_free_invalid')
+    .min(PATIENT_ENGINE_FREE_MIN, 'patient_engine_free_invalid')
+    .max(PATIENT_ENGINE_FREE_MAX, 'patient_engine_free_invalid'),
   /** How many team cases (see teamCase.ts) are free for every dentist (their first N); after that a shared case costs one case, once per case. */
   teamCaseFree: z
     .number('team_case_free_invalid')
@@ -154,6 +161,7 @@ export type RulesSettings = z.infer<typeof rulesSettingsSchema>;
 export const DEFAULT_PULSE_EVERY_MS = PULSE_DEFAULT_MS;
 export const DEFAULT_PATIENT_PAGES_MAX = PATIENT_PAGES_MAX_DEFAULT;
 export const DEFAULT_PATIENT_PAGE_FREE = PATIENT_PAGE_FREE_DEFAULT;
+export const DEFAULT_PATIENT_ENGINE_FREE = PATIENT_ENGINE_FREE_DEFAULT;
 export const DEFAULT_TEAM_CASE_FREE = TEAM_CASE_FREE_DEFAULT;
 export const DEFAULT_VIDEO_FREE = CASE_VIDEO_FREE_DEFAULT;
 export const DEFAULT_SHARE_LINKS_TRIAL = SHARE_LINKS_DEFAULTS.trial;
@@ -161,13 +169,14 @@ export const DEFAULT_SHARE_LINKS_WALLET = SHARE_LINKS_DEFAULTS.wallet;
 
 /**
  * The body the console may send for PUT /v1/admin/settings/rules: the same as {@link rulesSettingsSchema}, except that `pulseEveryMs`,
- * `patientPagesMax`, `patientPageFree`, `teamCaseFree`, `videoFree`, `shareLinksTrial` and `shareLinksWallet` may be MISSING (an older console tab does not know them). Missing means "keep what is stored".
+ * `patientPagesMax`, `patientPageFree`, `patientEngineFree`, `teamCaseFree`, `videoFree`, `shareLinksTrial` and `shareLinksWallet` may be MISSING (an older console tab does not know them). Missing means "keep what is stored".
  */
 export const rulesSettingsPutSchema = z.strictObject({
   ...rulesShape,
   pulseEveryMs: rulesShape.pulseEveryMs.optional(),
   patientPagesMax: rulesShape.patientPagesMax.optional(),
   patientPageFree: rulesShape.patientPageFree.optional(),
+  patientEngineFree: rulesShape.patientEngineFree.optional(),
   teamCaseFree: rulesShape.teamCaseFree.optional(),
   videoFree: rulesShape.videoFree.optional(),
   shareLinksTrial: rulesShape.shareLinksTrial.optional(),

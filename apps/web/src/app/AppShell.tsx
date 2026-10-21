@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import * as RDialog from '@radix-ui/react-dialog';
 import { motion } from 'motion/react';
 import { useMotionMode } from '@/features/motion/motion';
-import { CirclePlay, Crown, FolderOpen, Home, Images, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, SunMoon, UserCog, X } from 'lucide-react';
+import { CirclePlay, Crown, FolderOpen, Home, Images, MessageSquareHeart, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, SunMoon, UserCog, X } from 'lucide-react';
 import { PageHeaderSlotProvider, cx } from '@/ui/primitives';
 import { SectionFold } from '@/ui/fold';
 import { Menu } from '@/ui/overlays';
@@ -27,6 +27,7 @@ import { useTheme } from './stores';
 import { useNavMenu } from './navMenu';
 import { PhoneStatus } from './PhoneStatus';
 import { usePortfolioStatus } from '@/features/portfolio/store';
+import { useGlobalFeatures } from '@/features/appconfig/store';
 
 function Logo({ compact }: { compact?: boolean }) {
   return compact ? (
@@ -53,6 +54,9 @@ const NAV = [
   { to: '/subscription', icon: Crown, key: 'nav.plans', end: false },
   { to: '/how-it-works', icon: CirclePlay, key: 'nav.howItWorks', end: false },
 ] as const;
+
+/** The menu line of Patient feedback (what patients said about their visits): right under Cases, while the owner has the patient page on. */
+const FEEDBACK_NAV = { to: '/feedback', icon: MessageSquareHeart, key: 'nav.feedback', end: false } as const;
 
 /** The menu line of the public portfolio: only for a dentist whose portfolio is open (10 finished cases) while the owner has it on. */
 const PORTFOLIO_NAV = { to: '/portfolio', icon: Images, key: 'nav.portfolio', end: false } as const;
@@ -83,7 +87,11 @@ export function AppShell() {
   const showNew = useNewCase((s) => s.show);
   const logout = useLogout();
   const portfolio = usePortfolioStatus().mine;
-  const navItems = useMemo(() => (portfolio?.enabled && portfolio.unlock.open ? [...NAV, PORTFOLIO_NAV] : NAV), [portfolio]);
+  const patientPageOn = useGlobalFeatures().patientPage !== false;
+  const navItems = useMemo(() => {
+    const base = patientPageOn ? [NAV[0], NAV[1], FEEDBACK_NAV, NAV[2], NAV[3]] : [...NAV];
+    return portfolio?.enabled && portfolio.unlock.open ? [...base, PORTFOLIO_NAV] : base;
+  }, [portfolio, patientPageOn]);
   const inEditor = isCaseEditorPath(loc.pathname);
   // What every page header shows at the end of its title row on a phone (nothing inside a case: its top bar has its own sync icon).
   const pageSlot = useMemo(() => (inEditor ? null : <PhoneStatus />), [inEditor]);

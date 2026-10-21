@@ -71,7 +71,7 @@ export async function patientPageInsights(db: Db, userId: string, id: string, no
   const bit = (t: PatientTap) => sql.raw(`coalesce(sum((taps & ${PATIENT_TAP_BITS[t]}) != 0), 0) as tap_${t}`);
   const raw = (await db.batch([
     db.run(sql`delete from patient_page_visits where page_id = ${id} and opened_at < ${now - SHARE_VISIT_RETENTION_DAYS * DAY_MS} and ${mine}`),
-    db.all(sql`select ${planKindSql(userId, now)} as kind, (select open_count from patient_pages where id = ${id} and user_id = ${userId}) as opens,
+    db.all(sql`select ${planKindSql(userId, now)} as kind, (select engine_at from patient_pages where id = ${id} and user_id = ${userId}) as engine_at, (select open_count from patient_pages where id = ${id} and user_id = ${userId}) as opens,
         (select last_opened_at from patient_pages where id = ${id} and user_id = ${userId}) as last_at, ${mine} as there`),
     db.all(sql`select count(*) as people, coalesce(sum(device = 'phone'), 0) as phone, coalesce(sum(device = 'tablet'), 0) as tablet, coalesce(sum(device = 'pc'), 0) as pc,
         coalesce(sum(scroll_pct is not null), 0) as measured, coalesce(sum(scroll_pct >= ${SHARE_READ_TO_END_PCT}), 0) as read_end, ${sql.join(PATIENT_TAPS.map(bit), sql`, `)}
@@ -86,7 +86,8 @@ export async function patientPageInsights(db: Db, userId: string, id: string, no
   const people = num(stats.people);
   const lastAt = head.last_at === null || head.last_at === undefined ? null : num(head.last_at);
   const basics = { opens: Math.max(num(head.opens), people), lastOpenedAt: lastAt, people };
-  if (head.kind !== 'pro') return { ...basics, pro: false, details: null };
+  // The details are Pro, or a page that used the free engine (services/patientEngine.ts).
+  if (head.kind !== 'pro' && (head.engine_at === null || head.engine_at === undefined)) return { ...basics, pro: false, details: null };
   const days = Array.from({ length: SHARE_INSIGHT_DAYS }, () => 0);
   for (const r of rowsOfBatchEntry(raw[4])) {
     const d = num(r.d);
@@ -109,15 +110,15 @@ export async function patientPageInsights(db: Db, userId: string, id: string, no
 
 /**
  * Review invitations opened since `since`, over all of the owner's patient pages: how many browsers tapped the Google and the Facebook button on a visit last seen since then. ONE statement. Everyone may ask; only a
- * Pro dentist gets numbers (the patient page offers the buttons only to Pro, and a Basic dentist's pages hold none).
+ * Pro dentist (or one whose free engine cases are in use) gets numbers: the patient page offers the buttons only to those, so any other dentist's pages hold none.
  */
 export async function patientReviewSummary(db: Db, userId: string, since: number, now: number): Promise<PatientReviewSummaryDto> {
   const rows = await db.all<Record<string, unknown>>(
-    sql`select ${planKindSql(userId, now)} as kind,
+    sql`select ${planKindSql(userId, now)} as kind, exists (select 1 from patient_pages where user_id = ${userId} and engine_at is not null) as used,
       coalesce((select sum((v.taps & ${PATIENT_TAP_BITS.review_google}) != 0) from patient_page_visits v join patient_pages p on p.id = v.page_id where p.user_id = ${userId} and v.last_seen_at >= ${since}), 0) as google,
       coalesce((select sum((v.taps & ${PATIENT_TAP_BITS.review_facebook}) != 0) from patient_page_visits v join patient_pages p on p.id = v.page_id where p.user_id = ${userId} and v.last_seen_at >= ${since}), 0) as facebook`,
   );
   const row = rows[0] ?? {};
-  if (row.kind !== 'pro') return { pro: false, google: 0, facebook: 0 };
+  if (row.kind !== 'pro' && num(row.used) !== 1) return { pro: false, google: 0, facebook: 0 };
   return { pro: true, google: num(row.google), facebook: num(row.facebook) };
 }

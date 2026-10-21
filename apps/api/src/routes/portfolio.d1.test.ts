@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { subscribeTo } from '../test/sharePlanHelpers.js';
 import type { D1Meter } from '../db/d1.js';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, type TestUser } from '../test/adminHelpers.js';
@@ -54,8 +55,9 @@ describe('what the portfolio endpoints cost, in Cloudflare D1 calls', () => {
 
 describe('what the patient-feedback endpoint costs, in Cloudflare D1 calls', () => {
   it('switching it on or off, or sending the numbers again, is 3 calls (read, batch, read back) whatever the number of comments; the public page is still 1', async () => {
-    const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
+    const ctx = await createTestContext({ egyptCatalogue: true, d1Meter: meter });
     const u = await dentistWithExports(ctx, 10);
+    await subscribeTo(ctx, u.id, 'pro');
     await save(ctx, u, 'dr-sara');
     const put = (body: unknown) => api(ctx, u.token, '/v1/portfolio/feedback', { method: 'PUT', body });
     const notes = Array.from({ length: 6 }, (_, i) => ({ sourceId: `00000000-0000-4000-8000-00000000000${i}`, text: `Comment ${i}`, month: '2026-10' }));

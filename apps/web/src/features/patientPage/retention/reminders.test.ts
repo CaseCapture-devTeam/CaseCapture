@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PATIENT_REMINDERS_DEFAULT, type PatientReminders, type PatientRhythmGroup } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
 import { DUE_DAYS, dueReminders, inWindow, localDay, remindersTick, type DueInput } from './reminders';
+import { PatientEngineLockedError } from './engine';
 import { NotifyTooSoonError } from './api';
 import { clearSentMemory, readSentMemory, writeSentMemory, SENT_MEMORY_KEY, type SentMemory } from './sentMemory';
 import type { RetentionFacts } from './types';
@@ -263,6 +264,26 @@ describe('remindersTick', () => {
     await expect(remindersTick(badFacts.deps)).resolves.toBe(0);
     const badCases = harness({ cases: async () => Promise.reject(new Error('db')) });
     await expect(remindersTick(badCases.deps)).resolves.toBe(0);
+  });
+
+  it('the patient engine: pages with a free place are reminded, a page with none is left alone (nothing asked of the server, nothing remembered), and a used page tells the count', async () => {
+    const used: string[] = [];
+    const h = harness({
+      cases: async () => [caseOf('pageAAAAAAAAAAAA'), caseOf('pageBBBBBBBBBBBB')],
+      engineAllows: (id: string) => id === 'pageAAAAAAAAAAAA',
+      engineUsed: (id: string) => void used.push(id),
+    });
+    expect(await remindersTick(h.deps)).toBe(1);
+    expect(h.notify).toHaveBeenCalledTimes(1);
+    expect(h.notify).toHaveBeenCalledWith('pageAAAAAAAAAAAA', 'reminder');
+    expect(h.mem().pageBBBBBBBBBBBB).toBeUndefined();
+    expect(used).toEqual(['pageAAAAAAAAAAAA']);
+  });
+
+  it('a server that says the free cases are used (another device took the last one) changes nothing on this device and is not remembered as sent', async () => {
+    const h = harness({ notify: vi.fn(async () => Promise.reject(new PatientEngineLockedError())) });
+    expect(await remindersTick(h.deps)).toBe(0);
+    expect(h.mem().pageAAAAAAAAAAAA!.sent).toEqual({});
   });
 
   it('forgets pages that are gone and handles several pages', async () => {

@@ -4,6 +4,7 @@ import { useSession } from '@/features/auth/session';
 import { saveFeedback } from '@/features/portfolio/api';
 import { usePortfolio } from '@/features/portfolio/store';
 import { useAnswers, type AnswerView } from '@/features/patientPage/retention/answers';
+import { engineNow } from '@/features/patientPage/retention/engine';
 import { ratingsOf } from '@/features/patientPage/retention/ratings';
 import { overallRating, sameRating } from './stats';
 import { reconcile } from './testimonials';
@@ -13,9 +14,23 @@ import { reconcile } from './testimonials';
  * allowed travel as the plain words the dentist chose. This file keeps what the server holds in step with the answers: it never switches anything on by itself, and it never wipes a rating it could not recompute.
  */
 
+/**
+ * The answers the public rating may be worked out from. The rating on the public page is part of the patient engine: a Pro dentist's counts every patient, any other dentist's only the cases that used the free engine
+ * (the server checks the same: it refuses a rating of more patients than free cases).
+ */
+export function countableRows(rows: readonly AnswerView[]): AnswerView[] {
+  const e = engineNow();
+  return e.pro ? [...rows] : rows.filter((r) => e.enrolled(r.pageId));
+}
+
+/** How many different patients (pages) have rated, among the answers the public rating may use. */
+export function patientsRated(rows: readonly AnswerView[]): number {
+  return new Set(ratingsOf(countableRows(rows)).map((r) => r.pageId)).size;
+}
+
 /** The rating to publish from these answers: null (fewer than 5 patients) is a real answer only when this device opened at least one rating; with none opened it says "unknown" (undefined) so a rating another device sent stays. */
 export function ratingToPublish(rows: readonly AnswerView[]): PortfolioRating | null | undefined {
-  const ratings = ratingsOf(rows);
+  const ratings = ratingsOf(countableRows(rows));
   return ratings.length === 0 ? undefined : overallRating(ratings);
 }
 

@@ -1194,6 +1194,8 @@ export const patientPages = sqliteTable(
     /** The start of the page's current week of aftercare check-ins and how many went out in it (migration 0049): at most 3 a week, on top of the one weekly note. */
     aftercareFrom: tsOptional('aftercare_from'),
     aftercareN: integer('aftercare_n').notNull().default(0),
+    /** When this page first used the patient engine (migration 0055): a page that has it counts toward the dentist's free engine cases for good. Null = never used it. */
+    engineAt: tsOptional('engine_at'),
   },
   (table) => [
     uniqueIndex('patient_pages_storage_key_unique').on(table.storageKey),

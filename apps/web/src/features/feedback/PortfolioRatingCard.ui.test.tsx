@@ -15,11 +15,13 @@ vi.mock('@/features/patientPage/retention/answerBox', () => ({ openAnswer: vi.fn
 
 import { PortfolioRatingCard } from './PortfolioRatingCard';
 import { useAnswers, refreshAnswers } from '@/features/patientPage/retention/answers';
+import { usePatientEngine } from '@/features/patientPage/retention/engine';
 import { usePortfolio } from '@/features/portfolio/store';
 import { db, closeUserDb, openUserDb } from '@/storage/db';
 import { blankCase } from '@/features/cases/repo';
 import { getSpecialty } from '@/app/stores';
 
+const setPlan = (pro: boolean) => useSession.setState({ online: true, user: { id: 'u-card' }, licence: { plan: { id: pro ? 'pro' : 'basic', name: pro ? 'Pro' : 'Basic', billing: 'monthly' } } } as never);
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 const NOW = Date.now();
@@ -65,7 +67,9 @@ const mineOf = (page: PortfolioPageDto): PortfolioMineResponse => ({ enabled: tr
 
 beforeEach(async () => {
   await i18n.changeLanguage('en');
-  useSession.setState({ online: true, user: { id: 'u-card' } } as never);
+  // the rating on the public page is part of the patient engine: Pro counts every patient
+  setPlan(true);
+  usePatientEngine.getState().reset();
   boxes.clear();
   api.fetchAnswers.mockReset();
   api.markAnswersHandled.mockReset();
@@ -168,5 +172,31 @@ describe('"Show my patient rating" on the portfolio screen', () => {
     expect(host!.textContent).toContain('إظهار تقييم مرضاي');
     expect(q('portfolio-rating-line')!.textContent).toBe('4.8★ من 37 مريض');
     await i18n.changeLanguage('en');
+  });
+
+  it('is part of the patient engine: a dentist without Pro whose free cases cover fewer patients than the badge needs sees the lock, a progress line and Upgrade, and cannot switch it on', async () => {
+    setPlan(false);
+    usePatientEngine.setState({ status: 'ready', serverPro: false, free: 3, pageIds: ['page-0', 'page-1'] });
+    await mount(pageDto(), ratings([5, 5, 5, 5, 5, 4]));
+    expect(q('badge-progress')!.getAttribute('data-state')).toBe('locked');
+    expect(q('badge-locked')!.textContent).toContain('Your free cases cover 3 patients and the badge needs 5');
+    expect(q('badge-upgrade')!.getAttribute('href')).toBe('/subscription');
+    expect(sw().disabled).toBe(true);
+    expect(portfolioApi.saveFeedback).not.toHaveBeenCalled();
+  });
+
+  it('counts only the cases that used the free engine when the owner allows 5 or more, and shows "2 of 5" progress', async () => {
+    setPlan(false);
+    usePatientEngine.setState({ status: 'ready', serverPro: false, free: 6, pageIds: ['page-0', 'page-1'] });
+    await mount(pageDto(), ratings([5, 5, 5, 5, 5, 4]));
+    expect(q('badge-progress')!.getAttribute('data-state')).toBe('progress');
+    expect(q('badge-line')!.textContent).toBe('2 of 5 patients have rated you');
+    expect(sw().disabled).toBe(false);
+  });
+
+  it('shows the progress for a Pro dentist from every patient: "5 of 5" is ready', async () => {
+    await mount(pageDto(), ratings([5, 5, 5, 5, 5, 4]));
+    expect(q('badge-progress')!.getAttribute('data-state')).toBe('ready');
+    expect(q('badge-line')!.textContent).toContain('Ready: 6 patients have rated you');
   });
 });

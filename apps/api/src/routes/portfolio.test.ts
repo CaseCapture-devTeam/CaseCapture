@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { PORTFOLIO_MAX_CASES, PORTFOLIO_PICTURE_MAX_BYTES, addCalendarDays } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, makeUser, type TestUser } from '../test/adminHelpers.js';
+import { subscribeTo } from '../test/sharePlanHelpers.js';
 import { PAGE, asUser, caseForm, caseMeta, dentistWithExports, jpeg } from '../test/portfolioHelpers.js';
 
 const DAY = 86_400_000;
@@ -313,18 +314,24 @@ describe('patient feedback on the page (the rating badge and the comments patien
   const SRC1 = '11111111-1111-4111-8111-111111111111';
   const SRC2 = '22222222-2222-4222-8222-222222222222';
   const NOTE1 = { sourceId: SRC1, text: 'Gentle and kind. I was not afraid at all.', month: '2026-10' };
+  /** The rating on the public page is part of the patient engine: Pro (or a few free cases, see patientEngine.test.ts). */
+  const readyPro = async (ctx: TestContext) => {
+    const u = await ready(ctx);
+    await subscribeTo(ctx, u.id, 'pro');
+    return u;
+  };
   const NOTE2 = { sourceId: SRC2, text: 'مرتاحة جدًا مع الدكتورة', month: '2026-09' };
 
   it('is OFF by default: a new page shows no rating and no comment, to anyone', async () => {
-    const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await ready(ctx);
+    const ctx = await createTestContext({ egyptCatalogue: true });
+    const u = await readyPro(ctx);
     expect((await json(await api(ctx, u.token, '/v1/portfolio'))).page).toMatchObject({ ratingOn: false, rating: null, testimonials: [] });
     expect(await json(await publicPage(ctx, 'dr-sara'))).toMatchObject({ rating: null, testimonials: [] });
   });
 
   it('switched on, it shows the overall rating and the chosen comments on the public page: a month only, no id of an answer, no name', async () => {
-    const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await ready(ctx);
+    const ctx = await createTestContext({ egyptCatalogue: true });
+    const u = await readyPro(ctx);
     const res = await feedback(ctx, u, { on: true, rating: { average: 4.76, count: 37 }, testimonials: [NOTE1, NOTE2] });
     expect(res.status).toBe(200);
     const mine = (await json(res)).page;
@@ -345,8 +352,8 @@ describe('patient feedback on the page (the rating badge and the comments patien
   });
 
   it('fewer than 5 patients is refused as a rating (a rating can be left out; comments still show)', async () => {
-    const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await ready(ctx);
+    const ctx = await createTestContext({ egyptCatalogue: true });
+    const u = await readyPro(ctx);
     const few = await feedback(ctx, u, { on: true, rating: { average: 5, count: 4 }, testimonials: [] });
     expect(few.status).toBe(422);
     const ok = await feedback(ctx, u, { on: true, rating: null, testimonials: [NOTE1] });
@@ -355,8 +362,8 @@ describe('patient feedback on the page (the rating badge and the comments patien
   });
 
   it('checks the shape: a comment of 281 characters, seven comments, the same answer twice, a bad month, a bad average, extra fields, no login', async () => {
-    const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await ready(ctx);
+    const ctx = await createTestContext({ egyptCatalogue: true });
+    const u = await readyPro(ctx);
     const many = Array.from({ length: 7 }, (_, i) => ({ sourceId: `00000000-0000-4000-8000-00000000000${i}`, text: 'ok', month: '2026-10' }));
     for (const body of [
       { on: true, testimonials: [{ ...NOTE1, text: 'x'.repeat(281) }] },
@@ -377,19 +384,19 @@ describe('patient feedback on the page (the rating badge and the comments patien
   });
 
   it('needs a page, and a page that is published', async () => {
-    const ctx = await createTestContext({ simpleCatalogue: true });
+    const ctx = await createTestContext({ egyptCatalogue: true });
     const none = await dentistWithExports(ctx, 10);
     const noPage = await feedback(ctx, none, { on: true, rating: null });
     expect(noPage.status).toBe(404);
     expect((await json(noPage)).error.code).toBe('portfolio_no_page');
-    const u = await ready(ctx);
+    const u = await readyPro(ctx);
     expect((await savePage(ctx, u, undefined, { published: false })).status).toBe(200);
     expect((await feedback(ctx, u, { on: true, rating: null })).status).toBe(409);
   });
 
   it('the set is replaced as a whole: a comment left out goes at once, the order follows the list, and leaving the list out keeps them', async () => {
-    const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await ready(ctx);
+    const ctx = await createTestContext({ egyptCatalogue: true });
+    const u = await readyPro(ctx);
     await feedback(ctx, u, { on: true, rating: null, testimonials: [NOTE1, NOTE2] });
     await feedback(ctx, u, { on: true, rating: { average: 4, count: 9 } });
     expect(await rows(ctx, 'portfolio_testimonials')).toHaveLength(2);
@@ -401,8 +408,8 @@ describe('patient feedback on the page (the rating badge and the comments patien
   });
 
   it('switching OFF removes the rating and every comment at once; it is not shown, and the stored rows are gone', async () => {
-    const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await ready(ctx);
+    const ctx = await createTestContext({ egyptCatalogue: true });
+    const u = await readyPro(ctx);
     await feedback(ctx, u, { on: true, rating: { average: 4.8, count: 37 }, testimonials: [NOTE1] });
     const off = await json(await feedback(ctx, u, { on: false }));
     expect(off.page).toMatchObject({ ratingOn: false, rating: null, testimonials: [] });
@@ -413,8 +420,8 @@ describe('patient feedback on the page (the rating badge and the comments patien
   });
 
   it('taking the page down (the dentist unpublishes, or the page is deleted) takes the rating and the comments with it', async () => {
-    const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await ready(ctx);
+    const ctx = await createTestContext({ egyptCatalogue: true });
+    const u = await readyPro(ctx);
     await feedback(ctx, u, { on: true, rating: { average: 4.8, count: 37 }, testimonials: [NOTE1] });
     expect((await savePage(ctx, u, undefined, { published: false })).status).toBe(200);
     expect(await rows(ctx, 'portfolio_testimonials')).toHaveLength(0);
@@ -429,19 +436,32 @@ describe('patient feedback on the page (the rating badge and the comments patien
   });
 
   it('deleting the dentist removes the comments too', async () => {
-    const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await ready(ctx);
+    const ctx = await createTestContext({ egyptCatalogue: true });
+    const u = await readyPro(ctx);
     await feedback(ctx, u, { on: true, rating: null, testimonials: [NOTE1] });
     await ctx.db.run(sql`delete from users where id = ${u.id}`);
     expect(await rows(ctx, 'portfolio_testimonials')).toHaveLength(0);
   });
 
   it('the owner switch turns the rating off for everyone like the rest of the portfolio', async () => {
-    const ctx = await createTestContext({ simpleCatalogue: true });
-    const u = await ready(ctx);
+    const ctx = await createTestContext({ egyptCatalogue: true });
+    const u = await readyPro(ctx);
     await feedback(ctx, u, { on: true, rating: { average: 4.8, count: 37 }, testimonials: [NOTE1] });
     await ctx.db.run(sql`insert or replace into app_settings (key, value, updated_at) values ('global_features', '{"portfolio":false}', 1)`);
     expect((await publicPage(ctx, 'dr-sara', '203.0.113.52')).status).toBe(404);
     expect((await feedback(ctx, u, { on: true, rating: null })).status).toBe(404);
+  });
+  it('is part of the patient engine: a dentist without Pro and without a free engine case is refused with 402, and a free case lets in a rating of no more patients than the cases', async () => {
+    const ctx = await createTestContext({ egyptCatalogue: true });
+    const u = await ready(ctx);
+    const refused = await feedback(ctx, u, { on: true, rating: null });
+    expect(refused.status).toBe(402);
+    expect((await json(refused)).error.code).toBe('patient_engine_locked');
+    // switching OFF is never refused
+    expect((await feedback(ctx, u, { on: false })).status).toBe(200);
+    // one free engine case: the switch may be on, a rating of more patients than free cases is refused (a patient is a page)
+    await ctx.db.run(sql`insert into patient_pages (id, user_id, storage_key, size, created_at, updated_at, engine_at) values ('PAGEIDxxxxxxxxxx', ${u.id}, 'k1', 10, 1, 1, 1)`);
+    expect((await feedback(ctx, u, { on: true, rating: null })).status).toBe(200);
+    expect((await feedback(ctx, u, { on: true, rating: { average: 4.5, count: 5 } })).status).toBe(402);
   });
 });

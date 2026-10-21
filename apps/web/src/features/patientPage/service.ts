@@ -13,6 +13,8 @@ import { PatientPageError, createPatientPage, listPatientPages, pageForCase, sto
 import { buildPatientPage, contentFor, loadPageWording, savedChoices, type PageChoices } from './build';
 import { cleanSay, hashOfContent, withoutRetiredSay, type PageSay } from './content';
 import { isKey, isLive } from './model';
+import { retentionOption } from './retention/context';
+import { engineNow, usePatientEngine } from './retention/engine';
 import { pageBrand } from './settings';
 import { assertAllReadable } from '@/features/photos/health/guard';
 import type { CreditMember } from '@/features/team/credit';
@@ -199,6 +201,9 @@ export async function createOrUpdateUnlocked(c: CaseRecord, opts: CreateOrUpdate
     if (opts.photos) await assertAllReadable(opts.photos);
     const say = cleanSayBoth(opts.say);
     opts.onStep?.('building');
+    // The patient engine is free for a few cases and Pro after that: where the dentist stands is asked first (once, quietly), so the page is built with or without the engine's cards for THIS case.
+    if (usePatientEngine.getState().status !== 'ready') await usePatientEngine.getState().load();
+    const usesEngine = retentionOption(c)?.engine === true && !engineNow().pro;
     // The people of the shared case come from the roster this device keeps (a local read; none = the page simply has no team section).
     const roster = opts.showTeam && opts.roster === undefined ? await loadRoster(c) : opts.roster;
     const built = await buildPatientPage(c, sp, { ...opts, say, roster });
@@ -319,6 +324,8 @@ export async function createOrUpdateUnlocked(c: CaseRecord, opts: CreateOrUpdate
     }
     if (stopId && stopId !== made.id) await stopQuietly({ id: stopId });
 
+    // A page built with the engine's cards on a free case takes its place among the free cases (every device of the account sees it at once); a Pro dentist's page is not marked.
+    if (usesEngine) await usePatientEngine.getState().claim(made.id);
     const now = Date.now();
     const sameLink = !!local && local.id === made.id && !linkChanged;
     // "Keep this page up to date by itself": on unless the dentist (or this page's earlier self) said off.

@@ -1,15 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Minus, Plus, Star } from 'lucide-react';
 import { PATIENT_REMINDER_TIMES, PATIENT_RHYTHM_GROUPS, patientFacebookLinkSchema, patientReviewLinkSchema, type PatientReminders, type PatientRhythmGroup } from '@casecapture/shared';
 import { useSettings } from '@/app/stores';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '@/storage/db';
 import { Card, Field, Input, Segmented, SectionTitle, Switch, cx } from '@/ui/primitives';
-import { UpgradeLink } from '@/features/share/ShareLimitUi';
-import { isProDentist } from './context';
-import { finishedThisMonth } from './finishedCount';
+import { EngineLockCard, EngineMeter, useEngineLoaded } from './engineUi';
 
 /**
  * Settings -> "Patient reminders": the dentist's choices for the patient page that brings patients back. One synced preference (`patientReminders`): the main switch, the rhythm of each
@@ -143,10 +139,20 @@ export function PatientRemindersTab() {
   const prefs = useSettings((s) => s.patientReminders);
   const save = (next: PatientReminders) => useSettings.getState().patch({ patientReminders: next });
   const off = !prefs.on;
-  const pro = isProDentist();
-  // Patients who finished this month and would have been invited to review the clinic with Pro (counted on this device).
-  const cases = useLiveQuery(() => db.cases.filter((c) => !!c.patientPage && !c.deletedAt).toArray(), [], null);
-  const missed = pro || !cases ? 0 : finishedThisMonth(cases);
+  const engine = useEngineLoaded();
+  const pro = engine.pro;
+  // The review boxes are the patient engine: open while there is a free case (or Pro); with no free case at all they are read only and wear the Pro badge.
+  const reviewLocked = !pro && engine.free === 0;
+  // "Review links" on Patient feedback opens this tab at the review boxes.
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash !== '#reminders-review') return;
+    const el = document.getElementById('reminders-review');
+    if (el) {
+      el.scrollIntoView({ block: 'center' });
+      el.focus({ preventScroll: true });
+    }
+  }, [hash]);
   return (
     <div className="flex flex-col gap-5" data-testid="patient-reminders">
       <Card className="p-4 sm:p-5">
@@ -154,6 +160,15 @@ export function PatientRemindersTab() {
         <div className="flex flex-col gap-1.5 border-t border-line pt-4">
           <Switch id="reminders-main" checked={prefs.on} onChange={(v) => save({ ...prefs, on: v })} label={t('patientRetention.settings.mainLabel')} />
           <p className="ms-[52px] text-[12.5px] leading-snug text-ink-3">{t('patientRetention.settings.mainHint')}</p>
+        </div>
+
+        <div className="mt-4 flex min-w-0 flex-col gap-2.5 border-t border-line pt-4" data-testid="reminders-engine">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <p className="m-0 min-w-0 text-[14px] font-bold text-ink">{t('patientEngine.settings.title')}</p>
+            <EngineMeter testId="reminders-meter" />
+          </div>
+          <p className="m-0 text-[12.5px] leading-snug text-ink-3">{pro ? t('patientEngine.settings.pro') : t('patientEngine.settings.free', { free: engine.free })}</p>
+          <EngineLockCard testId="reminders-lock" />
         </div>
 
         <Link to="/feedback" className="mt-3 inline-flex min-h-11 items-center gap-2 text-[13.5px] font-semibold text-accent-text underline-offset-2 hover:underline" data-testid="reminders-feedback-link">
@@ -204,16 +219,8 @@ export function PatientRemindersTab() {
             ))}
           </ul>
           <div className="flex flex-col gap-5 border-t border-line pt-4">
-            <ReviewLink id="reminders-review" kind="google" value={prefs.review} locked={!pro} onSave={(v) => save({ ...prefs, review: v })} />
-            <ReviewLink id="reminders-review-fb" kind="facebook" value={prefs.reviewFb ?? ''} locked={!pro} onSave={(v) => save({ ...prefs, reviewFb: v })} />
-            {!pro && (
-              <div className="-mt-2 rounded-xl bg-surface-2 p-3" data-testid="reminders-review-missed">
-                <p className="text-[13px] leading-snug text-ink-2">{missed > 0 ? t('patientRetention.settings.missed', { count: missed }) : t('patientRetention.settings.missed_zero')}</p>
-                <UpgradeLink className="mt-1 inline-flex min-h-11 items-center text-[13px] font-semibold text-accent-text underline-offset-2 hover:underline" testId="reminders-review-upgrade">
-                  {t('patientRetention.settings.upgrade')}
-                </UpgradeLink>
-              </div>
-            )}
+            <ReviewLink id="reminders-review" kind="google" value={prefs.review} locked={reviewLocked} onSave={(v) => save({ ...prefs, review: v })} />
+            <ReviewLink id="reminders-review-fb" kind="facebook" value={prefs.reviewFb ?? ''} locked={reviewLocked} onSave={(v) => save({ ...prefs, reviewFb: v })} />
             <Field label={t('patientRetention.settings.timeLabel')} hint={t('patientRetention.settings.timeHint')}>
               <Segmented
                 value={prefs.time}
