@@ -1,3 +1,4 @@
+/* global URL, AbortController, setTimeout, clearTimeout, Request, Headers, Response */
 // CHAT LINK PREVIEWS for the Pages front door (CLAUDE.md rule 7, the eighth stated exception; the paragraph for the Privacy page is docs/privacy-chat-preview-paragraph.md).
 //
 // A chat app (WhatsApp, Telegram, iMessage, Facebook, X, LinkedIn, Slack, Discord ...) that is handed a link fetches the address WITHOUT running any script and builds its card from the

@@ -205,7 +205,7 @@ export function drawCard(ctx: Ctx, spec: CardSpec, assets: CardAssets): void {
     ctx.fillText(text, bx + bw / 2, 38 + bh / 2 + 2);
 
     // the mark and the name in a navy pill, bottom-left: at least a quarter of the card's width
-    const lh = 78;
+    const lh = 92;
     const lw = assets.logo ? (lh * sizeOf(assets.logo).w) / sizeOf(assets.logo).h : 330;
     const pw = lw + 70;
     const ph = lh + 44;

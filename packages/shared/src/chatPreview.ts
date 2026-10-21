@@ -39,8 +39,8 @@ export const isChatPreviewCard = (v: unknown): v is ChatPreviewCard => (CHAT_PRE
 export type ChatPreviewKind = 'share' | 'patient';
 
 /** Control characters, bidi overrides and zero-width tricks never belong in a title. */
-// (built from a string so that the invisible characters stay visible in this file)
-const UNWANTED = new RegExp('[\u0000-\u001F\u007F-\u009F\u200B-\u200D\u2028\u2029\u202A-\u202E\u2060\uFEFF]', 'g');
+// (built from numbers, so that no invisible character sits in this file)
+const UNWANTED = new RegExp('[' + [[0, 31], [127, 159], [0x200b, 0x200d], [0x2028, 0x2029], [0x202a, 0x202e], [0x2060, 0x2060], [0xfeff, 0xfeff]].map(([a, b]) => String.fromCharCode(a) + '-' + String.fromCharCode(b)).join('') + ']', 'g');
 
 /** A short readable text as stored: control characters taken out, white space made single, trimmed, cut to `max` characters (not in the middle of a character). */
 export function cleanPreviewText(raw: unknown, max: number): string {

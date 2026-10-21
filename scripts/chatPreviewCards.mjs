@@ -4,7 +4,10 @@
 // It draws with the very drawing code the dentist's device uses (apps/web/src/features/chatPreview/drawCard.ts), in a headless browser, so the ready-made cards and the live ones always look alike.
 // Run it from the repo root after a change to the drawing or the wording:   node scripts/chatPreviewCards.mjs
 // The result is committed (apps/web/public/og/*.jpg): nothing runs at build time.
+/* global document, window, FontFace, Image, console */
+import { Buffer } from 'node:buffer';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import process from 'node:process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';

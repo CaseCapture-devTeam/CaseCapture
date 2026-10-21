@@ -27,7 +27,7 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(async () => true),
   copy: vi.fn(async () => true),
   remember: vi.fn(),
-  sendPreview: vi.fn(async () => 'sent'),
+  sendPreview: vi.fn(async (_o: unknown) => 'sent'),
   commitPreview: vi.fn(async () => undefined),
 }));
 vi.mock('./build', () => ({ buildShareHtml: mocks.build }));

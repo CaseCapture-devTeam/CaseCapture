@@ -404,7 +404,7 @@ describe('POST /v1/patient-pages is tied to the charge', () => {
     // The case reference is the case's anonymous sync id and is the only place it appears.
     expect(Object.entries(stored[0]!).filter(([, v]) => typeof v === 'string' && v.includes(c)).map(([k]) => k)).toEqual(['case_ref']);
     const columns = (await ctx.db.all<{ name: string }>(sql`select name from pragma_table_info('patient_pages')`)).map((x) => x.name);
-    expect(columns).toEqual(['id', 'user_id', 'storage_key', 'size', 'created_at', 'updated_at', 'revoked_at', 'open_count', 'last_opened_at', 'case_ref', 'key_box', 'notified_at', 'aftercare_from', 'aftercare_n', 'engine_at']);
+    expect(columns).toEqual(['id', 'user_id', 'storage_key', 'size', 'created_at', 'updated_at', 'revoked_at', 'open_count', 'last_opened_at', 'case_ref', 'key_box', 'notified_at', 'aftercare_from', 'aftercare_n', 'engine_at', 'preview_title', 'preview_desc', 'preview_ribbon', 'preview_by', 'preview_lang', 'preview_card', 'preview_image_key', 'preview_at']);
     await ctx.close();
   });
 

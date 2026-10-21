@@ -8,7 +8,7 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 
 const mocks = vi.hoisted(() => ({
   putPreview: vi.fn(async () => ({ hasImage: true })),
-  render: vi.fn(async () => ({ blob: new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }), usedPhoto: false })),
+  render: vi.fn(async (_input: unknown) => ({ blob: new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }), usedPhoto: false })),
   ensureFullPhotos: vi.fn(async () => undefined),
 }));
 vi.mock('./api', () => ({ putPreview: mocks.putPreview, deletePreview: vi.fn() }));
