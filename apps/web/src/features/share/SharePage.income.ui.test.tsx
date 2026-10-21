@@ -110,26 +110,67 @@ afterEach(async () => {
 });
 
 describe('a Pro clinic link', () => {
-  it('opens under the clinic bar: its logo and name, "Made with CaseCapture" and "Book at <clinic>" (a WhatsApp chat)', async () => {
+  it('opens under the product bar, with the clinic added to it: logo, name, the doctor and "Book at <clinic>" (a WhatsApp chat)', async () => {
     mocks.decrypt.mockImplementation(async () => CLINIC);
     await render(`/s/${ID}#${KEY}`);
     expect(view()).toBe('ready');
-    const bar = q('[data-share-clinic-bar]')!;
-    expect(bar.querySelector('[data-share-clinic-name]')!.textContent).toBe('Noor Dental');
-    expect((bar.querySelector('[data-share-clinic-logo]') as HTMLImageElement).src).toBe(LOGO);
-    expect(bar.textContent).toContain('Made with CaseCapture');
-    const book = bar.querySelector('[data-share-book]') as HTMLAnchorElement;
-    expect(book.textContent).toBe('Book at Noor Dental');
+    const bar = q('header[data-share-bar]')!;
+    // the sign-up bar of the product is still all there: it is the growth loop and never goes away
+    expect(bar.className).toContain('backdrop-blur');
+    expect(bar.querySelector('a[data-share-cta]')!.getAttribute('href')).toBe(`/register?src=share&sh=${ID}`);
+    expect(bar.querySelector('a[data-share-how]')!.getAttribute('href')).toBe('/how-it-works');
+    expect(bar.querySelector('svg')).not.toBeNull(); // the CaseCapture logo
+    // the clinic sits in the banner's slot of that bar
+    expect(bar.querySelector('[data-share-banner]')).toBeNull();
+    const slot = bar.querySelector('[data-share-clinic-slot]')!;
+    expect(slot.querySelector('[data-share-clinic-name]')!.textContent).toBe('Noor Dental');
+    expect((slot.querySelector('[data-share-clinic-logo]') as HTMLImageElement).src).toBe(LOGO);
+    const book = slot.querySelector('[data-share-book]') as HTMLAnchorElement;
+    expect(book.textContent).toContain('Book at Noor Dental');
+    expect(book.textContent).toContain('Book'); // (the short form shows under 1024 px)
     expect(book.href).toBe('https://wa.me/201012345678');
     expect(book.target).toBe('_blank');
-    expect(bar.style.backgroundColor).not.toBe('');
-    expect(q('a[data-share-cta]')).toBeNull(); // the plain bar's sign-up button is not here: the end card keeps the invitation
+    // no solid clinic-coloured bar any more, and no duplicate "Made with CaseCapture"
+    expect(q('[data-share-clinic-bar]')).toBeNull();
+    expect(q('[data-share-made-with]')).toBeNull();
   });
 
-  it('a page with no clinic tags keeps the plain bar', async () => {
+  it('on a phone the clinic is a slim second row under the bar: same name and Book button, the frame makes room for it, and it steps aside with the bar while a picture is open', async () => {
+    mocks.decrypt.mockImplementation(async () => CLINIC);
     await render(`/s/${ID}#${KEY}`);
-    expect(q('[data-share-clinic-bar]')).toBeNull();
+    const row = q('[data-share-clinic-row]')!;
+    expect(row.className).toContain('md:hidden');
+    expect(row.className).toContain('backdrop-blur');
+    expect(row.querySelector('[data-share-clinic-name]')!.textContent).toBe('Noor Dental');
+    expect((row.querySelector('[data-share-book]') as HTMLAnchorElement).href).toBe('https://wa.me/201012345678');
+    // the case's own top row moves down by the bar and this row (phones only)
+    expect(q('iframe')!.getAttribute('srcdoc')).toContain(`max-width:767px`);
+    expect(q('iframe')!.getAttribute('srcdoc')).toContain(`${56 + 40}px + env(safe-area-inset-top`);
+    const f = q('iframe') as HTMLIFrameElement;
+    const say = (data: unknown) => act(() => void window.dispatchEvent(new MessageEvent('message', { data, source: f.contentWindow as MessageEventSource })));
+    say({ t: 'cc-lb', on: true });
+    expect(row.hasAttribute('data-hidden')).toBe(true);
+    expect(row.className).toContain('pointer-events-none');
+    expect(q('header[data-share-bar]')!.hasAttribute('data-hidden')).toBe(true);
+    say({ t: 'cc-lb', on: false });
+    expect(row.hasAttribute('data-hidden')).toBe(false);
+  });
+
+  it('the taps still count: Create your free account reports "signup" and goes to the sign-up page of this link', async () => {
+    mocks.decrypt.mockImplementation(async () => CLINIC);
+    await render(`/s/${ID}#${KEY}`);
+    const cta = q('a[data-share-cta]') as HTMLAnchorElement;
+    await click(cta);
+    expect(JSON.stringify(mocks.beacon.mock.calls)).toContain('signup');
+  });
+
+  it('a page with no clinic tags keeps the plain bar and no clinic row', async () => {
+    await render(`/s/${ID}#${KEY}`);
+    expect(q('[data-share-clinic-slot]')).toBeNull();
+    expect(q('[data-share-clinic-row]')).toBeNull();
+    expect(q('[data-share-banner]')).not.toBeNull();
     expect(q('a[data-share-cta]')).not.toBeNull();
+    expect(q('iframe')!.getAttribute('srcdoc')).not.toContain('max-width:767px');
   });
 
   it('no WhatsApp number: no Book button; the clinic name is shown in Arabic text too', async () => {
@@ -138,7 +179,7 @@ describe('a Pro clinic link', () => {
     await render(`/s/${ID}#${KEY}`);
     expect(q('[data-share-clinic-name]')!.textContent).toBe('عيادة النور');
     expect(q('[data-share-book]')).toBeNull();
-    expect(text()).toContain('صُنع بواسطة CaseCapture');
+    expect(q('a[data-share-cta]')).not.toBeNull();
   });
 
   it('the clinic bar, the number and the name are in no request: only the id and the usual taps go to the server', async () => {

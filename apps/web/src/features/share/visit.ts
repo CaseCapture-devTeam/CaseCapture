@@ -146,6 +146,9 @@ const SHARE_TOUCH_STYLE = '.js .scroller{touch-action:manipulation}';
  */
 export const SHARE_SECTION_TOP_STYLE = `@media screen{.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${56 + SHARE_BAR_PX}px))!important}}@media screen and (max-width:820px){.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${76 + SHARE_BAR_PX}px))!important}}`;
 export const SHARE_BAR_STYLE = `.topbar{top:calc(${SHARE_BAR_PX}px + env(safe-area-inset-top,0px))!important}` + SHARE_SECTION_TOP_STYLE + SHARE_TOUCH_STYLE + FIT_CSS + WIDE_CSS + SHARE_HIDE_BRAND_CSS;
+/** The slim clinic row of a Pro link on a phone (under the bar, 40 px): the case page's own top row and the room its sections leave move down by it. Phones only (under 768 px, where the clinic is not in the bar itself). */
+export const SHARE_CLINIC_ROW_PX = 40;
+export const SHARE_CLINIC_ROW_STYLE = `@media screen and (max-width:767px){.topbar{top:calc(${SHARE_BAR_PX + SHARE_CLINIC_ROW_PX}px + env(safe-area-inset-top,0px))!important}.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${76 + SHARE_BAR_PX + SHARE_CLINIC_ROW_PX}px))!important}}`;
 export const LIGHTBOX_PROBE = `(function(){try{var lb=document.getElementById('lb');if(!lb||!window.MutationObserver)return;var was=null;function lab(){var t='';try{var l=window.__lbList&&window.__lbList();if(l&&l.at>=0)t=l.labels[l.at]||''}catch(e){}return String(t).replace(/\\s+/g,' ').trim().slice(0,${SHARE_ZOOM_LABEL_MAX})}function say(){var on=lb.classList.contains('on');if(on===was)return;was=on;var m={t:'cc-lb',on:on};if(on){var l=lab();if(l)m.label=l}parent.postMessage(m,'*');}new MutationObserver(say).observe(lb,{attributes:true,attributeFilter:['class']});say();}catch(e){}})();`;
 
 /* ------------------------------ the doctor's name, read only here in the browser ------------------------------ */
@@ -331,9 +334,9 @@ export function endCardHtml(lang: 'en' | 'ar', doctor: string, shareId?: string)
  * page, the closing card. The ONE place where the shared page is changed. A text with no `</body>` (not a page of ours) gets the style and the two probes at its
  * very end and no card.
  */
-export function injectShareFrame(html: string, shareId?: string): string {
+export function injectShareFrame(html: string, shareId?: string, opts?: { clinicRow?: boolean }): string {
   const probed = injectScrollProbe(html);
-  const extra = `<style>${SHARE_BAR_STYLE}</style><script>${LIGHTBOX_PROBE}</script><script>${POSITION_KEEP}</script>`;
+  const extra = `<style>${SHARE_BAR_STYLE}${opts?.clinicRow ? SHARE_CLINIC_ROW_STYLE : ''}</style><script>${LIGHTBOX_PROBE}</script><script>${POSITION_KEEP}</script>`;
   const tailLen = Math.min(probed.length, 6000);
   const at = probed.slice(probed.length - tailLen).toLowerCase().lastIndexOf('</body');
   if (at < 0) return probed + extra;

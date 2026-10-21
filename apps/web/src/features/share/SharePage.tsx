@@ -16,7 +16,7 @@ import { useLivePage } from './liveMeta';
 import { UpdatedNote } from './UpdatedNote';
 import { fetchPublicShare, postShareVisit, sendShareBeacon, type PublicShareInfo, type ShareRef } from './api';
 import { unwrapKeyWithPassword } from './pwLock';
-import { AskDoctor, ClinicBar, DownloadPdf, PasswordForm } from './ViewerParts';
+import { AskDoctor, BookButton, ClinicIdentity, DownloadPdf, PasswordForm } from './ViewerParts';
 import { useNoPageZoom } from './useNoPageZoom';
 import { LOADER_APP_PCT, LOADER_DOWNLOAD_END, LOADER_UNLOCK_END, afterPaint, downloadMeter, loaderDone, loaderFail, loaderSet } from '@/lib/bootLoader';
 import { ForwardSheet } from './ForwardSheet';
@@ -286,7 +286,9 @@ function SharedCasePage() {
   useEffect(() => {
     if (onlyLang) void applyLinkLang(onlyLang);
   }, [onlyLang]);
-  const probed = useMemo(() => (view.kind === 'ready' ? injectShareFrame(pageInLanguage(view.html, lang), view.shareId) : ''), [view, lang]);
+  // The clinic of a Pro link (and its "Ask Dr ..." flag): read from the decrypted page, here in the browser. It is shown INSIDE CaseCapture's own bar, never instead of it.
+  const clinic = useMemo(() => (view.kind === 'ready' ? clinicFromHtml(view.html) : null), [view]);
+  const probed = useMemo(() => (view.kind === 'ready' ? injectShareFrame(pageInLanguage(view.html, lang), view.shareId, { clinicRow: !!clinic }) : ''), [view, lang, clinic]);
   // Forward: the whole link this page was opened with (the key is the address's `#` part, kept in this tab for a view whose address lost it); never sent anywhere by this page itself.
   // A link that asks for a password is forwarded WITHOUT its key: the friend types the password too.
   const pageKey = view.kind === 'ready' ? key || view.pageKey || recallKey(id) : '';
@@ -314,8 +316,6 @@ function SharedCasePage() {
   const nav = useNavigate();
   const [followUi, setFollowUi] = useState<FollowUi>({ kind: 'idle' });
   const caseTitle = useMemo(() => (view.kind === 'ready' ? titleFromHtml(view.html, lang) : ''), [view, lang]);
-  // The clinic's own bar of a Pro link (and its "Ask Dr ..." flag): read from the decrypted page, here in the browser.
-  const clinic = useMemo(() => (view.kind === 'ready' ? clinicFromHtml(view.html) : null), [view]);
   useEffect(() => {
     setFollowUi({ kind: 'idle' });
     if (view.kind !== 'ready' || sessionStatus !== 'signedIn') return;
@@ -538,9 +538,6 @@ function SharedCasePage() {
   return (
     <div ref={root} className="relative flex h-dvh flex-col overflow-x-clip bg-bg" data-share-view={view.kind}>
       {/* A see-through bar that floats over the case: the case fills the whole screen, and the two things a visitor can do next stay in reach. */}
-      {clinic && view.kind === 'ready' ? (
-        <ClinicBar clinic={clinic} shareId={id} hidden={pictureOpen} onMadeWith={() => meter.tapped('signup')} langSwitch={langSwitchEl('bar')} />
-      ) : (
       <header
         data-share-bar
         data-hidden={pictureOpen ? '' : undefined}
@@ -556,9 +553,17 @@ function SharedCasePage() {
           <BrandLogo variant="mark" className="h-8 w-auto shrink-0 sm:hidden max-[379px]:hidden" />
           <BrandLogo variant="full" className="h-7 w-auto shrink-0 max-sm:hidden" />
           {/* On a phone the bar has no room for a line, and one under it would cover the case's own top row: there the doctor's name is on the closing card. */}
-          <p className="min-w-0 flex-1 truncate text-[13px] text-ink-2 max-md:hidden" data-share-banner>
-            {doctor ? t('share.page.bannerDoctor', { doctor }) : t('share.page.banner')}
-          </p>
+          {clinic ? (
+            // A Pro link: the clinic (small logo, name, the doctor) and its Book button take the banner's place, in the same slot.
+            <div className="flex min-w-0 flex-1 items-center gap-3 max-md:hidden" data-share-clinic-slot>
+              <ClinicIdentity clinic={clinic} doctor={doctor} />
+              <BookButton clinic={clinic} short="auto" className="h-11 max-w-[16rem] px-4" />
+            </div>
+          ) : (
+            <p className="min-w-0 flex-1 truncate text-[13px] text-ink-2 max-md:hidden" data-share-banner>
+              {doctor ? t('share.page.bannerDoctor', { doctor }) : t('share.page.banner')}
+            </p>
+          )}
           <div className="ms-auto flex min-w-0 items-center gap-1 sm:gap-1.5">
             {langSwitchEl()}
             <Link to="/login" className={cx(linkBtn('quiet'), 'max-md:hidden')} onClick={() => meter.tapped('login')}>
@@ -593,6 +598,24 @@ function SharedCasePage() {
           </div>
         </div>
       </header>
+      {clinic && (
+        // On a phone the bar has no room for the clinic: it sits in a slim second row under it, the same see-through glass, and steps aside with the bar.
+        <div
+          data-share-clinic-row
+          data-hidden={pictureOpen ? '' : undefined}
+          className={cx(
+            'dark absolute inset-x-0 top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-10 border-b border-white/10 bg-surface/85 supports-[backdrop-filter]:bg-surface/35 supports-[backdrop-filter]:backdrop-blur-md md:hidden',
+            'transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none',
+            pictureOpen && 'pointer-events-none -translate-y-[calc(100%+3.5rem+env(safe-area-inset-top,0px))] opacity-0',
+          )}
+        >
+          <div className="flex h-10 items-center gap-2 px-2.5 sm:px-4">
+            <div className="min-w-0 flex-1">
+              <ClinicIdentity clinic={clinic} />
+            </div>
+            <BookButton clinic={clinic} className="relative h-8 px-3.5 text-[13px] before:absolute before:inset-x-0 before:-inset-y-1 before:content-['']" />
+          </div>
+        </div>
       )}
 
       {view.kind === 'loading' && (
