@@ -140,9 +140,16 @@ describe('a Pro clinic link', () => {
     expect(q('[data-share-made-with]')).toBeNull();
   });
 
-  it('in Arabic the card shows the Arabic specialty and the chip says it in Arabic', async () => {
-    localStorage.setItem('cc.linkLang', 'ar');
+  it('English even when this browser once chose Arabic: the card shows the English specialty and the chip says it in English', async () => {
+    localStorage.setItem('cc.linkLang', 'ar'); // an old saved choice: no longer applies to the shared case
     mocks.decrypt.mockImplementation(async () => CLINIC);
+    await render(`/s/${ID}#${KEY}`);
+    expect(q('[data-share-clinic-sub]')!.textContent).toContain('Orthodontics');
+    expect(q('[data-share-pro]')!.getAttribute('title')).toBe('CaseCapture Pro member');
+  });
+
+  it('an old page built only in Arabic: the card shows the Arabic specialty and the chip says it in Arabic', async () => {
+    mocks.decrypt.mockImplementation(async () => CLINIC.replace('<html', '<html lang="ar" dir="rtl"'));
     await render(`/s/${ID}#${KEY}`);
     expect(q('[data-share-clinic-sub]')!.textContent).toContain('تقويم الأسنان');
     expect(q('[data-share-pro]')!.getAttribute('title')).toBe('عضو CaseCapture Pro');
@@ -289,11 +296,11 @@ describe('a link with a password', () => {
     expect(sent).not.toContain(KEY);
   });
 
-  it('in Arabic the form reads right to left words', async () => {
-    localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
+  it('the form is English even when this browser once chose Arabic', async () => {
+    localStorage.setItem('cc.linkLang', 'ar'); // an old saved choice: no longer applies to the shared case
     await render(`/s/${ID}`);
-    expect(text()).toContain('هذه الحالة محمية');
-    expect(text()).toContain('فتح الحالة');
+    expect(text()).toContain('This case is protected');
+    expect(text()).not.toContain('هذه الحالة محمية');
   });
 
   it('with the key in the address (an old copy) the page opens at once, and Forward gives the address WITHOUT the key', async () => {
@@ -347,8 +354,8 @@ describe('Ask the doctor', () => {
     expect(q('[data-share-ask]')).toBeNull();
   });
 
-  it('a refusal or a network failure is said in plain words, in Arabic too', async () => {
-    localStorage.setItem('cc.linkLang', 'ar'); // the link page opens in the language its visitor chose last time (English unless chosen)
+  it('a refusal or a network failure is said in plain words, in Arabic too (an old page built only in Arabic)', async () => {
+    mocks.decrypt.mockImplementation(async () => CLINIC.replace('<html', '<html lang="ar" dir="rtl"'));
     mocks.ask.mockImplementation(async () => 'failed');
     await render(`/s/${ID}#${KEY}`);
     await click(q('[data-share-ask]'));

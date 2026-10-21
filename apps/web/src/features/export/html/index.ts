@@ -93,7 +93,7 @@ export interface HtmlOptions {
   highlights?: boolean;
   /** The page the "link for another app" shows: the same page with small edit buttons (see editable.ts). Missing = the page every file and share link has, unchanged. */
   editable?: EditableOptions;
-  /** The page is one of the two copies of a page that exists in both languages (see langPair.ts): both are built with the same fonts. */
+  /** The page is a link page (the shared case): its words are English whatever the case's language, but the dentist's own typed words may be Arabic, so an Arabic-capable font stays behind the page's own. (Old shared pages were built twice, once per language: see langPair.ts.) */
   bilingual?: boolean;
 }
 

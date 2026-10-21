@@ -8,7 +8,7 @@ import { buildInteractiveHtml } from '@/features/export/html';
 import { deckLabels } from '@/features/export/labels';
 import { formatAge } from '@/lib/text';
 import { addStepPhoto } from '@/features/cases/journey';
-import { pageInLanguage } from '@/features/export/html/langPair';
+import { packPair, pageLanguages } from '@/features/export/html/langPair';
 import { buildShareHtml, SHARE_PHOTO_MAX, SHARE_PHOTO_QUALITY } from './build';
 import { doctorFromHtml } from './visit';
 
@@ -76,6 +76,41 @@ function caseWith(n: number, lang: 'en' | 'ar' = 'en'): Fixture {
 
 const mb = (n: number) => (n / 1024 / 1024).toFixed(2);
 
+describe('buildShareHtml: the page is English only', () => {
+  it('holds one page in English: no second (Arabic) copy, one <html>, no pairing block, even for a dentist whose app is Arabic', async () => {
+    for (const lang of ['en', 'ar'] as const) {
+      const f = caseWith(3, lang);
+      const { html } = await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: false, scope: 'full', origin: ORIGIN });
+      expect(html.match(/<html/g)).toHaveLength(1);
+      expect(html).toContain('<html lang="en"');
+      expect(html).not.toContain('dir="rtl" class="no-js"');
+      expect(html).not.toContain('x-cc-lang');
+      expect(pageLanguages(html)).toBeNull();
+      expect(new DOMParser().parseFromString(html, 'text/html').title).toBe(`${deckLabels('en').caseLabel} — CaseCapture`);
+    }
+  });
+
+  it('is smaller than the page that held both languages for the same case', async () => {
+    const f = caseWith(4);
+    const english = (await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: false, scope: 'full', origin: ORIGIN })).html;
+    const common = { photoMax: SHARE_PHOTO_MAX, photoQuality: SHARE_PHOTO_QUALITY, watermark: null };
+    const ctxEn = await buildContext({ ...f.c, output: { ...f.c.output, lang: 'en' } }, f.sp, f.photos, common);
+    const ctxAr = await buildContext({ ...f.c, output: { ...f.c.output, lang: 'ar' } }, f.sp, f.photos, { ...common, deckPhotos: ctxEn.photos });
+    const opts = { hidePatient: false, compact: true, highlights: false, bilingual: true };
+    const both = packPair(await buildInteractiveHtml(ctxEn, opts), await buildInteractiveHtml(ctxAr, opts), { primary: 'en', other: 'ar' });
+    expect(pageLanguages(both)).not.toBeNull();
+    expect(english.length).toBeLessThan(both.length);
+  });
+
+  it('keeps the words the dentist typed exactly as typed (Arabic notes in the English page)', async () => {
+    const f = caseWith(3, 'ar');
+    f.c.patient.cc = 'ألم عند المضغ منذ أسبوع';
+    const { html } = await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: false, scope: 'full', origin: ORIGIN });
+    expect(html).toContain('ألم عند المضغ منذ أسبوع');
+    expect(html).toMatch(/dir="auto">&ldquo;ألم عند المضغ منذ أسبوع&rdquo;/);
+  });
+});
+
 describe('buildShareHtml: the page for a link', () => {
   it('makes pictures at most 1024 px and 72 % quality', async () => {
     const f = caseWith(6);
@@ -113,13 +148,13 @@ describe('buildShareHtml: the page for a link', () => {
     const plain = await buildShareHtml(none.c, none.sp, none.photos, { hidePatient: true, scope: 'highlights', origin: ORIGIN });
     expect(plain.html).not.toContain('cc-doctor');
     expect(doctorFromHtml(plain.html)).toBe('');
-    // an Arabic page keeps its own title
+    // a dentist whose app is Arabic and who typed the name in Arabic: the shared page is English, the name stays as typed, and there is no second (Arabic) form of it
     const ar = caseWith(2, 'ar');
     ar.c.doctor = 'سارة حسن';
     const arPage = (await buildShareHtml(ar.c, ar.sp, ar.photos, { hidePatient: true, scope: 'highlights', origin: ORIGIN })).html;
-    expect(doctorFromHtml(arPage, 'ar')).toBe('د. سارة حسن');
-    // (the page opens in English: its English form of the name is the one without a lookup)
     expect(doctorFromHtml(arPage)).toBe('Dr. سارة حسن');
+    expect(arPage).not.toContain('cc-doctor-ar');
+    expect(arPage).not.toContain('cc-title-ar');
   });
 
   it('reports the size of the page in bytes (UTF-8, not characters)', async () => {
@@ -130,11 +165,12 @@ describe('buildShareHtml: the page for a link', () => {
   });
 
   describe('hide patient', () => {
+    // (the page is English whatever the case's language: the case may be an Arabic one, the words of the page are English)
     for (const lang of ['en', 'ar'] as const) {
-      it(`(${lang}) the name, date of birth, age and file number are nowhere in the page, not in the title or a picture's alt text`, async () => {
+      it(`(case in ${lang}) the name, date of birth, age and file number are nowhere in the page, not in the title or a picture's alt text`, async () => {
         const f = caseWith(4, lang);
         const name = f.c.patient.name;
-        const age = formatAge(f.c.patient.age, lang);
+        const age = formatAge(f.c.patient.age, 'en');
         const shown = await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: false, scope: 'full', origin: ORIGIN });
         expect(shown.html).toContain(name);
         expect(shown.html).toContain(DOB);
@@ -145,12 +181,12 @@ describe('buildShareHtml: the page for a link', () => {
           expect(html).not.toContain(DOB);
           expect(html).not.toContain(`<b>${age}</b>`);
           expect(html).not.toContain(FILE_NO);
-          const doc = new DOMParser().parseFromString(pageInLanguage(html, lang), 'text/html');
+          const doc = new DOMParser().parseFromString(html, 'text/html');
           expect(doc.title).not.toContain(name);
-          expect(doc.title).toBe(`${deckLabels(lang).caseLabel} — CaseCapture`);
+          expect(doc.title).toBe(`${deckLabels('en').caseLabel} — CaseCapture`);
           for (const img of doc.querySelectorAll('img')) expect(img.getAttribute('alt') ?? '').not.toContain(name);
           // the heading says the generic word instead of a name
-          expect(doc.querySelector('h1.name')?.textContent).toBe(lang === 'ar' ? 'المريض' : 'Patient');
+          expect(doc.querySelector('h1.name')?.textContent).toBe('Patient');
         }
       });
     }
@@ -288,15 +324,15 @@ describe('buildShareHtml: the page for a link', () => {
     }
 
     for (const lang of ['en', 'ar'] as const) {
-      it(`(${lang}) the highlights show only the before / after pair of a step; the full page shows all three`, async () => {
+      it(`(case in ${lang}) the highlights show only the before / after pair of a step; the full page shows all three`, async () => {
         const f = withStepPhotos(lang);
-        const hi = new DOMParser().parseFromString(pageInLanguage((await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: false, scope: 'highlights', origin: ORIGIN })).html, lang), 'text/html');
+        const hi = new DOMParser().parseFromString((await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: false, scope: 'highlights', origin: ORIGIN })).html, 'text/html');
         expect(hi.querySelectorAll('.jr-pair figure')).toHaveLength(2);
         expect(hi.querySelectorAll('.jr-grid figure')).toHaveLength(0);
-        const full = new DOMParser().parseFromString(pageInLanguage((await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: false, scope: 'full', origin: ORIGIN })).html, lang), 'text/html');
+        const full = new DOMParser().parseFromString((await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: false, scope: 'full', origin: ORIGIN })).html, 'text/html');
         expect(full.querySelectorAll('.jr-pair figure')).toHaveLength(2);
         expect(full.querySelectorAll('.jr-grid figure')).toHaveLength(1);
-        const words = deckLabels(lang);
+        const words = deckLabels('en');
         expect(full.querySelector('.jr-pair figcaption')!.textContent).toContain(words.before);
       });
     }

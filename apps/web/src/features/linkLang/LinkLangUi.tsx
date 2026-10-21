@@ -7,14 +7,17 @@ import { applyLinkLang, langFromSearch, rememberLinkLang, restoreAppLang, wanted
 /**
  * Wraps a link page: before the page draws anything, the app's words and the page's direction are put in the language the link opens in (see linkLang.ts), so nothing flashes in the dentist's
  * own language first; and when the page is left they go back. It draws nothing for the moment that takes.
+ *
+ * `forced`: the page has no language switch and always opens in this language, whatever the address (`?lang=`), this browser's saved choice or the visitor's browser says (the shared case, which is
+ * read by dentists: it is English).
  */
-export function LinkLangGate({ children }: { children: ReactNode }) {
+export function LinkLangGate({ children, forced }: { children: ReactNode; forced?: LinkLang }) {
   const [ready, setReady] = useState(false);
   const { search } = useLocation();
   useLayoutEffect(() => {
     let live = true;
     // (the router's address and the browser's are the same page; asking both only matters where a test or a frame keeps them apart)
-    const want = langFromSearch(search) ?? wantedLinkLang(typeof window === 'undefined' ? '' : window.location.search);
+    const want = forced ?? langFromSearch(search) ?? wantedLinkLang(typeof window === 'undefined' ? '' : window.location.search);
     void applyLinkLang(want).then(() => live && setReady(true));
     return () => {
       live = false;

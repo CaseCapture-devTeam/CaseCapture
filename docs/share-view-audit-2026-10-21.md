@@ -2,6 +2,8 @@
 
 What this is: your phone screenshot of a Pro dentist's shared case (390 px wide, English) looked crowded and annoying. This page says, in plain words, everything that was wrong, why it annoyed the person looking, where it lived in the code, and what was done. It also lists the same kinds of problems on the other pages people open without an account, and what is left to do there.
 
+**Update 2026-10-21:** the owner decided the shared case needs no Arabic version for dentists: the language buttons are removed and the page is English only (see `docs/link-pages-checklist.md`). Pictures named `view-calm-<width>-ar-...` now show an Arabic visitor opening the link of a dentist whose own words are Arabic: the page is English and left to right.
+
 Who looks at this page: a **dentist** (a colleague, a study club, a referral). Never a patient. So the words and the actions are dentist-to-dentist ("Discuss", "Follow", "Save PDF"), never "book an appointment".
 
 Pictures of every size, language, light/dark and plan are in `docs/round-39-preview/` (names `view-calm-<width>-<language>-<basic|pro>.png`; the `-end` ones are the last screen with the bottom bar up, `-dock` the bar on its own, `-dark` the dark look).
@@ -16,7 +18,7 @@ Pictures of every size, language, light/dark and plan are in `docs/round-39-prev
 | 4 | The sign-up invitation ("Make a case like this, free") appeared **on top of** the other bottom things and stayed until closed | Two things asking for attention at once; one of them marketing | `SharePage.tsx` | **Fixed.** The invitation takes the bar's place for about 8 seconds (longer while the visitor points at it or has the keyboard on it), then the bar returns. Same buttons, same counting (`signup_nudge`) |
 | 5 | The quiet "Updated just now" note sat in a bottom corner as one more floating thing | One more bottom element | `SharePage.tsx`, `UpdatedNote.tsx` | **Fixed.** It takes the same place for 4 seconds, and the bar steps aside while it shows |
 | 6 | **How it works** looked like an empty dark circle on a phone | The animated picture was 20 px, thin, grey on a dark glass, and between drawings it is blank | `SharePage.tsx` (`linkBtn('glass')`), `HowItWorksGlyph.tsx` | **Fixed.** 24 px picture, white on a stronger glass, white edge; the button has a name for screen readers and a tooltip. The drawing still animates (gentle mode keeps moving, off stops it) |
-| 7 | The **language switch was a big two-part control on a phone** (88 px wide, 44 tall) | It ate the room the name needed | `SharePage.tsx`, `LinkLangUi.tsx` | **Fixed.** Under 768 px: ONE small button that shows the other language ("العربية" / "EN"). From 768 px up the two-part switch is 36 px tall (the tap area stays 44 px) |
+| 7 | (**Superseded 2026-10-21: the shared case has no language switch at all now, it is English only; the freed room goes to the dentist's name.**) The **language switch was a big two-part control on a phone** (88 px wide, 44 tall) | It ate the room the name needed | `SharePage.tsx`, `LinkLangUi.tsx` | **Fixed.** Under 768 px: ONE small button that shows the other language ("العربية" / "EN"). From 768 px up the two-part switch is 36 px tall (the tap area stays 44 px) |
 | 8 | **No Pro chip** on this link | The link was made before the card existed, so the page has no "Pro", specialty or city tags | `share/update.ts`, `store.ts`, `pages/autoUpdate.ts`, `ShareLinkCard.tsx` | **Fixed.** Every link now remembers whether its page carries the card. A Pro dentist whose link lacks it sees a quiet line in the Share dialog ("Update the shared copy to show your Pro identity card") with an Update button, and the automatic update brings it up to date by itself the next time the app runs (once per link) |
 | 9 | The case page's own **"Scroll" cue** at the bottom of the first screen would sit under the new bar | A small overlap | `visit.ts` | **Fixed** (it stands above the bar) |
 | 10 | On a very narrow phone (under 420 px) there is no room for the logo | The name was cut to two letters | `ViewerParts.tsx` | **Fixed.** Under 420 px the logo steps aside, the name keeps the room (the Pro mark stays, small, before it) |
@@ -29,8 +31,8 @@ Pictures of every size, language, light/dark and plan are in `docs/round-39-prev
 3. **Nothing covers the case.** Anything fixed to the screen leaves room for itself in the page, for good (not only while it is visible), and steps away while a picture or a form is open.
 4. **One main action at a time.** The top has one loud thing (Try it free). The bottom bar is quiet glass with the dentist-to-dentist actions; the invitation is the only coloured thing that ever takes it over, and only once per visitor and link.
 5. **One row on top, 56 px.** It never wraps, never overlaps, never scrolls sideways (320 to 1440 px). More detail goes behind a tap.
-6. **Same component everywhere.** One button look for the bar (`dockBtn`), one language switch, one identity card.
-7. English and Arabic (right to left), light and dark, every motion setting (full, gentle, off), 44 px tap areas, phone, tablet and computer.
+6. **Same component everywhere.** One button look for the bar (`dockBtn`), one identity card. (The language switch is no longer on the shared case: it is English only since 2026-10-21.)
+7. English (the shared case is English only since 2026-10-21; Arabic words the dentist typed stay as typed), light and dark, every motion setting (full, gentle, off), 44 px tap areas, phone, tablet and computer.
 
 ## 3. The same kinds of problems on the other pages
 
@@ -54,4 +56,4 @@ Real browser, the shared link opened exactly the way a visitor opens it (the loc
 4. Keep reading for about 20 seconds past half the case: the "Make a case like this, free" invitation takes the bar's place for about 8 seconds, then the bar comes back. Never both.
 5. Tap Discuss: the question form opens and the bar steps away; Send, and the question reaches your bell as before.
 6. Open the Share dialog of this link on your own account: if the Pro chip is missing, it says "Update the shared copy to show your Pro identity card" with an Update button; if the automatic update is on, it also happens by itself the next time the app runs.
-7. Switch to Arabic with the small button (it shows "العربية" and then "EN"); everything turns right to left, including the bar and the dock.
+7. (Changed 2026-10-21) There is **no language button** on the shared case any more: it is always English, even on a phone set to Arabic. The words you typed in Arabic stay Arabic. Open a link you shared long ago in Arabic only: it still shows Arabic, without a button, until you press "Update the shared copy".

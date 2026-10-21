@@ -12,8 +12,10 @@ export type Plan = 'basic' | 'pro' | 'oldpro';
 export interface CalmOpts {
   /** basic: no identity card. pro: the card with the Pro chip, specialty and city. oldpro: a Pro page made before the card feature (clinic name only, no chip / specialty / city). */
   plan: Plan;
-  /** A long Arabic doctor name (and a long English one) instead of the short ones. */
+  /** A long doctor name instead of the short one. */
   longName?: boolean;
+  /** The dentist's app is Arabic: the case, the doctor's name and the notes are TYPED in Arabic (the shared page is still built in English, as the app does). */
+  arabicDentist?: boolean;
   /** The "Discuss this case" flag (a Pro page the account lock can take questions for). */
   ask?: boolean;
   /** The link has a PDF to save. */
@@ -35,21 +37,22 @@ const NAMES = {
   long: { en: 'Dr. Abdelrahman Mohamed Ibrahim El-Shennawy', ar: 'د. عبد الرحمن محمد إبراهيم الشناوي المنصوري', clinicEn: 'Abdelrahman Mohamed Ibrahim El-Shennawy', clinicAr: 'عبد الرحمن محمد إبراهيم الشناوي المنصوري' },
 } as const;
 
-/** Runs in the page: builds the two-language case page, locks it, and answers {b64, keyB64, pdfB64, publicKey}. */
+/** Runs in the page: builds the (English only) case page the way the share dialog does, locks it, and answers {b64, keyB64, pdfB64, publicKey}. */
 const buildCode = (o: CalmOpts) => `(async () => {
   const o = ${JSON.stringify(o)};
   const N = ${JSON.stringify(NAMES)}[o.longName ? 'long' : 'short'];
   const { buildLivePreviewContext } = await import('/src/features/export/context.ts');
   const { fakeThumbs, fixtureCase } = await import('/src/features/export/preview/fixtures.ts');
   const { buildInteractiveHtml } = await import('/src/features/export/html/index.ts');
-  const { packPair } = await import('/src/features/export/html/langPair.ts');
   const { generateKey, encryptHtml, encryptBytes } = await import('/src/features/share/crypto.ts');
   const { doctorMeta, titleMeta, clinicMetas } = await import('/src/features/share/visit.ts');
   const cv = document.createElement('canvas'); cv.width = 96; cv.height = 96;
   const g = cv.getContext('2d'); g.fillStyle = '#0f5c6e'; g.beginPath(); g.arc(48, 48, 48, 0, 7); g.fill(); g.fillStyle = '#f2c14e'; g.font = 'bold 54px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Y', 48, 52);
   const logo = cv.toDataURL('image/png');
   async function one(lang) {
+    // (the case is typed in the dentist's language; the shared page is built in English whatever it is: output.lang = 'en')
     const f = fixtureCase('ortho', { lang });
+    f.c.output = { ...f.c.output, lang: 'en' };
     f.c.doctor = lang === 'ar' ? N.ar : N.en;
     f.c.beforeIds = [f.photos[0].id];
     f.c.afterIds = [f.photos[3].id];
@@ -67,11 +70,10 @@ const buildCode = (o: CalmOpts) => `(async () => {
     });
     return { html, doctor: brand.doctor, spec: f.sp };
   }
-  const en = await one('en');
-  const ar = await one('ar');
-  let html = packPair(en.html, ar.html, { primary: 'en', other: 'ar' });
-  let meta = doctorMeta(en.doctor) + doctorMeta(ar.doctor, 'ar') + titleMeta('Orthodontics · Crowding') + titleMeta('تقويم الأسنان · ازدحام', 'ar');
-  if (o.plan === 'pro') meta += clinicMetas({ name: o.longName ? N.clinicEn : N.clinicEn, logo, primary: '#0f5c6e', accent: '#f2c14e', specialty: 'Orthodontics', specialtyAr: 'تقويم الأسنان', city: 'Cairo', pro: true, ask: !!o.ask });
+  const made = await one(o.arabicDentist ? 'ar' : 'en');
+  let html = made.html;
+  let meta = doctorMeta(made.doctor) + titleMeta('Orthodontics · Crowding');
+  if (o.plan === 'pro') meta += clinicMetas({ name: o.longName ? N.clinicEn : N.clinicEn, logo, primary: '#0f5c6e', accent: '#f2c14e', specialty: 'Orthodontics', city: 'Cairo', pro: true, ask: !!o.ask });
   if (o.plan === 'oldpro') meta += clinicMetas({ name: N.clinicEn, logo, primary: '#0f5c6e', accent: '#f2c14e', ask: !!o.ask });
   html = html.replace('<meta charset="utf-8">', (m) => m + meta);
   const { key, keyB64 } = await generateKey();
@@ -122,7 +124,7 @@ async function route(context: BrowserContext, id: string, made: { b64: string; p
   });
 }
 
-/** Open the shared case in this language and wait until the case is drawn inside its frame. */
+/** Open the shared case and wait until the case is drawn inside its frame. `lang` is the VISITOR's language (their app language and an old saved link-page choice): the shared case ignores it and is English. */
 export async function openCalm(page: Page, o: CalmOpts, lang: 'en' | 'ar', theme: 'light' | 'dark' = 'light', viewport?: { width: number; height: number }): Promise<Opened> {
   if (viewport) await page.setViewportSize(viewport);
   await page.goto('/');
