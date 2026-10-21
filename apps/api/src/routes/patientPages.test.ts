@@ -592,7 +592,7 @@ describe('GET /v1/public/patient-page/:id', () => {
 
 describe('what the server can learn from a patient page', () => {
   const MARKER = 'PATIENT-AHMED-SPECIALTY-ORTHO LANG-AR <html><body>case text</body></html>';
-  const COLUMNS = ['aftercare_from', 'aftercare_n', 'case_ref', 'created_at', 'engine_at', 'id', 'key_box', 'last_opened_at', 'notified_at', 'open_count', 'revoked_at', 'size', 'storage_key', 'updated_at', 'user_id'];
+  const COLUMNS = ['aftercare_from', 'aftercare_n', 'case_ref', 'created_at', 'engine_at', 'id', 'key_box', 'last_opened_at', 'notified_at', 'open_count', 'preview_at', 'preview_by', 'preview_card', 'preview_desc', 'preview_image_key', 'preview_lang', 'preview_ribbon', 'preview_title', 'revoked_at', 'size', 'storage_key', 'updated_at', 'user_id'];
 
   it('keeps nothing about the patient: no answer and no stored row carries text, names, a language or a specialty, and the bytes are stored exactly as sent', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
@@ -622,7 +622,7 @@ describe('what the server can learn from a patient page', () => {
 
     // The route path and the one mandated error code say "patient"; the random page id is not text. Everything else must be free of the words.
     const clean = (text: string) => text.replaceAll(page.id, 'ID').replaceAll('patient_page_limit', 'LIMIT').replaceAll('patient-page', 'ROUTE');
-    const stored = JSON.stringify(await rows(ctx));
+    const stored = JSON.stringify(await rows(ctx)).replace(/"preview_\w+":null,?/g, ''); // (the chat-preview columns are null here: they hold nothing until a device sends a record, see chatPreview.test.ts)
     for (const text of [...texts, stored]) {
       expect(clean(text)).not.toMatch(/patient|specialty|<html|name|ortho|ahmed|lang|case text/i);
     }

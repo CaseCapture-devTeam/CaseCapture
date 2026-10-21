@@ -13,6 +13,7 @@ import { encryptHtml, hasWebCrypto, importKey } from './crypto';
 import { forgetShare, rememberShare, type ShareLocal } from './store';
 import { caseSignature } from './signature';
 import { withPageLock } from '@/features/pages/pageLock';
+import { sendPreview } from '@/features/chatPreview/sync';
 
 /** The encrypted page is this much larger than the page itself: "CCS1" (4) + iv (12) + tag (16). */
 const ENCRYPTION_OVERHEAD = 32;
@@ -81,6 +82,8 @@ export async function updateSharedCopyUnlocked(o: { c: CaseRecord; sp: Specialty
     }
     const next: ShareLocal = { ...local, sharedAt: startedAt, diesAt: dto.diesAt, sharedSig: caseSignature(c, fresh), card: built.card ? true : undefined, ...(built.hasFacePhotos && o.faceOk ? { faceOk: true as const } : {}) };
     await rememberShare(next).catch(() => undefined);
+    // The card a chat app shows for this link follows the case (its words, and the teeth-only photo the dentist picked with the patient's agreement); best effort, tried again at the next update.
+    await sendPreview({ kind: 'share', id: local.shareId, c, sp, showName: !local.hidePatient, photos: fresh });
     // A link that lets viewers download the case keeps its PDF as current as its page (same key, same choices). The page is already updated: a PDF that cannot be made now stays as it was.
     let shown = dto;
     if (dto.download) {

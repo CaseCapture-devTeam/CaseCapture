@@ -1,5 +1,5 @@
 import { dateText } from '@/lib/dates';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Clock, LoaderCircle, ShieldAlert, TriangleAlert } from 'lucide-react';
 import { SHARE_MAX_BYTES, shareSlugFrom, type ShareDto } from '@casecapture/shared';
@@ -9,6 +9,10 @@ import { db } from '@/storage/db';
 import { Button, Switch, cx } from '@/ui/primitives';
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import { useSession } from '@/features/auth/session';
+import { useSettings } from '@/app/stores';
+import { ChatPreviewBlock } from '@/features/chatPreview/ChatPreviewBlock';
+import { previewWords } from '@/features/chatPreview/model';
+import { commitPreviewPhoto, sendPreview } from '@/features/chatPreview/sync';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { listPhotos } from '@/features/cases/repo';
 import { ensureFullPhotos } from '@/features/drive/fullPhotos';
@@ -54,6 +58,9 @@ type LimitRow = LimitRowData;
 
 class Cancelled extends Error {}
 
+/** The saved choice and the one on screen are the same decision (the same photo; the time of the agreement does not matter once it was given). */
+const sameChoice = (a: { id: string } | undefined | null, b: { id: string } | null): boolean => (a?.id ?? null) === (b?.id ?? null);
+
 /** "about 0.6 MB" / "about 80 KB". */
 function sizeOf(bytes: number, t: (k: string, o?: Record<string, unknown>) => string): string {
   return bytes >= 100 * 1024 ? t('share.sizeMb', { n: (bytes / (1024 * 1024)).toFixed(1) }) : t('share.sizeKb', { n: Math.max(1, Math.round(bytes / 1024)) });
@@ -89,6 +96,10 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   const [consent, setConsent] = useState(false);
   const [needConsent, setNeedConsent] = useState(false);
   const [keepOld, setKeepOld] = useState(false);
+  // The chat preview (the card a chat app shows): the teeth-only photo picked for it and the patient's agreement. Starts from what the case remembers.
+  const [previewPick, setPreviewPick] = useState<string | null>(null);
+  const [previewAgreedAt, setPreviewAgreedAt] = useState<number | null>(null);
+  const [previewSaving, setPreviewSaving] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [previews, setPreviews] = useState<Partial<Record<ShareScope, Preview>>>({});
   const [links, setLinks] = useState<CaseLink[]>([]);
@@ -187,6 +198,9 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
     setConsent(false);
     setNeedConsent(false);
     setKeepOld(false);
+    setPreviewPick(c.previewPhoto?.id ?? null);
+    setPreviewAgreedAt(c.previewPhoto?.at ?? null);
+    setPreviewSaving(false);
     setProblem(null);
     setPreviews({});
     setLinks([]);
@@ -203,6 +217,11 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   }, [open, c.id]);
 
   const busy = phase.kind === 'busy';
+  const settingsDoctor = useSettings((s) => s.doctor) ?? '';
+  /** The choice as it will be kept on the case: a photo only with the patient's agreement. */
+  const previewChoice = previewPick && previewAgreedAt ? { id: previewPick, at: previewAgreedAt } : null;
+  /** The line that goes before the link in Copy, WhatsApp and Share (it never names the patient). */
+  const previewMessage = useMemo(() => previewWords(c, sp, { kind: 'share', showName: false, settingsDoctor }).message, [c, sp, settingsDoctor]);
   const selected = previews[scope];
   const facesKnown = selected?.status === 'ready' && selected.hasFacePhotos;
   const showConsent = facesKnown || needConsent;
@@ -339,6 +358,9 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       setPhase({ kind: 'busy', step: 'uploading' });
       const dto = await createShare(bytes, { caseRef, keyBox, scope, hidePatient: !showPatient, replace: !keepOld });
       for (const id of stopped) await forgetShare(c.id, id).catch(() => undefined);
+      // The card a chat app shows for the new link (best effort: the link exists either way, and the card is sent again with every update of the link).
+      if (!sameChoice(c.previewPhoto, previewChoice)) await commitPreviewPhoto(c.id, previewChoice).catch(() => undefined);
+      await sendPreview({ kind: 'share', id: dto.id, c, sp, showName: showPatient, photos: fresh, choice: previewChoice });
       const share: ShareLocal = { shareId: dto.id, caseId: c.id, key: keyB64, hidePatient: !showPatient, scope, createdAt: dto.createdAt, diesAt: dto.diesAt, sharedAt: builtAt, sharedSig: caseSignature(c, fresh), ...(built.card ? { card: true as const } : {}), ...(built.hasFacePhotos ? { faceOk: true as const } : {}) };
       let saved = true;
       try {
@@ -411,6 +433,23 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
     } finally {
       endBusy();
       if (run.current === mine) run.current = null;
+    }
+  };
+
+  /** "Update the preview of my link": keep the pick on the case and send the card again for each live link of this case (each with its own name switch). */
+  const savePreview = async () => {
+    setPreviewSaving(true);
+    try {
+      if (!sameChoice(c.previewPhoto, previewChoice)) await commitPreviewPhoto(c.id, previewChoice);
+      const targets = links.filter((l) => l.dto);
+      if (targets.length === 0) return toast(t('chatPreview.savedNone'));
+      const results = await Promise.all(targets.map((l) => sendPreview({ kind: 'share', id: l.id, c, sp, showName: l.local ? !l.local.hidePatient : false, choice: previewChoice })));
+      if (!alive.current) return;
+      toast(results.every((r) => r === 'sent') ? t('chatPreview.saved') : t('chatPreview.saveFailed'), { tone: results.every((r) => r === 'sent') ? 'ok' : 'error' });
+    } catch {
+      if (alive.current) toast(t('chatPreview.saveFailed'), { tone: 'error' });
+    } finally {
+      if (alive.current) setPreviewSaving(false);
     }
   };
 
@@ -579,7 +618,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
             {t('share.link.notSaved')}
           </p>
         )}
-        <ShareLinkCard share={phase.share} dto={phase.dto} lang={lang} specialty={c.specialty} pro={pro} onDtoChange={(d) => setPhase((p) => (p.kind === 'done' ? { ...p, dto: d } : p))} removing={removing === phase.share.shareId} onRemove={() => void removeOfThisCase({ id: phase.share.shareId, local: phase.share, dto: phase.dto })} />
+        <ShareLinkCard share={phase.share} dto={phase.dto} lang={lang} message={previewMessage} specialty={c.specialty} pro={pro} onDtoChange={(d) => setPhase((p) => (p.kind === 'done' ? { ...p, dto: d } : p))} removing={removing === phase.share.shareId} onRemove={() => void removeOfThisCase({ id: phase.share.shareId, local: phase.share, dto: phase.dto })} />
         <p className="flex items-start gap-2 text-[12.5px] leading-snug text-ink-3">
           <Clock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           {t('share.lifetime')}
@@ -602,7 +641,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
             <section className="flex flex-col gap-2.5" aria-label={t('share.existingTitle')} data-testid="share-existing">
               {links.map((l) =>
                 l.local ? (
-                  <ShareLinkCard key={l.id} share={l.local} dto={l.dto} lang={lang} specialty={c.specialty} title={t('share.existingTitle')} pro={pro} insights onDtoChange={(d) => setLinks((all) => all.map((x) => (x.id === l.id ? { ...x, dto: d } : x)))} onRenewExtra={() => setExtraSheet({ renew: { dto: l.dto!, local: l.local, label: '' } })} renewing={renewing === l.id} removing={removing === l.id} onRemove={() => void removeOfThisCase(l)} update={online ? { stale: shareIsStale(c, l.local), card: pro && shareLacksCard(l.local), busy: updating === l.id, onUpdate: () => void updateCopy(l), auto: { on: c.shareAuto !== false, onChange: (on) => void commitShareAuto(c.id, on) } } : undefined} />
+                  <ShareLinkCard key={l.id} share={l.local} dto={l.dto} lang={lang} message={previewMessage} specialty={c.specialty} title={t('share.existingTitle')} pro={pro} insights onDtoChange={(d) => setLinks((all) => all.map((x) => (x.id === l.id ? { ...x, dto: d } : x)))} onRenewExtra={() => setExtraSheet({ renew: { dto: l.dto!, local: l.local, label: '' } })} renewing={renewing === l.id} removing={removing === l.id} onRemove={() => void removeOfThisCase(l)} update={online ? { stale: shareIsStale(c, l.local), card: pro && shareLacksCard(l.local), busy: updating === l.id, onUpdate: () => void updateCopy(l), auto: { on: c.shareAuto !== false, onChange: (on) => void commitShareAuto(c.id, on) } } : undefined} />
                 ) : l.dto ? (
                   <ShareLockedCard key={l.id} dto={l.dto} removing={removing === l.id} onRemove={() => void removeOfThisCase(l)} onUnlocked={() => void refresh()} />
                 ) : null,
@@ -649,6 +688,26 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
           <Switch checked={showPatient} onChange={setShowPatient} label={t('share.showPatient')} disabled={busy} />
           <p className="ms-[52px] text-[12.5px] leading-snug text-ink-3">{t('share.showPatientHint')}</p>
         </div>
+
+        <ChatPreviewBlock
+          kind="share"
+          c={c}
+          sp={sp}
+          photos={photos}
+          showName={showPatient}
+          pick={previewPick}
+          consent={previewAgreedAt !== null}
+          onPick={(id) => {
+            setPreviewPick(id);
+            // a new photo needs its own agreement
+            if (id !== previewPick) setPreviewAgreedAt(null);
+          }}
+          onConsent={(agreed) => setPreviewAgreedAt(agreed ? Date.now() : null)}
+          disabled={busy}
+          onSave={links.some((l) => l.dto) && online ? () => void savePreview() : undefined}
+          saving={previewSaving}
+          idPrefix="share-chat-preview"
+        />
 
         <ShareOptionsPanel value={options} onChange={setOptions} pro={pro} disabled={busy} hasHandle={ownHandle === undefined ? undefined : ownHandle !== null} onHandle={setOwnHandle} />
 

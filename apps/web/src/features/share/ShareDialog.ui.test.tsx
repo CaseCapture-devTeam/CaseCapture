@@ -9,7 +9,8 @@ import { useSession } from '@/features/auth/session';
 import { makeCase } from '@/features/drive/fakeDrive';
 import { bindHealth } from '@/features/photos/health/signal';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
-import type { CaseRecord } from '@/domain/types';
+import type { CaseRecord, PhotoRecord } from '@/domain/types';
+import { photoCategoriesFor } from '@/features/specialties/catalog';
 
 const mocks = vi.hoisted(() => ({
   build: vi.fn(),
@@ -26,6 +27,8 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(async () => true),
   copy: vi.fn(async () => true),
   remember: vi.fn(),
+  sendPreview: vi.fn(async (_o: unknown) => 'sent'),
+  commitPreview: vi.fn(async () => undefined),
 }));
 vi.mock('./build', () => ({ buildShareHtml: mocks.build }));
 vi.mock('./crypto', () => ({ hasWebCrypto: mocks.hasWebCrypto, generateKey: mocks.generateKey, encryptHtml: mocks.encryptHtml }));
@@ -47,6 +50,7 @@ vi.mock('./store', async (orig) => {
   };
 });
 vi.mock('@/features/drive/fullPhotos', async (orig) => ({ ...(await orig<typeof import('@/features/drive/fullPhotos')>()), ensureFullPhotos: mocks.ensureFullPhotos }));
+vi.mock('@/features/chatPreview/sync', async (orig) => ({ ...(await orig<typeof import('@/features/chatPreview/sync')>()), sendPreview: mocks.sendPreview, commitPreviewPhoto: mocks.commitPreview }));
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: mocks.track }));
 vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast, confirmDialog: mocks.confirm }));
 vi.mock('@/features/export/deliver', async (orig) => ({ ...(await orig<typeof import('@/features/export/deliver')>()), copyText: mocks.copy }));
@@ -72,11 +76,11 @@ let n = 0;
 let c: CaseRecord;
 const onOpenChange = vi.fn();
 
-async function render(open = true) {
+async function render(open = true, photos: PhotoRecord[] = []) {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => root!.render(<ShareDialog open={open} onOpenChange={onOpenChange} c={c} sp={getSpecialty(c.specialty)} photos={[]} />));
+  await act(async () => root!.render(<ShareDialog open={open} onOpenChange={onOpenChange} c={c} sp={getSpecialty(c.specialty)} photos={photos} />));
   await settle();
 }
 const settle = (ms = 30) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
@@ -272,8 +276,61 @@ describe('Share a link: making the link', () => {
     expect(wa.getAttribute('rel')).toContain('noopener');
     expect(wa.href.startsWith('https://wa.me/?text=')).toBe(true);
     const text = decodeURIComponent(wa.href.split('?text=')[1]!);
-    expect(text).toContain('A case shared with you via CaseCapture');
+    // the line that goes before the link is the chat preview's (the dentist's name and the specialty; never the patient's name)
+    expect(text).toMatch(/shared an? .+ case with you:\n/);
     expect(text).toContain(urlValue()!);
+    expect(text).not.toContain('Mona');
+  });
+
+  it('sends the chat preview card of the new link right after it is made: its id, no patient name by default, no photo', async () => {
+    await render();
+    await click(create());
+    await settle();
+    expect(mocks.sendPreview).toHaveBeenCalledTimes(1);
+    expect(mocks.sendPreview).toHaveBeenCalledWith(expect.objectContaining({ kind: 'share', id: NEW_ID, showName: false, choice: null }));
+    // nothing is kept on the case when the dentist picked nothing
+    expect(mocks.commitPreview).not.toHaveBeenCalled();
+  });
+
+  it('the patient\'s first name goes into the card only when the dentist switched the name on', async () => {
+    await render();
+    await click(q('[role="switch"]'));
+    await click(create());
+    await settle();
+    expect(mocks.sendPreview).toHaveBeenCalledWith(expect.objectContaining({ id: NEW_ID, showName: true }));
+  });
+
+  it('a mouth photo is offered (never a face), is used only with the patient\'s tick, and the pick is kept on the case', async () => {
+    const sp = getSpecialty(c.specialty);
+    const cats = photoCategoriesFor(sp);
+    const mouth = cats.find((x) => x.kind === 'intra')!.id;
+    const face = cats.find((x) => x.kind === 'profile')!.id; // the cover / profile group is a face picture too
+    const rec = (id: string, category: string, order: number) => ({ id, caseId: 'case-1', name: id + '.jpg', category, order, cover: false, w: 4, h: 3, blob: new Blob(['x'], { type: 'image/jpeg' }), thumb: new Blob(['y'], { type: 'image/jpeg' }), mime: 'image/jpeg', createdAt: 1 }) as PhotoRecord;
+    const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+    await render(true, [rec('mouth1', mouth, 0), rec('face1', face, 1)]);
+    const offered = all('[data-testid="chat-preview-photo"]').map((e) => e.getAttribute('data-photo-id'));
+    expect(offered).toEqual(['mouth1']);
+    // picked, but without the patient's tick the card has no photo
+    await click(all('[data-testid="chat-preview-photo"]')[0]!);
+    expect(q('[data-testid="chat-preview-consent"]')).not.toBeNull();
+    expect(body()).toContain('The patient agreed to show this photo in the link preview');
+    await click(create());
+    await settle();
+    expect(mocks.sendPreview).toHaveBeenLastCalledWith(expect.objectContaining({ id: NEW_ID, choice: null }));
+    expect(mocks.commitPreview).not.toHaveBeenCalled();
+    // ticked: the choice (the photo and the moment of the agreement) is kept on the case and sent
+    await act(async () => root!.unmount());
+    host!.remove();
+    document.body.innerHTML = '';
+    mocks.sendPreview.mockClear();
+    await render(true, [rec('mouth1', mouth, 0), rec('face1', face, 1)]);
+    await click(all('[data-testid="chat-preview-photo"]')[0]!);
+    await click(q('[data-testid="chat-preview-consent-check"]'));
+    await click(create());
+    await settle();
+    expect(mocks.commitPreview).toHaveBeenCalledWith('case-1', { id: 'mouth1', at: expect.any(Number) });
+    expect(mocks.sendPreview).toHaveBeenLastCalledWith(expect.objectContaining({ id: NEW_ID, choice: { id: 'mouth1', at: expect.any(Number) } }));
+    created.mockRestore();
   });
 
   it('Share only appears where the browser can share', async () => {
@@ -301,7 +358,8 @@ describe('Share a link: making the link', () => {
     await click(create());
     await settle();
     await click(btn('Copy'));
-    expect(mocks.copy).toHaveBeenCalledWith(urlValue());
+    expect(mocks.copy).toHaveBeenCalledWith(expect.stringMatching(/^.+ shared an? .+ case with you:\n/));
+    expect(mocks.copy).toHaveBeenCalledWith(expect.stringContaining(urlValue()!));
     expect(mocks.toast).toHaveBeenCalledWith('Link copied', { tone: 'ok' });
   });
 

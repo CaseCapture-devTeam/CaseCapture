@@ -97,6 +97,7 @@ export function ShareLinkCard({
   onDtoChange,
   onRenewExtra,
   renewing,
+  message,
 }: {
   share: ShareLocal;
   dto: ShareDto | null;
@@ -118,6 +119,8 @@ export function ShareLinkCard({
   /** "Renew" on a link that rides on a paid extra. */
   onRenewExtra?: () => void;
   renewing?: boolean;
+  /** The line that goes before the link in Copy, WhatsApp and Share ("Dr. Yousef shared an Orthodontics case with you:"), built by the chat preview. Left out = the old short text. */
+  message?: string;
 }) {
   const { t, i18n } = useTranslation();
   const url = shareUrlFor(publicOrigin(), share, dto);
@@ -145,12 +148,12 @@ export function ShareLinkCard({
 
   const copy = async () => {
     void trackFeature('share_link_copy', specialty);
-    if (await copyText(url)) toast(t('share.link.copied'), { tone: 'ok' });
+    if (await copyText(message ? `${message}\n${url}` : url)) toast(t('share.link.copied'), { tone: 'ok' });
     else toast(t('share.link.copyFailed'), { tone: 'error' });
   };
   const nativeShare = async () => {
     try {
-      await navigator.share({ url, title: t('share.link.shareTitle') });
+      await navigator.share({ url, title: t('share.link.shareTitle'), ...(message ? { text: message } : {}) });
       void trackFeature('export_share_sheet', specialty);
     } catch {
       /* the dentist closed the share sheet */
@@ -249,7 +252,7 @@ export function ShareLinkCard({
         </Button>
         <a
           className={anchorBtn}
-          href={whatsappShareUrl(t('share.link.whatsappText', { url, lng: lang }))}
+          href={whatsappShareUrl(message ? `${message}\n${url}` : t('share.link.whatsappText', { url, lng: lang }))}
           target="_blank"
           rel="noopener noreferrer"
           data-testid="share-whatsapp"

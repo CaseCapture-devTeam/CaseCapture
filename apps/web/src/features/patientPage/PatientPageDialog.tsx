@@ -27,6 +27,8 @@ import { toothText } from '@/features/specialties/widgets/teeth/numbering';
 import { useQuota } from '@/features/sync/useQuota';
 import { OutOfCasesCard } from '@/features/cases/editor/ExportCharge';
 import { NextVisitFields } from '@/features/cases/editor/NextVisitFields';
+import { ChatPreviewBlock } from '@/features/chatPreview/ChatPreviewBlock';
+import { commitPreviewPhoto } from '@/features/chatPreview/sync';
 import { PatientPageError, listPatientPages } from './api';
 import { useWhileOpen } from '@/lib/useWhileOpen';
 import { planPageCost } from './cost';
@@ -214,6 +216,9 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const [photoIds, setPhotoIds] = useState<string[]>([]);
   const [say, setSay] = useState<PageSay>(NO_SAY);
   const [consent, setConsent] = useState(false);
+  // The chat preview (the card a chat app shows): the teeth-only photo picked for it and the patient's agreement. Starts from what the case remembers; sent with Create / Update.
+  const [previewPick, setPreviewPick] = useState<string | null>(null);
+  const [previewAgreedAt, setPreviewAgreedAt] = useState<number | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [preview, setPreview] = useState<{ status: 'building' } | { status: 'ready'; html: string } | { status: 'error' }>({ status: 'building' });
@@ -270,6 +275,8 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     setPhotoIds(p ? p.photoIds.filter((id) => exist.has(id)) : defaultPhotoIds(c, sp, photos));
     setSay(p ? saysOf(p) : NO_SAY);
     setConsent(false);
+    setPreviewPick(c.previewPhoto?.id ?? null);
+    setPreviewAgreedAt(c.previewPhoto?.at ?? null);
     setEditing(null);
     setPreviewOpen(false);
     setDropped(0);
@@ -457,6 +464,9 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
 
   const go = async (extra: { newLink?: true; adopt?: { id: string; key: string } } = {}) => {
     if (!canRun) return;
+    // The chat preview's pick is kept on the case first, so the card sent with the page uses it (a photo only with the patient's agreement).
+    const choice = previewPick && previewAgreedAt ? { id: previewPick, at: previewAgreedAt } : null;
+    if (((useEditor.getState().c ?? c).previewPhoto?.id ?? null) !== (choice?.id ?? null)) await commitPreviewPhoto(c.id, choice).catch(() => undefined);
     const live = useEditor.getState().c ?? c;
     const hadPage = !!live.patientPage;
     const wasOff = live.patientPage?.stoppedAt !== undefined;
@@ -887,6 +897,25 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
           </CheckRow>
         </div>
       )}
+
+      <ChatPreviewBlock
+        kind="patient"
+        c={c}
+        sp={sp}
+        photos={photos}
+        showName={showName}
+        pick={previewPick}
+        consent={previewAgreedAt !== null}
+        onPick={(id) => {
+          setPreviewPick(id);
+          // a new photo needs its own agreement
+          if (id !== previewPick) setPreviewAgreedAt(null);
+        }}
+        onConsent={(agreed) => setPreviewAgreedAt(agreed ? Date.now() : null)}
+        disabled={busy}
+        hint={t('chatPreview.waits')}
+        idPrefix="pp-chat-preview"
+      />
 
       {readList}
 

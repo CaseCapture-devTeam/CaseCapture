@@ -25,6 +25,7 @@ import {
   type PortfolioPictureDto,
   type PortfolioPictureRole,
   type PortfolioReportReason,
+  type PublicPortfolioPreview,
   type PublicPortfolioResponse,
 } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
@@ -459,6 +460,25 @@ export async function openPublicPortfolio(deps: PortfolioDeps, handle: string, n
       const h = parseHighlights(c.highlights);
       return { id: String(c.id), title: String(c.title), specialty: String(c.specialty), month: String(c.month), plan: h.plan, done: h.done, pictures: pics.get(String(c.id)) ?? [] };
     }),
+  };
+}
+
+/**
+ * What a chat app may show for a public portfolio page (CHAT LINK PREVIEWS): the facts the page itself already shows to anyone (name, clinic, city, specialty, and the patient-rating badge when the dentist switched it on). ONE plain read,
+ * no open counted. Null for an address that is not published, is taken down, or while the owner's portfolio switch is off: the same one answer as the page.
+ */
+export async function getPortfolioPreview(db: Db, handle: string): Promise<PublicPortfolioPreview | null> {
+  const rows = await db.all<Record<string, unknown>>(
+    sql`select p.name, p.clinic, p.city, p.specialty, p.rating_on, p.rating_avg10, p.rating_count from portfolio_pages p where p.handle = ${handle} and p.published = 1 and p.taken_down_at is null and ${featureOnSql}`,
+  );
+  const row = rows[0];
+  if (!row) return null;
+  return {
+    name: String(row.name),
+    clinic: String(row.clinic),
+    city: String(row.city),
+    specialty: row.specialty === null || row.specialty === undefined ? null : String(row.specialty),
+    rating: num(row.rating_on) === 1 ? ratingOf(row.rating_avg10, row.rating_count) : null,
   };
 }
 

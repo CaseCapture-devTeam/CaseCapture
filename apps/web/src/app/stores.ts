@@ -282,6 +282,9 @@ function withCurrentPage(from: CaseRecord | null | undefined, to: CaseRecord): C
   // The "keep it up to date by itself" choice for the shared-case link is the dentist's setting, not an edit: an undo never takes it back.
   if (from?.shareAuto === false) next.shareAuto = false;
   else delete next.shareAuto;
+  // The photo picked for the chat link card (and the patient's agreement to it) is a decision, not an edit: an undo never takes it back or brings an old one back.
+  if (from?.previewPhoto) next.previewPhoto = from.previewPhoto;
+  else delete next.previewPhoto;
   // Likewise the memory that the page was charged: an undo can never make a paid page look unpaid (or the other way round).
   if (from?.patientPageCharge) next.patientPageCharge = from.patientPageCharge;
   else delete next.patientPageCharge;

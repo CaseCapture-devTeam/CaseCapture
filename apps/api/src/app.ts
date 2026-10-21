@@ -3,7 +3,7 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
-import { LIBRARY_MAX_BYTES, PATIENT_PAGE_MAX_BYTES, SHARE_ASK_BOX_MAX, SHARE_MAX_BYTES, SHARE_PDF_MAX_BYTES, TEAM_BLOB_MAX_BYTES, TEAM_BODY_MAX_BYTES } from '@casecapture/shared';
+import { CHAT_PREVIEW_IMAGE_B64_MAX, LIBRARY_MAX_BYTES, PATIENT_PAGE_MAX_BYTES, SHARE_ASK_BOX_MAX, SHARE_MAX_BYTES, SHARE_PDF_MAX_BYTES, TEAM_BLOB_MAX_BYTES, TEAM_BODY_MAX_BYTES } from '@casecapture/shared';
 import type { Config } from './config.js';
 import type { Db } from './db/client.js';
 import type { Mailer } from './services/mailer.js';
@@ -80,6 +80,8 @@ const PATIENT_PAGE_PATH_RE = /^\/v1\/patient-pages\/[^/]+$/;
 /** `PUT /v1/share/<id>`: the dentist's updated copy of the page (as big as a new page); `PUT /v1/share/<id>/pdf`: the viewer's PDF. */
 const SHARE_UPDATE_PATH_RE = /^\/v1\/share\/[^/]+$/;
 const SHARE_PDF_PATH_RE = /^\/v1\/share\/[^/]+\/pdf$/;
+/** `PUT /v1/share/<id>/preview` and `PUT /v1/patient-pages/<id>/preview`: the chat-link-preview record with its card picture (a JPEG of at most 200 KB as base64, plus a little text). */
+const PREVIEW_PATH_RE = /^\/v1\/(?:share|patient-pages)\/[^/]+\/preview$/;
 /** `POST /v1/public/share/<id>/ask`: a viewer's locked question. */
 const SHARE_ASK_PATH_RE = /^\/v1\/public\/share\/[^/]+\/ask$/;
 
@@ -111,7 +113,7 @@ export function createApp(given: AppDeps): Hono {
   // Public images (the payment QR) are shown by the web app from another origin, so they may be embedded cross-origin.
   const secure = secureHeaders();
   const securePublicAsset = secureHeaders({ crossOriginResourcePolicy: 'cross-origin' });
-  app.use('*', (c, next) => (c.req.path.startsWith('/v1/public/files/') || (c.req.path.startsWith('/v1/public/portfolio/') && c.req.path.includes('/pic/')) ? securePublicAsset(c, next) : secure(c, next)));
+  app.use('*', (c, next) => (c.req.path.startsWith('/v1/public/files/') || (c.req.path.startsWith('/v1/public/portfolio/') && c.req.path.includes('/pic/')) || (c.req.path.startsWith('/v1/public/') && c.req.path.endsWith('/preview.jpg')) ? securePublicAsset(c, next) : secure(c, next)));
   app.use(
     '*',
     cors({
@@ -154,6 +156,7 @@ export function createApp(given: AppDeps): Hono {
   // A share link's PDF is one encrypted file of at most 15 MB (a little slack for the encryption wrapper); a viewer's question is a locked text of a few KB.
   const sharePdfBodyLimit = bodyLimit({ maxSize: SHARE_PDF_MAX_BYTES + 1024 });
   const shareAskBodyLimit = bodyLimit({ maxSize: SHARE_ASK_BOX_MAX + 512 });
+  const previewBodyLimit = bodyLimit({ maxSize: CHAT_PREVIEW_IMAGE_B64_MAX + 4 * 1024 });
   // The visit and beacon of a shared page are a few bytes of JSON.
   const shareVisitBodyLimit = bodyLimit({ maxSize: 1024 });
   // A portfolio case is its JSON plus up to 4 pictures of at most 350 KB (a little slack for the form).
@@ -172,6 +175,7 @@ export function createApp(given: AppDeps): Hono {
     if (c.req.path === '/v1/share' && c.req.method === 'POST') return shareBodyLimit(c, next);
     if (c.req.method === 'PUT' && SHARE_UPDATE_PATH_RE.test(c.req.path)) return shareBodyLimit(c, next);
     if (c.req.method === 'PUT' && SHARE_PDF_PATH_RE.test(c.req.path)) return sharePdfBodyLimit(c, next);
+    if (c.req.method === 'PUT' && PREVIEW_PATH_RE.test(c.req.path)) return previewBodyLimit(c, next);
     if (c.req.method === 'POST' && SHARE_ASK_PATH_RE.test(c.req.path)) return shareAskBodyLimit(c, next);
     if ((c.req.path === '/v1/patient-pages' && c.req.method === 'POST') || (c.req.method === 'PUT' && PATIENT_PAGE_PATH_RE.test(c.req.path))) return patientPageBodyLimit(c, next);
     if (c.req.method === 'PUT' && TEAM_BODY_PATH_RE.test(c.req.path)) return teamBodyBodyLimit(c, next);

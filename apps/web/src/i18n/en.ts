@@ -26,6 +26,7 @@ import { guideI18n } from '@/features/guide/i18n';
 import { casesTabsI18n } from '@/features/cases/tabs.i18n';
 import { rewardsI18n } from '@/features/hero/i18n';
 import { shareI18n } from '@/features/share/i18n';
+import { chatPreviewI18n } from '@/features/chatPreview/i18n';
 import { portfolioI18n } from '@/features/portfolio/i18n';
 import { feedbackI18n } from '@/features/feedback/i18n';
 import { caseVideoI18n } from '@/features/caseVideo/i18n';
@@ -609,6 +610,7 @@ const en = {
   casesTabs: casesTabsI18n.en,
   rewards: rewardsI18n.en,
   share: shareI18n.en,
+  chatPreview: chatPreviewI18n.en,
   portfolio: portfolioI18n.en,
   feedback: feedbackI18n.en,
   caseVideo: caseVideoI18n.en,

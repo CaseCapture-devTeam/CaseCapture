@@ -28,9 +28,11 @@ const mocks = vi.hoisted(() => ({
   confirm: vi.fn(async () => true),
   copy: vi.fn(async () => true),
   track: vi.fn(async () => undefined),
+  sendPreview: vi.fn(async (_o: unknown) => 'sent'),
 }));
 vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), createPatientPage: mocks.create, updatePatientPage: mocks.update, listPatientPages: mocks.list, stopPatientPage: mocks.stop, pageForCase: mocks.known }));
 vi.mock('@/features/drive/fullPhotos', async (orig) => ({ ...(await orig<typeof import('@/features/drive/fullPhotos')>()), ensureFullPhotos: async () => undefined }));
+vi.mock('@/features/chatPreview/sync', async (orig) => ({ ...(await orig<typeof import('@/features/chatPreview/sync')>()), sendPreview: mocks.sendPreview }));
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: mocks.track }));
 vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast, confirmDialog: mocks.confirm }));
 // Pictures read back from the test database are not the page's own Blob class, so the one place that turns a picture into text is replaced.
@@ -380,6 +382,62 @@ describe('Patient page: the choices for a new page', () => {
     await type(q('#pp-whatsapp') as HTMLInputElement, '0100 123 4567');
     await click(btn('Save number'));
     expect(useSettings.getState().clinicWhatsApp).toBe('+201001234567');
+  });
+});
+
+describe('Patient page: the chat preview (the card a chat app shows)', () => {
+  it('offers the mouth photos only, with "No photo" chosen; a picked photo asks for the patient\'s agreement', async () => {
+    await render();
+    expect(q('[data-testid="chat-preview-block"]')).not.toBeNull();
+    const offered = all('[data-testid="chat-preview-photo"]').map((e) => e.getAttribute('data-photo-id'));
+    // the three intra-oral photos of the case; the final photo and the X-ray are not offered
+    expect(offered).toEqual([photos[0]!.id, photos[1]!.id, photos[3]!.id]);
+    expect(q('[data-testid="chat-preview-none"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(q('[data-testid="chat-preview-consent"]')).toBeNull();
+    await click(q('[data-testid="chat-preview-photo"]'));
+    expect(q('[data-testid="chat-preview-consent"]')).not.toBeNull();
+    expect((q('[data-testid="chat-preview-consent-check"]') as HTMLInputElement).checked).toBe(false);
+    expect(body()).toContain('Your choice is used the next time you create or update the link.');
+  });
+
+  it('Create keeps the pick and the agreement on the case and sends the card with the page; without the tick no photo is kept', async () => {
+    await render();
+    await click(create());
+    await settle(200);
+    expect(mocks.sendPreview).toHaveBeenCalledTimes(1);
+    expect(mocks.sendPreview).toHaveBeenCalledWith(expect.objectContaining({ kind: 'patient', id: ID, showName: false }));
+    expect(useEditor.getState().c!.previewPhoto).toBeUndefined();
+  });
+
+  it('a pick with the tick is kept on the case (the photo and when the patient agreed) before the page is sent', async () => {
+    await render();
+    await click(q('[data-testid="chat-preview-photo"]'));
+    await click(q('[data-testid="chat-preview-consent-check"]'));
+    await click(create());
+    await settle(200);
+    const kept = useEditor.getState().c!.previewPhoto;
+    expect(kept).toEqual({ id: photos[0]!.id, at: expect.any(Number) });
+    // the card is sent with the case as it holds the choice by then
+    const sent = mocks.sendPreview.mock.calls[0]![0] as { c: CaseRecord };
+    expect(sent.c.previewPhoto).toEqual(kept);
+  });
+
+  it('a pick without the tick is not kept: the card stays branded', async () => {
+    await render();
+    await click(q('[data-testid="chat-preview-photo"]'));
+    await click(create());
+    await settle(200);
+    expect(useEditor.getState().c!.previewPhoto).toBeUndefined();
+  });
+
+  it('the first name is in the card words only when the page shows the name', async () => {
+    await render();
+    await click(q('#pp-show-name'));
+    // (on a patient page the name is in the ribbon on the picture and in the message that goes with the link)
+    expect(q('[data-testid="chat-preview-message"]')!.textContent).toContain('Hi Mona,');
+    expect(q('[data-testid="chat-preview-block"]')!.textContent).not.toContain('Hassan Ali');
+    await click(q('#pp-show-name'));
+    expect(q('[data-testid="chat-preview-block"]')!.textContent).not.toContain('Mona');
   });
 });
 

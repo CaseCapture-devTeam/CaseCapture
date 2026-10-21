@@ -50,3 +50,7 @@
 # Which build is live (the page asks when it opens and now and then: it must be the truth, never a saved copy).
 /version.json
   Cache-Control: no-store
+
+# The ready-made chat link cards (made by scripts/chatPreviewCards.mjs): a changed card keeps its name, so a copy is kept an hour at most.
+/og/*
+  Cache-Control: public, max-age=3600

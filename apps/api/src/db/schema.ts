@@ -1131,6 +1131,20 @@ export const shareLinks = sqliteTable(
     /** The viewer's PDF: a second encrypted file (same key as the page). Null = no download. */
     pdfKey: text('pdf_key'),
     pdfSize: integer('pdf_size'),
+    /**
+     * CHAT LINK PREVIEW (migration 0056; the eighth stated exception in CLAUDE.md rule 7): what a chat app (WhatsApp, Telegram ...) may show when this shared case link is pasted into a chat. READABLE on purpose: the title
+     * (specialty, case type, the dentist's name), a description, the ribbon text, the dentist's name, the language, the specialty of the ready-made card, and the key of the card picture in the file store (the device drew it:
+     * the dentist's own teeth-only photo, only with the patient's tick, else a branded card with no photo). A patient FIRST name is in these words only when the dentist switched "Show the patient's name" on.
+     * Null = the link has no record (the chat app then gets the generic card). All of it goes with the link, and the picture goes when the dentist unticks the photo.
+     */
+    previewTitle: text('preview_title'),
+    previewDesc: text('preview_desc'),
+    previewRibbon: text('preview_ribbon'),
+    previewBy: text('preview_by'),
+    previewLang: text('preview_lang'),
+    previewCard: text('preview_card'),
+    previewImageKey: text('preview_image_key'),
+    previewAt: tsOptional('preview_at'),
   },
   (table) => [
     uniqueIndex('share_links_user_slug_unique').on(table.userId, table.slug).where(sql`${table.slug} is not null`),
@@ -1196,6 +1210,20 @@ export const patientPages = sqliteTable(
     aftercareN: integer('aftercare_n').notNull().default(0),
     /** When this page first used the patient engine (migration 0055): a page that has it counts toward the dentist's free engine cases for good. Null = never used it. */
     engineAt: tsOptional('engine_at'),
+    /**
+     * CHAT LINK PREVIEW (migration 0056; the eighth stated exception in CLAUDE.md rule 7): what a chat app (WhatsApp, Telegram ...) may show when this patient page is pasted into a chat. READABLE on purpose: the title
+     * (specialty, case type, the dentist's name), a description, the ribbon text, the dentist's name, the language, the specialty of the ready-made card, and the key of the card picture in the file store (the device drew it:
+     * the dentist's own teeth-only photo, only with the patient's tick, else a branded card with no photo). A patient FIRST name is in these words only when the dentist switched "Show the patient's name" on.
+     * Null = the link has no record (the chat app then gets the generic card). All of it goes with the link, and the picture goes when the dentist unticks the photo.
+     */
+    previewTitle: text('preview_title'),
+    previewDesc: text('preview_desc'),
+    previewRibbon: text('preview_ribbon'),
+    previewBy: text('preview_by'),
+    previewLang: text('preview_lang'),
+    previewCard: text('preview_card'),
+    previewImageKey: text('preview_image_key'),
+    previewAt: tsOptional('preview_at'),
   },
   (table) => [
     uniqueIndex('patient_pages_storage_key_unique').on(table.storageKey),

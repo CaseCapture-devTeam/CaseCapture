@@ -28,6 +28,7 @@ export * from './emailTemplate.js';
 export * from './emailCampaigns.js';
 export * from './share.js';
 export * from './shareMedal.js';
+export * from './chatPreview.js';
 export * from './patientPage.js';
 export * from './patientRetention.js';
 export * from './patientInsights.js';
