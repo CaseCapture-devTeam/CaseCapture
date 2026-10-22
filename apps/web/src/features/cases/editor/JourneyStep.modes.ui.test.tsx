@@ -191,9 +191,9 @@ describe('Track: the menu of every step', () => {
     expect(stageEl().querySelector('button[aria-label^="Edit"]')).toBeNull();
   });
 
-  it('lists Edit name, Teeth, Move to stage… and Remove (Remove last, as a danger item); moving inside a stage is by hold-and-drag, so there is no Move up or Move down', async () => {
+  it('lists Edit name, Teeth, Care after this step…, Move to stage… and Remove (Remove last, as a danger item); moving inside a stage is by hold-and-drag, so there is no Move up or Move down', async () => {
     await openRowMenu(0);
-    expect(menuItems().map((i) => i.textContent)).toEqual(['Edit name', 'Teeth', 'Move to stage…', 'Remove']);
+    expect(menuItems().map((i) => i.textContent)).toEqual(['Edit name', 'Teeth', 'Care after this step…', 'Move to stage…', 'Remove']);
     expect(item('Remove')!.className).toContain('text-danger');
   });
 
@@ -266,7 +266,7 @@ describe('Track: the menu of every step', () => {
     await act(async () => btn.focus());
     await key(btn, 'Enter');
     await settle();
-    expect(menuItems().length).toBe(4);
+    expect(menuItems().length).toBe(5);
     await key(document.activeElement ?? document.body, 'ArrowDown');
     await settle();
     expect(menuItems()).toContain(document.activeElement as HTMLElement);
@@ -277,7 +277,7 @@ describe('Track: the menu of every step', () => {
     // Space opens it too
     await key(btn, ' ');
     await settle();
-    expect(menuItems().length).toBe(4);
+    expect(menuItems().length).toBe(5);
   });
 });
 
@@ -442,7 +442,7 @@ describe('in Arabic (right to left)', () => {
     expect(menuButton(0).getAttribute('aria-label')).toBe('المزيد لـ Extractions');
     expect(stageEl().querySelector('[data-specialist-block]')!.textContent).toContain('الأخصائي: أنت');
     await openRowMenu(1);
-    expect(menuItems().map((i) => i.textContent)).toEqual(['تعديل الاسم', 'الأسنان', 'نقل إلى مرحلة…', 'حذف']);
+    expect(menuItems().map((i) => i.textContent)).toEqual(['تعديل الاسم', 'الأسنان', 'العناية بعد هذه الخطوة…', 'نقل إلى مرحلة…', 'حذف']);
     // the "…" is still the last thing in the row (it sits at the left in right-to-left, by logical order)
     const li = rowsOf()[1]!;
     const buttons = [...li.querySelectorAll('button')];
