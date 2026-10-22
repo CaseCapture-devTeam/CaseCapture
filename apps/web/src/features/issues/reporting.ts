@@ -5,8 +5,9 @@ import { useSettings } from '@/app/stores';
 import { ownBuildId } from '@/app/buildId';
 import { getDeviceId } from '@/features/sync/deviceId';
 import type { PassReport } from '@/features/drive/passReport';
-import { appErrorReport, picturesStuckReport, requestsFailingReport, syncReportFor, updateFailedReport, updateRecoveredReport, userReport, videoFailedReport, type DraftReport } from './collect';
+import { appErrorReport, picturesStuckReport, sessionLostReport, requestsFailingReport, syncReportFor, updateFailedReport, updateRecoveredReport, userReport, videoFailedReport, type DraftReport } from './collect';
 import { readIssueDevice } from './device';
+import { startSessionMarker, stopSessionMarker, type LostSession } from './sessionMarker';
 import {
   changedTallies,
   queueAdd,
@@ -175,6 +176,11 @@ export function reportAppError(error: unknown, componentStack?: unknown): void {
   void submitReport(appErrorReport(error, { pathname, componentStack }));
 }
 
+/** The last session of this device did not end normally (see sessionMarker.ts). */
+export function reportLostSession(lost: LostSession): void {
+  void submitReport(sessionLostReport(lost));
+}
+
 /** The silent update of the app could not be switched on (not for "offline": that is the internet). */
 export function reportUpdateFailed(info: { online: boolean; waiting: boolean }): void {
   void submitReport(updateFailedReport({ ...info, swSupported: typeof navigator !== 'undefined' && 'serviceWorker' in navigator }));
@@ -226,6 +232,9 @@ export function startIssueReporting(userId: string): void {
   window.addEventListener('online', onOnline);
   document.addEventListener('visibilitychange', onVisibility);
   const timer = window.setInterval(() => void flushIssues(), TICK_MS);
+  // A page that was killed leaves its note behind: the next start makes one report of it (nothing is written when the switch is off).
+  const { lost } = startSessionMarker(issueReportsEnabled);
+  if (lost) reportLostSession(lost);
   // A report left from the last time is sent a little after the app opens.
   scheduleSend(30_000);
   running = {
@@ -240,6 +249,7 @@ export function startIssueReporting(userId: string): void {
       sendTimer = null;
       void persistTally();
       resetTally();
+      stopSessionMarker();
     },
   };
 }

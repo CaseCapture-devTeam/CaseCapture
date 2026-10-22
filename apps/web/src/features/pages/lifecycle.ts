@@ -18,10 +18,10 @@ export function startPages(): void {
       stopUpdater = m.startAutoUpdate((what) => toast(i18n.t(what === 'patient' ? 'patientPage.autoUpdatedToast' : 'share.update.autoDone'), { tone: 'ok' }));
     })
     .catch((e: unknown) => console.warn('Pages: the updater did not start', e instanceof Error ? e.message : e));
-  // Every link this device holds gets its key locked for the account once, so the dentist's other devices can show it too (a little after the app has opened).
+  // Every link this device holds gets its key locked for the account once, so the dentist's other devices can show it too (well after the app has opened, so nothing else starts at the same moment).
   const lockTimer = setTimeout(() => {
     if (mine === generation) void import('@/features/share/known').then((m) => m.lockKeysOfHeldLinks()).catch(() => undefined);
-  }, 12_000);
+  }, 25_000);
   stopTimers.push(() => clearTimeout(lockTimer));
 }
 

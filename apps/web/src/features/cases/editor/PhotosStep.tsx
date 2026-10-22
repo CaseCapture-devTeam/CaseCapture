@@ -22,7 +22,6 @@ import { PhotosByStory } from './PhotosByStory';
 import { DiagnosisPointsContext, useDiagnosisPoints, usePointsFromContext } from './useDiagnosisPoints';
 import { DropZones, DropZonesContext, type DropHit } from './photoDrop';
 import { scrollBehavior } from '@/features/motion/motion';
-import { warmSorter } from '@/features/photos/sorter/warm';
 import { placeContextOf } from '@/features/photos/phase/phases';
 import { stepDays } from '@/features/photos/phase/stepNames';
 import { PhotosByVisit } from './photoPhase/PhotosByVisit';
@@ -98,8 +97,7 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
     if (story) void trackAlbumStoryView(useEditor.getState().c!);
   }, [story]);
 
-  // The sorter's face finder and fingerprint model (about 18 MB, once; the browser keeps them) start loading as the page opens, so the first photos dropped in find them ready.
-  useEffect(() => warmSorter(), []);
+  // (The sorter's engines are no longer started here: they load when the first photo is sorted and are made ready again only after an import ends, see photos/sorter/warm.ts.)
   const [dragOver, setDragOver] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);

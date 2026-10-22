@@ -25,9 +25,13 @@ export interface FaceDeps {
   /** How long the engine may take to load, and one look to run, in milliseconds. */
   loadMs: number;
   lookMs: number;
+  /** Let the engine go after this long unused (0 / left out = keep it). */
+  idleMs?: number;
 }
 
 const FACE_MAX = 320;
+/** An engine nobody used for this long is let go (its memory comes back). */
+export const SORTER_IDLE_MS = 60_000;
 
 /** A side view: one eye only, or two eyes very close together, or the nose far to the side of the eyes. */
 export function isSideways(f: Pick<RawFace, 'w' | 'eyes' | 'nose'>): boolean {
@@ -78,11 +82,13 @@ function browserDeps(): FaceDeps {
     canvasOf: smallCanvasOf,
     loadMs: 8_000,
     lookMs: 5_000,
+    idleMs: SORTER_IDLE_MS,
   };
 }
 
 interface Engine {
   look(src: PixelSource, w: number, h: number): Promise<RawFace[]>;
+  close?: () => void;
 }
 
 /**
@@ -96,13 +102,18 @@ export class FaceCheck {
   constructor(private readonly deps: FaceDeps = browserDeps()) {
     this.vision = new LazyEngine<Engine>(async () => {
       const v = await this.deps.openVision();
-      return { look: async (src, w, h) => v.detect(src, w, h) };
-    }, deps.loadMs);
+      return { look: async (src, w, h) => v.detect(src, w, h), close: () => v.close?.() };
+    }, deps.loadMs, undefined, { idleMs: deps.idleMs, close: (e) => e.close?.() });
   }
 
   /** Starts loading MediaPipe's engine in the background (when the browser has no detector of its own), so the first photos do not wait for it. */
   warm(): void {
     if (!this.deps.native()) void this.vision.get();
+  }
+
+  /** Lets MediaPipe's engine go now (it loads again when needed). */
+  release(): void {
+    this.vision.release();
   }
 
   /** The engine to use now: the browser's own detector while it works, else MediaPipe's (null while that is not ready). */
