@@ -152,6 +152,8 @@ export interface TrackRowKit {
   moveLine: (stageId: string, text: string) => MenuItem[];
   /** "Link to a problem", when the dentist may link steps here. */
   linkLine?: (stageId: string, text: string) => MenuItem[];
+  /** "Care after this step…": what the patient page says after the step is ticked (see StepCare.tsx). */
+  careLine?: (stageId: string, text: string) => MenuItem[];
   onTeeth: (stageId: string, key: string) => void;
   onCamera: (stageId: string, step: StepView) => void;
   onRemoved: (v: ChipValue) => void;
@@ -169,7 +171,7 @@ export function trackRowMenu(kit: TrackRowKit, resolve: ResolveRow): RowMenu {
     extra: (v: ChipValue, i: number): MenuItem[] => {
       const r = resolve(v, i);
       const split = kit.groups.itemsFor({ stageId: r?.stageId ?? '', text: v.text }).map((item, k) => (k === 0 ? { ...item, separatorBefore: true } : item));
-      return [...(r ? [{ label: t('cycle.stepTeeth'), onSelect: () => kit.onTeeth(r.stageId, r.step.key) }] : []), ...(r ? (kit.linkLine?.(r.stageId, v.text) ?? []) : []), ...(r ? kit.moveLine(r.stageId, v.text) : []), ...(r ? split : [])];
+      return [...(r ? [{ label: t('cycle.stepTeeth'), onSelect: () => kit.onTeeth(r.stageId, r.step.key) }] : []), ...(r ? (kit.linkLine?.(r.stageId, v.text) ?? []) : []), ...(r ? (kit.careLine?.(r.stageId, v.text) ?? []) : []), ...(r ? kit.moveLine(r.stageId, v.text) : []), ...(r ? split : [])];
     },
     onRemoved: kit.onRemoved,
   };

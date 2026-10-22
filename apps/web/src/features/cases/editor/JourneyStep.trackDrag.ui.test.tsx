@@ -254,7 +254,7 @@ describe('Track: drag a step to a new place', () => {
 
   it('the "…" menu has no Move up or Move down any more (dragging and Alt+Arrow are the ways), but Edit name, Teeth, Move to stage… and Remove', async () => {
     await act(async () => void menuOf(0).dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true })));
-    expect([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((i) => i.textContent)).toEqual(['Edit name', 'Teeth', 'Move to stage…', 'Remove']);
+    expect([...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((i) => i.textContent)).toEqual(['Edit name', 'Teeth', 'Care after this step…', 'Move to stage…', 'Remove']);
   });
 
   it('a row being renamed cannot be picked up', async () => {

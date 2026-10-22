@@ -29,6 +29,7 @@ import { JourneyTimeline } from './JourneyTimeline';
 import { PlanStepsStrip } from './PlanStepsStrip';
 import { StepPhotoSheet, StepPhotosRow, UnlinkedStepPhotos, usablePhotoIds } from './StepPhotos';
 import { useStepGroups } from './StepGroups';
+import { useStepCare } from './StepCare';
 import { moveStepTo, undoIfLast } from './decideActions';
 import { useEditorWords } from './useEditorWords';
 import { StepZones, StepZonesContext, useStepZones, useStepZoneValue, type DraggedStep, type StepHit } from './stepDrop';
@@ -405,6 +406,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
   const [teethFor, setTeethFor] = useState<{ key?: string } | null>(null);
   // split and join: a "…" menu on a step the plan made (Plan: at the end of its row; Track: in the row's menu)
   const groups = useStepGroups(!!mode);
+  const care = useStepCare();
   // Track: the step whose camera button was tapped (its add-a-photo sheet is open); the sheet stays mounted, closed, so it can give focus back to that button
   const [photoFor, setPhotoFor] = useState<string | null>(null);
   const [photoUsed, setPhotoUsed] = useState(false);
@@ -560,6 +562,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
     next,
     groups,
     moveLine: (_stageId, text) => moveLine({ text }),
+    careLine: care.line,
     ...(stepFor?.actions && stepFor.rows.length > 0 ? { linkLine: (stageId: string, text: string): MenuItem[] => [{ label: t('stepFor.menu'), onSelect: () => stepFor.actions!.open(stageId, text) }] } : {}),
     onTeeth: (_stageId, key) => setTeethFor({ key }),
     onCamera: (_stageId, step) => (setPhotoUsed(true), setPhotoFor(step.key)),
@@ -707,6 +710,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
         </div>
       )}
       {mode && groups.dialog}
+      {track && care.dialog}
       {mode && <StepTeethDialog stage={stage} open={teethFor !== null} onOpenChange={(o) => !o && setTeethFor(null)} initialKey={teethFor?.key} />}
 
       {/* the whole journey keeps its block of photos under the steps; in Track every step has its own camera and its pictures under it */}

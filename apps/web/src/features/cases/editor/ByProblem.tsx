@@ -14,6 +14,7 @@ import { setStageChips, stageChips, tapStep } from './journeyActions';
 import { StepPhotoSheet } from './StepPhotos';
 import { StepTeethDialog, useCaseTeeth } from './StepTeeth';
 import { useStepGroups } from './StepGroups';
+import { useStepCare } from './StepCare';
 import type { DraggedStep } from './stepDrop';
 import { StepBadge, toastStepRemoved, trackChipAction, trackRowBelow, trackRowMenu, type ResolveRow, type TrackRowKit } from './TrackRow';
 import { useEditorWords } from './useEditorWords';
@@ -29,6 +30,7 @@ export function ByProblem({ view, ctx, next, onMoveStep }: { view: JourneyView; 
   const c = useEditor((s) => s.c)!;
   const { system, dentition } = useCaseTeeth(c);
   const groups = useStepGroups(true);
+  const care = useStepCare();
   const list = useMemo(() => groupByProblem(view, ctx.links, ctx.rows), [view, ctx.links, ctx.rows]);
   // the first card that still has steps to do is open, the others are folded until they are tapped
   const firstOpen = list.find((g) => g.done < g.total)?.key ?? list[0]?.key;
@@ -47,6 +49,7 @@ export function ByProblem({ view, ctx, next, onMoveStep }: { view: JourneyView; 
     fmt,
     next,
     groups,
+    careLine: care.line,
     moveLine: (stageId, text) => (view.stages.length > 1 ? [{ label: t('cycle.moveToStage'), onSelect: () => onMoveStep({ stageId, text }) } satisfies MenuItem] : []),
     ...(ctx.actions && ctx.rows.length > 0 ? { linkLine: (stageId: string, text: string): MenuItem[] => [{ label: t('stepFor.menu'), onSelect: () => ctx.actions!.open(stageId, text) }] } : {}),
     onTeeth: (stageId, key) => setTeethFor({ stageId, key }),
@@ -60,6 +63,7 @@ export function ByProblem({ view, ctx, next, onMoveStep }: { view: JourneyView; 
         <ProblemCard key={g.key || 'loose'} group={g} ctx={ctx} kit={kit} open={isOpen(g)} onToggle={() => setOpened((o) => ({ ...o, [g.key]: !isOpen(g) }))} system={system} dentition={dentition} onTeeth={(stageId, key) => setTeethFor({ stageId, key })} />
       ))}
       {groups.dialog}
+      {care.dialog}
       {dialogStage && <StepTeethDialog stage={dialogStage} open={teethFor !== null} onOpenChange={(o) => !o && setTeethFor(null)} initialKey={teethFor?.key} />}
       {photoUsed && dialogStage && <StepPhotoSheet stage={dialogStage} open={photoFor !== null} onOpenChange={(o) => !o && setPhotoFor(null)} stepKey={photoFor?.key} />}
     </div>
