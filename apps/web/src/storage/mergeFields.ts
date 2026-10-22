@@ -99,7 +99,7 @@ const markKeyOfChip = (k: string): string => (k.startsWith('s:') ? `p:${k.slice(
 /** A stage that is gone leaves nothing behind in the journey's settings and order (its steps' ticks, photos and teeth are taken away by the caller's pruning). */
 function forgetStages(j: CaseJourney, ids: ReadonlySet<string>): void {
   if (!ids.size) return;
-  for (const field of ['marks', 'cleared', 'photos', 'teeth', 'for'] as const) {
+  for (const field of ['marks', 'cleared', 'photos', 'teeth', 'for', 'careKind'] as const) {
     const m = j[field] as Record<string, unknown> | undefined;
     if (!m) continue;
     for (const k of Object.keys(m)) if (ids.has(k.slice(0, Math.max(0, k.indexOf('|'))))) delete m[k];
@@ -228,6 +228,12 @@ function mergeJourney(winnerRaw: unknown, loserRaw: unknown, mergedSteps: CaseRe
     for (const [k, list] of Object.entries(lj.for)) if (!(k in links) && live.has(k)) links[k] = [...list];
     if (Object.keys(links).length) out.for = links;
   }
+  // What care follows a step: same rule, per step the winner's answer; a step only the other copy answered keeps it.
+  if (lj.careKind) {
+    const care = { ...(out.careKind ?? {}) };
+    for (const [k, v] of Object.entries(lj.careKind)) if (!(k in care) && live.has(k)) care[k] = v;
+    if (Object.keys(care).length) out.careKind = care;
+  }
   // "Show what each step is for": on when either copy switched it on (the winner's choice never loses it), like the other things a dentist did.
   if (lj.showFor) out.showFor = true;
   // order, hidden, stage owners and notes, next visit: the winner's.
@@ -236,7 +242,7 @@ function mergeJourney(winnerRaw: unknown, loserRaw: unknown, mergedSteps: CaseRe
 
 /** A journey that came in whole: drop what points to a step that is not there. */
 function pruneToLive(j: CaseJourney, live: Set<string>): CaseJourney {
-  for (const field of ['marks', 'photos', 'teeth', 'cleared', 'for'] as const) {
+  for (const field of ['marks', 'photos', 'teeth', 'cleared', 'for', 'careKind'] as const) {
     const m = j[field] as Record<string, unknown> | undefined;
     if (!m) continue;
     for (const k of Object.keys(m)) if (!live.has(k)) delete m[k];

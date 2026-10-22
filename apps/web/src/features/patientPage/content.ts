@@ -1,4 +1,4 @@
-import { formatDateOnly, plainToothOption, rootOf, type PatientReminders } from '@casecapture/shared';
+import { formatDateOnly, plainToothOption, rootOf, shortened, type PatientReminders } from '@casecapture/shared';
 import type { CaseRecord, Tag } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { STEP_FOR_WHOLE, deriveJourney, showsFor, stepWhen, toDateInput, visitDate, type JourneyView, type StageView } from '@/features/cases/journey';
@@ -23,7 +23,7 @@ import { chipOf, findingRefs, photosByLine, placeInPanels, type FindingRef } fro
 import { pageWords } from './pageWords';
 import { pairOf, type PhotoMeta } from './photos';
 import { sha256Hex } from './sha256';
-import { chipTwin, labelTwin, type PageWording } from './wording';
+import { chipShortName, chipTwin, labelTwin, type PageWording } from './wording';
 
 /**
  * What the patient page SAYS, as plain data: no HTML, no picture bytes, no clock of its own. `patientPageContent` works it out from the case in ONE language;
@@ -194,6 +194,40 @@ export interface PageContent {
   retention?: RetentionFacts;
 }
 
+/** Text with its Latin letters taken out ("زاوية منخفضة Low angle (نمو أفقي)" -> "زاوية منخفضة (نمو أفقي)"), for an Arabic page; '' when nothing Arabic is left. */
+function withoutLatin(text: string): string {
+  const cut = text
+    .replace(/\([^()]*[A-Za-z][^()]*\)/g, ' ')
+    .replace(/[A-Za-z][A-Za-z0-9\-–./']*(?:\s+[A-Za-z][A-Za-z0-9\-–./']*)*/g, ' ')
+    .replace(/\(\s*\)/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s\-–:·،,]+|[\s\-–:·،,]+$/g, '');
+  return ARABIC_LETTER.test(cut) ? cut : '';
+}
+
+/**
+ * The SHORT name of a problem for the line "for <problem>" under a step, in the page's language: the dentist's own words (cut short), else the problem's short name, else its plain twin cut short,
+ * else the words as typed (cut short; on an Arabic page without their Latin letters). A problem that has nothing in the page's language gives null: it is left out, never printed in English
+ * on an Arabic page, and never as a whole sentence.
+ */
+function shortProblemName(typed: string, hasTeeth: boolean, specialtyId: string, lang: PageLang, wording: PageWording | null, say: Readonly<Record<string, string>>, words: AppWords): string | null {
+  const line = lineOf(`f:${chipOf(typed)}`, typed, specialtyId, lang, wording, say, words);
+  const chip = currentChipText(words.say(typed, 'en'));
+  const tail = (text: string) => (hasTeeth ? text.replace(/:\s+[^:]*$/, '') : text);
+  let name: string | null;
+  if (line.source === 'edited') name = shortened(tail(line.text));
+  else {
+    const short = chipShortName(wording, specialtyId, chip, lang);
+    if (short) name = short;
+    else {
+      const raw = tail(line.text);
+      const readable = lang === 'ar' ? withoutLatin(raw) : raw.trim();
+      name = readable ? shortened(readable) : null;
+    }
+  }
+  return name && name.trim() ? name : null;
+}
+
 /**
  * What each step is for, in the page's words, when the dentist switched it on (`journey.showFor`): `<stageId>|<chipKey(text)>` -> the problems' plain-language lines, or `all` for the whole
  * treatment. The links are the case editor's own (see cycle/stepLinks.ts). Empty while the switch is off.
@@ -219,8 +253,8 @@ function stepForOf(
   const derived: AppWords = { ...words, say: words.sayDerived };
   const names = new Map<string, string>();
   for (const r of problemRows(rows)) {
-    const said = lineOf(`f:${chipOf(r.text)}`, r.text, c.specialty, lang, wording, say, derived).text;
-    const name = r.teeth.length ? said.replace(/:s[^:]*$/, '') : said;
+    const name = shortProblemName(r.text, r.teeth.length > 0, c.specialty, lang, wording, say, derived);
+    if (!name) continue; // a problem that cannot be named in the page's language is left out of the line, never printed in another one
     names.set(r.key, name);
     for (const k of r.alsoKeys ?? []) if (!names.has(k)) names.set(k, name);
   }
