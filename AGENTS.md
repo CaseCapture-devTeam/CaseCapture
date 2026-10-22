@@ -1,0 +1,91 @@
+# CaseCapture — agent guide
+
+## Start here
+
+Read `docs/discovery/README.md` first. It links to the current source-of-truth docs for business rules, domain model, and architecture.
+
+## Important project facts
+
+- **Owner:** non-technical dentist; keep explanations plain-language and business-focused.
+- **Branch:** `main` is protected. Work in `feat/*`, `fix/*`, `chore/*`, or `docs/*` branches.
+- **Merge policy:** only after the owner manually tests and approves.
+- **Privacy rule:** patient data (names, photos, clinical notes) stays on the dentist's device and their backup provider (Google Drive). The server only sees accounts, subscriptions, payments, and anonymous usage stats.
+
+## Stack
+
+- `apps/web` — React 18 + TypeScript + Vite PWA, Tailwind v4 (`src/styles/index.css`), Radix UI, Dexie (IndexedDB), i18next (en/ar).
+- `apps/api` — Node + TypeScript, Hono, Cloudflare Workers, D1 (SQLite) via Drizzle, Zod validation.
+- `packages/shared` — Zod schemas, types, licence/quota logic, API client, sync engine core.
+- `legacy/` — v1 single-file prototype. Reference only; do not edit.
+
+## Discovery docs (source of truth)
+
+| Topic | File |
+|---|---|
+| Business requirements | `docs/discovery/business/business-requirements.md` |
+| User personas | `docs/discovery/business/user-personas.md` |
+| Domain glossary | `docs/discovery/domain/domain-glossary.md` |
+| Domain model | `docs/discovery/domain/domain-model.md` |
+| Current architecture | `docs/discovery/tech/current-architecture.md` |
+| Integrations | `docs/discovery/tech/integrations.md` |
+| Auth & identity rules | `docs/discovery/areas/identity-auth/rules-auth.md` |
+| Sign-in workflow | `docs/discovery/areas/identity-auth/workflow-sign-in.md` |
+| Quota & billing rules | `docs/discovery/areas/billing-subscriptions/rules-quota.md` |
+| Payment request workflow | `docs/discovery/areas/billing-subscriptions/workflow-payment-request.md` |
+| Sync & offline rules | `docs/discovery/areas/sync-usage/rules-sync.md` |
+| Admin console rules | `docs/discovery/areas/admin-console/rules-admin.md` |
+| Cases & export rules | `docs/discovery/areas/cases-export/rules-export.md` |
+| Open/resolved assumptions | `docs/discovery/_discovery/assumptions-register.md` |
+| Claim → evidence traceability | `docs/discovery/_discovery/traceability-index.md` |
+
+## Key code areas
+
+- Auth: `apps/api/src/routes/auth.ts`, `packages/shared/src/auth.ts`, `apps/web/src/features/auth`
+- Licence / offline: `packages/shared/src/licence.ts`, `apps/web/src/stores/sessionStore.ts`
+- Quota & wallet: `apps/api/src/services/quota.ts`, `packages/shared/src/wallet.ts`, `apps/api/src/routes/charges.ts`
+- Sync: `packages/shared/src/sync/`, `apps/web/src/stores/sync/`, `apps/api/src/routes/sync.ts`
+- Admin console: `apps/web/src/features/admin/`, `apps/api/src/routes/admin/`
+- Database schema: `apps/api/src/db/schema.ts`, `apps/api/drizzle/`
+
+## Commands
+
+Run from repo root:
+
+```bash
+npm run dev          # start web + API dev servers
+npm run build        # full production build
+npm test             # run all test suites
+npm run typecheck    # TypeScript across the monorepo
+npm run lint         # lint all packages
+```
+
+API-only:
+
+```bash
+npm run dev:api
+```
+
+## Coding conventions
+
+- Use design tokens from `src/styles/index.css`. No hard-coded colours or spacing.
+- Use logical CSS properties (`ms-`, `me-`, `start-`, `end-`) for RTL support.
+- Icons: Lucide only. No emojis in the UI.
+- Touch targets: 44px minimum.
+- Money: integer piasters. Times: UTC. IDs: UUID.
+- Every async surface needs loading, empty, and error states.
+- Every DB change needs a Drizzle migration.
+- Add tests for new routes, services, and shared logic.
+
+## Working with this codebase
+
+- The app is offline-first. The device keeps its own IndexedDB per dentist and syncs events to the server.
+- Quota is decided on the server (`apps/api/src/services/quota.ts`) and mirrored on the device (`packages/shared/src/wallet.ts`).
+- The licence card controls offline access; clock rollback is detected.
+- There are 7 staff roles in the admin console; default permissions are in `packages/shared/src/admin.ts`.
+
+## Git
+
+- Conventional commits: `feat(auth): ...`, `fix(quota): ...`, `docs(readme): ...`
+- One branch per request.
+- Do not merge to `main` without the owner's explicit approval after manual testing.
+- Provide a plain-language test checklist with every branch.
