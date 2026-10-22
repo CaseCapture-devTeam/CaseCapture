@@ -1,5 +1,7 @@
 name: Deploy production
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 concurrency:
   group: deploy-prod
@@ -10,7 +12,6 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: production
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
