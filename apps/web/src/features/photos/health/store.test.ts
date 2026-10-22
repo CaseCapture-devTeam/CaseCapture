@@ -4,12 +4,14 @@ import i18n from '@/i18n';
 const h = vi.hoisted(() => ({
   probe: vi.fn(),
   safe: vi.fn(() => true),
+  home: vi.fn(() => true),
+  inPlace: vi.fn(async () => false),
   reload: vi.fn(),
   toast: vi.fn(),
   track: vi.fn(),
 }));
 vi.mock('./probe', async (orig) => ({ ...(await orig<typeof import('./probe')>()), probeDevice: h.probe }));
-vi.mock('@/app/appUpdate', () => ({ isSafeToAutoUpdate: h.safe, pageActions: { reload: h.reload } }));
+vi.mock('@/app/appUpdate', () => ({ isSafeToAutoUpdate: h.safe, isOnHomeScreens: h.home, pageActions: { reload: h.reload } }));
 vi.mock('@/ui/overlays', () => ({ toast: h.toast }));
 vi.mock('@/features/sync/caseEvents', () => ({ trackPhotoHealth: h.track }));
 const reportStuck = vi.hoisted(() => vi.fn());
@@ -34,13 +36,15 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
   h.probe.mockReset();
   h.safe.mockReset().mockReturnValue(true);
+  h.home.mockReset().mockReturnValue(true);
+  h.inPlace.mockReset().mockResolvedValue(false);
   h.reload.mockReset();
   h.toast.mockReset();
   h.track.mockReset();
   window.sessionStorage.clear();
   window.localStorage.clear();
   resetPhotoHealth();
-  startRepair();
+  startRepair({ inPlace: h.inPlace });
 });
 afterEach(() => {
   stopRepair();
@@ -166,6 +170,61 @@ describe('the repair ladder', () => {
     expect(h.reload).toHaveBeenCalledTimes(1);
   });
 
+  it('does not reload in the middle of a task (not on the home screen or the case list): the banner stays, and the reload comes once the dentist is back on the home screen', async () => {
+    h.home.mockReturnValue(false);
+    probes('stuck', 'stuck');
+    await checkAndSettle();
+    expect(state().state).toBe('stuck');
+    expect(state().refreshing).toBe(false);
+    expect(h.reload).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(PICTURE_RELOAD_KEY)).toBeNull();
+
+    h.home.mockReturnValue(true);
+    probes('stuck');
+    await checkAndSettle();
+    expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels the reload when the dentist leaves the home screen during the notice', async () => {
+    probes('stuck', 'stuck');
+    const done = state().check('test');
+    await vi.advanceTimersByTimeAsync(RECHECK_DELAY_MS + 1);
+    expect(state().refreshing).toBe(true);
+    h.home.mockReturnValue(false); // opened a case
+    await vi.advanceTimersByTimeAsync(PICTURE_NOTICE_MS + 1);
+    await done;
+    expect(h.reload).not.toHaveBeenCalled();
+    expect(state().refreshing).toBe(false);
+  });
+
+  it('repairs in place first: when that brings the pictures back, nothing reloads and nothing is shown', async () => {
+    h.inPlace.mockImplementation(async () => {
+      state().markRecovered();
+      return true;
+    });
+    probes('stuck', 'stuck');
+    await checkAndSettle();
+    expect(h.inPlace).toHaveBeenCalledTimes(1);
+    expect(state().state).toBe('ok');
+    expect(state().healed).toBe(1);
+    expect(h.reload).not.toHaveBeenCalled();
+  });
+
+  it('the repair in place is tried once per stuck period, and only at a safe moment', async () => {
+    h.safe.mockReturnValue(false);
+    probes('stuck', 'stuck');
+    await checkAndSettle();
+    expect(h.inPlace).not.toHaveBeenCalled();
+    h.safe.mockReturnValue(true);
+    probes('stuck');
+    await checkAndSettle();
+    expect(h.inPlace).toHaveBeenCalledTimes(1);
+    h.home.mockReturnValue(false);
+    probes('stuck', 'stuck');
+    await checkAndSettle();
+    expect(h.inPlace).toHaveBeenCalledTimes(1);
+  });
+
   it('cancels the reload quietly when something comes up during the notice', async () => {
     probes('stuck', 'stuck');
     const done = state().check('test');
@@ -210,7 +269,7 @@ describe('the repair ladder', () => {
     window.sessionStorage.setItem(PICTURE_RELOAD_KEY, String(Date.now() - 60_000));
     stopRepair();
     resetPhotoHealth();
-    startRepair();
+    startRepair({ inPlace: h.inPlace });
     probes('stuck', 'stuck');
     await checkAndSettle();
     expect(state().state).toBe('stuck');

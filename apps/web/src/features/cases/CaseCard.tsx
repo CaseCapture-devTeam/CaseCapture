@@ -9,7 +9,8 @@ import { isSample } from '@/features/sample/flag';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { db } from '@/storage/db';
 import { useRelativeTime } from '@/lib/hooks';
-import { thumbUrl, type ThumbSource } from '@/features/photos/thumbUrl';
+import type { ThumbSource } from '@/features/photos/thumbUrl';
+import { ThumbImg } from '@/features/photos/ThumbImg';
 import { tinyOfPhoto } from '@/features/photos/tinyStore';
 import { Badge, IconButton, cx } from '@/ui/primitives';
 import { useGlobalFeatures } from '@/features/appconfig/store';
@@ -37,7 +38,7 @@ export interface Cover extends Partial<Omit<ThumbSource, 'thumb'>> {
 }
 
 /** Only what a card needs to draw a photo's thumbnail (the stored thumbnail and its small display copy from the `photoTiny` table, one row), never the full image. */
-const coverOf = async (p: PhotoRecord, count: number): Promise<Cover> => ({ thumb: p.thumb, w: p.w, h: p.h, ...(await tinyOfPhoto(p.id)), count });
+const coverOf = async (p: PhotoRecord, count: number): Promise<Cover> => ({ id: p.id, thumb: p.thumb, w: p.w, h: p.h, ...(await tinyOfPhoto(p.id)), count });
 
 export async function loadCover(caseId: string, heroId: string | null | undefined): Promise<Cover> {
   const count = await db.photos.where('caseId').equals(caseId).count();
@@ -58,8 +59,8 @@ export async function loadCover(caseId: string, heroId: string | null | undefine
   return pick?.thumb ? coverOf(pick, count) : { thumb: null, count };
 }
 
-/** The picture address of a card's cover: the display copy when it is there, else the stored thumbnail. */
-const coverUrl = (cover: Cover | undefined): string | undefined => (cover?.thumb ? thumbUrl(cover as ThumbSource) : undefined);
+/** What a card draws for its cover (the display copy when it is there, else the stored thumbnail), or null when the case has no picture. */
+const coverSource = (cover: Cover | undefined): ThumbSource | null => (cover?.thumb ? (cover as ThumbSource) : null);
 
 function useCover(c: CaseRecord) {
   return useLiveQuery(() => loadCover(c.id, c.heroId), [c.id, c.heroId]);
@@ -123,7 +124,6 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
   const rel = useRelativeTime();
   const cover = useCover(c);
   const sp = getSpecialty(c.specialty);
-  const url = coverUrl(cover);
   const features = useGlobalFeatures();
   const templatesOn = features.templates;
   const shareOn = features.htmlExport;
@@ -148,13 +148,7 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
     >
       <CaseTap c={c} actions={actions} className="flex flex-1 flex-col">
         <div className="relative aspect-[16/10] overflow-hidden bg-surface-2">
-          {url ? (
-            <img data-patient-photo src={url} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]" />
-          ) : (
-            <div className="grid size-full place-items-center text-ink-3">
-              <ImageIcon className="size-7 opacity-50" />
-            </div>
-          )}
+          <ThumbImg source={coverSource(cover)} imgClassName="size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]" />
           <div className="absolute start-2.5 top-2.5 flex gap-1.5">
             {isSample(c) && (
               <Badge tone="accent" className="bg-surface/90 backdrop-blur">
@@ -231,7 +225,6 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
   const rel = useRelativeTime();
   const cover = useCover(c);
   const sp = getSpecialty(c.specialty);
-  const url = coverUrl(cover);
   const features = useGlobalFeatures();
   const templatesOn = features.templates;
   const shareOn = features.htmlExport;
@@ -254,7 +247,9 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
         </label>
       )}
       <CaseTap c={c} actions={actions} className="flex min-w-0 flex-1 items-center gap-3 px-1.5">
-        <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-surface-2">{url && <img data-patient-photo src={url} alt="" className="size-full object-cover" loading="lazy" />}</div>
+        <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-surface-2">
+          <ThumbImg source={coverSource(cover)} imgClassName="size-full object-cover" iconClassName="size-5 opacity-40" />
+        </div>
         <div className="min-w-0 flex-1">
           <div data-patient-field className="truncate text-[14.5px] font-semibold text-ink">{c.patient.name || t('editor.untitled')}</div>
           <div className="truncate text-[12.5px] text-ink-3">

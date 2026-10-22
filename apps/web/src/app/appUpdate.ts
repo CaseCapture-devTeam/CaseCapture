@@ -673,6 +673,11 @@ export function noteChunkTrouble(): void {
   if (running) void forceUpdate('chunk');
 }
 
+/** Is the dentist on the home screen or the case list right now (a calm place: nothing is being typed or edited there)? */
+export function isOnHomeScreens(): boolean {
+  return currentPath === '/' || currentPath === '/cases';
+}
+
 /**
  * The dentist moved to another page (`path` = its address), or the app root went away (null). Every arrival looks for a newer build
  * (at most once per CHECK_THROTTLE_MS).

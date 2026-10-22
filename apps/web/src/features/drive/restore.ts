@@ -20,6 +20,7 @@ import { forgetSyncOfCases, photosOfCase, putPhotos } from '@/storage/photoSync'
 import { KV } from './bookkeeping';
 import { confirmMirrors, mirrorSentAt, noteMirrorApplied } from './mirrorBook';
 import { isPermanent, mapLimit } from './pool';
+import { wholeOrNull } from '@/features/photos/thumbCheck';
 import { unreadableOf } from '@/features/photos/health/probe';
 import { deviceKnownStuck, requestHealthCheck } from '@/features/photos/health/signal';
 import { tombstoneFrontier } from './tombstoneMarker';
@@ -625,7 +626,8 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: 
     await mapLimit(wanted, deps.thumbConcurrency ?? 3, async (m) => {
       deps.check();
       try {
-        thumbs.set(m.id, await provider.getPhoto(caseId, m.id, 'thumb'));
+        // a thumbnail that arrived cut short counts as missing (the stand-in picture shows, and the later look for the real one fetches it again)
+        thumbs.set(m.id, await wholeOrNull(await provider.getPhoto(caseId, m.id, 'thumb')));
       } catch (e) {
         if (!isPermanent(e)) throw e;
         thumbs.set(m.id, null);
@@ -813,7 +815,8 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
     await mapLimit(wanted, deps.thumbConcurrency ?? 3, async (m) => {
       deps.check();
       try {
-        thumbs.set(m.id, await provider.getPhoto(caseId, m.id, 'thumb'));
+        // a thumbnail that arrived cut short counts as missing (the stand-in picture shows, and the later look for the real one fetches it again)
+        thumbs.set(m.id, await wholeOrNull(await provider.getPhoto(caseId, m.id, 'thumb')));
       } catch (e) {
         if (!isPermanent(e)) throw e;
         thumbs.set(m.id, null);
@@ -1010,10 +1013,11 @@ async function repairThumbnails(deps: RestoreDeps): Promise<void> {
           return;
         }
         // A thumbnail the provider refuses for good counts as missing; offline and the like end the pass.
-        const thumb = await provider.getPhoto(caseId, p.id, 'thumb').catch((e: unknown) => {
+        const got = await provider.getPhoto(caseId, p.id, 'thumb').catch((e: unknown) => {
           if (isPermanent(e)) return null;
           throw e;
         });
+        const thumb = await wholeOrNull(got);
         if (!thumb) {
           missing++;
           return;
