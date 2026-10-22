@@ -365,13 +365,22 @@ let currentUserId: string | null = null;
 /** Close the previous user's database and open `casecapture_<userId>`. Resolves once it is ready to use. */
 export async function openUserDb(userId: string): Promise<CaseCaptureDB> {
   if (currentUserId === userId && db.isOpen()) return db;
-  db.close();
-  const next = new CaseCaptureDB(userDbName(userId));
-  await next.open();
-  db = next;
-  currentUserId = userId;
-  return db;
+  // Two callers asking for the same account at the same moment (the app's own sign-in and a link page that needs the database) share ONE opening: two openings would leave one of them open and forgotten.
+  if (opening?.userId === userId) return opening.promise;
+  const promise: Promise<CaseCaptureDB> = (async () => {
+    db.close();
+    const next = new CaseCaptureDB(userDbName(userId));
+    await next.open();
+    db = next;
+    currentUserId = userId;
+    return db;
+  })().finally(() => {
+    if (opening?.promise === promise) opening = null;
+  });
+  opening = { userId, promise };
+  return promise;
 }
+let opening: { userId: string; promise: Promise<CaseCaptureDB> } | null = null;
 
 /**
  * Opens one database by its name (`casecapture_<account id>` or the old `casecapture`) as the active one, whoever it belongs to. Only the move away from a test address uses it,

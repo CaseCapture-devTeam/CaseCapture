@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AppWindow, ExternalLink, Lock, LogIn, RefreshCw, ShieldCheck, Smartphone, TriangleAlert, WifiOff } from 'lucide-react';
-import { isApiError, refreshSession } from '@/features/auth/api';
+import { isApiError, onAuthPayload, refreshSession } from '@/features/auth/api';
+import { useSession } from '@/features/auth/session';
 import { ShareDecryptError, ShareFormatError } from '@/features/share/crypto';
 import { LinkLangGate, LinkLangSwitch, chooseLinkLang } from '@/features/linkLang/LinkLangUi';
 import { deriveJourney, type StageView } from '@/features/cases/journey';
@@ -17,6 +18,7 @@ import { TeamNotFound, type SharedCase } from '../store';
 import { AddPhotoSheet } from '../view/AddPhotoSheet';
 import { askForStorage, browserAccessDeps, tryAccess, type AccessDeps, type AccessResult } from './access';
 import { createLinkApi } from './api';
+import { lookWithStorage } from './dbReady';
 import { buildLinkPage, changedAtOf, type LinkPageMap } from './buildPage';
 import { readLinkAddress } from './crypto';
 import { inversePlan, planDraft, readEditMessage, readPosMessage, tickDraft, type EditRequest } from './editMessages';
@@ -42,7 +44,8 @@ import { LINK_VIEWER, LinkTeamStore } from './store';
  *
  * THE KEY: it travels after the `#` of the address, but another company's system may store or show the address a little differently (a `&…` glued on, a trailing slash, the `#` written `%23`, or no `#` part at
  * all). The address is read forgivingly (crypto.ts). When the key still did not arrive, the OWNER'S device finds it itself: the key is also kept locked for the dentist's account, and a device signed in to
- * that account opens it (service.ts `recoverLinkKey`). Only a device that cannot do that is told, in plain words, to open the case on a device signed in to the account. The address is never rebuilt
+ * that account opens it (service.ts `recoverLinkKey`). That search first opens the account's on-device storage itself and looks a second time after a short pause (dbReady.ts): the app's own sign-in opens that
+ * storage a moment after the sign-in answers, and a page that looked too early used to tell a signed-in owner to use another device. Only a device that cannot do that is told, in plain words, to open the case on a device signed in to the account. The address is never rebuilt
  * without its `#` part by this page, and a link page is never reloaded by an update (appUpdate.ts, boot-guard.js).
  */
 
@@ -103,6 +106,15 @@ function AppLink({ accessDeps }: AppLinkPageProps) {
   const keyFromAddress = useRef(!!address.caseKey);
   /** The shared case's id, from the address or from the server (the link tells it): where "open in my CaseCapture app" goes. */
   const caseIdRef = useRef<string | null>(address.teamCaseId);
+  /** The account that signed in on this page (from any sign-in answer, the page's own or the app's): its on-device storage is opened before the key is looked for (dbReady.ts). */
+  const userIdRef = useRef<string | null>(null);
+  useEffect(
+    () =>
+      onAuthPayload((p) => {
+        userIdRef.current = p.user.id;
+      }),
+    [],
+  );
   const deps = useMemo(() => accessDeps ?? browserAccessDeps(() => refreshSession(), isFramed()), [accessDeps]);
 
   const [shared, setShared] = useState<SharedCase | null>(null);
@@ -213,7 +225,7 @@ function AppLink({ accessDeps }: AppLinkPageProps) {
     try {
       // The key: from the address; when it did not arrive (or does not open the case), this device asks the account for it. Only the owner's device can.
       const fromAccount = async (): Promise<string | null> => {
-        const got = await recoverLinkKey({ linkId: id, teamCaseId: caseIdRef.current, api: createLinkApi(id) });
+        const got = await lookWithStorage({ userId: () => userIdRef.current ?? useSession.getState().user?.id ?? null, look: () => recoverLinkKey({ linkId: id, teamCaseId: caseIdRef.current, api: createLinkApi(id) }) });
         if (got.teamCaseId) caseIdRef.current = got.teamCaseId;
         return got.caseKey;
       };
@@ -502,11 +514,16 @@ function AppLink({ accessDeps }: AppLinkPageProps) {
         <Smartphone className="size-7" aria-hidden />,
         t('team.link.device.title'),
         t('team.link.device.body'),
-        caseIdRef.current ? (
-          <Button variant="primary" icon={<ExternalLink className="size-4" aria-hidden />} onClick={() => openTop(wholeAddress())} data-testid="link-open-in-app">
-            {t('team.link.cannot.open')}
+        <div className="flex flex-col items-center gap-2">
+          {caseIdRef.current ? (
+            <Button variant="primary" icon={<ExternalLink className="size-4" aria-hidden />} onClick={() => openTop(wholeAddress())} data-testid="link-open-in-app">
+              {t('team.link.cannot.open')}
+            </Button>
+          ) : null}
+          <Button variant="ghost" onClick={() => void begin()} data-testid="link-device-again">
+            {t('common.retry')}
           </Button>
-        ) : undefined,
+        </div>,
       );
     case 'checking':
       return shell(
