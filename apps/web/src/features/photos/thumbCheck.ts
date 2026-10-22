@@ -39,6 +39,8 @@ export function bytesLookWhole(head: Uint8Array, tail: Uint8Array, size: number)
 export async function blobLooksWhole(b: Blob | null | undefined): Promise<boolean> {
   if (!b || typeof b.size !== 'number') return false;
   if (b.size === 0) return false;
+  // (not a real file, so there is nothing to read: not judged)
+  if (typeof b.slice !== 'function') return true;
   try {
     const head = await read(b.slice(0, 16));
     const tail = await read(b.slice(Math.max(0, b.size - 16)));

@@ -1,3 +1,5 @@
+import { noteImport } from '@/features/issues/sessionMarker';
+
 /**
  * Runs `work` for every item with at most `limit` in flight at the same time, and answers the results in the order of the items.
  * One item that fails does not stop the others: its slot holds the error (`{ ok: false }`) and the rest go on. Used to bring photos in
@@ -27,13 +29,15 @@ export async function runLimited<T, R>(items: readonly T[], limit: number, work:
 let active = 0;
 const idleWaiters = new Set<() => void>();
 
-export function importStarted(): () => void {
+export function importStarted(count = 0): () => void {
   active++;
+  noteImport(true, count);
   let ended = false;
   return () => {
     if (ended) return;
     ended = true;
     active--;
+    if (active === 0) noteImport(false);
     if (active === 0) for (const f of [...idleWaiters]) f();
   };
 }

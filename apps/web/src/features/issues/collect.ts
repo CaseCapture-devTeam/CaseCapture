@@ -144,6 +144,30 @@ export function appErrorReport(error: unknown, where: { pathname: string; compon
   };
 }
 
+/**
+ * The page that ran last time did not end normally (it was killed: out of memory, a crash, a swipe away). Numbers and yes/no only: how long it ran, how long it was quiet before this start,
+ * whether photos were being brought in and how many, the memory readings, the device's memory class and the screen as a pattern. Grouped as `app.error:tab_reloaded` in the Console.
+ */
+export function sessionLostReport(info: { ranSec: number; quietSec: number; importing: boolean; importCount: number; heapMb: number | null; peakHeapMb: number | null; screen: string; deviceMemoryGb: number | null }): DraftReport {
+  return {
+    kind: 'app_error',
+    signature: 'app.error:tab_reloaded',
+    facts: {
+      name: 'TabReloaded',
+      message: 'The last session did not end normally',
+      screen: routePattern(info.screen),
+      components: [],
+      ranSec: num(info.ranSec),
+      quietSec: num(info.quietSec),
+      importing: info.importing,
+      importCount: num(info.importCount),
+      deviceMemoryGb: info.deviceMemoryGb,
+      heapMb: info.heapMb,
+      peakHeapMb: info.peakHeapMb,
+    },
+  };
+}
+
 /** The silent update of the app could not be switched on. */
 export function updateFailedReport(info: { online: boolean; waiting: boolean; swSupported: boolean }): DraftReport {
   return { kind: 'update_failed', signature: 'update.failed', facts: { online: info.online, waiting: info.waiting, swSupported: info.swSupported } };

@@ -46,30 +46,20 @@ export function thumbSignature(p: ThumbSource): string {
 
 interface Held {
   sig: string;
+  blob: Blob;
   url: string;
 }
 const held = new Map<string, Held>();
-/** How many addresses are kept at most (the oldest go first, a few seconds late, see `release`). */
+/** How many addresses are kept at most (the least recently used go first). */
 export const MAX_HELD = 1500;
-/** An address that was replaced is revoked this long afterwards (a picture on screen may still be drawing from it). */
-export const REVOKE_LATER_MS = 10_000;
-
-function release(url: string): void {
-  setTimeout(() => {
-    try {
-      URL.revokeObjectURL(url);
-    } catch {
-      /* gone already */
-    }
-  }, REVOKE_LATER_MS);
-}
 
 /**
  * The address of a photo's picture, kept by the photo's id and what the picture is (`thumbSignature`): the same photo read from the database again (every time its case is
- * written) keeps its address, so a card never goes blank for a moment because it was handed a new address. The address changes, and the old one is let go a little later,
- * only when the picture really is another one.
+ * written) keeps its address, so a card never goes blank for a moment because it was handed a new address. The address changes only when the picture really is another one.
+ * The Blob is held here while the address is kept, so `objectUrl` (which lets an address go when its Blob is garbage-collected) does not revoke an address that is still in use;
+ * a replaced or forgotten picture simply stops being held and its address goes with the Blob.
  */
-function stableUrl(id: string, p: ThumbSource): string {
+function stableUrl(id: string, p: ThumbSource): string | undefined {
   const sig = thumbSignature(p);
   const h = held.get(id);
   if (h && h.sig === sig) {
@@ -78,23 +68,17 @@ function stableUrl(id: string, p: ThumbSource): string {
     held.set(id, h);
     return h.url;
   }
-  if (h) release(h.url);
-  const url = URL.createObjectURL(thumbBlob(p));
-  held.set(id, { sig, url });
-  while (held.size > MAX_HELD) {
-    const [oldId, old] = held.entries().next().value as [string, Held];
-    held.delete(oldId);
-    release(old.url);
-  }
+  const blob = thumbBlob(p);
+  const url = objectUrl(blob);
+  if (!url) return undefined;
+  held.set(id, { sig, blob, url });
+  while (held.size > MAX_HELD) held.delete(held.keys().next().value as string);
   return url;
 }
 
 /** Forget the address kept for this photo (its picture was repaired or replaced): the next call makes a new one. */
 export function forgetThumbUrl(id: string): void {
-  const h = held.get(id);
-  if (!h) return;
   held.delete(id);
-  release(h.url);
 }
 
 /** The picture address of a photo's thumbnail (see `thumbBlob`), stable from one render to the next. */

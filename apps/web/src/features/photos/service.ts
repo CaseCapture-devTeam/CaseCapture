@@ -108,7 +108,7 @@ async function importPhotos(
   const placeOne = ctx ? placer(taken, heldTimes, ctx, addedAt) : null;
 
   // A couple of photos at a time (one on a small device): every photo in flight holds its decoded picture in memory.
-  const endImport = importStarted();
+  const endImport = importStarted(images.length);
   const lightSorter = wantsLightSorter();
   await runLimited(images, importConcurrency(), async (file, i) => {
       try {
