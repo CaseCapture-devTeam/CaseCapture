@@ -13,6 +13,9 @@ import { loadSharedModel } from './sorter/share';
 import { recordChoice } from './sorter/learn';
 import { hashBlob } from './dhash';
 import { processInBackground } from './pipeline';
+import { importStarted, runLimited } from './importQueue';
+import { warmSorterWhenIdle } from './sorter/warm';
+import { importConcurrency, wantsLightSorter } from '@/lib/memory';
 import { withoutTiny } from './tiny';
 import { tinyFields } from './tinyBuild';
 import { dropTiny, putTiny } from './tinyStore';
@@ -104,8 +107,10 @@ async function importPhotos(
   // (each photo is placed once its category is known: a "During" or "Final" category says its phase)
   const placeOne = ctx ? placer(taken, heldTimes, ctx, addedAt) : null;
 
-  await Promise.all(
-    images.map(async (file, i) => {
+  // A couple of photos at a time (one on a small device): every photo in flight holds its decoded picture in memory.
+  const endImport = importStarted();
+  const lightSorter = wantsLightSorter();
+  await runLimited(images, importConcurrency(), async (file, i) => {
       try {
         const p = await processInBackground(file);
         // A photo added for a treatment step goes to that category as it is: the sorter has no say, and learns nothing from it.
@@ -114,7 +119,7 @@ async function importPhotos(
         if (!forced) {
           // The looks the sorter reads: a face check (not for a gray X-ray or a file named by its content) and the photo's fingerprint. Both run on this device; either may be unavailable (then null).
           const named = classifyByName(file.name) !== null;
-          const [face, fp] = await Promise.all([named || (p.stats && isGrayscale(p.stats)) ? null : faceCheck().check(p.thumb), photoEmbedder().embed(p.thumb)]);
+          const [face, fp] = await Promise.all([named || (p.stats && isGrayscale(p.stats)) ? null : faceCheck().check(p.thumb), lightSorter ? null : photoEmbedder().embed(p.thumb)]);
           embed = fp ? toB64(fp) : undefined;
           decision = decide({ name: file.name, stats: p.stats, face, embed: fp, features: p.features, corrections, shared, specialty, cats });
         }
@@ -163,8 +168,11 @@ async function importPhotos(
       } finally {
         onProgress?.(++done, images.length);
       }
-    }),
-  );
+  }).finally(() => {
+    endImport();
+    // (the sorter's engines are made ready for the next photos only now, after the last photo of this batch, never while photos are being made)
+    if (!forced) warmSorterWhenIdle();
+  });
   return out.sort((a, b) => a.order - b.order);
 }
 

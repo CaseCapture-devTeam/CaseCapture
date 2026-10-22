@@ -1,4 +1,5 @@
 import { analyzePixels, statsToFeatures, type ImageStats } from './classifier';
+import { peekSize } from './peekSize';
 
 export interface ProcessedImage {
   blob: Blob;
@@ -52,6 +53,37 @@ export async function decode(file: Blob): Promise<Source> {
   }
 }
 
+/**
+ * Decodes a picture no bigger than `maxLong` pixels on its long side. A big photo is decoded straight to that size (the browser scales while it decodes), so the
+ * full-size picture (48 MB for a 12-megapixel photo) is never held in memory. When the size cannot be told, the browser cannot resize while decoding, or the
+ * result looks wrong (the shape is not the picture's shape), the plain decode is used.
+ */
+/** Pictures that were decoded smaller than the file really is (their file must not be kept as the export copy). */
+const reduced = new WeakSet<object>();
+
+export async function decodeAtMost(file: Blob, maxLong: number): Promise<Source> {
+  if (typeof createImageBitmap !== 'undefined') {
+    const size = await peekSize(file);
+    if (size && Math.max(size.w, size.h) > maxLong) {
+      const k = maxLong / Math.max(size.w, size.h);
+      const w = Math.max(1, Math.round(size.w * k));
+      const h = Math.max(1, Math.round(size.h * k));
+      try {
+        const bmp = await createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: w, resizeHeight: h, resizeQuality: 'high' } as ImageBitmapOptions);
+        // the shape must be the picture's own (a browser that resizes before it turns the picture would squash it): then it is decoded again the plain way
+        if (Math.abs(bmp.width / bmp.height - size.w / size.h) / (size.w / size.h) < 0.02) {
+          reduced.add(bmp);
+          return bmp;
+        }
+        bmp.close();
+      } catch {
+        /* resizing while decoding is not available here: the plain decode below */
+      }
+    }
+  }
+  return decode(file);
+}
+
 export function dims(src: Source) {
   return 'naturalWidth' in src ? { w: src.naturalWidth, h: src.naturalHeight } : { w: src.width, h: src.height };
 }
@@ -72,14 +104,42 @@ export async function drawResized(src: Source, max: number, type: string, q: num
   return { blob: await toBlob(c, type, q), w: cw, h: ch };
 }
 
+export interface ProcessOptions {
+  /** Decode no bigger than this on the long side (the retry after a failure passes a smaller number). */
+  decodeMax?: number;
+}
+
+/** The smaller size the picture is decoded at when the first try failed (an out-of-memory decode, most often). */
+export const RETRY_DECODE_MAX = 1600;
+
+/**
+ * `processImage`, and when it fails once, again at a smaller decode: the second try needs a fraction of the memory. It stays where it is called (a worker, or the page
+ * when there is no worker): a failure is never handed over to another thread to be tried there with the whole picture loaded a second time.
+ */
+export async function processWithRetry(file: Blob): Promise<ProcessedImage> {
+  try {
+    return await processImage(file);
+  } catch {
+    return processImage(file, { decodeMax: RETRY_DECODE_MAX });
+  }
+}
+
 /**
  * Normalise one uploaded image: an export copy (≤2560px; JPEG unless it is already a small PNG),
  * a 480px thumbnail and classifier features. Runs inside a Web Worker when available.
  */
-export async function processImage(file: Blob): Promise<ProcessedImage> {
-  const src = await decode(file);
+export async function processImage(file: Blob, opts: ProcessOptions = {}): Promise<ProcessedImage> {
+  const src = await decodeAtMost(file, opts.decodeMax ?? EXPORT_MAX);
+  try {
+    return await processDecoded(file, src);
+  } finally {
+    if ('close' in src) src.close();
+  }
+}
+
+async function processDecoded(file: Blob, src: Source): Promise<ProcessedImage> {
   const { w, h } = dims(src);
-  const keepPng = file.type === 'image/png' && file.size < 1.5e6 && Math.max(w, h) <= EXPORT_MAX;
+  const keepPng = !reduced.has(src) && file.type === 'image/png' && file.size < 1.5e6 && Math.max(w, h) <= EXPORT_MAX;
   const full = keepPng ? { blob: file, w, h } : await drawResized(src, EXPORT_MAX, 'image/jpeg', 0.86);
   const thumb = await drawResized(src, THUMB_MAX, 'image/jpeg', 0.8);
 
@@ -93,7 +153,6 @@ export async function processImage(file: Blob): Promise<ProcessedImage> {
   } catch {
     stats = null;
   }
-  if ('close' in src) src.close();
   return {
     blob: full.blob,
     thumb: thumb.blob,

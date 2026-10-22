@@ -13,6 +13,8 @@ export interface EmbedDeps {
   canvasOf: (img: Blob, max: number, mirror: boolean) => Promise<SmallCanvas | null>;
   loadMs: number;
   lookMs: number;
+  /** Let the engine go after this long unused (0 / left out = keep it). */
+  idleMs?: number;
 }
 
 const EMBED_MAX = 256;
@@ -25,6 +27,7 @@ const browserDeps = (): EmbedDeps => ({
   canvasOf: smallCanvasOf,
   loadMs: 8_000,
   lookMs: 6_000,
+  idleMs: 60_000,
 });
 
 export class PhotoEmbedder {
@@ -32,12 +35,17 @@ export class PhotoEmbedder {
   private chain: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly deps: EmbedDeps = browserDeps()) {
-    this.vision = new LazyEngine<EmbedEngine>(() => this.deps.openVision(), deps.loadMs);
+    this.vision = new LazyEngine<EmbedEngine>(() => this.deps.openVision(), deps.loadMs, undefined, { idleMs: deps.idleMs, close: (e) => e.close?.() });
   }
 
   /** Starts loading the model in the background, so the first photos do not wait for it. */
   warm(): void {
     void this.vision.get();
+  }
+
+  /** Lets the model go now (it loads again when needed). */
+  release(): void {
+    this.vision.release();
   }
 
   /** The 64-number fingerprint of a picture, or null when the engine is not ready or could not run. Never throws, never stalls for long (see lazy.ts). */
