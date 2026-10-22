@@ -31,11 +31,13 @@ import {
   markSpecialistNotified,
   setSpecialist,
   setStageTitle,
+  setStepCare,
   setStepPhotoRole,
   setStepTeeth,
   stepOfPhoto,
   unlinkPhoto,
   writeJourney,
+  type CareChoice,
   type StepPhotoRole,
 } from '../journey';
 import { setCaseStatus } from '../status';
@@ -250,6 +252,11 @@ export function changeStepTeeth(stageId: string, text: string, fdiList: readonly
   const c = current();
   editor().update((d) => writeJourney(d, setStepTeeth(d.journey, stageId, text, fdiList)));
   if (fdiList.length) void trackJourneyStepTeeth(c);
+}
+
+/** Say what care the patient page gives after this step is ticked (`null` = automatic: read from the step's name). One editor update, so one Undo. */
+export function changeStepCare(stageId: string, text: string, care: CareChoice | null): void {
+  editor().update((d) => writeJourney(d, setStepCare(d.journey, stageId, text, care)));
 }
 
 /* ------------------------------ photos on steps ------------------------------ */

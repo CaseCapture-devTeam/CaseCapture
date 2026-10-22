@@ -48,14 +48,14 @@ export const tokensOf = (text: string): string[] => chipKey(text).split(/[^\p{L}
 const NEGATORS: ReadonlySet<string> = new Set(['no', 'non', 'not', 'without', 'never', 'avoid', 'لا', 'بدون', 'بلا', 'دون', 'عدم', 'غير']);
 
 /**
- * Do the tokens `hay` hold the tokens `needle` as one phrase, whole words in a row? A phrase with a negator in the one or two words just before it ("non extraction", "no need for extraction") is the opposite of
+ * Do the tokens `hay` hold the tokens `needle` as one phrase, whole words in a row? A phrase with a negator in the one to three words just before it ("non extraction", "no need for extraction") is the opposite of
  * the needle, so it does not count (unless the needle itself starts with that negator).
  */
 export function holdsPhrase(hay: readonly string[], needle: readonly string[]): boolean {
   const own = needle.length > 0 && NEGATORS.has(needle[0]!);
   for (let i = 0; i + needle.length <= hay.length; i++) {
     if (!needle.every((w, j) => hay[i + j] === w)) continue;
-    if (!own && (NEGATORS.has(hay[i - 1] ?? '') || NEGATORS.has(hay[i - 2] ?? ''))) continue;
+    if (!own && [1, 2, 3].some((back) => NEGATORS.has(hay[i - back] ?? ''))) continue;
     return true;
   }
   return false;

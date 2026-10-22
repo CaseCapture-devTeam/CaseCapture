@@ -32,12 +32,12 @@ const contents = (c: CaseRecord, say = NO_SAY): BilingualContent =>
 const stepOf = (b: BilingualContent, lang: 'en' | 'ar', text: string) => b[lang].stages.flatMap((s) => s.steps).find((x) => x.key === `s:p:0|${text.toLowerCase()}`)!;
 
 describe('the patient page says what a step is for, when it is switched on', () => {
-  it('lists the problems in the page\'s plain words (the same words "What we found" uses), and "the whole treatment" for a step for all of it', () => {
+  it('names the problems briefly in the page\'s words (not the whole sentence "What we found" uses), and "the whole treatment" for a step for all of it', () => {
     const b = contents(ortho(true));
     const extractions = stepOf(b, 'en', 'Extractions');
-    expect(extractions.for).toHaveLength(1);
+    expect(extractions.for).toEqual(['Lower jaw set back']);
     const found = b.en.found.map((l) => l.text);
-    expect(found).toContain(extractions.for![0]);
+    expect(found).not.toContain(extractions.for![0]);
     expect(stepOf(b, 'en', 'Bond upper').for).toHaveLength(2);
     expect(stepOf(b, 'en', 'Retainers')).toMatchObject({ forAll: true });
     expect(stepOf(b, 'en', 'Retainers').for).toBeUndefined();
@@ -48,7 +48,24 @@ describe('the patient page says what a step is for, when it is switched on', () 
     const en = stepOf(b, 'en', 'Extractions').for![0]!;
     const ar = stepOf(b, 'ar', 'Extractions').for![0]!;
     expect(ar).not.toBe(en);
-    expect(b.ar.found.map((l) => l.text)).toContain(ar);
+    expect(ar).toBe('تراجع الفك السفلي');
+    expect(ar).not.toMatch(/[A-Za-z]/);
+  });
+
+  it('never prints English on the Arabic page, and never a whole sentence: a ceph problem is named by its short name in each language', () => {
+    const c = ortho(true);
+    c.problem = { '0': [{ text: 'Decreased FMA', hl: false }, { text: 'Proclined upper incisors', hl: false }, { text: 'Some chip nobody has words for', hl: false }], '1': [] };
+    c.journey = setShowFor(
+      setStepFor(setStepFor(setStepFor(undefined, 'p:0', 'Extractions', ['c:decreased fma']), 'p:0', 'Bond upper', ['c:proclined upper incisors', 'c:some chip nobody has words for']), 'p:0', 'Retainers', ['c:decreased fma']),
+      true,
+    );
+    const b = contents(c);
+    expect(stepOf(b, 'en', 'Extractions').for).toEqual(['Flat jaw angle']);
+    expect(stepOf(b, 'ar', 'Extractions').for).toEqual(['انحدار قليل للفك السفلي']);
+    expect(stepOf(b, 'en', 'Bond upper').for).toEqual(['Upper front teeth leaning forward', 'Some chip nobody has words for']);
+    // the typed English chip has no Arabic: it is left out of the Arabic line, not printed in English
+    expect(stepOf(b, 'ar', 'Bond upper').for).toEqual(['ميل الأسنان الأمامية العلوية للأمام']);
+    for (const lang of ['en', 'ar'] as const) for (const st of b[lang].stages.flatMap((s) => s.steps)) for (const line of st.for ?? []) expect(line.length).toBeLessThanOrEqual(50);
   });
 
   it('follows the dentist\'s own wording for the problem line', () => {
