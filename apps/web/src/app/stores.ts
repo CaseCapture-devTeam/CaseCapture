@@ -242,7 +242,11 @@ interface EditorState {
   future: CaseRecord[];
   open: (id: string) => Promise<void>;
   close: () => void;
-  update: (fn: (d: CaseRecord) => void, coalesce?: string) => void;
+  /**
+   * Change the open case. `opts.auto`: the APP changed it (a page brought up to date, a charge memory, the team engine's work), not the dentist: the save that follows still reaches
+   * the other devices but is not a "last edited" moment (see `saveCase`). If a real edit is waiting to be saved too, the save counts as an edit.
+   */
+  update: (fn: (d: CaseRecord) => void, coalesce?: string, opts?: { auto?: boolean }) => void;
   replace: (c: CaseRecord, label?: string) => void;
   undo: () => void;
   redo: () => void;
@@ -269,6 +273,8 @@ let saveTimer: ReturnType<typeof setTimeout> | null = null;
 /** The case whose newer copy is being loaded into the open editor (see `reloadFromDb`): nothing of the old copy may be saved meanwhile. */
 let reloadingId: string | null = null;
 let lastCoalesce = { key: '', at: 0 };
+/** A real edit by the dentist (not an automatic change of the app) is waiting to be saved: the next save counts as an edit (see `saveCase`). */
+let editPending = false;
 const HISTORY = 60;
 
 /**
@@ -334,7 +340,8 @@ async function withRowsUpgraded(c: CaseRecord): Promise<CaseRecord> {
 }
 
 export const useEditor = create<EditorState>((set, get) => {
-  const scheduleSave = () => {
+  const scheduleSave = (auto = false) => {
+    if (!auto) editPending = true;
     set({ save: 'saving' });
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(() => void get().flush(), 600);
@@ -353,6 +360,7 @@ export const useEditor = create<EditorState>((set, get) => {
     async open(id) {
       if (get().c?.id === id) return;
       await get().flush();
+      editPending = false;
       set({ loading: true, missing: false, gone: null, c: null, photos: [], past: [], future: [] });
       // The photos carry the small display copy of each thumbnail in memory (see withTiny); it is never written back.
       const [c, photos] = await Promise.all([getCase(id), listPhotos(id).then(withTiny)]);
@@ -370,7 +378,7 @@ export const useEditor = create<EditorState>((set, get) => {
       set({ c: null, photos: [], past: [], future: [] });
     },
 
-    update(fn, coalesce) {
+    update(fn, coalesce, opts) {
       const cur = get().c;
       if (!cur) return;
       const next = structuredClone(cur);
@@ -386,7 +394,7 @@ export const useEditor = create<EditorState>((set, get) => {
       });
       // The dentist's own action: change notes are made from the case before and after (features/syncnotes). A hook that never throws.
       editorChanged(cur, next);
-      scheduleSave();
+      scheduleSave(opts?.auto === true);
     },
 
     replace(c, label) {
@@ -444,6 +452,7 @@ export const useEditor = create<EditorState>((set, get) => {
           saveTimer = null;
         }
         lastCoalesce = { key: '', at: 0 };
+        editPending = false;
         set({ c: upgraded, photos, past: [], future: [], save: 'saved', savedAt: c.updatedAt });
         return true;
       } finally {
@@ -458,6 +467,7 @@ export const useEditor = create<EditorState>((set, get) => {
         saveTimer = null;
       }
       lastCoalesce = { key: '', at: 0 };
+      editPending = false;
       // `save: 'idle'` and no case: `flush` has nothing to write, whatever asks for it.
       set({ c: null, photos: [], past: [], future: [], loading: false, missing: true, gone: why ?? null, save: 'idle' });
       return true;
@@ -472,10 +482,13 @@ export const useEditor = create<EditorState>((set, get) => {
       if (!c || get().save !== 'saving') return;
       // A newer copy of this case is being loaded right now: what is in memory is the old one and must not be written (see `reloadFromDb`).
       if (reloadingId === c.id) return;
+      // Only the app's own changes are waiting: the save keeps the time of the dentist's last real edit. (A real edit made while this save runs starts the flag again.)
+      const auto = !editPending;
+      editPending = false;
       try {
         // (Change notes: which notes this save holds. Taken before the save starts: the case in memory holds every note made so far.)
         const mark = editorFlushStart(c.id);
-        await saveCase(c);
+        await saveCase(c, { auto });
         editorFlushed(c.id, mark);
         set({ save: 'saved', savedAt: Date.now() });
         // The dentist's own edit is on this device: the instant mirror may now carry it to the other devices (a copy that only arrived here never gets this far).
@@ -483,6 +496,7 @@ export const useEditor = create<EditorState>((set, get) => {
         if (!isSample(c)) editorSaved(c.id);
       } catch (e) {
         console.error(e);
+        if (!auto) editPending = true;
         set({ save: 'error' });
       }
     },

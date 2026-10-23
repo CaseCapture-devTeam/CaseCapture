@@ -20,6 +20,8 @@ export const EXCLUDED_FIELDS: ReadonlySet<string> = new Set([
   'id',
   'createdAt',
   'updatedAt',
+  'editedAt',
+  'autoAt',
   'deletedAt',
   'trashAct',
   'revivedAt',
@@ -170,7 +172,7 @@ export function excludedChanged(before: unknown, after: unknown): boolean {
   const b = isObj(after) ? after : {};
   for (const k of EXCLUDED_FIELDS) {
     // (The anonymous id, the bookkeeping and the clock fields are not edits: they never count as a change the other devices must be told.)
-    if (k === 'updatedAt' || k === 'chipLog' || k === 'driveFolderId' || k === 'driveSyncedAt' || k === 'dirty') continue;
+    if (k === 'updatedAt' || k === 'editedAt' || k === 'autoAt' || k === 'chipLog' || k === 'driveFolderId' || k === 'driveSyncedAt' || k === 'dirty') continue;
     if (!sameJson(a[k], b[k])) return true;
   }
   const wa = isObj(a.widgets) ? a.widgets : {};

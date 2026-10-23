@@ -96,7 +96,7 @@ export async function commitPatientPage(caseId: string, page: CasePatientPage | 
     editor.update((d) => {
       if (page) d.patientPage = page;
       else delete d.patientPage;
-    });
+    }, undefined, { auto: true });
     useEditor.setState({ past, future });
     await useEditor.getState().flush();
     return;
@@ -105,7 +105,7 @@ export async function commitPatientPage(caseId: string, page: CasePatientPage | 
   if (!row) return;
   if (page) row.patientPage = page;
   else delete row.patientPage;
-  await saveCase(row);
+  await saveCase(row, { auto: true });
 }
 
 /**
@@ -117,7 +117,7 @@ export async function commitPatientPageCharge(caseId: string, charge: CasePatien
     const { past, future } = editor;
     editor.update((d) => {
       d.patientPageCharge = charge;
-    });
+    }, undefined, { auto: true });
     useEditor.setState({ past, future });
     await useEditor.getState().flush();
     return;
@@ -125,7 +125,7 @@ export async function commitPatientPageCharge(caseId: string, charge: CasePatien
   const row = await getCase(caseId);
   if (!row) return;
   row.patientPageCharge = charge;
-  await saveCase(row);
+  await saveCase(row, { auto: true });
 }
 
 /**

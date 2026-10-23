@@ -71,7 +71,7 @@ export function cancelIdle(h: IdleHandle | null) {
  */
 export function previewCaseKey(c: CaseRecord): string {
   const { theme, design, lang, style } = c.output;
-  const bookkeeping = { updatedAt: 0, createdAt: 0, deletedAt: null, exportedAt: null, sharedAt: null, driveFolderId: null, driveSyncedAt: null, countedAt: null, charge: null, status: 'draft' as const, tags: [] as string[] };
+  const bookkeeping = { updatedAt: 0, createdAt: 0, deletedAt: null, exportedAt: null, sharedAt: null, driveFolderId: null, driveSyncedAt: null, countedAt: null, charge: null, editedAt: undefined, autoAt: undefined, status: 'draft' as const, tags: [] as string[] };
   return hashString(JSON.stringify({ ...c, ...bookkeeping, output: { theme, design, lang, style } }));
 }
 

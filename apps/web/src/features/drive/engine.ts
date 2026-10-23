@@ -74,6 +74,8 @@ export interface EngineStatus {
   restoreHeldIds: string[];
   /** Of those, the ones that were changed on BOTH devices (they are never brought in by themselves while open). */
   restoreHeldConflict: string[];
+  /** Of those, the ones whose newer copy is only the app's own bookkeeping: brought in as usual, but the dentist is not told (no bar, not counted in `restoreHeld`). */
+  restoreHeldQuiet: string[];
   /** Case files of the last restore that could not be read (skipped). */
   restoreUnreadable: number;
   /** The last time a case from another device came in: how long after it was saved on that device it was written here (ms, never negative: the two clocks may differ), and when. */
@@ -338,6 +340,9 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   let declined = false;
   let held = new Set<string>();
   let heldConflict = new Set<string>();
+  let heldQuiet = new Set<string>();
+  /** The held-cases part of the status: `restoreHeld` counts only the cases the dentist is to hear about (a copy of only the app's bookkeeping waits quietly). */
+  const heldStatus = () => ({ restoreHeld: [...held].filter((id) => !heldQuiet.has(id)).length, restoreHeldIds: [...held], restoreHeldConflict: [...heldConflict], restoreHeldQuiet: [...heldQuiet].filter((id) => held.has(id)) });
   // The quiet look that is running started while a case waits for readable pictures: it must not show "Backing up…" for that same case.
   let lookInBlockedState = false;
   // Something was really sent to the provider in the pass that is running (see `onSent`), and whether any of it has no finer notice than "something changed".
@@ -371,6 +376,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     restoreHeld: 0,
     restoreHeldIds: [],
     restoreHeldConflict: [],
+    restoreHeldQuiet: [],
     restoreUnreadable: 0,
     lastArrival: null,
     lastSend: null,
@@ -886,11 +892,13 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     for (const i of items) {
       held.delete(i.caseId);
       heldConflict.delete(i.caseId);
+      heldQuiet.delete(i.caseId);
     }
     for (const id of out.held) held.add(id);
     for (const id of out.heldConflict) heldConflict.add(id);
+    for (const id of out.heldQuiet) heldQuiet.add(id);
     if (out.blocked > 0) restoreBlocked = Math.max(restoreBlocked, out.blocked);
-    emit({ restoreHeld: held.size, restoreHeldIds: [...held], restoreHeldConflict: [...heldConflict], ...(out.unreadable > 0 ? { restoreUnreadable: out.unreadable } : {}) });
+    emit({ ...heldStatus(), ...(out.unreadable > 0 ? { restoreUnreadable: out.unreadable } : {}) });
     noteArrival(out.newestArrival);
     if (out.restored + out.removed + out.conflicts > 0 || out.libraryChanged) {
       const { remote: _remote, ...summary } = out;
@@ -914,9 +922,11 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
       // The case is decided now; if it waits for the editor, the bar inside the open case says so (like for a copy found in Drive).
       held.delete(caseId);
       heldConflict.delete(caseId);
+      heldQuiet.delete(caseId);
       for (const id of out.held) held.add(id);
       for (const id of out.heldConflict) heldConflict.add(id);
-      emit({ restoreHeld: held.size, restoreHeldIds: [...held], restoreHeldConflict: [...heldConflict] });
+      for (const id of out.heldQuiet) heldQuiet.add(id);
+      emit(heldStatus());
     }
     return { result, savedAt: out.newestArrival };
   }
@@ -957,13 +967,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     for (const id of held) if (!outcome.held.includes(id)) dropHeldFile(db, id);
     held = new Set(outcome.held);
     heldConflict = new Set(outcome.heldConflict);
+    heldQuiet = new Set(outcome.heldQuiet);
     const patch: Partial<EngineStatus> = {
       lastLookAt: lastRestoreCheck,
       restore: null,
       restoreOffer: outcome.offered,
-      restoreHeld: held.size,
-      restoreHeldIds: [...held],
-      restoreHeldConflict: [...heldConflict],
+      ...heldStatus(),
       restoreUnreadable: outcome.unreadable,
     };
     if (outcome.offered === null && !outcome.declined) {

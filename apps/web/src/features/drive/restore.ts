@@ -16,6 +16,7 @@ import {
   type RemoteCaseDecision,
 } from '@/storage/merge';
 import { mergeCaseFields, sameCaseContent } from '@/storage/mergeFields';
+import { editedOf, setEditedAt } from '@/domain/edited';
 import { forgetSyncOfCases, photosOfCase, putPhotos } from '@/storage/photoSync';
 import { KV } from './bookkeeping';
 import { confirmMirrors, mirrorSentAt, noteMirrorApplied } from './mirrorBook';
@@ -62,7 +63,7 @@ export interface RestoreDeps {
   /** Change notes: a version the notice names that this device already holds is not downloaded again (see `RestoreHooks.skipKnownVersion`). */
   skipKnownVersion?: () => boolean;
   /** Called right after an open case was replaced (before anything else is done), so the editor can load the new copy at once. */
-  onReplacedOpen?: (caseId: string) => void;
+  onReplacedOpen?: (caseId: string, opts?: { quiet?: boolean }) => void;
   /**
    * Called right after an OPEN case was removed here because another device deleted it for good (`'deleted'`) or moved it to the trash (`'trashed'`): the editor
    * must let go of it without saving, and the dentist is told. Unlike a newer copy, a removal is never held back for an open case.
@@ -105,6 +106,13 @@ export interface RestoreOutcome {
   held: string[];
   /** Of those held, the ones that were changed on both devices (the others only have a newer copy in Drive). */
   heldConflict: string[];
+  /**
+   * Of those held, the ones whose newer copy is only the app's own bookkeeping (a page brought up to date, a charge memory ...: nothing the dentist edited, see domain/edited.ts). They are brought in
+   * the same way, but the dentist is not told about them: no "newer version" bar, no count.
+   */
+  heldQuiet: string[];
+  /** Of `restored`, the cases that came in only with the app's own bookkeeping (see `heldQuiet`): they do not count as news ("N cases arrived", "Updated from your other device"). */
+  quiet: number;
   /** An empty device and Drive has cases: how many, waiting for the dentist's yes. */
   offered: number | null;
   /** Empty device, Drive has cases, and the dentist said "Not now". */
@@ -159,7 +167,7 @@ function restoredPhoto(caseId: string, m: BackupPhotoMeta, thumb: Blob | null, p
 
 /* ------------------------------ the pass ------------------------------ */
 
-const emptyOutcome = (): RestoreOutcome => ({ restored: 0, added: 0, removed: 0, conflicts: 0, unreadable: 0, blocked: 0, held: [], heldConflict: [], offered: null, declined: false, libraryChanged: false, remote: new Map(), newestArrival: null });
+const emptyOutcome = (): RestoreOutcome => ({ restored: 0, added: 0, removed: 0, conflicts: 0, unreadable: 0, blocked: 0, held: [], heldConflict: [], heldQuiet: [], quiet: 0, offered: null, declined: false, libraryChanged: false, remote: new Map(), newestArrival: null });
 
 export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promise<RestoreOutcome> {
   const { db, provider } = deps;
@@ -200,6 +208,7 @@ export async function runRestore(deps: RestoreDeps, req: RestoreRequest): Promis
     if (replaces && deps.isOpen(j.entry.caseId) && !mayReplace(deps, j.entry.caseId, j.decision) && heldSeenKey(db, j.entry.caseId) === heldKey(j.entry.updatedAt, locals.get(j.entry.caseId))) {
       out.held.push(j.entry.caseId);
       if (j.decision !== 'restore') out.heldConflict.push(j.entry.caseId);
+      if (heldWasQuiet(db, j.entry.caseId)) out.heldQuiet.push(j.entry.caseId);
       return false;
     }
     return true;
@@ -248,12 +257,14 @@ async function processJob(deps: RestoreDeps, job: RestoreJob, out: RestoreOutcom
           out.restored++;
           if (r.added) out.added++;
           if (r.conflict) out.conflicts++;
+          if (r.quiet) out.quiet++;
           out.newestArrival = Math.max(out.newestArrival ?? 0, r.savedAt);
         } else if (r.kind === 'kept') out.conflicts++;
         else if (r.kind === 'removed') out.removed++;
         else if (r.kind === 'held') {
           out.held.push(entry.caseId);
           if (r.conflict) out.heldConflict.push(entry.caseId);
+          if (r.quiet) out.heldQuiet.push(entry.caseId);
         }
       }
     }
@@ -457,11 +468,27 @@ export function heldFileOf(db: CaseCaptureDB, caseId: string, now: number): Case
 const heldSeen = new WeakMap<CaseCaptureDB, Map<string, string>>();
 const heldKey = (remoteAt: number, local: Pick<CaseRecord, 'updatedAt' | 'deletedAt' | 'trashAct'> | undefined): string => `${remoteAt}|${local?.updatedAt}|${local?.deletedAt ?? ''}|${local?.trashAct?.at ?? ''}`;
 const heldSeenKey = (db: CaseCaptureDB, caseId: string): string | undefined => heldSeen.get(db)?.get(caseId);
-function rememberHeld(db: CaseCaptureDB, caseId: string, key: string | null): void {
+/** The held cases whose newer copy is only the app's own bookkeeping (`quiet`, see `RestoreOutcome.heldQuiet`). */
+const heldQuiet = new WeakMap<CaseCaptureDB, Set<string>>();
+const heldWasQuiet = (db: CaseCaptureDB, caseId: string): boolean => heldQuiet.get(db)?.has(caseId) === true;
+function rememberHeld(db: CaseCaptureDB, caseId: string, key: string | null, quiet = false): void {
   let m = heldSeen.get(db);
   if (!m) heldSeen.set(db, (m = new Map()));
+  let q = heldQuiet.get(db);
+  if (!q) heldQuiet.set(db, (q = new Set()));
   if (key === null) m.delete(caseId);
   else m.set(caseId, key);
+  if (key !== null && quiet) q.add(caseId);
+  else q.delete(caseId);
+}
+
+/**
+ * Does a newer copy from another device hold nothing the dentist edited? It is a plain newer copy (this device changed nothing since they matched) and its last REAL edit is not
+ * later than this device's: the other device only saved the app's own work (a page or link brought up to date, a charge memory, the team engine ...). Such a copy is brought in
+ * like any other, but without telling the dentist about it (domain/edited.ts). A copy of an older app has no such memory and counts as edited at its own time, so it is news as before.
+ */
+function isQuietArrival(decision: RemoteCaseDecision, local: CaseRecord | undefined, remote: CaseRecord): boolean {
+  return decision === 'restore' && !!local && editedOf(remote) <= editedOf(local);
 }
 
 /** An open case is replaced only for a newer copy (never a deletion) and only when the app says the moment is right (or the dentist said "Update now"). */
@@ -552,7 +579,7 @@ async function markForUpload(db: CaseCaptureDB, caseId: string): Promise<void> {
 
 /* ------------------------------ one case ------------------------------ */
 
-type CaseResult = { kind: 'restored'; added: boolean; conflict: boolean; savedAt: number } | { kind: 'kept' } | { kind: 'removed' } | { kind: 'held'; conflict: boolean } | { kind: 'unchanged' };
+type CaseResult = { kind: 'restored'; added: boolean; conflict: boolean; savedAt: number; quiet?: boolean } | { kind: 'kept' } | { kind: 'removed' } | { kind: 'held'; conflict: boolean; quiet?: boolean } | { kind: 'unchanged' };
 
 /** A case file as read from the provider: the case with its photos, or the note of a case deleted for good. */
 export type CaseFileRead = CaseBackupFile | { deletedAt: number };
@@ -609,9 +636,10 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: 
 
   // An open case keeps its content unless the app allows the swap now. A copy that puts the case in the trash is the exception: the editor lets go of it anyway.
   if (deps.isOpen(caseId) && !trashesIt(local, file.case) && !mayReplace(deps, caseId, decision)) {
-    rememberHeld(db, caseId, heldKey(remoteAt, local));
+    const quiet = isQuietArrival(decision, local, file.case);
+    rememberHeld(db, caseId, heldKey(remoteAt, local), quiet);
     keepHeldFile(db, caseId, file, deps.now());
-    return { kind: 'held', conflict: decision === 'restore_conflict' };
+    return { kind: 'held', conflict: decision === 'restore_conflict', quiet };
   }
 
   // A case brought back from a file: the deletion notes of its pictures (made when it was deleted) do not apply to it.
@@ -653,8 +681,9 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: 
     let replacedOpen = false;
     if (deps.isOpen(caseId)) {
       if (!trashesIt(cur, file.case) && !mayReplace(deps, caseId, decided)) {
-        outcome = { kind: 'held', conflict: decided === 'restore_conflict' };
-        rememberHeld(db, caseId, heldKey(remoteAt, cur));
+        const quiet = isQuietArrival(decided, cur, file.case);
+        outcome = { kind: 'held', conflict: decided === 'restore_conflict', quiet };
+        rememberHeld(db, caseId, heldKey(remoteAt, cur), quiet);
         keepHeldFile(db, caseId, file, deps.now());
         return;
       }
@@ -743,7 +772,11 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: 
     }
     // The merge holds something that is only on this device (work, or a trash action Drive does not know yet): it is a new version, and goes back to Drive.
     // (Likewise when the merge took something from this device's copy: it is newer than both, so every device takes it and Drive gets it.)
-    if (keptLocalWork || trashOnlyHere || gainedHere) merged.updatedAt = Math.max(deps.now(), remoteAt + 1);
+    if (keptLocalWork || trashOnlyHere || gainedHere) {
+      merged.updatedAt = Math.max(deps.now(), remoteAt + 1);
+      // (The merge is not an edit: the case was last edited when the later of the two copies was.)
+      if (cur) setEditedAt(merged, Math.max(editedOf(cur), editedOf(incomingCase)));
+    }
 
     if (decided === 'restore_conflict' && cur) {
       await addSnapshot(db, { id: `${BEFORE_UPDATE_PREFIX}${caseId}-${cur.updatedAt}`, caseId, at: deps.now(), label: deps.labels().replacedHere, data: { ...structuredClone(cur), driveFolderId: null, driveSyncedAt: null } });
@@ -757,7 +790,8 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: 
     }
     if (caseNote) await db.tombstones.delete(caseNote.id); // edited after it was deleted: the note no longer applies
     if (clearNotes.length) await db.tombstones.bulkDelete(clearNotes);
-    outcome = { kind: 'restored', added: !cur, conflict: decided === 'restore_conflict', savedAt: remoteAt };
+    const quiet = !keptLocalWork && !trashOnlyHere && !gainedHere && isQuietArrival(decided, cur, incomingCase);
+    outcome = { kind: 'restored', added: !cur, conflict: decided === 'restore_conflict', savedAt: remoteAt, quiet };
     openReplaced = replacedOpen;
   });
   if ((outcome as CaseResult).kind === 'restored') {
@@ -775,7 +809,8 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: 
   if (openReplaced && becameTrashed) tellOpenGone(deps, caseId, 'trashed');
   else if (openReplaced) {
     try {
-      deps.onReplacedOpen?.(caseId);
+      // (A copy that holds only the app's own bookkeeping is loaded without the "Updated from your other device" notice.)
+      deps.onReplacedOpen?.(caseId, { quiet: (outcome as CaseResult).kind === 'restored' && (outcome as { quiet?: boolean }).quiet === true });
     } catch (e) {
       console.warn('The open case could not be refreshed', e);
     }
@@ -867,12 +902,17 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
 
     // This device's content stays; what the other copy has that this one lacks is added (the paid-export memory and the counting stamp are never lost either).
     const both = mergeCaseFields(cur, file.case as CaseRecord);
+    const lastEdit = editedOf(both);
     both.updatedAt = cur.updatedAt;
+    setEditedAt(both, lastEdit);
     const contentChanged = !sameCaseContent(both, cur);
     // Other devices may hold this very version from the instant mirror (without these words, or without these pictures): what this merge adds makes it a NEW version for
     // them, which is sent again as one (a copy from Drive with the same age as the one they hold would be taken for the same).
     const newVersion = sentAt === cur.updatedAt && (contentChanged || put.length > 0);
-    if (newVersion) both.updatedAt = Math.max(deps.now(), cur.updatedAt + 1);
+    if (newVersion) {
+      both.updatedAt = Math.max(deps.now(), cur.updatedAt + 1);
+      setEditedAt(both, lastEdit);
+    }
     if (contentChanged || newVersion) {
       await db.cases.put(both);
       openReplaced = open && contentChanged;

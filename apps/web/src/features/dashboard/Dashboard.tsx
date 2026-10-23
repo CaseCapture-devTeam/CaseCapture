@@ -5,6 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useDebouncedLiveQuery } from '@/lib/liveQuery';
 import { ArrowRight, CalendarDays, Camera, CirclePlay, FileDown, FolderOpen, Plus, ShieldCheck, Sparkles } from 'lucide-react';
 import { db, kvGet, kvSet } from '@/storage/db';
+import { editedOf } from '@/domain/edited';
 import { Button, Card, EmptyState } from '@/ui/primitives';
 import { FoldToggle } from '@/ui/fold';
 import { BrandLogo } from '@/ui/BrandLogo';
@@ -79,7 +80,8 @@ export function Dashboard() {
   const accountUsesDrive = useAccountUsesDrive();
 
   const data = useDebouncedLiveQuery(['cases', 'photos'], async () => {
-    const everything = (await db.cases.orderBy('updatedAt').reverse().toArray()).filter((c) => !c.deletedAt);
+    // Newest first by the dentist's own last edit (an automatic save of the app does not move a case up the list).
+    const everything = (await db.cases.orderBy('updatedAt').reverse().toArray()).filter((c) => !c.deletedAt).sort((a, b) => editedOf(b) - editedOf(a));
     // The made-up sample case is nobody's work: it is on Home as a card at most, and in none of the numbers, lists or lines below.
     const cases = everything.filter((c) => !isSample(c));
     const sampleIds = everything.filter(isSample).map((c) => c.id);
@@ -271,7 +273,7 @@ export function Dashboard() {
                     <p className="text-[12.5px] font-semibold uppercase tracking-[0.08em] text-white">{t('dashboard.continue')}</p>
                     <h2 data-patient-field className="mt-1 truncate text-[24px] font-bold tracking-[-0.02em]">{last.patient.name || t('editor.untitled')}</h2>
                     <p className="text-[13.5px] text-white">
-                      {dotted(ar ? getSpecialty(last.specialty).nameAr : getSpecialty(last.specialty).name, last.casetype, rel(last.updatedAt))}
+                      {dotted(ar ? getSpecialty(last.specialty).nameAr : getSpecialty(last.specialty).name, last.casetype, rel(editedOf(last)))}
                     </p>
                     {lastNext && <p data-journey-next className="mt-1 truncate text-[13.5px] font-semibold text-white">{t('journey.next', { step: lastNext.text })}</p>}
                   </div>
