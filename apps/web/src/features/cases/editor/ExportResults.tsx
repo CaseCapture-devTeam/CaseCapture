@@ -18,7 +18,7 @@ import { saveAllToFolder, type GeneratedFile } from '@/features/export/generate'
 import { Button, Card, IconButton, SectionTitle, cx } from '@/ui/primitives';
 import { Menu, type MenuItem } from '@/ui/overlays';
 import { trackFeature } from '@/features/sync/caseEvents';
-import { ExportInviteLine } from './ExportInvite';
+import { ExportNudge } from './ExportNudge';
 import { HtmlViewer } from './HtmlViewer';
 
 const FORMAT_ICON: Record<OutputFormat | 'image', typeof Presentation> = { pptx: Presentation, pdf: FileText, html: Globe, image: ImageIcon };
@@ -56,13 +56,17 @@ export interface ExportResultsProps {
   inviteOffer?: boolean;
   /** Show the "Share a link" button under the files; it opens the share dialog (left out where sharing a link is not offered). */
   onShareLink?: () => void;
+  /** The "Picture for social media" card, shown under the share button (left out where the picture is not offered). */
+  social?: ReactNode;
+  /** The card after the fifth case has a "Share your work" button: it takes the dentist to the social picture card (only given when that card is on screen). */
+  onShareWork?: () => void;
 }
 
 /**
  * The finished files: per file one clear row with ONE main button chosen for this device (see `STRATEGIES` in deliver.ts), a "More"
  * menu with the other ways, and a line under it that says what happened. Nothing is counted as shared before it really was.
  */
-export function ExportResults({ files, c, drive, onDelivered, restored, stale, memoryOnly, title, rowExtra, env, inviteOffer = false, onShareLink }: ExportResultsProps) {
+export function ExportResults({ files, c, drive, onDelivered, restored, stale, memoryOnly, title, rowExtra, env, inviteOffer = false, onShareLink, social, onShareWork }: ExportResultsProps) {
   const { t } = useTranslation();
   const platform = useMemo(() => detectPlatform(env), [env]);
   const [status, setStatus] = useState<Record<string, DeliverResult>>({});
@@ -193,6 +197,7 @@ export function ExportResults({ files, c, drive, onDelivered, restored, stale, m
           {t('share.menu')}
         </Button>
       )}
+      {social}
       {memoryOnly && <p className="mt-3 text-[12.5px] leading-snug text-ink-3">{t('exportDelivery.memoryOnly')}</p>}
       {c && drive && <DriveSaveSection c={c} files={exportFiles} drive={drive} onSaved={() => onDelivered?.()} restored={restored} />}
       {files.length > 1 && platform.canPickFolder && (
@@ -205,7 +210,7 @@ export function ExportResults({ files, c, drive, onDelivered, restored, stale, m
           </p>
         </>
       )}
-      {inviteOffer && <ExportInviteLine />}
+      {inviteOffer && <ExportNudge caseId={c?.id ?? ''} onShareWork={onShareWork} />}
       <HtmlViewer file={viewing} onClose={() => setViewing(null)} />
     </Card>
   );

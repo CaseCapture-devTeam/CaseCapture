@@ -19,7 +19,7 @@ import { emptyMeta, planPull, settle, samePref } from './merge';
 
 describe('merging two devices\' memories: a flag only moves forward', () => {
   it('numbers: the larger wins (story version, medal, times)', () => {
-    for (const key of ['seenStoryVersion', 'seenTeamScenes', 'medalSeen', 'shareMedalSeen', 'pushCardDismissedAt', 'driveProtectDismissedAt', 'exportInviteHiddenUntil'] as const) {
+    for (const key of ['seenStoryVersion', 'seenTeamScenes', 'medalSeen', 'shareMedalSeen', 'pushCardDismissedAt', 'driveProtectDismissedAt', 'exportInviteHiddenUntil', 'fifthExportCardAt'] as const) {
       const rule = FLAG_RULES[key]!;
       expect(rule.merge(4 as never, 6 as never)).toBe(6);
       expect(rule.merge(6 as never, 4 as never)).toBe(6);
@@ -99,6 +99,7 @@ describe('merging two devices\' memories: a flag only moves forward', () => {
       levelSeen: ['gold', 'silver'],
       inviteNudgeDay: ['2026-10-01', '2026-10-05'],
       exportInviteHiddenUntil: [1000, 2000],
+      fifthExportCardAt: [1000, 2000],
       guestCardDismissed: [false, true],
       sampleCardDismissed: [false, true],
       billingNotified: [['n1', 'n2'], ['n2', 'n3']],

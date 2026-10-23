@@ -112,6 +112,8 @@ export const FLAG_PREF_SCHEMAS = {
   inviteNudgeDay: z.string('pref_invalid').regex(/^\d{4}-\d{2}-\d{2}$/, 'pref_invalid'),
   /** The time (ms) until which the invite line under the export files stays hidden. */
   exportInviteHiddenUntil: flagMs,
+  /** When (ms) the one-time card after the dentist's fifth exported case was shown (and so acted on or closed): it never comes back, on any device. */
+  fifthExportCardAt: flagMs,
   /** The sign-up card for a colleague who joined as a guest was closed. */
   guestCardDismissed: z.boolean('pref_invalid'),
   /** The Home card that offers the made-up sample case was closed (by the dentist, or by the first case of their own): it never comes back. */

@@ -41,6 +41,7 @@ import { pushI18n } from '@/features/push/i18n';
 import { deviceCheckI18n } from '@/features/deviceCheck/i18n';
 import { photoHealthI18n } from '@/features/photos/health/i18n';
 import { sampleI18n } from '@/features/sample/i18n';
+import { socialPictureI18n } from '@/features/export/social/i18n';
 
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
@@ -642,6 +643,7 @@ const ar = {
   photoPhase: photoPhaseI18n.ar,
   stepFor: stepForI18n.ar,
   exportDelivery: exportDeliveryI18n.ar,
+  ...socialPictureI18n.ar,
   toothPlan: toothPlanI18n.ar,
   cycle: cycleI18n.ar,
   fold: foldI18n.ar,

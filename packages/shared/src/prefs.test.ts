@@ -75,6 +75,7 @@ const CASES: Record<PrefKey, { good: unknown[]; bad: unknown[] }> = {
   inviteNudgeDay: { good: ['2026-10-02'], bad: ['', '2026-10-2', '02/10/2026', '2026-10-02T10:00', 5, null, undefined] },
   exportInviteHiddenUntil: { good: [0, 1_800_000_000_000], bad: [-5, 1.1, '1', null, undefined] },
   guidesSeen: { good: [[], ['diagnose'], ['plan-2', 'photos'], Array.from({ length: 60 }, (_, i) => `g${i}`)], bad: [Array.from({ length: 61 }, (_, i) => `g${i}`), ['Has Caps'], ['1abc'], [''], ['x'.repeat(33)], [5], 'x', null, undefined] },
+  fifthExportCardAt: { good: [0, 1_800_000_000_000], bad: [-5, 1.1, '1', null, undefined] },
   guestCardDismissed: { good: [true, false], bad: ['true', 0, null, undefined] },
   sampleCardDismissed: { good: [true, false], bad: ['true', 0, null, undefined] },
   portfolioMomentSeen: { good: [true, false], bad: ['yes', 1, null, undefined, []] },
@@ -90,7 +91,7 @@ describe('the preference allow-list', () => {
     expect([...PREF_KEYS].sort()).toEqual(
       [
         'clinic', 'clinicWhatsApp', 'defaultFormats', 'defaultSpecialty', 'doctor', 'driveExportFormats', 'driveSaveExports', 'driveSyncMode', 'issueReports', 'lang', 'motionMode', 'notifySound', 'onboarded', 'patientReminders', 'profilePromptAt', 'recentSpecialties', 'showMadeWith', 'sorterShare', 'teamEmails', 'teamTour', 'theme', 'toothNumbering',
-        'seenStoryVersion', 'seenTeamScenes', 'watchedParts', 'guidesSeen', 'checklistDismissed', 'summarySeen', 'pushCardDismissedAt', 'driveOffer', 'driveProtectDismissedAt', 'giftsSeen', 'medalSeen', 'shareMedalSeen', 'levelSeen', 'almostSeen', 'inviteNudgeDay', 'exportInviteHiddenUntil', 'guestCardDismissed', 'sampleCardDismissed', 'portfolioMomentSeen', 'billingNotified', 'teamSeen',
+        'seenStoryVersion', 'seenTeamScenes', 'watchedParts', 'guidesSeen', 'checklistDismissed', 'summarySeen', 'pushCardDismissedAt', 'driveOffer', 'driveProtectDismissedAt', 'giftsSeen', 'medalSeen', 'shareMedalSeen', 'levelSeen', 'almostSeen', 'inviteNudgeDay', 'exportInviteHiddenUntil', 'fifthExportCardAt', 'guestCardDismissed', 'sampleCardDismissed', 'portfolioMomentSeen', 'billingNotified', 'teamSeen',
       ].sort(),
     );
     expect(Object.keys(CASES).sort()).toEqual([...PREF_KEYS].sort());

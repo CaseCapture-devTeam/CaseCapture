@@ -121,6 +121,7 @@ export const FLAG_RULES: { [K in PrefKey]?: FlagRule<K> } = {
   levelSeen: { merge: higherLevel, same: sameValue },
   inviteNudgeDay: { merge: laterText, same: sameValue },
   exportInviteHiddenUntil: { merge: maxNumber, same: sameValue },
+  fifthExportCardAt: { merge: maxNumber, same: sameValue },
   guestCardDismissed: { merge: anyTrue, same: sameValue },
   sampleCardDismissed: { merge: anyTrue, same: sameValue },
   portfolioMomentSeen: { merge: anyTrue, same: sameValue },
@@ -151,6 +152,7 @@ export const FLAG_PREF_KEYS = [
   'almostSeen',
   'inviteNudgeDay',
   'exportInviteHiddenUntil',
+  'fifthExportCardAt',
   'guestCardDismissed',
   'sampleCardDismissed',
   'portfolioMomentSeen',
@@ -178,6 +180,7 @@ export const FLAG_KV_KEY: Readonly<Record<Exclude<FlagPrefKey, 'teamSeen'>, stri
   almostSeen: 'hero.almostSeen',
   inviteNudgeDay: 'hero.inviteNudge',
   exportInviteHiddenUntil: 'hero.exportInviteHiddenUntil',
+  fifthExportCardAt: 'hero.fifthExportCardAt',
   guestCardDismissed: 'team.guestCard.dismissed',
   sampleCardDismissed: 'sample.card.dismissed',
   portfolioMomentSeen: 'portfolio.momentSeen',
@@ -211,6 +214,7 @@ export function flagFromStored<K extends FlagPrefKey>(key: K, raw: unknown): Pre
     case 'pushCardDismissedAt':
     case 'driveProtectDismissedAt':
     case 'exportInviteHiddenUntil':
+    case 'fifthExportCardAt':
       v = isNum(raw) && raw > 0 ? Math.floor(raw) : undefined;
       break;
     case 'watchedParts':

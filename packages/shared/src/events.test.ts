@@ -91,6 +91,7 @@ describe('FEATURES (the words a device may count)', () => {
 
   // Added with four more looks (big moving words / journey map / case inside a phone / documentary), one word per look like the first four. None carries a case, a patient or any text.
   'case_video_style_words', 'case_video_style_journey', 'case_video_style_phone', 'case_video_style_documentary',
+    'social_picture', 'fifth_export_card_shown', 'fifth_export_card_tap',
   ];
   const OLD = ['ocr', 'html_export', 'template', 'duplicate', 'backup', 'restore', 'learning_reset', 'drive_backup', 'photo_edit', 'before_after', 'clinical_widget', 'specialty_template', 'drive_export_save', 'share_link'];
 

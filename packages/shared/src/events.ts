@@ -82,6 +82,8 @@ export const FEATURES = ['ocr', 'html_export', 'template', 'duplicate', 'backup'
 
   // Added with four more looks (big moving words / journey map / case inside a phone / documentary), one word per look like the first four. None carries a case, a patient or any text.
   'case_video_style_words', 'case_video_style_journey', 'case_video_style_phone', 'case_video_style_documentary',
+  // Added with the social picture (a before / after picture made for a post or a story) and the card after a dentist's fifth case (shown once; a button tapped)
+  'social_picture', 'fifth_export_card_shown', 'fifth_export_card_tap',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 

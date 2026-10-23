@@ -75,6 +75,7 @@ import { StylePicker } from './StylePicker';
 import { StoryResults } from './StoryResults';
 import { CaseVideoStudio, VideoTile } from '@/features/caseVideo/CaseVideoStudio';
 import { ExportResults } from './ExportResults';
+import { SocialPictureCard, focusSocialCard } from './SocialPictureCard';
 import { ShareDialog } from '@/features/share/ShareDialog';
 import { ShareUpdateBar } from '@/features/share/ShareUpdateBar';
 import { armShareUpdate } from '@/features/share/updatePrompt';
@@ -197,6 +198,8 @@ export function ExportStep() {
   // Designs the owner keeps for higher plans are shown locked. A choice the plan may not use (an old case, or a plan that
   // changed) is swapped for one it may use.
   const access = useDesignAccess();
+  // The picture for social media: only where the plan has the stories look (the same gate the style picker uses), and (being on the results screen) only for a case that was exported.
+  const socialOffered = !c.deletedAt && access.allows('style', 'social');
   const anyLocked = (keys: DesignKey[]) => keys.some((key) => Object.keys(designOptions[key]).some((id) => !access.allows(key, id)));
   const lockedLabel = t('exportPage.lockedDesign');
   useEffect(() => {
@@ -1077,6 +1080,8 @@ export function ExportStep() {
               memoryOnly={keptInMemoryOnly}
               inviteOffer={!sample}
               onShareLink={shareOffered ? () => setShareOpen(true) : undefined}
+              social={socialOffered ? <SocialPictureCard c={c} sp={sp} photos={photos} onDelivered={markShared} onOpenPhotos={() => nav(`/cases/${c.id}/photos`)} /> : undefined}
+              onShareWork={socialOffered ? focusSocialCard : undefined}
             />
           )}
           {sample && results && <SampleNote kind="share" />}

@@ -39,6 +39,7 @@ import { pushI18n } from '@/features/push/i18n';
 import { deviceCheckI18n } from '@/features/deviceCheck/i18n';
 import { photoHealthI18n } from '@/features/photos/health/i18n';
 import { sampleI18n } from '@/features/sample/i18n';
+import { socialPictureI18n } from '@/features/export/social/i18n';
 
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
@@ -602,6 +603,7 @@ const en = {
   photoPhase: photoPhaseI18n.en,
   stepFor: stepForI18n.en,
   exportDelivery: exportDeliveryI18n.en,
+  ...socialPictureI18n.en,
   toothPlan: toothPlanI18n.en,
   cycle: cycleI18n.en,
   fold: foldI18n.en,
