@@ -17,6 +17,7 @@ import { PhotoPickerDialog } from '@/features/photos/PhotoPickerDialog';
 import { thumbUrl } from '@/features/photos/thumbUrl';
 import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { trackFeature } from '@/features/sync/caseEvents';
+import { osAsksForLess } from '@/features/motion/motion';
 import { Button, Card, Textarea, cx } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
 
@@ -27,8 +28,7 @@ export const SOCIAL_CARD_ID = 'social-picture-card';
 export function focusSocialCard(): void {
   const el = document.getElementById(SOCIAL_CARD_ID);
   if (!el) return;
-  const calm = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  el.scrollIntoView?.({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+  el.scrollIntoView?.({ behavior: osAsksForLess() ? 'auto' : 'smooth', block: 'start' });
   el.focus({ preventScroll: true });
 }
 

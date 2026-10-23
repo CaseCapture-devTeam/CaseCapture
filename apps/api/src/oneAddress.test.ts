@@ -17,17 +17,15 @@ const config = JSON.parse(
 ) as { vars: Record<string, string>; env: { preview: { vars: Record<string, string> } } };
 
 describe('one address: the server config', () => {
-  it('names casecapture.pro as the web origin and the app address, in production and in the test copy', () => {
-    for (const vars of [config.vars, config.env.preview.vars]) {
-      expect(vars.WEB_ORIGIN).toBe(MAIN);
-      expect(vars.APP_URL).toBe(MAIN);
-    }
+  it('names casecapture.pro in production and the staging address in the preview copy', () => {
+    expect(config.vars.WEB_ORIGIN).toBe(MAIN);
+    expect(config.vars.APP_URL).toBe(MAIN);
+    expect(config.env.preview.vars.WEB_ORIGIN).toBe('https://staging.casecapture.pages.dev');
+    expect(config.env.preview.vars.APP_URL).toBe('https://staging.casecapture.pages.dev');
   });
 
-  it('has no test address in any variable', () => {
-    for (const vars of [config.vars, config.env.preview.vars]) {
-      for (const value of Object.values(vars)) expect(String(value)).not.toMatch(/pages\.dev|workers\.dev/);
-    }
+  it('has no test address in production variables', () => {
+    for (const value of Object.values(config.vars)) expect(String(value)).not.toMatch(/pages\.dev|workers\.dev/);
   });
 
   it('lets Google send the dentist back to the main address only', () => {

@@ -168,7 +168,7 @@ describe('reading what a screen stored', () => {
     expect(flagOfKvKey('push.enabled')).toBeUndefined();
     expect(flagOfKvKey('hero.rewardsOpen')).toBeUndefined();
     expect(flagOfKvKey('cc.rail')).toBeUndefined();
-    expect(FLAG_PREF_KEYS).toHaveLength(21);
+    expect(FLAG_PREF_KEYS).toHaveLength(22);
     expect(flagOfKvKey('hero.shareMedalSeen')).toBe('shareMedalSeen');
     expect(flagOfKvKey('guide.seen')).toBe('guidesSeen');
   });

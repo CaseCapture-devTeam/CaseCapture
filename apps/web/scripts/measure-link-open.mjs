@@ -1,4 +1,3 @@
-/* global process, console, Buffer, URL, TextEncoder */
 // Measures what a share link (/s/<id>#<key>) downloads on a COLD first open (empty cache, no offline worker): every request, its size on the wire
 // (gzip, about what the host sends) and when the case was drawn. Used to compare two builds:
 //   node scripts/measure-link-open.mjs dist            (a built app folder; add --path=/p/abc... to try another link page)

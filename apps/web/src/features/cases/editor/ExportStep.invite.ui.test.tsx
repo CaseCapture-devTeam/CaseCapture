@@ -62,6 +62,9 @@ const generateNow = async () => {
 };
 const $ = (id: string) => host!.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const line = () => $('export-invite');
+const waitForLine = async (ms = 4000) => {
+  for (let t = 0; t < ms && !line(); t += 25) await settle(25);
+};
 const referral = (data: Partial<ReferralDto> | null, state: 'ready' | 'idle' | 'loading' | 'error' = 'ready') =>
   useReferral.setState({ load: vi.fn(async () => undefined), data: data ? { ...READY, ...data } : null, state });
 
@@ -107,6 +110,7 @@ describe('the invite line after a successful export', () => {
     await render();
     expect(line()).toBeNull();
     await generateNow();
+    await waitForLine();
     expect(host!.textContent).toContain('Your files are ready');
     const results = $('export-results')!;
     expect(results.contains(line())).toBe(true);
@@ -130,6 +134,7 @@ describe('the invite line after a successful export', () => {
       await seed();
       await render();
       await generateNow();
+      await waitForLine();
       expect($('export-invite-text')!.textContent, trigger).toBe(expected);
       await unmount();
     }
@@ -140,12 +145,14 @@ describe('the invite line after a successful export', () => {
     await seed();
     await render();
     await generateNow();
+    await waitForLine();
     expect($('export-invite-text')!.textContent).toBe('Happy with it? Invite a colleague. You get 1 free case when they export their first case.');
     await unmount();
     for (const data of [{ inviterCredits: 0 }, { monthlyCap: 3, rewardedThisMonth: 3 }]) {
       referral(data);
       await render();
       await settle(150);
+      await waitForLine();
       expect($('export-invite-text')!.textContent).toBe('Happy with it? Invite a colleague to CaseCapture.');
       expect(line()!.textContent).not.toMatch(/free case/);
       await unmount();
@@ -156,6 +163,7 @@ describe('the invite line after a successful export', () => {
     await seed();
     await render();
     await generateNow();
+    await waitForLine();
     const open = $('export-invite-open') as HTMLButtonElement;
     expect(open.textContent).toBe('Invite a colleague');
     expect(open.getAttribute('aria-haspopup')).toBe('dialog');
@@ -206,6 +214,7 @@ describe('the invite line after a successful export', () => {
     await seed();
     await render();
     await generateNow();
+    await waitForLine();
     const hide = $('export-invite-hide') as HTMLButtonElement;
     expect(hide.getAttribute('aria-label')).toBe('Hide this suggestion for 7 days');
     await act(async () => hide.click());
@@ -228,6 +237,7 @@ describe('the invite line after a successful export', () => {
     vi.setSystemTime(t0 + 7 * DAY + 1000);
     await render();
     await generateNow();
+    await waitForLine();
     expect(line()).not.toBeNull();
   });
 
@@ -253,6 +263,7 @@ describe('the invite line after a successful export', () => {
       await seed();
       await render();
       await generateNow();
+      await waitForLine();
       expect($('export-invite-text')!.textContent, String(credits)).toBe(`سعيد بالنتيجة؟ ادعُ زميلًا. تحصل على ${expected} عندما يصدّر أول حالة له.`);
       await unmount();
     }
@@ -260,6 +271,7 @@ describe('the invite line after a successful export', () => {
     await seed();
     await render();
     await generateNow();
+    await waitForLine();
     expect($('export-invite-hide')!.getAttribute('aria-label')).toBe('إخفاء هذا الاقتراح لمدة 7 أيام');
     expect(line()!.className).not.toMatch(/\b(ml|mr|pl|pr)-/);
     await i18n.changeLanguage('en');

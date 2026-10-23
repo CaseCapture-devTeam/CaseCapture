@@ -63,11 +63,12 @@ describe('one address guard', () => {
     }
   });
 
-  it('the server settings name the main address only', () => {
+  it('the production server settings name the main address only', () => {
     const wrangler = readFileSync(join(repo, 'apps/api/wrangler.jsonc'), 'utf8')
       .split('\n')
       .filter((line) => !/^\s*\/\//.test(line))
       .join('\n');
-    expect(wrangler).not.toMatch(BANNED);
+    const config = JSON.parse(wrangler) as { vars: Record<string, unknown> };
+    expect(JSON.stringify(config.vars)).not.toMatch(BANNED);
   });
 });

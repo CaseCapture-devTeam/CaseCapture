@@ -12,6 +12,8 @@ export default tseslint.config(
   { files: ['apps/web/public/boot-guard.js', 'apps/web/public/reset.js'], languageOptions: { globals: globals.browser }, rules: { 'no-unused-vars': ['error', { caughtErrors: 'none' }], '@typescript-eslint/no-unused-vars': 'off' } },
   // The script the offline worker loads first (the app's page from the network first): a plain service-worker script.
   { files: ['apps/web/public/shell-sw.js'], languageOptions: { globals: globals.serviceworker }, rules: { 'no-unused-vars': ['error', { caughtErrors: 'none' }], '@typescript-eslint/no-unused-vars': 'off' } },
+  // Build helper scripts in the web package run in Node.
+  { files: ['apps/web/scripts/*.mjs'], languageOptions: { globals: globals.node } },
   {
     files: ['**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
