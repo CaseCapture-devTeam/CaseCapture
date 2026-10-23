@@ -14,7 +14,7 @@
     "keys:generate": "tsx src/scripts/keysGenerate.ts",
     "deploy:preview": "npm run build -w @casecapture/web -- --mode preview && wrangler deploy --env preview",
     "deploy:prod": "npm run build -w @casecapture/web -- --mode production && wrangler deploy",
-    "db:migrate:preview": "wrangler d1 migrations apply casecapture-db-preview --remote --env preview",
+    "db:migrate:preview": "wrangler d1 migrations apply casecapture-db-staging --remote --env preview",
     "db:migrate:prod": "wrangler d1 migrations apply casecapture-db --remote",
     "db:seed:sql": "tsx src/scripts/seedSql.ts",
     "catalog:simplify": "tsx src/scripts/simplifyCatalog.ts",

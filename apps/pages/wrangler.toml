@@ -13,4 +13,4 @@ service = "casecapture-preview"
 [env.preview]
 [[env.preview.services]]
 binding = "API"
-service = "casecapture-preview"
+service = "casecapture-staging"
