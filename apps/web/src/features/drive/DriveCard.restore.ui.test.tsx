@@ -23,7 +23,7 @@ const connect = vi.fn(async () => undefined);
 const backupNow = vi.fn(async () => undefined);
 const disconnect = vi.fn(async () => undefined);
 const summary = (over: Partial<RestoreSummary> = {}): RestoreSummary => ({
-  restored: 0, added: 0, removed: 0, conflicts: 0, unreadable: 0, blocked: 0, held: [], heldConflict: [], offered: null, declined: false, libraryChanged: false, manual: true, ...over,
+  restored: 0, added: 0, removed: 0, conflicts: 0, unreadable: 0, blocked: 0, held: [], heldConflict: [], heldQuiet: [], quiet: 0, offered: null, declined: false, libraryChanged: false, manual: true, ...over,
 });
 const restoreNow = vi.fn(async (): Promise<RestoreSummary | undefined> => summary());
 

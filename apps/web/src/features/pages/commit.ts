@@ -12,7 +12,7 @@ export async function commitShareAuto(caseId: string, on: boolean): Promise<void
     editor.update((d) => {
       if (on) delete d.shareAuto;
       else d.shareAuto = false;
-    });
+    }, undefined, { auto: true });
     useEditor.setState({ past, future });
     await useEditor.getState().flush();
     return;
@@ -21,5 +21,5 @@ export async function commitShareAuto(caseId: string, on: boolean): Promise<void
   if (!row) return;
   if (on) delete row.shareAuto;
   else row.shareAuto = false;
-  await saveCase(row);
+  await saveCase(row, { auto: true });
 }

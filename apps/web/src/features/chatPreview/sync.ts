@@ -19,7 +19,7 @@ export async function commitPreviewPhoto(caseId: string, choice: CasePreviewPhot
     editor.update((d) => {
       if (choice) d.previewPhoto = choice;
       else delete d.previewPhoto;
-    });
+    }, undefined, { auto: true });
     useEditor.setState({ past, future });
     await useEditor.getState().flush();
     return;
@@ -28,7 +28,7 @@ export async function commitPreviewPhoto(caseId: string, choice: CasePreviewPhot
   if (!row) return;
   if (choice) row.previewPhoto = choice;
   else delete row.previewPhoto;
-  await saveCase(row);
+  await saveCase(row, { auto: true });
 }
 
 export interface SendPreview {

@@ -8,6 +8,7 @@ import { Dialog, toast } from '@/ui/overlays';
 import { cx } from '@/ui/primitives';
 import { allSpecialties, getSpecialty, noteSpecialtyUsed, useSettings, useSpecialties } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
+import { editedOf } from '@/domain/edited';
 import { allowCreate, duplicateGated, markCountedOnCreate } from '@/features/sync/gate';
 import { trackCaseCreated } from '@/features/sync/caseEvents';
 import { useContent } from '@/features/content/store';
@@ -72,7 +73,7 @@ async function findSimilar(specialtyId: string): Promise<CaseRecord | null> {
     .equals(specialtyId)
     .filter((c) => !c.deletedAt && !isSample(c) && c.plan.some((r) => r.values.length > 0))
     .toArray();
-  list.sort((a, b) => b.updatedAt - a.updatedAt);
+  list.sort((a, b) => editedOf(b) - editedOf(a));
   return list[0] ?? null;
 }
 

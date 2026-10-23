@@ -10,6 +10,7 @@ import { NotesDevice, type ReceiveResult } from './device';
 import { excludedChanged } from './diff';
 import { SEP, type Batch, type DeviceMeta } from './model';
 import { SEGMENT_RETENTION_MS, SEGMENT_WRITE_AFTER_MS, coalesceBatches, expiredSegments, neededSegments, parseBatch, parseSegment, segmentsOf, type SegmentEntry } from './segments';
+import { editedOf, setEditedAt } from '@/domain/edited';
 import { RecTable, type Rec } from './table';
 import { recordArrival, useNotes, type NotesSkip, type NotesState, type NotesStats, type NotesStoreHook } from './store';
 
@@ -609,17 +610,23 @@ export function createNotes(deps: NotesDeps): Notes {
    *    something the sender's version does not, so it is a NEW version, one past both, and it is waiting for upload: the old way (a case file from Drive meeting a case with its own work) merges the
    *    rest, exactly as it does for two devices that edited at once. Two different case files never carry the same version number.
    */
-  function settle(before: Pick<CaseRecord, 'updatedAt' | 'driveSyncedAt'>, after: Record<string, unknown>, batch: Batch, res: ReceiveResult): { stamped: boolean } {
+  function settle(before: Pick<CaseRecord, 'updatedAt' | 'driveSyncedAt' | 'editedAt' | 'autoAt'>, after: Record<string, unknown>, batch: Batch, res: ReceiveResult): { stamped: boolean } {
     const waiting = before.updatedAt > (before.driveSyncedAt ?? 0);
     lastWaiting = waiting;
     const newest = Math.max(before.updatedAt, batch.at);
-    if (res.check === 'ok' && !waiting) {
-      after.updatedAt = newest;
-      after.driveSyncedAt = newest;
-      return { stamped: true };
+    // (The notes are the other dentist-device's real edits: the case was last edited when they were made, or later if this device's copy was.)
+    const lastEdit = Math.max(editedOf(before), batch.at);
+    try {
+      if (res.check === 'ok' && !waiting) {
+        after.updatedAt = newest;
+        after.driveSyncedAt = newest;
+        return { stamped: true };
+      }
+      after.updatedAt = bumped(newest);
+      return { stamped: false };
+    } finally {
+      setEditedAt(after as unknown as CaseRecord, lastEdit);
     }
-    after.updatedAt = bumped(newest);
-    return { stamped: false };
   }
 
   /**
@@ -763,6 +770,7 @@ export function createNotes(deps: NotesDeps): Notes {
       const after = doc as unknown as CaseRecord;
       // (The same rule as the stored copy's, see `settle`: the sender's version only when the two cases are equal.)
       after.updatedAt = res.check === 'ok' ? Math.max(cur.updatedAt, b.at) : bumped(Math.max(cur.updatedAt, b.at));
+      setEditedAt(after, Math.max(editedOf(cur), b.at));
       const chips = noteChipChanges(cur, after, res.maxT || deps.now());
       if (chips) after.chipLog = chips;
       else delete after.chipLog;
