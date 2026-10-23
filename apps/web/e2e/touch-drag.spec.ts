@@ -28,9 +28,11 @@ async function open(page: Page, query = '') {
   await expect(page.locator('[data-row=A]')).toBeVisible();
 }
 
-const order = (page: Page) => page.evaluate(() => window.__order());
+// The harness page (touchDrag/harness.tsx) puts these two on its window.
+type HarnessWindow = Window & { __order: () => string[]; __log: string[] };
+const order = (page: Page) => page.evaluate(() => (window as unknown as HarnessWindow).__order());
 const scrolled = (page: Page) => page.evaluate(() => window.scrollY + (document.querySelector('[data-sheet]')?.scrollTop ?? 0));
-const log = (page: Page) => page.evaluate(() => window.__log);
+const log = (page: Page) => page.evaluate(() => (window as unknown as HarnessWindow).__log);
 
 /** The point on the row's inline-start side (the buttons sit on the inline-end side). */
 async function grip(row: Locator) {
