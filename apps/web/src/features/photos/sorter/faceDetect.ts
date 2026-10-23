@@ -136,6 +136,12 @@ export class FaceCheck {
     return this.vision.get();
   }
 
+  /** True when no face engine can run here: the browser has none (or its own stopped working) and MediaPipe's could not load. */
+  engineFailed(): boolean {
+    const native = this.nativeDead ? null : this.deps.native();
+    return !native && this.vision.failed;
+  }
+
   /** The face evidence of a picture, or null when no face engine could run (the sorter then uses its colour rules alone). */
   check(img: Blob): Promise<FaceEvidence | null> {
     const run = async (): Promise<FaceEvidence | null> => {

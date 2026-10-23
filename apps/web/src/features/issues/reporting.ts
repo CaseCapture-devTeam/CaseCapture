@@ -5,7 +5,8 @@ import { useSettings } from '@/app/stores';
 import { ownBuildId } from '@/app/buildId';
 import { getDeviceId } from '@/features/sync/deviceId';
 import type { PassReport } from '@/features/drive/passReport';
-import { appErrorReport, picturesStuckReport, sessionLostReport, requestsFailingReport, syncReportFor, updateFailedReport, updateRecoveredReport, userReport, videoFailedReport, type DraftReport } from './collect';
+import { appErrorReport, picturesStuckReport, sessionLostReport, requestsFailingReport, sorterUnavailableReport, syncReportFor, updateFailedReport, updateRecoveredReport, userReport, videoFailedReport, type DraftReport } from './collect';
+import { deviceMemoryGb, wantsLightSorter } from '@/lib/memory';
 import { readIssueDevice } from './device';
 import { startSessionMarker, stopSessionMarker, type LostSession } from './sessionMarker';
 import {
@@ -199,6 +200,32 @@ export function reportVideoFailed(info: { code: 'failed' | 'picture_failed'; det
 /** The picture check found the device unable to read its pictures. */
 export function reportPicturesStuck(info: { healed: number; photos: number | null; cases: number | null }): void {
   void submitReport(picturesStuckReport(info));
+}
+
+/** The problems of the photo sorter already told in this session (one report each, however many photos). */
+const sorterTold = new Set<string>();
+
+/** The photo sorter could not work here (canvas hidden by the browser, or its engine could not start): ONE report per problem per session. Resolves to true when it was queued. Never throws. */
+export async function reportSorterUnavailable(info: { problem: 'canvas_protected' | 'engine_failed'; photos: number; unsorted: number }): Promise<boolean> {
+  try {
+    if (sorterTold.has(info.problem) || !issueReportsEnabled()) return false;
+    sorterTold.add(info.problem);
+    return await submitReport(
+      sorterUnavailableReport({
+        ...info,
+        wasm: typeof WebAssembly === 'object',
+        deviceMemoryGb: deviceMemoryGb(),
+        light: wantsLightSorter(),
+      }),
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** For tests: forget what was told in this session. */
+export function resetSorterReports(): void {
+  sorterTold.clear();
 }
 
 /** The dentist's own report with the note they wrote. Resolves to true when it was queued (and is being sent). */
