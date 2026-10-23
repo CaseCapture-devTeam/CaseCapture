@@ -106,7 +106,7 @@ const ar = {
   editor: {
     untitled: 'مريض جديد', export: 'تصدير', steps: 'الخطوات', progress: 'تم ملء {{done}} من {{total}} أقسام',
     changeSpecialty: 'تغيير التخصص', changeSpecialtyWarn: 'تغيير التخصص يعيد ضبط قائمة المشكلات والخطوات والخطة والنتائج لهذه الحالة. تُحفظ الصور وبيانات المريض.',
-    history: 'سجل النسخ', historyEmpty: 'تظهر النسخ هنا عند كل تصدير أو تغيير للتخصص.', restoreSnapshot: 'استعادة هذه النسخة',
+    history: 'استعادة نسخة سابقة', historyEmpty: 'تظهر النسخ السابقة هنا: عند كل تصدير أو تغيير للتخصص، وقبل أن يغيّر تحديث من جهاز آخر حالة كنت قد عدّلتها هنا.', restoreSnapshot: 'استعادة هذه النسخة',
     snapshotRestored: 'تمت استعادة النسخة', caseSettings: 'إعدادات الحالة', status: 'الحالة', tags: 'الوسوم', tagsPh: 'أضف وسمًا واضغط Enter',
     reference: 'صور الحالة', referenceHint: 'اضغط للتكبير', notFound: 'هذه الحالة لم تعد موجودة.', goToCases: 'الذهاب إلى الحالات',
     shortcuts: 'الاختصارات', beforeRestore: 'قبل الاستعادة',

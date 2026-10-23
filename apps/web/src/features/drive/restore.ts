@@ -746,7 +746,7 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: 
     if (keptLocalWork || trashOnlyHere || gainedHere) merged.updatedAt = Math.max(deps.now(), remoteAt + 1);
 
     if (decided === 'restore_conflict' && cur) {
-      await addSnapshot(db, { id: `drive-local-${caseId}-${cur.updatedAt}`, caseId, at: deps.now(), label: deps.labels().replacedHere, data: { ...structuredClone(cur), driveFolderId: null, driveSyncedAt: null } });
+      await addSnapshot(db, { id: `${BEFORE_UPDATE_PREFIX}${caseId}-${cur.updatedAt}`, caseId, at: deps.now(), label: deps.labels().replacedHere, data: { ...structuredClone(cur), driveFolderId: null, driveSyncedAt: null } });
     }
     await db.cases.put(merged);
     // (A photo row and its note about Drive are always written together: see storage/photoSync.ts.)
@@ -911,13 +911,28 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
   return kept ? { kind: 'kept' } : { kind: 'unchanged' };
 }
 
+/** The id of the safety copy of THIS device's version, kept just before a newer copy from another device is merged over unsent changes ("Before the update"). */
+export const BEFORE_UPDATE_PREFIX = 'drive-local-';
+/** How many of those safety copies are kept per case (text only, on this device only: a snapshot is never part of a case file, so it never goes to Drive or the live line). */
+export const MAX_BEFORE_UPDATE = 3;
+
 /** Versions never change once saved (the id says which copy it is), and only the newest few are kept. */
 async function addSnapshot(db: CaseCaptureDB, snap: Snapshot): Promise<void> {
   const merged = mergeSnapshot(await db.snapshots.get(snap.id), snap);
   if (!merged) return;
   await db.snapshots.put(merged);
   const all = await db.snapshots.where('caseId').equals(snap.caseId).sortBy('at');
-  if (all.length > MAX_SNAPSHOTS) await db.snapshots.bulkDelete(all.slice(0, all.length - MAX_SNAPSHOTS).map((s) => s.id));
+  const drop = new Set<string>();
+  // The safety copies of this device's version: only the newest few (they can be many when two devices keep editing one case).
+  const before = all.filter((s) => s.id.startsWith(BEFORE_UPDATE_PREFIX));
+  for (const s of before.slice(0, Math.max(0, before.length - MAX_BEFORE_UPDATE))) drop.add(s.id);
+  // And the general limit, which never takes a safety copy while an older version of another kind can go instead.
+  const rest = all.filter((s) => !drop.has(s.id));
+  if (rest.length > MAX_SNAPSHOTS) {
+    const order = [...rest.filter((s) => !s.id.startsWith(BEFORE_UPDATE_PREFIX)), ...rest.filter((s) => s.id.startsWith(BEFORE_UPDATE_PREFIX))];
+    for (const s of order.slice(0, rest.length - MAX_SNAPSHOTS)) drop.add(s.id);
+  }
+  if (drop.size) await db.snapshots.bulkDelete([...drop]);
 }
 
 /** Does this newer copy of the case put it in the trash here (it is not in the trash on this device now)? */

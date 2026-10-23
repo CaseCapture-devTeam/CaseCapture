@@ -141,6 +141,24 @@ describe('onSent: tells the app only when something was really uploaded', () => 
     expect(drive.count('putCase:far')).toBe(0);
   });
 
+  it('a newer copy over unsent local changes keeps the version of this device first ("Before the update"), at most 3 per case, text only', async () => {
+    make();
+    engine.start();
+    await baseline();
+    for (let i = 1; i <= 4; i++) {
+      // this device changed the case (a link, a tick) and did not send it; the other device's copy is newer
+      await db.cases.put({ ...makeCase('c1', 10_000 + i * 100), driveSyncedAt: 5000 });
+      drive.seedCase(makeCase('c1', 20_000 + i * 1000));
+      await engine.checkRestore();
+    }
+    const versions = (await db.snapshots.where('caseId').equals('c1').sortBy('at')).filter((v) => v.id.startsWith('drive-local-'));
+    expect(versions).toHaveLength(3);
+    expect(versions.map((v) => v.id)).toEqual(['drive-local-c1-10200', 'drive-local-c1-10300', 'drive-local-c1-10400']);
+    // text only: the saved version is the case record, with no picture in it, and nothing was uploaded for it
+    expect(JSON.stringify(versions[0]!.data)).not.toContain('blob');
+    expect(drive.calls.filter((c) => c.startsWith('putCase')).length).toBe(0);
+  });
+
   it('fires for a deletion note that is sent', async () => {
     make();
     engine.start();

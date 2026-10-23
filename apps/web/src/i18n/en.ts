@@ -104,7 +104,7 @@ const en = {
   editor: {
     untitled: 'New patient', export: 'Export', steps: 'Steps', progress: '{{done}} of {{total}} sections filled',
     changeSpecialty: 'Change specialty', changeSpecialtyWarn: 'Switching specialty resets the problem list, steps, plan and findings for this case. Photos and patient details are kept.',
-    history: 'Version history', historyEmpty: 'Snapshots appear here each time you export or change specialty.', restoreSnapshot: 'Restore this version',
+    history: 'Restore an earlier version', historyEmpty: 'Earlier versions appear here: each time you export or change specialty, and before an update from another device changes a case you had edited here.', restoreSnapshot: 'Restore this version',
     snapshotRestored: 'Version restored', caseSettings: 'Case settings', status: 'Status', tags: 'Tags', tagsPh: 'Add a tag & press Enter',
     reference: 'Case photos', referenceHint: 'Tap to enlarge', notFound: 'This case doesn’t exist any more.', goToCases: 'Go to cases',
     shortcuts: 'Shortcuts', beforeRestore: 'Before restore',

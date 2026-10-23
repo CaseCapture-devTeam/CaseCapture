@@ -161,7 +161,7 @@ describe('safe case (nothing of its own waiting on this device)', () => {
     expect(await updateOpenCaseNow('c1')).toBe(true);
     await vi.waitFor(() => expect(openName()).toBe('New name'), WAIT);
     const versions = await db.snapshots.where('caseId').equals('c1').toArray();
-    expect(versions.map((v) => v.label)).toEqual(["This device's version, replaced by a newer copy"]);
+    expect(versions.map((v) => v.label)).toEqual(['Before the update: this device’s version']);
     expect((versions[0]!.data as CaseRecord).patient.name).toBe('Typed name');
     expect(toastTexts()).toEqual(['Updated from your other device']);
     expect(useDrive.getState().restoreHeld).toBe(0);
@@ -201,7 +201,7 @@ describe('both devices changed the case', () => {
     await vi.waitFor(() => expect(openName()).toBe('New name'), WAIT);
     const versions = await db.snapshots.where('caseId').equals('c1').toArray();
     expect(versions).toHaveLength(1);
-    expect(versions[0]).toMatchObject({ label: "This device's version, replaced by a newer copy" });
+    expect(versions[0]).toMatchObject({ label: 'Before the update: this device’s version' });
     expect((versions[0]!.data as CaseRecord).patient.name).toBe('Old name');
     expect(useEditor.getState()).toMatchObject({ past: [], future: [] });
     expect(toastTexts()).toEqual(['Updated from your other device']);
