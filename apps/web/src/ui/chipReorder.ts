@@ -31,9 +31,14 @@ export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
   return next;
 }
 
-/** Whether a mouse (or pen) press that has moved (dx, dy) px should now turn into a drag. Touch never drags this way. */
+/** A finger, or a pen: both scroll a page by dragging on it, so both must hold before they drag an item (a mouse does not scroll by dragging). */
+export function isTouchLike(pointerType: string): boolean {
+  return pointerType === 'touch' || pointerType === 'pen';
+}
+
+/** Whether a mouse press that has moved (dx, dy) px should now turn into a drag. A finger or a pen never drags this way (it holds first). */
 export function shouldStartDrag(pointerType: string, dx: number, dy: number): boolean {
-  if (pointerType === 'touch') return false;
+  if (isTouchLike(pointerType)) return false;
   return Math.hypot(dx, dy) >= MOUSE_DRAG_THRESHOLD;
 }
 

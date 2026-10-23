@@ -49,7 +49,7 @@ export const PhotoTile = memo(function PhotoTile({
         aria-label={label}
         aria-haspopup="dialog"
         aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown"
-        className="relative block aspect-square w-full touch-pan-y select-none overflow-hidden rounded-lg bg-surface-2 [-webkit-touch-callout:none]"
+        className="relative block aspect-square w-full reorder-handle touch-pan-y select-none overflow-hidden rounded-lg bg-surface-2 [-webkit-touch-callout:none]"
       >
         <img data-patient-photo src={thumbUrl(p)} alt="" draggable={false} className={cx('size-full', p.composite ? 'object-contain' : 'object-cover')} loading="lazy" />
         {p.pending && <PendingBadge className="!bottom-auto end-1 top-1" />}

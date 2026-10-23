@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { isCoarsePointer } from '@/lib/hooks';
+import { getMotionMode } from '@/features/motion/motion';
 import { applyScrollDelta, findScrollParent } from './scrollStable';
-import { LONG_PRESS_MS, autoScrollDelta, cancelsLongPress, indexFromPoint, keyboardTarget, moveItem, resolveSlot, shouldStartDrag, type Rest } from './chipReorder';
+import { LONG_PRESS_MS, autoScrollDelta, cancelsLongPress, indexFromPoint, isTouchLike, keyboardTarget, moveItem, resolveSlot, shouldStartDrag, type Rest } from './chipReorder';
 
 /**
  * The hold-and-drag gesture for putting the items of a list (picked chips, photo tiles) in a new order. It renders nothing:
@@ -10,7 +11,11 @@ import { LONG_PRESS_MS, autoScrollDelta, cancelsLongPress, indexFromPoint, keybo
  * the floating copy and the placeholder itself. The maths (rows, slots, resting pointer, edge scroll) is `chipReorder.ts`.
  *
  *  - Mouse: dragging starts after a few px (a plain click stays a click).
- *  - Touch: hold ~350 ms, then drag; moving earlier means the finger is scrolling the page, so the gesture is dropped.
+ *  - Touch (and a pen, which a tablet scrolls with just like a finger): hold ~350 ms, then drag; moving earlier means the finger is
+ *    scrolling the page, so the gesture is dropped. While a touch press waits or drags, the browser's own long-press reactions (the
+ *    context menu, text selection, dragging a picture or a link away) are refused, because each of them ends the touch with a
+ *    pointercancel, and a drag that vanishes silently is the "it slipped" a person sees. If the browser still takes the touch over in
+ *    the middle of a drag, the item is dropped where it last was (the finger had already put it there); it is never lost.
  *  - Escape cancels; a release over the item's own slot changes nothing.
  *  - Alt+Arrow moves the focused item one place (mirrored for the horizontal arrows in right-to-left), with a spoken line.
  *
@@ -123,6 +128,8 @@ interface Session<A> {
   moved: boolean;
   /** The pointer moved or a scroller scrolled since the target slot was last worked out. */
   stale: boolean;
+  /** A finger or a pen (see isTouchLike): it holds before it drags, and the browser's long-press reactions are refused. */
+  touch: boolean;
   timer: number | undefined;
   raf: number | undefined;
   offX: number;
@@ -133,6 +140,31 @@ interface Session<A> {
 }
 
 export const REORDER_SKIP = '[data-chip-action],input';
+
+/** What a browser does on a long press that ends the touch (a pointercancel): all of it is refused while an item is picked up. */
+const NATIVE_LONG_PRESS = ['contextmenu', 'selectstart', 'dragstart'] as const;
+/** How long after a drag ends the context menu / selection of that same long press are still refused (ms). */
+const AFTER_MS = 400;
+/** When a touch last pressed a reorderable item (a long press on a hybrid device may report a mouse as the main pointer). */
+let lastTouchAt = 0;
+
+/** No text selection while a touch press waits or drags (counted: the previous values come back with the last release). */
+let selectLocks = 0;
+let selectBefore = { u: '', w: '' };
+type SelectStyle = CSSStyleDeclaration & { webkitUserSelect?: string };
+const lockSelect = () => {
+  if (selectLocks++ > 0) return;
+  const st = document.body.style as SelectStyle;
+  selectBefore = { u: st.userSelect, w: st.webkitUserSelect ?? '' };
+  st.userSelect = 'none';
+  st.webkitUserSelect = 'none';
+};
+const unlockSelect = () => {
+  if (selectLocks === 0 || --selectLocks > 0) return;
+  const st = document.body.style as SelectStyle;
+  st.userSelect = selectBefore.u;
+  st.webkitUserSelect = selectBefore.w;
+};
 
 export const isRtlAt = (el: Element | null) => {
   if (typeof getComputedStyle === 'function' && el && getComputedStyle(el).direction === 'rtl') return true;
@@ -165,15 +197,26 @@ export function useReorderGesture<A = never>(options: ReorderOptions<A>) {
   // be) is ignored, the page scrolls, pointercancel ends the drag, and dragging straight down does nothing. It must be a
   // native listener with { passive: false } (React's onTouchMove is passive), and it only cancels once the drag is active,
   // so a quick swipe that starts on an item (touch-pan-y) still scrolls the page. Do not "simplify" this back to a late listener.
+  // The box is looked up after EVERY render (cheap: one ref read) and the blocker moves with it, so a list whose box appears or is
+  // replaced after the first render (a panel that opens, a list that only exists once it has items) is never left without one.
+  const blocked = useRef<HTMLElement | null>(null);
+  const blockScroll = useRef((e: TouchEvent) => {
+    if (session.current?.active && e.cancelable) e.preventDefault();
+  });
   useEffect(() => {
-    const box = (opts.current.getBox ?? opts.current.getContainer)();
-    if (!enabled || !box) return;
-    const blockScroll = (e: TouchEvent) => {
-      if (session.current?.active && e.cancelable) e.preventDefault();
-    };
-    box.addEventListener('touchmove', blockScroll, { passive: false });
-    return () => box.removeEventListener('touchmove', blockScroll);
-  }, [enabled]);
+    const box = enabled ? (opts.current.getBox ?? opts.current.getContainer)() : null;
+    if (box === blocked.current) return;
+    blocked.current?.removeEventListener('touchmove', blockScroll.current);
+    blocked.current = box;
+    box?.addEventListener('touchmove', blockScroll.current, { passive: false });
+  });
+  useEffect(
+    () => () => {
+      blocked.current?.removeEventListener('touchmove', blockScroll.current);
+      blocked.current = null;
+    },
+    [],
+  );
 
   /** Put on the floating copy (`position: fixed; left: 0; top: 0; will-change: transform`): the hook moves it, React never does. */
   const floatRef = useCallback((el: HTMLElement | null) => {
@@ -185,6 +228,9 @@ export function useReorderGesture<A = never>(options: ReorderOptions<A>) {
   /** Mouse: drag after a few px. Touch: hold ~350 ms (a swipe before that still scrolls), then drag. */
   const onPointerDown = useCallback((e: ReactPointerEvent<HTMLElement>, i: number) => {
     const o = opts.current;
+    // A press that reuses the pointer id of a session still open means that session's release never reached us (a mouse let go
+    // outside the window, a lost touch): end it now instead of leaving the list locked.
+    if (session.current && session.current.id === e.pointerId) session.current.finish(false);
     if (!o.enabled || o.paused || session.current || o.count < (o.away ? 1 : 2)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if ((e.target as HTMLElement).closest(o.skip ?? REORDER_SKIP)) return;
@@ -193,8 +239,11 @@ export function useReorderGesture<A = never>(options: ReorderOptions<A>) {
     const rtl = isRtlAt(o.getContainer());
     const count = o.count;
     const range = Array.from({ length: count }, (_, k) => k);
+    const source = e.currentTarget;
+    const touch = isTouchLike(e.pointerType);
+    if (touch) lastTouchAt = Date.now();
     const s: Session<A> = {
-      id: e.pointerId, type: e.pointerType, x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY,
+      id: e.pointerId, type: e.pointerType, touch, x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY,
       i, to: i, hit: null, vacated: false, rest: null, active: false, moved: false, stale: false, timer: undefined, raf: undefined,
       offX: e.clientX - box.left, offY: e.clientY - box.top, w: box.width, h: box.height, finish: () => undefined,
     };
@@ -261,9 +310,19 @@ export function useReorderGesture<A = never>(options: ReorderOptions<A>) {
     const activate = () => {
       s.active = true;
       window.clearTimeout(s.timer);
-      if (s.type === 'touch') navigator.vibrate?.(10);
-      document.body.style.userSelect = 'none';
+      // The small buzz that says "picked up" (a phone that cannot buzz, or a person who chose Off for motion, simply gets the lift).
+      if (s.touch && getMotionMode() !== 'off') {
+        try {
+          navigator.vibrate?.(10);
+        } catch {
+          /* a browser that refuses to buzz here: the lift is enough */
+        }
+      }
+      lock();
+      document.documentElement.dataset.reorder = '1';
       window.getSelection()?.removeAllRanges();
+      // Own the pointer: moves and the release keep coming even outside the window (mouse) or after the list re-drew the item.
+      capture();
       scroller = findScrollParent(opts.current.getContainer());
       opts.current.away?.begin?.(s.i, { w: s.w, h: s.h });
       settle();
@@ -280,7 +339,7 @@ export function useReorderGesture<A = never>(options: ReorderOptions<A>) {
         ev.preventDefault();
         s.moved = true;
         s.stale = true;
-      } else if (s.type === 'touch') {
+      } else if (s.touch) {
         if (cancelsLongPress(s.px - s.x0, s.py - s.y0)) s.finish(false); // it is a scroll
       } else if (shouldStartDrag(s.type, s.px - s.x0, s.py - s.y0)) activate();
     };
@@ -288,7 +347,38 @@ export function useReorderGesture<A = never>(options: ReorderOptions<A>) {
       if (ev.pointerId === s.id) s.finish(true);
     };
     const onCancel = (ev: PointerEvent) => {
-      if (ev.pointerId === s.id) s.finish(false);
+      // The browser took the touch over mid-drag (it started to pan, or a system gesture). The item is already where the finger put
+      // it: drop it there (the cancel carries no position, so the last move decides) rather than throwing the whole drag away.
+      if (ev.pointerId === s.id) s.finish(s.touch && s.active);
+    };
+    /** Pointer capture, best effort (not every browser, and not once the pointer is up). */
+    const capture = () => {
+      try {
+        if (source.isConnected) source.setPointerCapture?.(s.id);
+      } catch {
+        /* the pointer is gone: the release will say so */
+      }
+    };
+    /** React re-inserting the dragged item ends the capture; take it back while the finger is still down. */
+    const onLostCapture = (ev: PointerEvent) => {
+      if (ev.pointerId === s.id && s.active) capture();
+    };
+    /** The touch ended and no pointerup / pointercancel came: do not leave the list locked. */
+    const onTouchEnd = (ev: TouchEvent) => {
+      if (ev.touches.length === 0 && session.current === s) s.finish(s.active);
+    };
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') s.finish(false);
+    };
+    /** The browser's long-press reactions (context menu, text selection, dragging a picture away) all end the touch with a pointercancel. */
+    const stopNative = (ev: Event) => {
+      if (ev.cancelable) ev.preventDefault();
+    };
+    let locked = false;
+    const lock = () => {
+      if (locked) return;
+      locked = true;
+      lockSelect();
     };
     const onEsc = (ev: globalThis.KeyboardEvent) => {
       if (ev.key === 'Escape') s.finish(false);
@@ -301,7 +391,28 @@ export function useReorderGesture<A = never>(options: ReorderOptions<A>) {
       window.removeEventListener('pointercancel', onCancel);
       window.removeEventListener('keydown', onEsc);
       window.removeEventListener('scroll', onScroll, { capture: true });
-      document.body.style.userSelect = '';
+      window.removeEventListener('lostpointercapture', onLostCapture);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchEnd);
+      document.removeEventListener('visibilitychange', onHidden);
+      if (touch) {
+        for (const type of NATIVE_LONG_PRESS) window.removeEventListener(type, stopNative, true);
+        // The context menu of that same long press can still arrive a moment after the finger let go: keep refusing it a little longer.
+        if (s.active) {
+          for (const type of NATIVE_LONG_PRESS) {
+            window.addEventListener(type, stopNative, true);
+            window.setTimeout(() => window.removeEventListener(type, stopNative, true), AFTER_MS);
+          }
+        }
+      }
+      try {
+        if (s.active) source.releasePointerCapture?.(s.id);
+      } catch {
+        /* already released */
+      }
+      if (locked) unlockSelect();
+      locked = false;
+      delete document.documentElement.dataset.reorder;
       if (session.current === s) session.current = null;
       if (!s.active) return;
       if (drop && s.stale) settle(); // the release can come before the frame that would have read the last pointer position
@@ -332,7 +443,15 @@ export function useReorderGesture<A = never>(options: ReorderOptions<A>) {
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
     window.addEventListener('keydown', onEsc);
-    if (s.type === 'touch') s.timer = window.setTimeout(activate, LONG_PRESS_MS);
+    window.addEventListener('lostpointercapture', onLostCapture);
+    document.addEventListener('visibilitychange', onHidden);
+    if (touch) {
+      window.addEventListener('touchend', onTouchEnd, { passive: true });
+      window.addEventListener('touchcancel', onTouchEnd, { passive: true });
+      for (const type of NATIVE_LONG_PRESS) window.addEventListener(type, stopNative, true);
+      lock(); // a long press must not start a text selection while it is still only waiting to pick the item up
+      s.timer = window.setTimeout(activate, LONG_PRESS_MS);
+    }
   }, []);
 
   /** Alt+Arrow moves the focused item one place in reading order (the left/right pair is mirrored in right-to-left). */
@@ -356,9 +475,9 @@ export function useReorderGesture<A = never>(options: ReorderOptions<A>) {
       e.preventDefault();
     }
   }, []);
-  /** Put on each item: a long press on a touch screen must not open the browser's context menu. */
+  /** Put on each item: a long press on a touch screen must not open the browser's context menu (also on a tablet that reports a mouse as its main pointer). */
   const onContextMenu = useCallback((e: MouseEvent<HTMLElement>) => {
-    if (isCoarsePointer()) e.preventDefault();
+    if (isCoarsePointer() || session.current?.touch || Date.now() - lastTouchAt < 2000) e.preventDefault();
   }, []);
 
   /** Indexes of the items in display order: while one is dragged, the others make room where it would land. */
