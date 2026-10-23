@@ -2,6 +2,7 @@ import { act, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushFrame, installFrames, removeFrames } from '@/test/frames';
+import { chooseMotion } from '@/features/motion/testkit';
 import { moveItem } from './chipReorder';
 import { useReorderGesture } from './useReorderGesture';
 
@@ -16,6 +17,7 @@ beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 afterEach(() => {
+  if (vi.isFakeTimers()) act(() => void vi.runOnlyPendingTimers()); // the lingering long-press guards of a finished gesture
   removeFrames();
   act(() => root?.unmount());
   host?.remove();
@@ -235,15 +237,190 @@ describe('useReorderGesture', () => {
       expect(clicks).toEqual([1]); // not suppressed: it is a tap
     });
 
-    it('the browser taking the touch over (pointercancel) drops the gesture without moving anything', () => {
+    it('the browser taking the touch over mid-drag (pointercancel) drops the item where it last was, and leaves nothing stuck', () => {
       vi.useFakeTimers();
       const el = mount(<Harness initial={['A', 'B', 'C']} />);
       ptr(handleOf(el, 'A'), 'pointerdown', 10, 10, 'touch');
       act(() => void vi.advanceTimersByTime(400));
       ptr(window, 'pointermove', 200, 10, 'touch');
-      ptr(window, 'pointercancel', 200, 10, 'touch');
+      expect(dragState(el)).toBe('0>2');
+      expect(document.documentElement.dataset.reorder).toBe('1');
+      ptr(window, 'pointercancel', 0, 0, 'touch'); // a cancel carries no position: the last move decides
+      expect(dragState(el)).toBe('');
+      expect(moves).toEqual([{ from: 0, to: 2, via: 'drag' }]);
+      expect(latest).toEqual(['B', 'C', 'A']);
+      expect(document.documentElement.dataset.reorder).toBeUndefined();
+      expect(document.body.style.userSelect).toBe('');
+      expect(el.querySelector('[data-float]')).toBeNull();
+      // the list is free again: the page may scroll, and a new press starts a new gesture
+      const e = new Event('touchmove', { bubbles: true, cancelable: true });
+      handleOf(el, 'B').dispatchEvent(e);
+      expect(e.defaultPrevented).toBe(false);
+      ptr(handleOf(el, 'B'), 'pointerdown', 10, 10, 'touch');
+      act(() => void vi.advanceTimersByTime(400));
+      expect(dragState(el)).toBe('0>0');
+      ptr(window, 'pointerup', 10, 10, 'touch');
+    });
+
+    it('a cancel before the hold has armed, or from a mouse, changes nothing', () => {
+      vi.useFakeTimers();
+      const el = mount(<Harness initial={['A', 'B', 'C']} />);
+      ptr(handleOf(el, 'A'), 'pointerdown', 10, 10, 'touch');
+      act(() => void vi.advanceTimersByTime(100));
+      ptr(window, 'pointercancel', 10, 10, 'touch');
+      act(() => void vi.advanceTimersByTime(400)); // the hold timer must have been cleared with it
+      expect(dragState(el)).toBe('');
+      expect(document.body.style.userSelect).toBe('');
+      ptr(handleOf(el, 'A'), 'pointerdown', 10, 10, 'mouse');
+      ptr(window, 'pointermove', 200, 10, 'mouse');
+      expect(dragState(el)).toBe('0>2');
+      ptr(window, 'pointercancel', 200, 10, 'mouse');
       expect(dragState(el)).toBe('');
       expect(moves).toEqual([]);
+    });
+
+    it('a pen holds before it drags, like a finger (a tablet scrolls with a pen too)', () => {
+      vi.useFakeTimers();
+      const el = mount(<Harness initial={['A', 'B', 'C']} />);
+      ptr(handleOf(el, 'A'), 'pointerdown', 10, 10, 'pen');
+      ptr(window, 'pointermove', 200, 10, 'pen'); // far, but before the hold: a scroll, not a drag
+      expect(dragState(el)).toBe('');
+      ptr(handleOf(el, 'A'), 'pointerdown', 10, 10, 'pen');
+      act(() => void vi.advanceTimersByTime(400));
+      expect(dragState(el)).toBe('0>0');
+      ptr(window, 'pointerup', 10, 10, 'pen');
+    });
+
+    it('the long-press reactions of the browser (context menu, selection, picture drag) are refused while the press waits and while it drags, then allowed again', () => {
+      vi.useFakeTimers();
+      const el = mount(<Harness initial={['A', 'B', 'C']} />);
+      const h = handleOf(el, 'A');
+      const fire = (type: string) => {
+        const e = new Event(type, { bubbles: true, cancelable: true });
+        h.dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+      expect(fire('selectstart')).toBe(false);
+      ptr(h, 'pointerdown', 10, 10, 'touch');
+      expect(document.body.style.userSelect).toBe('none'); // already while waiting: a long press must not start a selection
+      expect(fire('contextmenu')).toBe(true);
+      expect(fire('selectstart')).toBe(true);
+      expect(fire('dragstart')).toBe(true);
+      act(() => void vi.advanceTimersByTime(400));
+      expect(fire('contextmenu')).toBe(true);
+      ptr(window, 'pointerup', 10, 10, 'touch');
+      expect(document.body.style.userSelect).toBe('');
+      expect(fire('contextmenu')).toBe(true); // the menu of that same long press may still arrive a moment later
+      act(() => void vi.advanceTimersByTime(3000));
+      expect(fire('selectstart')).toBe(false);
+      expect(fire('dragstart')).toBe(false);
+      expect(fire('contextmenu')).toBe(false);
+    });
+
+    it('a mouse right-click menu is left alone (once the last touch is a while ago)', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(Date.now() + 10_000);
+      const el = mount(<Harness initial={['A', 'B', 'C']} />);
+      const e = new Event('contextmenu', { bubbles: true, cancelable: true });
+      handleOf(el, 'A').dispatchEvent(e);
+      expect(e.defaultPrevented).toBe(false);
+    });
+
+    it('if the release never arrives, the end of the touch frees the list; a press with the same pointer id does too', () => {
+      vi.useFakeTimers();
+      const el = mount(<Harness initial={['A', 'B', 'C']} />);
+      ptr(handleOf(el, 'A'), 'pointerdown', 10, 10, 'touch');
+      act(() => void vi.advanceTimersByTime(400));
+      ptr(window, 'pointermove', 200, 10, 'touch');
+      act(() => void window.dispatchEvent(Object.assign(new Event('touchend'), { touches: [] }))); // a touchend with no touches left (no pointerup came)
+      expect(dragState(el)).toBe('');
+      expect(latest).toEqual(['B', 'C', 'A']);
+      ptr(handleOf(el, 'B'), 'pointerdown', 10, 10, 'touch');
+      act(() => void vi.advanceTimersByTime(400));
+      expect(dragState(el)).toBe('0>0');
+      ptr(handleOf(el, 'C'), 'pointerdown', 70, 10, 'touch'); // the same pointer id again: the old session was lost
+      act(() => void vi.advanceTimersByTime(400));
+      expect(dragState(el)).toBe('1>1');
+      ptr(window, 'pointerup', 70, 10, 'touch');
+    });
+
+    it('the pointer is captured when the item is picked up and taken back if the list re-draws the item', () => {
+      vi.useFakeTimers();
+      const el = mount(<Harness initial={['A', 'B', 'C']} />);
+      const h = handleOf(el, 'A');
+      const setCapture = vi.fn();
+      const release = vi.fn();
+      Object.assign(h, { setPointerCapture: setCapture, releasePointerCapture: release });
+      ptr(h, 'pointerdown', 10, 10, 'touch');
+      expect(setCapture).not.toHaveBeenCalled();
+      act(() => void vi.advanceTimersByTime(400));
+      expect(setCapture).toHaveBeenCalledTimes(1);
+      ptr(window, 'lostpointercapture', 10, 10, 'touch');
+      expect(setCapture).toHaveBeenCalledTimes(2);
+      ptr(window, 'pointerup', 10, 10, 'touch');
+      expect(release).toHaveBeenCalledTimes(1);
+      ptr(window, 'lostpointercapture', 10, 10, 'touch');
+      expect(setCapture).toHaveBeenCalledTimes(2); // the gesture is over: nothing is taken back
+    });
+
+    it('no buzz when the person chose Off for motion', () => {
+      vi.useFakeTimers();
+      const vibrate = vi.fn();
+      Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true });
+      chooseMotion('off');
+      try {
+        const el = mount(<Harness initial={['A', 'B', 'C']} />);
+        ptr(handleOf(el, 'A'), 'pointerdown', 10, 10, 'touch');
+        act(() => void vi.advanceTimersByTime(400));
+        expect(dragState(el)).toBe('0>0'); // still picked up
+        expect(vibrate).not.toHaveBeenCalled();
+        ptr(window, 'pointerup', 10, 10, 'touch');
+      } finally {
+        chooseMotion('auto');
+        delete (navigator as { vibrate?: unknown }).vibrate;
+      }
+    });
+
+    it('a list whose box only appears after the first render still gets the scroll blocker', () => {
+      vi.useFakeTimers();
+      function Late() {
+        const [shown, setShown] = useState(false);
+        const box = useRef<HTMLDivElement>(null);
+        const li = useRef<HTMLLIElement | null>(null);
+        const g = useReorderGesture({
+          enabled: true,
+          count: 2,
+          getItem: () => li.current,
+          getContainer: () => box.current,
+          onMove: () => undefined,
+          describeMove: () => '',
+        });
+        return (
+          <div>
+            <button data-show onClick={() => setShown(true)} />
+            {shown && (
+              <div ref={box} data-late>
+                <ul>
+                  <li ref={li}>
+                    <span data-handle onPointerDown={(e) => g.onPointerDown(e, 0)}>
+                      A
+                    </span>
+                  </li>
+                </ul>
+              </div>
+            )}
+          </div>
+        );
+      }
+      const el = mount(<Late />);
+      act(() => el.querySelector<HTMLElement>('[data-show]')!.click());
+      const h = el.querySelector<HTMLElement>('[data-handle]')!;
+      ptr(h, 'pointerdown', 10, 10, 'touch');
+      act(() => void vi.advanceTimersByTime(400));
+      const e = new Event('touchmove', { bubbles: true, cancelable: true });
+      h.dispatchEvent(e);
+      expect(e.defaultPrevented).toBe(true);
+      ptr(window, 'pointerup', 10, 10, 'touch');
     });
 
     it('the page cannot scroll under the finger once the item is picked up, and can before', () => {

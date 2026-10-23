@@ -26,6 +26,7 @@ describe('drag thresholds', () => {
     expect(shouldStartDrag('mouse', 2, 2)).toBe(false);
     expect(shouldStartDrag('mouse', 4, 0)).toBe(true);
     expect(shouldStartDrag('touch', 40, 40)).toBe(false);
+    expect(shouldStartDrag('pen', 40, 40)).toBe(false); // a pen scrolls a tablet page like a finger: it holds first
   });
   it('a finger moving more than 8px cancels the long-press', () => {
     expect(cancelsLongPress(5, 5)).toBe(false);

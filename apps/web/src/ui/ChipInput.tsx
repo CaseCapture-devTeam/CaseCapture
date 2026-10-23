@@ -461,7 +461,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
                     chipCls(v, flag, status, asRows, tone === 'next', wrapActions, stepRows),
                     // With something under the line the card wraps: the line is the first row of it, and what is under it the second (it asks for the whole width)
                     asRows && renderRowBelow && 'flex-wrap',
-                    reorderable && 'touch-pan-y select-none [-webkit-touch-callout:none]',
+                    reorderable && 'reorder-handle touch-pan-y select-none [-webkit-touch-callout:none]',
                     isEditing && (dupErr ? 'ring-2 ring-danger' : 'ring-2 ring-ink/40'),
                     lifted && 'opacity-0',
                   )}

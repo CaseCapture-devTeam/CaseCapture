@@ -236,6 +236,23 @@
   background-image: var(--grad-reward);
 }
 
+/*
+ * A row, chip or photo tile the hold-and-drag gesture can pick up (ui/useReorderGesture). A swipe along the page still scrolls it (pan-y), and
+ * nothing else of the browser's own touch handling may start on it: no text selection, no callout menu, no grey tap flash. Without these a long
+ * press on a phone opens the browser's menu or selection, which ends the touch and the drag "slips".
+ */
+@utility reorder-handle {
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* While an item is held (the hook writes data-reorder on the page) the page must not chain a scroll or a pull-to-refresh out of the drag. */
+html[data-reorder] {
+  overscroll-behavior: none;
+}
+
 /* z-index scale — the only z-indexes in the app */
 :root {
   --z-sticky: 10;

@@ -48,7 +48,7 @@ const Tile = memo(function Tile({ p, pos, total, label, face, lifted, handle, it
         {...(handle ?? {})}
         className={cx(
           'relative block aspect-square min-h-11 w-full select-none overflow-hidden rounded-xl border-2 bg-surface-2 focus-visible:ring-[3px] focus-visible:ring-accent/30 [-webkit-touch-callout:none]',
-          on ? 'touch-pan-y border-accent' : 'border-line',
+          on ? 'reorder-handle touch-pan-y border-accent' : 'border-line',
         )}
       >
         <img data-patient-photo src={thumbUrl(p)} alt="" draggable={false} className={cx('size-full object-cover', !on && 'opacity-60')} />
