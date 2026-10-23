@@ -188,6 +188,38 @@ describe('an automatic save on one device', () => {
   });
 });
 
+describe('automatic saves on both devices while the case is open on one', () => {
+  it('wait quietly (no bar), and come in when the moment is right', async () => {
+    open.B.add('c1');
+    later();
+    await auto('A', pageCharged);
+    later(1);
+    await auto('B', (c) => void (c.shareAuto = false));
+    later();
+    await pass('A');
+    later();
+    await pass('B', false);
+    expect(status!.restoreHeldIds).toEqual(['c1']);
+    expect(status!.restoreHeldQuiet).toEqual(['c1']);
+    expect(status!.restoreHeld).toBe(0);
+  });
+
+  it('but a real edit on B while A saved by itself is a conflict the dentist hears about, as before', async () => {
+    open.B.add('c1');
+    later();
+    await auto('A', pageCharged);
+    later(1);
+    await edit('B', (c) => void (c.doctor = 'Dr. B'));
+    later();
+    await pass('A');
+    later();
+    await pass('B', false);
+    expect(status!.restoreHeldQuiet).toEqual([]);
+    expect(status!.restoreHeldConflict).toEqual(['c1']);
+    expect(status!.restoreHeld).toBe(1);
+  });
+});
+
 describe('a real edit on one device', () => {
   it('is news on the other: "just now" there, counted, and the bar waits for an open case', async () => {
     later();

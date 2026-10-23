@@ -483,12 +483,15 @@ function rememberHeld(db: CaseCaptureDB, caseId: string, key: string | null, qui
 }
 
 /**
- * Does a newer copy from another device hold nothing the dentist edited? It is a plain newer copy (this device changed nothing since they matched) and its last REAL edit is not
- * later than this device's: the other device only saved the app's own work (a page or link brought up to date, a charge memory, the team engine ...). Such a copy is brought in
- * like any other, but without telling the dentist about it (domain/edited.ts). A copy of an older app has no such memory and counts as edited at its own time, so it is news as before.
+ * Does a copy from another device hold nothing the dentist edited? Neither side has a REAL edit since the two last matched (`driveSyncedAt`): what is new on either side is the app's
+ * own work (a page or link brought up to date, a charge memory, the team engine ...). Such a copy is brought in like any other (and merged the same way when both sides saved), but
+ * without telling the dentist about it (domain/edited.ts): no bar, no notice, no count. A copy of an older app has no such memory and counts as edited at its own time, so it is news as before.
  */
 function isQuietArrival(decision: RemoteCaseDecision, local: CaseRecord | undefined, remote: CaseRecord): boolean {
-  return decision === 'restore' && !!local && editedOf(remote) <= editedOf(local);
+  if (!local || (decision !== 'restore' && decision !== 'restore_conflict' && decision !== 'keep_local_conflict')) return false;
+  const synced = local.driveSyncedAt ?? 0;
+  const mine = editedOf(local);
+  return mine <= synced && editedOf(remote) <= Math.max(mine, synced);
 }
 
 /** An open case is replaced only for a newer copy (never a deletion) and only when the app says the moment is right (or the dentist said "Update now"). */
@@ -790,7 +793,7 @@ async function restoreCase(deps: RestoreDeps, entry: RemoteCaseEntry, preread?: 
     }
     if (caseNote) await db.tombstones.delete(caseNote.id); // edited after it was deleted: the note no longer applies
     if (clearNotes.length) await db.tombstones.bulkDelete(clearNotes);
-    const quiet = !keptLocalWork && !trashOnlyHere && !gainedHere && isQuietArrival(decided, cur, incomingCase);
+    const quiet = isQuietArrival(decided, cur, incomingCase);
     outcome = { kind: 'restored', added: !cur, conflict: decided === 'restore_conflict', savedAt: remoteAt, quiet };
     openReplaced = replacedOpen;
   });
@@ -835,9 +838,10 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
   // The merge changes the case: an open case keeps its content unless the app allows the swap now (the dentist's "Update now"), like a newer copy does.
   // (A removal is never held back: when the other copy puts the case in the trash, the editor lets go of it anyway.)
   if (deps.isOpen(caseId) && !trashesIt(first, file.case) && !mayReplace(deps, caseId, 'keep_local_conflict')) {
-    rememberHeld(db, caseId, heldKey(remoteAt, first));
+    const quiet = isQuietArrival('keep_local_conflict', first, file.case);
+    rememberHeld(db, caseId, heldKey(remoteAt, first), quiet);
     keepHeldFile(db, caseId, file, deps.now());
-    return { kind: 'held', conflict: true };
+    return { kind: 'held', conflict: true, quiet };
   }
 
   // Network first (nothing is written yet): the thumbnails of the pictures that only Drive's copy lists (and that were not deleted here).
@@ -861,6 +865,8 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
 
   let kept = false;
   let heldOpen = false;
+  let heldQuietOpen = false;
+  let keptQuiet = false;
   let becameTrashed = false;
   let openReplaced = false;
   let usedStandIn = false;
@@ -874,7 +880,8 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
     const open = deps.isOpen(caseId);
     if (open && !trashesIt(cur, file.case) && !mayReplace(deps, caseId, 'keep_local_conflict')) {
       // The dentist opened it while the pictures were coming.
-      rememberHeld(db, caseId, heldKey(remoteAt, cur));
+      heldQuietOpen = isQuietArrival('keep_local_conflict', cur, file.case);
+      rememberHeld(db, caseId, heldKey(remoteAt, cur), heldQuietOpen);
       keepHeldFile(db, caseId, file, deps.now());
       heldOpen = true;
       return;
@@ -916,6 +923,7 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
     if (contentChanged || newVersion) {
       await db.cases.put(both);
       openReplaced = open && contentChanged;
+      keptQuiet = isQuietArrival('keep_local_conflict', cur, file.case);
     }
     await putPhotos(db, put);
     if (clearNotes.length) await db.tombstones.bulkDelete(clearNotes);
@@ -941,13 +949,13 @@ async function keepLocal(deps: RestoreDeps, file: CaseBackupFile): Promise<CaseR
   if (becameTrashed && deps.isOpen(caseId)) tellOpenGone(deps, caseId, 'trashed');
   else if (openReplaced) {
     try {
-      deps.onReplacedOpen?.(caseId);
+      deps.onReplacedOpen?.(caseId, { quiet: keptQuiet });
     } catch (e) {
       console.warn('The open case could not be refreshed', e);
     }
   }
   if (usedStandIn) await rememberRetry(db, caseId);
-  if (heldOpen) return { kind: 'held', conflict: true };
+  if (heldOpen) return { kind: 'held', conflict: true, quiet: heldQuietOpen };
   return kept ? { kind: 'kept' } : { kind: 'unchanged' };
 }
 

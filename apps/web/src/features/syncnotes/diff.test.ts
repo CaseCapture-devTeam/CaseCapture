@@ -70,12 +70,13 @@ describe('what one point is (diff.ts)', () => {
 
   it('fields that notes never carry are left out, and a change to them is reported', () => {
     for (const field of EXCLUDED_FIELDS) {
-      if (['updatedAt', 'chipLog', 'driveFolderId', 'driveSyncedAt', 'dirty'].includes(field)) continue;
+      if (['updatedAt', 'editedAt', 'autoAt', 'chipLog', 'driveFolderId', 'driveSyncedAt', 'dirty'].includes(field)) continue;
       expect(diffCase({ [field]: 1 }, { [field]: 2 }), field).toEqual([]);
       expect(excludedChanged({ [field]: 1 }, { [field]: 2 }), field).toBe(true);
     }
     // the clock and the bookkeeping are not edits
     expect(excludedChanged({ updatedAt: 1, chipLog: { v: 1 }, dirty: 0 }, { updatedAt: 2, chipLog: undefined, dirty: 1 })).toBe(false);
+    expect(excludedChanged({ updatedAt: 1 }, { updatedAt: 2, editedAt: 1, autoAt: 2 })).toBe(false);
     expect(excludedChanged({ patient: { cc: 'a' } }, { patient: { cc: 'b' } })).toBe(false);
   });
 });
