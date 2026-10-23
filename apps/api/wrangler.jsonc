@@ -1,10 +1,11 @@
 {
   // CaseCapture on Cloudflare: ONE Worker that serves the built web app (static assets, SPA fallback) and the API
   // (/v1/* and /health). Same origin, so the refresh cookie (Path=/v1/auth) just works.
-  // Top level = production ("casecapture"). `--env preview` = the test copy ("casecapture-preview").
+  // Top level = production ("casecapture"). `--env preview` = the staging copy ("casecapture-staging").
   // Secrets (never in this file): ACCESS_TOKEN_SECRET, LICENCE_PRIVATE_JWK, LICENCE_PUBLIC_JWK, ADMIN_EMAIL, RESEND_API_KEY.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "casecapture",
+  "account_id": "542c7d84acbfd6a2fa1e37ef5e151522",
   "main": "src/worker.ts",
   "compatibility_date": "2026-06-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -28,7 +29,7 @@
   "vars": { "NODE_ENV": "production" },
   "env": {
     "preview": {
-      "name": "casecapture-preview",
+      "name": "casecapture-staging",
       "workers_dev": true,
       "observability": { "enabled": true },
       "assets": {
@@ -40,18 +41,18 @@
       "d1_databases": [
         {
           "binding": "DB",
-          "database_name": "casecapture-db-preview",
-          "database_id": "fb36d2be-78c9-4731-a38d-32d30e43f708",
+          "database_name": "casecapture-db-staging",
+          "database_id": "c26c7151-5376-48a8-a7ba-88cb1e70aa86",
           "migrations_dir": "drizzle"
         }
       ],
-      "kv_namespaces": [{ "binding": "FILES", "id": "dddd2852cb9f4c6da5d8fb42725bc1fa" }],
+      "kv_namespaces": [{ "binding": "FILES", "id": "3e52301569964e33aed0f223ab2b6511" }],
       // The preview is a test copy: staff may skip two-step login (DEV_SKIP_STAFF_MFA is ignored in production mode).
       "vars": {
         "NODE_ENV": "development",
         "DEV_SKIP_STAFF_MFA": "true",
-        "WEB_ORIGIN": "https://casecapture-preview.fayoum.workers.dev",
-        "APP_URL": "https://casecapture.pages.dev"
+        "WEB_ORIGIN": "https://staging.casecapture.pages.dev",
+        "APP_URL": "https://staging.casecapture.pages.dev"
       }
     }
   }
