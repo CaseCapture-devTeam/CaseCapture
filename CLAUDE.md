@@ -2,7 +2,10 @@
 
 CaseCapture turns dental case photos + clinical notes into PowerPoint, PDF and an interactive web page,
 tailored per dental specialty. The owner is a dentist with strong business experience and **no technical
-background**. Master plan: see `docs/PLAN.md`.
+background**.
+
+**Source of truth for the current system:** `docs/discovery/` (business rules, domain model, architecture, and
+area-specific guides). The old `docs/PLAN.md` and static architecture HTML have been removed.
 
 ## Working agreement (always follow)
 
