@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* global console, Buffer */
 /**
  * Renders the two-tone CaseCapture wordmark used inside exported decks (PPTX/PDF) and the
  * interactive web page, from the master vector in brand-source/CaseCapture.svg:

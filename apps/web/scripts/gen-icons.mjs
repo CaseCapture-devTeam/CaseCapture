@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* global process, console, Buffer */
 /**
  * Generates the PWA icons (public/icon-192.png, public/icon-512.png) from the CaseCapture
  * brand mark. Both files are referenced by the manifest in vite.config.ts, and icon-512.png
