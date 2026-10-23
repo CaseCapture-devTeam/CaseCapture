@@ -48,6 +48,8 @@ export interface EngineStatus {
   phase: EnginePhase;
   /** Cases waiting (plus deletion notes and the library file when they are waiting too). */
   pending: number;
+  /** Of those, the cases whose TEXT is not in Drive yet (the others wait only for their pictures). */
+  pendingText: number;
   /** While backing up cases: how many of how many. */
   progress: { done: number; total: number } | null;
   lastBackupAt: number | null;
@@ -356,6 +358,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   let st: EngineStatus = {
     phase: 'idle',
     pending: 0,
+    pendingText: 0,
     progress: null,
     lastBackupAt: null,
     lastError: null,
@@ -427,10 +430,12 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
 
   async function waiting() {
     // (The rule for what is waiting lives in `waiting.ts`, so the "Sync details" screen counts exactly what the backup does.)
-    const ids = new Set((await readUnsent(db, held)).caseIds);
+    const unsent = await readUnsent(db, held);
+    const ids = new Set(unsent.caseIds);
+    const textCaseIds = unsent.textCaseIds;
     const tombstones = await waitingTombstones(db);
     const library = await libraryState();
-    return { caseIds: [...ids], tombstones, library };
+    return { caseIds: [...ids], textCaseIds: textCaseIds, tombstones, library };
   }
 
   async function libraryState() {
@@ -446,15 +451,16 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
    */
   const pendingCases = (w: { caseIds: string[]; tombstones: { caseId: string }[] }): number => new Set([...w.caseIds, ...w.tombstones.map((t) => t.caseId)]).size;
 
-  async function countPending(): Promise<number> {
-    return pendingCases(await waiting());
+  async function countPending(): Promise<{ pending: number; pendingText: number }> {
+    const w = await waiting();
+    return { pending: pendingCases(w), pendingText: w.textCaseIds.length };
   }
 
   async function refreshPending() {
     if (stopped) return;
     try {
-      const pending = await countPending();
-      if (!stopped) emit({ pending });
+      const counts = await countPending();
+      if (!stopped) emit(counts);
     } catch {
       /* the database may be closing */
     }
@@ -580,7 +586,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     const toSendIds = new Set(toSend.map((p) => p.id));
     // The text of this very version already went up in this session (a picture failed after it): it is not sent again for the pictures' sake.
     const textAlreadyUp = textGone.get(caseId) === readAt && !prepared.recreated && !!row.driveFolderId;
-    let res: PutCaseResult = { folderId: row.driveFolderId ?? prepared.folderId };
+    let res: PutCaseResult = { folderId: row.driveFolderId ?? prepared.folderId, fileId: '' };
     if (!textAlreadyUp) {
       check();
       const json = JSON.stringify(caseBackupFile(row, photos, deps.now()));
@@ -1086,7 +1092,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
     if (quiet && total + w.tombstones.length === 0 && !w.library.changed) return { failed: 0, blocked: restoreBlocked };
     // (A look made while a case waits for readable pictures stays in that calm state: if the case is still blocked it ends there again.)
     if (quiet && !lookInBlockedState) emit({ phase: 'backing_up', restore: null });
-    emit({ pending: pendingCases(w), progress: total > 0 ? { done, total } : null });
+    emit({ pending: pendingCases(w), pendingText: w.textCaseIds.length, progress: total > 0 ? { done, total } : null });
     rec.stage('send');
 
     const moreNotes = await pushTombstones(w.tombstones);
@@ -1113,7 +1119,7 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
         }
       }
       done++;
-      emit({ progress: { done, total }, pending: pendingCases({ caseIds: w.caseIds.slice(done), tombstones: notesLeft }) });
+      emit({ progress: { done, total }, pending: pendingCases({ caseIds: w.caseIds.slice(done), tombstones: notesLeft }), pendingText: w.textCaseIds.filter((id) => w.caseIds.slice(done).includes(id)).length });
     }
 
     check();

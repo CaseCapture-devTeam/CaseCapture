@@ -14,6 +14,7 @@ import { useLive } from '@/features/live/store';
 import { useEmailGate } from './emailGate';
 import { syncNow, useSyncStatus } from './engine';
 import { headlineOf, type Headline } from './headline';
+import { unsentReasonOf } from './unsentReason';
 
 /** `paused` (email not verified) and `backup` (a Google Drive problem) only ever show in the quiet form. */
 type State = 'syncing' | 'offline' | 'paused' | 'waiting' | 'backup' | 'synced';
@@ -279,8 +280,10 @@ export function SyncIndicator({
 
   const kindBody = (h: Headline): string => {
     switch (h.kind) {
-      case 'unsent':
-        return t('sync.body.unsent');
+      case 'unsent': {
+        const why = unsentReasonOf({ online, status: drive.status, lastError: drive.lastError, pending: drive.pendingCount, pendingText: drive.pendingTextCount });
+        return why ? t(`sync.reason.${why}`) : t('sync.body.unsent');
+      }
       case 'waiting':
         return lastError ? t('sync.errorBody') : t('sync.waitingBody', { count: h.count });
       case 'held':
