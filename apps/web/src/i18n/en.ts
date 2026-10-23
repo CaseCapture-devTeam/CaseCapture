@@ -104,7 +104,7 @@ const en = {
   editor: {
     untitled: 'New patient', export: 'Export', steps: 'Steps', progress: '{{done}} of {{total}} sections filled',
     changeSpecialty: 'Change specialty', changeSpecialtyWarn: 'Switching specialty resets the problem list, steps, plan and findings for this case. Photos and patient details are kept.',
-    history: 'Version history', historyEmpty: 'Snapshots appear here each time you export or change specialty.', restoreSnapshot: 'Restore this version',
+    history: 'Restore an earlier version', historyEmpty: 'Earlier versions appear here: each time you export or change specialty, and before an update from another device changes a case you had edited here.', restoreSnapshot: 'Restore this version',
     snapshotRestored: 'Version restored', caseSettings: 'Case settings', status: 'Status', tags: 'Tags', tagsPh: 'Add a tag & press Enter',
     reference: 'Case photos', referenceHint: 'Tap to enlarge', notFound: 'This case doesn’t exist any more.', goToCases: 'Go to cases',
     shortcuts: 'Shortcuts', beforeRestore: 'Before restore',
@@ -650,6 +650,18 @@ const en = {
       server: 'Our server did not answer. Everything is safe on this device and we will try again by ourselves.',
       otherTab: 'Another CaseCapture tab on this device is syncing. If this stays, close the other tabs and tap Sync now.',
       stale: 'Nothing is waiting here, but this device has not looked at Google Drive for newer copies lately. Tap Sync now.',
+    },
+    // WHY something has not reached Google Drive yet (features/sync/unsentReason.ts): one plain sentence, shown instead of the general one.
+    reason: {
+      picturesUp: 'The text of your cases is already saved in Google Drive. Only pictures are still going up.',
+      storage: 'Waiting for this device to open its pictures (its storage is slow). The text of your cases is sent first, and the pictures follow.',
+      auth: 'Google needs you to sign in again. Everything is safe on this device.',
+      full: 'Your Google Drive is full. Free some space, then tap Sync now.',
+      offline: 'No connection. Everything is safe on this device and goes up when you are back online.',
+      timeout: 'Google Drive did not answer in time. We will try again by ourselves.',
+      refused: 'Google refused one of the cases for now. The others went up. Tap Sync now to try again.',
+      busy: 'Google asked us to slow down for a moment. We will try again by ourselves.',
+      server: 'Our server did not answer. Everything is safe on this device and we will try again by ourselves.',
     },
     privacy: 'Only anonymous usage counts are sent — never patient names, photos or notes in readable form. If you share a link to a case, an encrypted copy that we cannot read is kept on our server until the link dies or you remove it. If you add finished cases to your public portfolio, only the pictures and plain-words highlights you choose are kept readable on our server, with the patient’s agreement, until you take them down.',
   },

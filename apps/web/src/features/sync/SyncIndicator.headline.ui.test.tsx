@@ -84,14 +84,31 @@ describe('the headline of the sync panel', () => {
   });
 
   it('"Not sent yet: N cases" when cases wait to go to Google Drive (and "1 case" for one)', async () => {
-    setup('idle', { pendingCount: 3 });
+    setup('idle', { pendingCount: 3, pendingTextCount: 3 });
     await render();
     await open();
     expect(panel().line).toBe('Not sent yet: 3 cases');
     expect(pill()).toBe('Not sent: 3');
     expect(panel().body).toContain('safe on this device');
-    await act(async () => useDrive.setState({ pendingCount: 1 }));
+    await act(async () => useDrive.setState({ pendingCount: 1, pendingTextCount: 1 }));
     expect(panel().line).toBe('Not sent yet: 1 case');
+  });
+
+  it('never "All synced" while only pictures wait, and says the text is already in Google Drive', async () => {
+    setup('idle', { pendingCount: 1, pendingTextCount: 0 });
+    await render();
+    await open();
+    expect(panel().line).toBe('Not sent yet: 1 case');
+    expect(pill()).not.toBe('All synced');
+    expect(panel().body).toContain('text of your cases is already saved in Google Drive');
+  });
+
+  it('says why: this device cannot open its pictures (slow storage)', async () => {
+    setup('paused_pictures', { pendingCount: 1, pendingTextCount: 1, lastError: 'pictures' });
+    await render();
+    await open();
+    expect(panel().line).toBe('Not sent yet: 1 case');
+    expect(panel().body).toContain('its storage is slow');
   });
 
   it('"Cannot reach Google Drive (timed out)" after a time-out', async () => {

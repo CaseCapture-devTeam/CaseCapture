@@ -130,6 +130,10 @@ describe('the Sync details screen', () => {
     expect(text()).toContain('Cases not sent yet');
     expect(host!.textContent).toContain('Ahmed Mohamed Ali');
     expect(host!.textContent).not.toContain('Mona Saad');
+    // it says that the TEXT of that case waits, and offers to send now
+    expect(host!.textContent).toContain('the text of this case is not in Google Drive yet');
+    const sendNow = host!.querySelector('[data-send-now] button');
+    expect(sendNow?.textContent).toContain('Send now');
     // the passes, newest first
     const cards = [...host!.querySelectorAll('[data-pass]')];
     expect(cards.map((c) => c.getAttribute('data-pass'))).toEqual(['2', '1']);

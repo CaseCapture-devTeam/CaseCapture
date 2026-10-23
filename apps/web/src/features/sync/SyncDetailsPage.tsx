@@ -3,7 +3,7 @@ import { dateTimeText } from '@/lib/dates';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronLeft, CircleCheck, Copy, LoaderCircle, TriangleAlert } from 'lucide-react';
+import { ChevronLeft, CircleCheck, Copy, LoaderCircle, Send, TriangleAlert } from 'lucide-react';
 import { Button, PageHeader, cx } from '@/ui/primitives';
 import { useRelativeTime } from '@/lib/hooks';
 import { toast } from '@/ui/overlays';
@@ -15,6 +15,7 @@ import type { LockState } from '@/features/drive/passLock';
 import type { PassReport, StageReport } from '@/features/drive/passReport';
 import { readUnsent, unsentSignature } from '@/features/drive/waiting';
 import { useDriveAvailable } from '@/features/drive/available';
+import { useDriveSyncNow } from '@/features/drive/SyncNow';
 import { useDrive } from '@/features/drive/store';
 import { useLive } from '@/features/live/store';
 import { MIRROR_SKIPS, mirrorStateOf, recheckMirrorKey, useMirror } from '@/features/live/mirror';
@@ -25,6 +26,7 @@ import { useNotes } from '@/features/syncnotes/store';
 import { sizeText } from '@/features/drive/diag/deviceInfo';
 import { STORAGE_KINDS, TABLE_GROUPS } from '@/features/drive/diag/storageTiming';
 import { useSyncStatus } from './engine';
+import { unsentReasonOf } from './unsentReason';
 import { SLOW_STORAGE_MS, SPLIT_MIN_MS, buildId, syncDetailsText, type DeviceFacts } from './syncDetails';
 import { readDeviceFacts } from './deviceFacts';
 import { Row, Rows, Section } from './syncParts';
@@ -46,7 +48,8 @@ import { useDeviceCheck } from '@/features/deviceCheck/store';
 
 /** What was read from this device's database and the browser (the rest comes from the stores). */
 interface Snapshot {
-  unsent: { id: string; name: string }[];
+  /** `note`: only the pictures of this case are left (its text is in Drive), or its text is not in Drive yet. */
+  unsent: { id: string; name: string; note?: 'picturesOnly' | 'textWaits' }[];
   unsentPhotos: number;
   held: { id: string; name: string }[];
   lock: LockState;
@@ -106,8 +109,10 @@ export default function SyncDetailsPage() {
         }
         const unsent = await readUnsent(db, held);
         const [unsentNames, heldNames, lock] = await Promise.all([namesOf(unsent.caseIds), namesOf([...held]), probeDriveLock()]);
+        const textWaiting = new Set(unsent.textCaseIds);
+        const unsentNoted = unsentNames.map((c) => ({ ...c, note: textWaiting.has(c.id) ? ('textWaits' as const) : ('picturesOnly' as const) }));
         lastSignature.current = signature;
-        setLoad({ state: 'ready', snap: { unsent: unsentNames, unsentPhotos: unsent.photoIds.length, held: heldNames, lock } });
+        setLoad({ state: 'ready', snap: { unsent: unsentNoted, unsentPhotos: unsent.photoIds.length, held: heldNames, lock } });
       } catch {
         setLoad((was) => (was.state === 'ready' ? was : { state: 'error' }));
       }
@@ -304,7 +309,8 @@ export default function SyncDetailsPage() {
                 <Row label={t('syncDetails.usage')} value={num(usage.pending)} warn={usage.pending > 0} />
               </Rows>
               {snap.unsent.length === 0 && snap.held.length === 0 && usage.pending === 0 && snap.unsentPhotos === 0 && <p className="mt-3 text-[14px] text-ink-3">{t('syncDetails.nothing')}</p>}
-              <CaseList label={t('syncDetails.unsentCases')} rows={snap.unsent} />
+              <CaseList label={t('syncDetails.unsentCases')} rows={snap.unsent.map((r) => ({ ...r, note: r.note ? t(`syncDetails.${r.note}`) : undefined }))} />
+              <SendNow unsent={snap.unsent.length} textWaiting={snap.unsent.filter((r) => r.note === 'textWaits').length} />
               <CaseList label={t('syncDetails.held')} rows={snap.held} />
             </>
           )}
@@ -328,7 +334,30 @@ export default function SyncDetailsPage() {
   );
 }
 
-function CaseList({ label, rows }: { label: string; rows: { id: string; name: string }[] }) {
+/** Why the waiting cases have not gone yet, in plain words, and a button that sends them now (the same send as "Sync now" in the sync panel). */
+function SendNow({ unsent, textWaiting }: { unsent: number; textWaiting: number }) {
+  const { t } = useTranslation();
+  const online = useSession((s) => s.online);
+  const drive = useDrive();
+  const sync = useDriveSyncNow();
+  if (unsent === 0) return null;
+  const why = unsentReasonOf({ online, status: drive.status, lastError: drive.lastError, pending: unsent, pendingText: textWaiting });
+  const busy = sync.running;
+  return (
+    <div className="mt-3 flex flex-col items-start gap-2" data-send-now>
+      {why && (
+        <p className="text-[14px] text-ink-2" data-unsent-reason={why}>
+          {t(`sync.reason.${why}`)}
+        </p>
+      )}
+      <Button variant="secondary" className="!h-11" loading={busy} disabled={!online || busy} icon={!busy ? <Send className="size-4" /> : undefined} onClick={() => void sync.run()}>
+        {busy ? t('syncDetails.sending') : t('syncDetails.sendNow')}
+      </Button>
+    </div>
+  );
+}
+
+function CaseList({ label, rows }: { label: string; rows: { id: string; name: string; note?: string | undefined }[] }) {
   if (rows.length === 0) return null;
   return (
     <div className="mt-3">
@@ -337,6 +366,7 @@ function CaseList({ label, rows }: { label: string; rows: { id: string; name: st
         {rows.map((r) => (
           <li key={r.id} className="min-w-0 break-words rounded-lg bg-surface-2 px-3 py-2 text-[14px] text-ink" dir="auto">
             {r.name}
+            {r.note && <span className="mt-0.5 block text-[12.5px] text-ink-3">{r.note}</span>}
           </li>
         ))}
       </ul>

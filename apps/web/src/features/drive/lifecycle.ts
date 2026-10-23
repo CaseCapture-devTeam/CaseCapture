@@ -81,6 +81,7 @@ function fromEngine(s: EngineStatus) {
     status: s.phase,
     lastBackupAt: s.lastBackupAt,
     pendingCount: s.pending,
+    pendingTextCount: s.pendingText,
     progress: s.progress,
     lastError: s.lastError,
     restore: s.restore,

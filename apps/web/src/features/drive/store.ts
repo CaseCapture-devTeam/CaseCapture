@@ -37,6 +37,8 @@ export interface DriveState {
   lastBackupAt: number | null;
   /** Items waiting to be backed up. */
   pendingCount: number;
+  /** Of those, the cases whose text is not in Drive yet (the others wait only for pictures). */
+  pendingTextCount: number;
   progress: { done: number; total: number } | null;
   /** The Google account, when known. */
   email: string | null;
@@ -94,6 +96,7 @@ export const DRIVE_IDLE = {
   ready: false,
   lastBackupAt: null,
   pendingCount: 0,
+  pendingTextCount: 0,
   progress: null,
   email: null,
   lastError: null,
