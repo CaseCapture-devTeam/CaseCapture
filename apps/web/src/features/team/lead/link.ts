@@ -61,7 +61,7 @@ export async function absorbLinkProposals(
         changed = true;
       }
     }
-  });
+  }, { auto: true });
   const lead: Author = { userId: roster.lead.userId, name: roster.lead.name };
   for (const p of open) {
     try {

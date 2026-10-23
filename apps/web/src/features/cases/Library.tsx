@@ -5,6 +5,7 @@ import { useDebouncedLiveQuery } from '@/lib/liveQuery';
 import { FolderOpen, Share2, LayoutGrid, List, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { db } from '@/storage/db';
 import type { CaseRecord, CaseStatus } from '@/domain/types';
+import { editedOf } from '@/domain/edited';
 import { Button, EmptyState, IconButton, PageHeader, Segmented, cx, inputCls } from '@/ui/primitives';
 import { Dialog, confirmDialogWithOption, toast } from '@/ui/overlays';
 import { driveDeleteOption } from '@/features/drive/deleteOption';
@@ -83,7 +84,8 @@ export default function Library() {
         [c.patient.name, c.patient.cc, c.casetype, c.patient.fileNo, ...c.tags, ...c.findings.map((f) => f.text)].some((x) => (x || '').toLowerCase().includes(needle)),
       );
     const by: Record<Sort, (a: CaseRecord, b: CaseRecord) => number> = {
-      updated: (a, b) => b.updatedAt - a.updatedAt,
+      // ("Last edited": the dentist's own last edit, not the app's own saves - see domain/edited.ts)
+      updated: (a, b) => editedOf(b) - editedOf(a),
       created: (a, b) => b.createdAt - a.createdAt,
       name: (a, b) => (a.patient.name || '~').localeCompare(b.patient.name || '~'),
     };

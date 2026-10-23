@@ -228,7 +228,7 @@ async function pass(caseId: string, deps: EngineDeps, attempt: number): Promise<
       const r = applyEntries(d, sp, pulled.rows, floor, { ...ctx, have, ...upTo }, roster.events);
       if (r.changed) Object.assign(d, r.c);
       if (d.team) d.team = { ...d.team, appliedSeq: Math.max(d.team.appliedSeq, appliedSeq) };
-    });
+    }, { auto: true });
     applied = true;
   } else if (appliedSeq > c0.team.appliedSeq) {
     // Only the position moved (everything below it was absorbed elsewhere, or none of it changes the case): not a change of the case.

@@ -22,7 +22,8 @@ export const BAR_DELAY_MS = 2_500;
 export function NewerCopyBar({ delayMs = BAR_DELAY_MS }: { delayMs?: number }) {
   const { t } = useTranslation();
   const caseId = useEditor((s) => s.c?.id);
-  const held = useDrive((s) => (caseId ? s.restoreHeldIds.includes(caseId) : false));
+  // (A newer copy that holds only the app's own bookkeeping - a page brought up to date on the other device - waits quietly: nothing the dentist edited.)
+  const held = useDrive((s) => (caseId ? s.restoreHeldIds.includes(caseId) && !s.restoreHeldQuiet.includes(caseId) : false));
   const conflict = useDrive((s) => (caseId ? s.restoreHeldConflict.includes(caseId) : false));
   const lookedAt = useDrive((s) => s.lastRestoreAt);
   const update = useDrive((s) => s.updateOpenCase);

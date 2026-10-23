@@ -7,6 +7,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, Copy, FileStack, Image as ImageIcon, Link2, MoreHorizontal, Send, RotateCcw, Sparkles, Trash2, UserPlus, Users } from 'lucide-react';
 import { isSample } from '@/features/sample/flag';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
+import { editedOf } from '@/domain/edited';
 import { db } from '@/storage/db';
 import { useRelativeTime } from '@/lib/hooks';
 import type { ThumbSource } from '@/features/photos/thumbUrl';
@@ -181,7 +182,7 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
           {/* A case that uses the treatment journey shows how far it is, just above the footer; every other card is unchanged. */}
           {progress && <JourneyProgress view={journey} className="mt-auto pt-1" />}
           <div className={cx('flex items-center justify-between text-[12px] text-ink-3', progress ? 'pt-0.5' : 'mt-auto pt-1')}>
-            <span className="tnum">{rel(c.updatedAt)}</span>
+            <span className="tnum">{rel(editedOf(c))}</span>
             <span className="inline-flex items-center gap-1 tnum">
               <ImageIcon className="size-3.5" />
               {cover?.count ?? 0}
@@ -267,7 +268,7 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
         <Badge tone={STATUS_TONE[c.status]} className="hidden sm:inline-flex">
           {t(`status.${c.status}`)}
         </Badge>
-        <span className="hidden w-24 text-end text-[12.5px] text-ink-3 tnum md:block">{rel(c.updatedAt)}</span>
+        <span className="hidden w-24 text-end text-[12.5px] text-ink-3 tnum md:block">{rel(editedOf(c))}</span>
       </CaseTap>
       {c.team && !c.deletedAt && <TeamChip c={c} className="mx-1" />}
       <Menu

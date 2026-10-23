@@ -443,6 +443,13 @@ export interface CaseRecord {
   tags: string[];
   createdAt: number;
   updatedAt: number;
+  /**
+   * When the dentist last REALLY edited the case, kept only after an automatic save (a page brought up to date, a charge memory ...) moved `updatedAt` without an edit.
+   * Valid only while `autoAt === updatedAt`; read through `editedOf` (domain/edited.ts), never directly. Missing = the case counts as edited at `updatedAt`.
+   */
+  editedAt?: number;
+  /** The `updatedAt` that the automatic save wrote (see `editedAt`). */
+  autoAt?: number;
   deletedAt: number | null;
   /**
    * The trash as its own fact (see `CaseTrashAct`): the memory of WHEN the dentist last trashed or restored the case, so that two copies of the case

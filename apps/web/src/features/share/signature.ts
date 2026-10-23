@@ -4,6 +4,8 @@ import { sha256Hex } from '@/features/patientPage/sha256';
 /** What a case holds that is bookkeeping, not content: the times, the Drive memory, the charge memories, the page and team keys. A change to these alone does not change what a shared page shows. */
 const NOT_CONTENT: ReadonlySet<string> = new Set([
   'updatedAt',
+  'editedAt',
+  'autoAt',
   'exportedAt',
   'sharedAt',
   'driveFolderId',

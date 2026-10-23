@@ -92,6 +92,7 @@ function fromEngine(s: EngineStatus) {
     restoreHeld: s.restoreHeld,
     restoreHeldIds: s.restoreHeldIds,
     restoreHeldConflict: s.restoreHeldConflict,
+    restoreHeldQuiet: s.restoreHeldQuiet,
     restoreUnreadable: s.restoreUnreadable,
     lastArrival: s.lastArrival,
     lastSend: s.lastSend,
@@ -281,7 +282,8 @@ function startBackgroundDownload(): void {
 function onRestoreDone(s: RestoreSummary) {
   if (s.manual) manualSummary = s;
   if (s.libraryChanged) reloadLibraryStores();
-  const arrived = Math.max(0, s.restored - replacedOpenSinceDone);
+  // (A copy that held only the app's own bookkeeping - a page brought up to date on the other device - is not news.)
+  const arrived = Math.max(0, s.restored - (s.quiet ?? 0) - replacedOpenSinceDone);
   replacedOpenSinceDone = 0;
   if (arrived > 0 && !syncingByHand) toast(i18n.t('drive.restore.arrived', { count: arrived }), { tone: 'ok' });
   if (s.offered !== null) void askToRestore(s.offered);

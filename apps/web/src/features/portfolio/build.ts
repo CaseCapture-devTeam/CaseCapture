@@ -1,4 +1,5 @@
 import { userTimeZone } from '@/lib/dates';
+import { editedOf } from '@/domain/edited';
 import { isRealTime, localMonth } from '@casecapture/shared';
 import { PORTFOLIO_MAX_PICTURES, PORTFOLIO_TITLE_MAX, portfolioCaseBodySchema, type PortfolioCaseBody, type PortfolioLine } from '@casecapture/shared';
 import type { CaseRecord, Patient } from '@/domain/types';
@@ -91,7 +92,8 @@ export function caseMonth(c: CaseRecord, sp: Specialty): string {
   const view = deriveJourney(c, sp);
   let at = 0;
   for (const s of view.stages) for (const x of s.steps) if (isRealTime(x.doneAt) && x.doneAt > at) at = x.doneAt;
-  return monthOf(at || c.exportedAt || c.updatedAt || Date.now());
+  // ("Last changed" is the dentist's own last edit: a page the app brought up to date later must not move a finished case to another month.)
+  return monthOf(at || c.exportedAt || editedOf(c) || Date.now());
 }
 
 /** "Crown: 16" is a step made from the plan; the treatment is what comes before the teeth. */

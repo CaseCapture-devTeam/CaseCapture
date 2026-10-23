@@ -38,7 +38,7 @@ export function commitTeam(caseId: string, team: CaseTeam | undefined): Promise<
       editor.update((d) => {
         if (team) d.team = team;
         else delete d.team;
-      });
+      }, undefined, { auto: true });
       useEditor.setState({ past, future });
       await useEditor.getState().flush();
       return;
@@ -47,7 +47,7 @@ export function commitTeam(caseId: string, team: CaseTeam | undefined): Promise<
     if (!row) return;
     if (team) row.team = team;
     else delete row.team;
-    await saveCase(row);
+    await saveCase(row, { auto: true });
   });
 }
 
@@ -72,7 +72,7 @@ export function commitTeamCharge(caseId: string, charge: CaseTeamCharge): Promis
       const { past, future } = editor;
       editor.update((d) => {
         d.teamCharge = charge;
-      });
+      }, undefined, { auto: true });
       useEditor.setState({ past, future });
       await useEditor.getState().flush();
       return;
@@ -80,7 +80,7 @@ export function commitTeamCharge(caseId: string, charge: CaseTeamCharge): Promis
     const row = await getCase(caseId);
     if (!row) return;
     row.teamCharge = charge;
-    await saveCase(row);
+    await saveCase(row, { auto: true });
   });
 }
 
@@ -88,6 +88,8 @@ export function commitTeamCharge(caseId: string, charge: CaseTeamCharge): Promis
  * Change the lead's real case without making it an undoable step: what a colleague's tick, an accepted suggestion or an imported picture does. `change`
  * receives a draft to edit. Returns the case as saved, or null when it is gone.
  *
+ * `auto` is for what the APP does on its own (folding a colleague's work in): the case reaches the other devices but "last edited" stays (see `saveCase`). What the lead decides
+ * (approving a chart edit, accepting a suggestion, his own tick) is an edit and leaves it out.
  * `patchHistory` is for a change that must SURVIVE an undo (the lead approving or refusing a colleague's tooth-chart edit, the colleague's edit waiting for the
  * lead): without it the undo history keeps the copies of the case from before the change, so undoing an UNRELATED edit would bring the old copy back and the
  * approved edit would silently be gone (a tick has this weakness too; it heals itself because the position the engine absorbed stays in `team`, but a chart
@@ -95,12 +97,12 @@ export function commitTeamCharge(caseId: string, charge: CaseTeamCharge): Promis
  * answer is inside every one of them. `change` must therefore be idempotent and must not depend on the rest of the copy (the chart helpers are: they check
  * `_decided` first). Still not an undoable step of its own: the lead changes the chart itself with an ordinary edit, which can be undone as usual.
  */
-export function mutateCaseQuietly(caseId: string, change: (draft: CaseRecord) => void, opts: { patchHistory?: boolean } = {}): Promise<CaseRecord | null> {
+export function mutateCaseQuietly(caseId: string, change: (draft: CaseRecord) => void, opts: { patchHistory?: boolean; auto?: boolean } = {}): Promise<CaseRecord | null> {
   return runQuietly(async () => {
     const editor = useEditor.getState();
     if (editor.c?.id === caseId) {
       const { past, future } = editor;
-      editor.update(change);
+      editor.update(change, undefined, { auto: opts.auto === true });
       const patched = (list: CaseRecord[]): CaseRecord[] =>
         opts.patchHistory
           ? list.map((snapshot) => {
@@ -120,7 +122,7 @@ export function mutateCaseQuietly(caseId: string, change: (draft: CaseRecord) =>
     const row = await getCase(caseId);
     if (!row) return null;
     change(row);
-    await saveCase(row);
+    await saveCase(row, { auto: opts.auto === true });
     return (await getCase(caseId)) ?? null;
   });
 }

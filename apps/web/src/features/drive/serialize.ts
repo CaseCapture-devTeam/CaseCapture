@@ -181,6 +181,11 @@ export function parseCaseBackup(raw: unknown): ParsedCase {
   // The trash memory and the "brought back from a file" memory are optional (older app versions never wrote them): a damaged value is dropped, never half-read.
   if ('trashAct' in c && !(isObj(c.trashAct) && isNum(c.trashAct.at) && typeof c.trashAct.on === 'boolean')) delete c.trashAct;
   if ('revivedAt' in c && !isNum(c.revivedAt)) delete c.revivedAt;
+  // The time of the dentist's last real edit (kept only after an automatic save, see domain/edited.ts): a damaged pair is dropped, the case then counts as edited at `updatedAt`.
+  if (('editedAt' in c || 'autoAt' in c) && !(isNum(c.editedAt) && isNum(c.autoAt))) {
+    delete c.editedAt;
+    delete c.autoAt;
+  }
   const ids = new Set<string>();
   for (const p of raw.photos) {
     if (!isObj(p) || !isStr(p.id) || !p.id || ids.has(p.id) || !isNum(p.order) || !isNum(p.w) || !isNum(p.h) || !isStr(p.mime) || !isNum(p.createdAt)) return { ok: false, reason: 'corrupt' };

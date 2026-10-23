@@ -1,6 +1,7 @@
 import type { CaseJourney, CasePatientPage, CaseRecord, ChipLog, Finding, PlanRow, PointPhotos, Tag } from '@/domain/types';
 import { justifyKey } from '@/domain/types';
 import { newerCharge } from '@/domain/charge';
+import { editedOf, setEditedAt } from '@/domain/edited';
 import { chipKeysOf, makeChipLog, parseChipLog, rowLogKey, stageLogKey } from '@/features/cases/chipLog';
 import { capCleared, parseJourney } from '@/features/cases/journey';
 import { parsePointPhotos } from '@/features/cases/pointPhotos';
@@ -472,6 +473,8 @@ export function mergeCaseFields(winner: CaseRecord, loser: CaseRecord): CaseReco
   else delete out.chipLog;
 
   out.updatedAt = Math.max(winner.updatedAt, loser.updatedAt) + 1;
+  // The merge itself is no edit: the case was last edited when the later of the two copies' last real edits happened.
+  setEditedAt(out, Math.max(editedOf(winner), editedOf(loser)));
   return out;
 }
 
@@ -482,6 +485,6 @@ function stable(x: unknown): string {
 
 /** Do two copies of a case hold the same content? Their `updatedAt` and the Drive bookkeeping (which are about the device) are not compared. */
 export function sameCaseContent(a: CaseRecord, b: CaseRecord): boolean {
-  const strip = ({ updatedAt: _u, driveFolderId: _f, driveSyncedAt: _s, dirty: _d, ...rest }: CaseRecord) => rest;
+  const strip = ({ updatedAt: _u, editedAt: _e, autoAt: _a, driveFolderId: _f, driveSyncedAt: _s, dirty: _d, ...rest }: CaseRecord) => rest;
   return stable(strip(a)) === stable(strip(b));
 }

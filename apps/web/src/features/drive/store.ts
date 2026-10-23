@@ -65,6 +65,8 @@ export interface DriveState {
   /** Which cases those are, and of them the ones changed on both devices (the bar inside an open case reads these). */
   restoreHeldIds: string[];
   restoreHeldConflict: string[];
+  /** Of those, the ones whose newer copy is only the app's own bookkeeping (no bar for them). */
+  restoreHeldQuiet: string[];
   /** Case files of the last restore that could not be read (skipped). */
   restoreUnreadable: number;
   /** The last time a case from another device came in here: how long after it was saved there (ms, about; never below zero), and when. For "Sync details". */
@@ -109,6 +111,7 @@ export const DRIVE_IDLE = {
   restoreHeld: 0,
   restoreHeldIds: [],
   restoreHeldConflict: [],
+  restoreHeldQuiet: [],
   restoreUnreadable: 0,
   lastArrival: null,
   lastSend: null,

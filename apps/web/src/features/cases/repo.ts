@@ -14,6 +14,7 @@ import { withoutTiny } from '@/features/photos/tiny';
 import { signalCase } from '@/features/live/caseSignal';
 import { isSample } from '@/features/sample/flag';
 import { takeSaveStamp } from '@/features/syncnotes/bridge';
+import { editedOf, setEditedAt } from '@/domain/edited';
 
 export const DEFAULT_OUTPUT: OutputSettings = {
   formats: ['pptx'],
@@ -60,11 +61,23 @@ export function blankCase(sp: Specialty, defaults?: Partial<Pick<CaseRecord, 'do
   };
 }
 
-export async function saveCase(c: CaseRecord) {
+export interface SaveOptions {
+  /**
+   * The app saved the case by itself (a page or link brought up to date, a charge memory, a chat-preview choice, the team engine's work): the case still goes to the dentist's other
+   * devices (`updatedAt` moves as for any save), but it is NOT an edit - "last edited" stays where it was (see domain/edited.ts), so Home does not say "just now" and no other device
+   * is told that "a newer version" exists. Leave it out for everything the dentist did.
+   */
+  auto?: boolean;
+}
+
+export async function saveCase(c: CaseRecord, opts: SaveOptions = {}) {
   // Change notes: when the edit this save holds was already told to the other devices as notes, they carry its version time; the save uses it (see features/syncnotes/bridge.ts), so the
   // version Google Drive shows for the edit is the one the other devices already hold. Without notes this is exactly `Date.now()`.
   const stamp = takeSaveStamp(c.id);
   c.updatedAt = stamp ?? Date.now();
+  // A real edit: the stale pair (if any) is dropped, the case counts as edited now. An automatic save keeps the time of the last real edit (set below, once `updatedAt` is final).
+  delete c.editedAt;
+  delete c.autoAt;
   const row = structuredClone(c);
   await db.transaction('rw', db.cases, db.tombstones, async () => {
     // The anonymous sync id and the "already counted" stamp only ever move forward: an older copy of the case
@@ -99,6 +112,12 @@ export async function saveCase(c: CaseRecord) {
         row.updatedAt = prev.updatedAt + 1;
         c.updatedAt = row.updatedAt;
       }
+    }
+    if (opts.auto) {
+      // What was last edited is what the database held (the copy in memory may be older): a case that is new here has no earlier edit, so it counts as edited at its own time.
+      const at = prev ? editedOf(prev) : c.updatedAt;
+      setEditedAt(row, at);
+      setEditedAt(c, at);
     }
     await db.cases.put(row);
   });

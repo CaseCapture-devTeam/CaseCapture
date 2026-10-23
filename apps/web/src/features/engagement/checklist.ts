@@ -1,4 +1,5 @@
 import type { CaseRecord } from '@/domain/types';
+import { editedOf } from '@/domain/edited';
 
 /**
  * The "getting started" checklist. Everything is worked out from what is already on this device (cases and which cases
@@ -8,7 +9,7 @@ import type { CaseRecord } from '@/domain/types';
 export const CHECKLIST_STEPS = ['photos', 'patient', 'export', 'share', 'backup'] as const;
 export type ChecklistStepId = (typeof CHECKLIST_STEPS)[number];
 
-type CaseLike = Pick<CaseRecord, 'id' | 'patient' | 'plan' | 'exportedAt' | 'deletedAt' | 'updatedAt'> & { sharedAt?: number | null };
+type CaseLike = Pick<CaseRecord, 'id' | 'patient' | 'plan' | 'exportedAt' | 'deletedAt' | 'updatedAt' | 'editedAt' | 'autoAt'> & { sharedAt?: number | null };
 
 export interface ChecklistStep {
   id: ChecklistStepId;
@@ -37,7 +38,7 @@ export interface ChecklistOptions {
 
 /** `photos` only needs the owning case of each photo (never load the pictures for this). */
 export function checklistState(cases: readonly CaseLike[], photos: readonly { caseId: string }[], opts: ChecklistOptions = {}): ChecklistState {
-  const live = cases.filter((c) => !c.deletedAt).sort((a, b) => b.updatedAt - a.updatedAt);
+  const live = cases.filter((c) => !c.deletedAt).sort((a, b) => editedOf(b) - editedOf(a));
   const withPhotos = new Set(photos.map((p) => p.caseId));
   const latest = (pred: (c: CaseLike) => boolean): string | null => live.find(pred)?.id ?? null;
   const hasPhotos = (c: CaseLike) => withPhotos.has(c.id);

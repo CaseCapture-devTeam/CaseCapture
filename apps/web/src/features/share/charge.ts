@@ -56,7 +56,7 @@ async function commitCharge(caseId: string, counted: number | null, chargedAt: n
   const editor = useEditor.getState();
   if (editor.c?.id === caseId) {
     const { past, future } = editor;
-    editor.update(apply);
+    editor.update(apply, undefined, { auto: true });
     useEditor.setState({ past, future });
     await useEditor.getState().flush();
     return;
@@ -64,7 +64,7 @@ async function commitCharge(caseId: string, counted: number | null, chargedAt: n
   const row = await getCase(caseId);
   if (!row) return;
   apply(row);
-  await saveCase(row);
+  await saveCase(row, { auto: true });
 }
 
 /**
