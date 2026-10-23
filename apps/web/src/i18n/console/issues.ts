@@ -225,6 +225,11 @@ const en = {
       cause: 'Chrome’s reader for the picture files is stuck, mostly on tablets with many pictures.',
       action: 'The app repairs itself by reloading once. The count of devices tells how common it is.',
     },
+    photo_sorter: {
+      meaning: 'The photo sorter could not sort a dentist’s new photos automatically, so they waited in “Not sorted yet”.',
+      cause: 'Either the browser hides picture details from the page (a privacy shield, for example Brave’s), or the sorter’s engine could not start there. The signature says which.',
+      action: 'Count the browsers: many reports from one browser mean its shield or its blocking needs a closer look. The dentist is told to allow the site or sort by hand.',
+    },
     user_report: {
       meaning: 'A dentist wrote this report in the app.',
       cause: 'See the note, and the readings of the last sync.',
@@ -459,6 +464,11 @@ const ar = {
       meaning: 'جهاز لا يستطيع قراءة صوره المخزّنة (فحص الصور وجده عالقًا).',
       cause: 'قارئ ملفات الصور في كروم عالق، غالبًا على الأجهزة اللوحية ذات الصور الكثيرة.',
       action: 'يصلح التطبيق نفسه بإعادة التحميل مرة. وعدد الأجهزة يبيّن مدى انتشار ذلك.',
+    },
+    photo_sorter: {
+      meaning: 'تعذّر على مُصنِّف الصور ترتيب صور جديدة لطبيب تلقائيًا، فانتظرت في «لم تُصنَّف بعد».',
+      cause: 'إما أن المتصفح يخفي تفاصيل الصورة عن الصفحة (درع خصوصية، مثل درع Brave)، وإما أن محرك المُصنِّف لم يستطع العمل هناك. والتوقيع يبيّن أيهما.',
+      action: 'عدّ المتصفحات: بلاغات كثيرة من متصفح واحد تعني أن درعه أو حظره يحتاج نظرة أقرب. ويُطلب من الطبيب السماح للموقع أو الترتيب يدويًا.',
     },
     user_report: {
       meaning: 'كتب طبيب هذا البلاغ داخل التطبيق.',

@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Camera, Columns2, ImagePlus, Upload } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
-import { addPhotos, recategorize, reorderPhotos } from '@/features/photos/service';
+import { addPhotos, recategorize, reorderPhotos, resortUnsorted } from '@/features/photos/service';
+import { useSorterProblem } from '@/features/photos/sorter/useSorterProblem';
 import { moveToCategory, reorderWithinCategory } from '@/features/photos/reorder';
 import type { PhotoRecord } from '@/domain/types';
 import { Button, EmptyState, SectionTitle, Segmented, cx } from '@/ui/primitives';
@@ -18,6 +19,7 @@ import { dropPointLinks } from './pointPhotoActions';
 import { PhotoDropBar } from './PhotoDropBar';
 import { PhotoSection } from './PhotoSection';
 import { UnsortedGroup } from './UnsortedGroup';
+import { SorterNotice } from './SorterNotice';
 import { PhotosByStory } from './PhotosByStory';
 import { DiagnosisPointsContext, useDiagnosisPoints, usePointsFromContext } from './useDiagnosisPoints';
 import { DropZones, DropZonesContext, type DropHit } from './photoDrop';
@@ -105,6 +107,13 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
   const [moveNote, setMoveNote] = useState('');
   const [editing, setEditing] = useState<PhotoRecord | null>(null);
   const [maker, setMaker] = useState<{ editing: PhotoRecord | null; leftId: string | null; rightId: string | null } | null>(null);
+  // One calm line when the sorter could not work in this browser (it hides picture details, or its engine could not start); it only shows while photos wait in "Not sorted yet".
+  const sorter = useSorterProblem();
+  const lookAtSorter = sorter.look;
+  const hasWaiting = waiting.length > 0;
+  useEffect(() => {
+    if (hasWaiting) void lookAtSorter(useEditor.getState().photos.filter((p) => p.unsure && p.category !== 'unused').length, useEditor.getState().photos.length);
+  }, [hasWaiting, lookAtSorter]);
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
 
@@ -121,6 +130,19 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
     await addPhotos(cur.id, cur.specialty, curCats, list, (done, total) => setProgress({ done, total }), { placeContext, ...(fresh ? { fresh: true } : {}) });
     setProgress(null);
     await useEditor.getState().refreshPhotos();
+    const now = useEditor.getState().photos;
+    void lookAtSorter(now.filter((p) => p.unsure && p.category !== 'unused').length, now.length);
+  };
+
+  /** "Sort these photos": tries again for everything waiting in "Not sorted yet". */
+  const sortAgain = async () => {
+    const cur = useEditor.getState().c;
+    if (!cur) return { sorted: 0, remaining: 0 };
+    const r = await resortUnsorted(useEditor.getState().photos, cur.specialty, photoCategoriesFor(getSpecialty(cur.specialty)));
+    await useEditor.getState().refreshPhotos();
+    const now = useEditor.getState().photos;
+    await lookAtSorter(now.filter((p) => p.unsure && p.category !== 'unused').length, now.length);
+    return r;
   };
 
   const ingestRef = useRef(ingest);
@@ -382,6 +404,7 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
           {photos.length > 0 && <CoverStrip photos={photos} cats={cats} onJump={jumpTo} />}
 
           {/* "Not sorted yet" comes first in every arrangement (by type, by case story, by visit): it is a to-do, and its photos are left out of the views below until they are chosen. */}
+            {waiting.length > 0 && sorter.problem && <SorterNotice problem={sorter.problem} onSort={sortAgain} />}
             {waiting.length > 0 && (
               <UnsortedGroup
                 list={waiting.slice().sort((a, b) => a.order - b.order)}

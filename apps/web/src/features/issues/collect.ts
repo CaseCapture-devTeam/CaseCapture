@@ -205,3 +205,12 @@ export function userReport(note: string, lastPass: PassReport | null, screen: st
     note: note.trim().slice(0, 500),
   };
 }
+
+/** The photo sorter could not do its job in this browser (it hides picture details, or its engine could not start). Numbers and yes/no only. */
+export function sorterUnavailableReport(info: { problem: 'canvas_protected' | 'engine_failed'; photos: number; unsorted: number; wasm: boolean; deviceMemoryGb: number | null; light: boolean }): DraftReport {
+  return {
+    kind: 'pictures_stuck',
+    signature: `photos.sorter:${info.problem}`,
+    facts: { canvasProtected: info.problem === 'canvas_protected', engineFailed: info.problem === 'engine_failed', wasm: info.wasm, light: info.light, deviceMemoryGb: info.deviceMemoryGb, photos: num(info.photos), unsorted: num(info.unsorted) },
+  };
+}

@@ -82,3 +82,20 @@ describe('the sorter is made ready only when no import is running', () => {
     vi.doUnmock('./embedPhoto');
   });
 });
+
+describe('LazyEngine.failed', () => {
+  it('is true after a load that failed, false while it works or before any try', async () => {
+    let ok = false;
+    const lazy = new LazyEngine(async () => {
+      if (!ok) throw new Error('blocked');
+      return { n: 1 };
+    }, 1000);
+    expect(lazy.failed).toBe(false);
+    expect(await lazy.get()).toBeNull();
+    expect(lazy.failed).toBe(true);
+    ok = true;
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(await lazy.get()).toEqual({ n: 1 });
+    expect(lazy.failed).toBe(false);
+  });
+});

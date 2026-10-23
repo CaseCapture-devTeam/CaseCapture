@@ -23,6 +23,11 @@ export class LazyEngine<T> {
     private readonly idle: { idleMs?: number; close?: (engine: T) => void } = {},
   ) {}
 
+  /** True when the last try to load the engine failed (blocked, no connection, no support) and no later try has worked. */
+  get failed(): boolean {
+    return this.failedAt !== 0 && this.ready === null;
+  }
+
   /** True while the engine is loaded and ready. */
   get isReady(): boolean {
     return this.ready !== null;

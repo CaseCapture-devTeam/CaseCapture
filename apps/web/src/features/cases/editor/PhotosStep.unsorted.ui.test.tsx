@@ -20,7 +20,17 @@ const svc = vi.hoisted(() => ({
   recategorize: vi.fn(async (p: PhotoRecord, to: string, _specialty: string, _cats?: unknown) => {
     store.rows = store.rows.map((x) => (x.id === p.id ? { ...x, category: to, unsure: undefined } : x));
   }),
+  // "Sort these photos": files every waiting photo under extraoral
+  resortUnsorted: vi.fn(async (photos: PhotoRecord[]) => {
+    const ids = new Set(photos.filter((p) => p.unsure).map((p) => p.id));
+    store.rows = store.rows.map((x) => (ids.has(x.id) ? { ...x, category: 'extraoral', unsure: undefined } : x));
+    return { sorted: ids.size, remaining: 0, availability: 'ok' };
+  }),
 }));
+// what the browser test says, and the session's single problem report
+const sorterEnv = vi.hoisted(() => ({ now: 'ok' as 'ok' | 'canvas_protected' | 'engine_failed' | 'low_memory_light', report: vi.fn(async () => true) }));
+vi.mock('@/features/photos/sorter/availability', async (orig) => ({ ...(await orig<typeof import('@/features/photos/sorter/availability')>()), sorterAvailability: vi.fn(async () => sorterEnv.now) }));
+vi.mock('@/features/issues/reporting', async (orig) => ({ ...(await orig<typeof import('@/features/issues/reporting')>()), reportSorterUnavailable: sorterEnv.report }));
 vi.mock('@/features/photos/service', async (orig) => ({ ...(await orig<typeof import('@/features/photos/service')>()), ...svc }));
 vi.mock('@/features/photos/editor/EditorDialog', () => ({ default: () => null }));
 vi.mock('@/features/photos/editor/BeforeAfterDialog', () => ({ default: () => null }));
@@ -49,6 +59,9 @@ beforeAll(() => {
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   svc.recategorize.mockClear();
+  svc.resortUnsorted.mockClear();
+  sorterEnv.now = 'ok';
+  sorterEnv.report.mockClear();
   refresh.mockClear();
   installFrames();
 });
@@ -154,5 +167,68 @@ describe.each([
     await show([photo(1, 'intraoral', { unsure: true })]);
     expect(group()!.textContent).toContain('لم تُصنَّف بعد');
     expect(q('[data-sort-chip]', group()!).length).toBeGreaterThan(3);
+  });
+});
+
+describe('the sorter could not work in this browser', () => {
+  beforeEach(() => setPhone(false));
+  const notice = () => q('[data-sorter-notice]')[0] ?? null;
+
+  it('shows ONE calm line above "Not sorted yet" when the browser hides picture details, and reports it once', async () => {
+    sorterEnv.now = 'canvas_protected';
+    await show([photo(1, 'intraoral', { unsure: true }), photo(2, 'extraoral', { unsure: true })]);
+    expect(notice()).not.toBeNull();
+    expect(notice()!.textContent).toContain('This browser is hiding picture details, so I could not sort these automatically.');
+    expect(notice()!.textContent).toContain('Sort these photos');
+    expect(notice()!.compareDocumentPosition(group()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // (it is a line, not a pop-up) and the chips for sorting by hand are still there
+    expect(q('[role=dialog]')).toHaveLength(0);
+    expect(q('[data-sort-chip]', group()!).length).toBeGreaterThan(3);
+    expect(sorterEnv.report).toHaveBeenCalledTimes(1);
+    expect(sorterEnv.report).toHaveBeenCalledWith({ problem: 'canvas_protected', photos: 2, unsorted: 2 });
+  });
+
+  it('says it differently when the engine could not start', async () => {
+    sorterEnv.now = 'engine_failed';
+    await show([photo(1, 'intraoral', { unsure: true })]);
+    expect(notice()!.textContent).toContain('could not start in this browser');
+  });
+
+  it('is not shown when the sorter works, on a small device with the light sorter, or when no photo is waiting', async () => {
+    await show([photo(1, 'intraoral', { unsure: true })]);
+    expect(notice()).toBeNull();
+    await act(async () => root!.unmount());
+    host?.remove();
+    sorterEnv.now = 'low_memory_light';
+    await show([photo(1, 'intraoral', { unsure: true })]);
+    expect(notice()).toBeNull();
+    await act(async () => root!.unmount());
+    host?.remove();
+    sorterEnv.now = 'canvas_protected';
+    await show([photo(1, 'extraoral')]);
+    expect(notice()).toBeNull();
+    expect(sorterEnv.report).not.toHaveBeenCalled();
+  });
+
+  it('"Sort these photos" tries again for everything waiting, tells how many were sorted, and the line goes when none is left', async () => {
+    sorterEnv.now = 'canvas_protected';
+    await show([photo(1, 'intraoral', { unsure: true }), photo(2, 'extraoral', { unsure: true })]);
+    sorterEnv.now = 'ok';
+    const btn = q('button', notice()!).find((b) => b.textContent?.includes('Sort these photos'))!;
+    expect(btn.className).toContain('min-h-11');
+    await click(btn);
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(svc.resortUnsorted).toHaveBeenCalledTimes(1);
+    expect((svc.resortUnsorted.mock.calls[0]![0] as PhotoRecord[]).map((p) => p.id)).toEqual(['p1', 'p2']);
+    expect(group()).toBeNull();
+    expect(notice()).toBeNull();
+  });
+
+  it('works in Arabic', async () => {
+    await i18n.changeLanguage('ar');
+    sorterEnv.now = 'canvas_protected';
+    await show([photo(1, 'intraoral', { unsure: true })]);
+    expect(notice()!.textContent).toContain('يخفي تفاصيل الصور');
+    expect(notice()!.textContent).toContain('رتّب هذه الصور');
   });
 });

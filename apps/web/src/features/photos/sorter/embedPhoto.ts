@@ -43,6 +43,11 @@ export class PhotoEmbedder {
     void this.vision.get();
   }
 
+  /** True when the model could not load (blocked, no support). */
+  engineFailed(): boolean {
+    return this.vision.failed;
+  }
+
   /** Lets the model go now (it loads again when needed). */
   release(): void {
     this.vision.release();

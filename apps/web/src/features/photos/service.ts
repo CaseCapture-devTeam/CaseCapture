@@ -4,11 +4,12 @@ import type { CompositeInfo, EditRecipe } from '@casecapture/shared';
 import { tombstoneId, type PhotoRecord } from '@/domain/types';
 import { uid } from '@/lib/text';
 import type { PhotoCategory } from '@/features/specialties/catalog';
-import { classifyByName, isGenericHint, isGrayscale } from './classifier';
+import { isGenericHint } from './classifier';
 import { decide } from './sorter/decide';
-import { toB64 } from './sorter/embed';
-import { photoEmbedder } from './sorter/embedPhoto';
-import { faceCheck } from './sorter/faceDetect';
+import { fromB64, toB64 } from './sorter/embed';
+import { gatherEvidence } from './sorter/gather';
+import { sorterAvailability, type SorterAvailability } from './sorter/availability';
+import { statsOfThumb } from './sorter/restats';
 import { loadSharedModel } from './sorter/share';
 import { recordChoice } from './sorter/learn';
 import { hashBlob } from './dhash';
@@ -110,6 +111,8 @@ async function importPhotos(
   // A couple of photos at a time (one on a small device): every photo in flight holds its decoded picture in memory.
   const endImport = importStarted(images.length);
   const lightSorter = wantsLightSorter();
+  // (one quick test of the browser's canvas, remembered for the session; it cannot fail or wait, see sorter/availability.ts)
+  const availability: SorterAvailability = forced ? 'ok' : await sorterAvailability().catch(() => 'ok' as const);
   await runLimited(images, importConcurrency(), async (file, i) => {
       try {
         const p = await processInBackground(file);
@@ -118,10 +121,10 @@ async function importPhotos(
         let decision: ReturnType<typeof decide> | null = null;
         if (!forced) {
           // The looks the sorter reads: a face check (not for a gray X-ray or a file named by its content) and the photo's fingerprint. Both run on this device; either may be unavailable (then null).
-          const named = classifyByName(file.name) !== null;
-          const [face, fp] = await Promise.all([named || (p.stats && isGrayscale(p.stats)) ? null : faceCheck().check(p.thumb), lightSorter ? null : photoEmbedder().embed(p.thumb)]);
-          embed = fp ? toB64(fp) : undefined;
-          decision = decide({ name: file.name, stats: p.stats, face, embed: fp, features: p.features, corrections, shared, specialty, cats });
+          // (A browser that hides picture details from the page gives nothing from pixels: only the file name and the dentist's earlier choices can sort, see sorter/gather.ts.)
+          const g = await gatherEvidence({ name: file.name, thumb: p.thumb, stats: p.stats, features: p.features, availability, light: lightSorter });
+          embed = g.embed ? toB64(g.embed) : undefined;
+          decision = decide({ name: file.name, stats: g.stats, face: g.face, embed: g.embed, features: g.features, corrections, shared, specialty, cats });
         }
         const category = forced ?? decision!.category;
         // The fingerprint of the original thumbnail is worked out once, here, and kept with the photo (null = this browser cannot read it).
@@ -202,6 +205,46 @@ export async function placePhotos(moves: ReadonlyArray<{ id: string; place: Plac
     }
     for (const caseId of touched) await touchCase(caseId, now);
   });
+}
+
+/**
+ * "Sort these photos": tries again to sort the photos waiting in "Not sorted yet" (after the dentist allowed the site in the browser's privacy shield, or when the sorter's engine could not start the
+ * first time). The browser test runs again first. A photo is moved out of the group only when the sorter is now SURE; every other photo stays where it waits. Nothing is learned from this (only the
+ * dentist's own choices teach the sorter). One photo at a time, so a small device never holds several pictures in memory.
+ */
+export async function resortUnsorted(photos: readonly PhotoRecord[], specialty: string, cats: PhotoCategory[]): Promise<{ sorted: number; remaining: number; availability: SorterAvailability }> {
+  const availability = await sorterAvailability({ fresh: true }).catch(() => 'ok' as const);
+  const waiting = photos.filter((p) => p.unsure && p.category !== 'unused');
+  if (!waiting.length) return { sorted: 0, remaining: 0, availability };
+  const endBusy = beginBusy('photos');
+  let sorted = 0;
+  try {
+    const corrections = await loadCorrections();
+    const shared = await loadSharedModel();
+    const light = wantsLightSorter();
+    for (const p of waiting) {
+      try {
+        const row = await db.photos.get(p.id);
+        if (!row?.unsure || !row.thumb) continue;
+        const px = availability === 'canvas_protected' ? null : await statsOfThumb(row.thumb, row.w, row.h);
+        const g = await gatherEvidence({ name: row.name, thumb: row.thumb, stats: px?.stats ?? null, features: px?.features ?? row.features ?? null, availability, light });
+        const embed = g.embed ?? (availability === 'canvas_protected' ? null : fromB64(row.embed));
+        const d = decide({ name: row.name, stats: g.stats, face: g.face, embed, features: g.features, corrections, shared, specialty, cats });
+        if (!d.sure) continue;
+        await db.transaction('rw', db.photos, db.cases, async () => {
+          const now = Date.now();
+          await db.photos.update(row.id, { category: d.category, autoCategory: d.category, unsure: undefined, updatedAt: Math.max(now, (row.updatedAt ?? row.createdAt) + 1), ...(g.embed ? { embed: toB64(g.embed) } : {}) });
+          await touchCase(row.caseId, now);
+        });
+        sorted++;
+      } catch (e) {
+        console.warn('Could not sort', p.name, e);
+      }
+    }
+  } finally {
+    endBusy();
+  }
+  return { sorted, remaining: waiting.length - sorted, availability };
 }
 
 /**
