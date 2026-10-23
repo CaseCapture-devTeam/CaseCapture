@@ -20,6 +20,7 @@ import { startDiagnostics } from './features/drive/diag/start';
 import { ResumeAfterUpdate } from './app/ResumeAfterUpdate';
 import { lazyRoute as lazy, startChunkRecovery } from './app/chunkRecovery';
 import { startHeavyWarm } from './app/heavyWarm';
+import { startWheelScrollX } from './app/wheelScrollX';
 import { PhotoHealthBanner } from './features/photos/health/PhotoHealthBanner';
 import { AppShell } from './app/AppShell';
 import { loadUserState, resetUserState } from './app/userState';
@@ -309,6 +310,8 @@ if (!movingAway) {
   startChunkRecovery();
   // The big, rarely used engines (PDF, PowerPoint, readers...) are not in the first download; one the dentist already used is refreshed quietly after an update.
   startHeavyWarm();
+  // A row that scrolls sideways with its scroll bar hidden (the case photos at the top...) moves with a mouse wheel too.
+  startWheelScrollX();
 
   // The ONE motion policy: writes <html data-motion> before the first screen is drawn (see features/motion).
   bindFramerMotion();
