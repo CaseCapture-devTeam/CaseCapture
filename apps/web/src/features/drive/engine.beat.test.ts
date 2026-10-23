@@ -310,6 +310,8 @@ describe('a case that cannot be sent (unreadable picture) does not hold back rec
     await db.photos.put(makePhoto('c1', 0));
     guard.unreadable.add('c1-p0');
     await engine.runPass();
+    // The case's text is stamped by this pass, which asks for one more quiet pass (it finds the pictures still blocked and sends nothing).
+    await followUps();
     expect(last()).toMatchObject({ phase: 'paused_pictures', lastError: 'pictures' });
   }
   // A case arriving from Drive makes a short follow-up pass (the usual reaction to a write: it finds nothing to send); nothing else may be sooner than the normal rhythm.
@@ -329,9 +331,10 @@ describe('a case that cannot be sent (unreadable picture) does not hold back rec
     await settle();
     expect(listings()).toBe(base + 1);
     expect(last()).toMatchObject({ phase: 'paused_pictures', lastError: 'pictures' });
-    // No flicker of "Backing up" for the case that is still blocked, and nothing was sent.
+    // No flicker of "Backing up" for the case that is still blocked.
     expect(statuses.filter((s) => s.phase === 'backing_up')).toHaveLength(0);
-    expect(drive.count('putCase:c1')).toBe(0);
+    // The case's text went up with the first (blocked) pass and is not sent again.
+    expect(drive.count('putCase:c1')).toBe(1);
     // The follow-up pass the arriving case causes (if any) ends in the same calm state, with the normal retry rhythm.
     for (const t of timers.filter((x) => x.ms === AFTER_ACTIVITY_MS)) {
       timers = timers.filter((x) => x !== t);
@@ -340,7 +343,7 @@ describe('a case that cannot be sent (unreadable picture) does not hold back rec
     await settle();
     await followUps();
     expect(last().phase).toBe('paused_pictures');
-    expect(drive.count('putCase:c1')).toBe(0);
+    expect(drive.count('putCase:c1')).toBe(1);
     expect(timers.map((t) => t.ms).filter((ms) => ms !== 1000)).toEqual([PICTURES_RETRY_MS]);
   });
 
@@ -357,7 +360,7 @@ describe('a case that cannot be sent (unreadable picture) does not hold back rec
       await vi.waitFor(() => expect(timers.map((t) => t.ms)).toEqual([PICTURES_RETRY_MS]));
       expect(last().phase).toBe('paused_pictures');
     }
-    expect(drive.count('putCase:c1')).toBe(0);
+    expect(drive.count('putCase:c1')).toBe(1);
   });
 
   it('the "Faster" minute check and coming back to the front also look while a case is blocked', async () => {
@@ -383,7 +386,7 @@ describe('a case that cannot be sent (unreadable picture) does not hold back rec
     expect(last().phase).toBe('paused_pictures');
     expect(retryTimers()).toHaveLength(1);
     expect(timers.filter((t) => t.ms === AFTER_ACTIVITY_MS)).toEqual([]);
-    expect(drive.count('putCase:c1')).toBe(0);
+    expect(drive.count('putCase:c1')).toBe(1);
   });
 
   it('once the pictures open again the next pass sends the case as always', async () => {
