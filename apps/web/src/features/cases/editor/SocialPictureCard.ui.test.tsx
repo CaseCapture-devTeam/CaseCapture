@@ -82,6 +82,11 @@ const click = async (el: Element | null | undefined) => {
 };
 const buttonWith = (text: string | RegExp, scope: ParentNode = document) =>
   [...scope.querySelectorAll('button')].find((b) => (typeof text === 'string' ? (b.textContent ?? '').includes(text) : text.test(b.textContent ?? ''))) as HTMLButtonElement | undefined;
+const makePicture = async () => {
+  await click(buttonWith('Make the picture'));
+  const dialog = document.querySelector('[role="dialog"]');
+  if (dialog) await click(buttonWith('My patient agreed', dialog));
+};
 const faceCategory = (f: Fx) => photoCategoriesFor(f.sp).find((c) => c.kind === 'face')!.id;
 const mouthCategory = (f: Fx) => photoCategoriesFor(f.sp).find((c) => c.kind === 'intra')!.id;
 /** Two mouth photos as the case's pair (no face). */
@@ -141,9 +146,9 @@ describe('the card', () => {
     expect(host!.textContent).not.toContain('—');
   });
 
-  it('makes the square post from the case pair in one tap, with the dentist\'s branding and the Made-with line', async () => {
+  it('makes the square post from the case pair after consent, with the dentist\'s branding and the Made-with line', async () => {
     const f = await show({ mutate: mouthPair });
-    await click(buttonWith('Make the picture'));
+    await makePicture();
     expect(mocks.make).toHaveBeenCalledTimes(1);
     const [, , , o] = mocks.make.mock.calls[0];
     expect(o).toMatchObject({ shape: 'square', beforeId: f.photos[0].id, afterId: f.photos[3].id, brand: { clinic: 'Smile Clinic' } });
@@ -156,7 +161,7 @@ describe('the card', () => {
   it('the story tile makes a story', async () => {
     await show({ mutate: mouthPair });
     await click(host!.querySelector('input[value="story"]'));
-    await click(buttonWith('Make the picture'));
+    await makePicture();
     expect(mocks.make.mock.calls[0][3]).toMatchObject({ shape: 'story' });
     expect(($('social-image') as HTMLImageElement).style.aspectRatio).toBe('1080 / 1920');
   });
@@ -166,28 +171,28 @@ describe('the card', () => {
     licence('trial');
     useSettings.setState({ showMadeWith: false });
     await show({ mutate: mouthPair });
-    await click(buttonWith('Make the picture'));
+    await makePicture();
     expect(mocks.make.mock.calls[0][3].madeWith).not.toBeNull();
     await act(async () => root!.unmount());
     host!.remove();
     mocks.make.mockClear();
     licence('pro');
     await show({ mutate: mouthPair });
-    await click(buttonWith('Make the picture'));
+    await makePicture();
     expect(mocks.make.mock.calls[0][3].madeWith).toBeNull();
     await act(async () => root!.unmount());
     host!.remove();
     mocks.make.mockClear();
     useSettings.setState({ showMadeWith: true });
     await show({ mutate: mouthPair });
-    await click(buttonWith('Make the picture'));
+    await makePicture();
     expect(mocks.make.mock.calls[0][3].madeWith).not.toBeNull();
   });
 
   it('a plan without branding gets no clinic name or logo on the picture', async () => {
     useSession.setState({ licence: { plan: { id: 'free', name: 'free', billing: null }, features: { formats: ['pptx'], watermark: false, branding: false, driveBackup: false, templates: true } } as unknown as LicenceClaims });
     await show({ mutate: mouthPair });
-    await click(buttonWith('Make the picture'));
+    await makePicture();
     expect(mocks.make.mock.calls[0][3].brand).toBeUndefined();
   });
 
@@ -195,17 +200,17 @@ describe('the card', () => {
     mocks.make.mockRejectedValueOnce(new Error('boom'));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await show({ mutate: mouthPair });
-    await click(buttonWith('Make the picture'));
+    await makePicture();
     expect($('social-failed')?.textContent).toBe('The picture could not be made. Please try again.');
     expect(buttonWith('Make the picture')!.disabled).toBe(false);
-    await click(buttonWith('Make the picture'));
+    await makePicture();
     expect($('social-image')).toBeTruthy();
     expect($('social-failed')).toBeNull();
   });
 
   it('changing the shape after a picture was made takes the old picture away (nothing stale is shared)', async () => {
     await show({ mutate: mouthPair });
-    await click(buttonWith('Make the picture'));
+    await makePicture();
     expect($('social-image')).toBeTruthy();
     await click(host!.querySelector('input[value="story"]'));
     expect($('social-image')).toBeNull();
@@ -234,7 +239,7 @@ describe('which photos', () => {
     await click(slots[0]);
     await click(document.querySelector(`[role="dialog"] button[title="${f.photos[1].name}"]`));
     expect(buttonWith('Make the picture')!.disabled).toBe(false);
-    await click(buttonWith('Make the picture'));
+    await makePicture();
     expect(mocks.make.mock.calls[0][3]).toMatchObject({ beforeId: f.photos[1].id, afterId: f.photos[4].id });
   });
 
@@ -314,11 +319,15 @@ describe('the consent reminder for a face', () => {
     expect(document.querySelector('[role="dialog"]')).toBeTruthy();
     expect(mocks.make).not.toHaveBeenCalled();
   });
-  it('two mouth photos need no reminder', async () => {
+  it('two mouth photos also need confirmation before they can be made', async () => {
     await show({ mutate: mouthPair });
-    expect(host!.textContent).not.toContain('Shows a patient’s face?');
     await click(buttonWith('Make the picture'));
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('Make sure your patient agreed before sharing their photos.');
+    await click(buttonWith('Cancel', dialog));
+    expect(mocks.make).not.toHaveBeenCalled();
+    await click(buttonWith('Make the picture'));
+    await click(buttonWith('My patient agreed', document.querySelector('[role="dialog"]')!));
     expect(mocks.make).toHaveBeenCalledTimes(1);
   });
 });
@@ -328,7 +337,7 @@ describe('save and share', () => {
     const shared: ShareData[] = [];
     const onDelivered = vi.fn();
     await show({ mutate: mouthPair, onDelivered, env: fake({ ua: UA.android, shares: true, share: async (d) => void shared.push(d) }) });
-    await click(buttonWith('Make the picture'));
+    await makePicture();
     await click($('social-share'));
     expect(shared).toHaveLength(1);
     expect(shared[0].files?.[0]?.name).toBe('Smile_Clinic_post.png');
@@ -340,7 +349,7 @@ describe('save and share', () => {
   it('a cancelled share sheet is not counted', async () => {
     const onDelivered = vi.fn();
     await show({ mutate: mouthPair, onDelivered, env: fake({ ua: UA.android, shares: true, share: async () => Promise.reject(Object.assign(new Error('x'), { name: 'AbortError' })) }) });
-    await click(buttonWith('Make the picture'));
+    await makePicture();
     await click($('social-share'));
     expect(onDelivered).not.toHaveBeenCalled();
     expect($('social-line')?.textContent).toContain('Cancelled');
@@ -348,7 +357,7 @@ describe('save and share', () => {
   it('a device that cannot share files: only Save, which downloads the picture', async () => {
     const onDelivered = vi.fn();
     await show({ mutate: mouthPair, onDelivered, env: fake({ ua: UA.desktopFirefox }) });
-    await click(buttonWith('Make the picture'));
+    await makePicture();
     expect($('social-share')).toBeNull();
     await click($('social-save'));
     expect(clicked).toEqual(['Smile_Clinic_post.png']);
@@ -357,7 +366,7 @@ describe('save and share', () => {
   it('the story is saved under its own name', async () => {
     await show({ mutate: mouthPair });
     await click(host!.querySelector('input[value="story"]'));
-    await click(buttonWith('Make the picture'));
+    await makePicture();
     await click($('social-save'));
     expect(clicked).toEqual(['Smile_Clinic_story.png']);
   });
@@ -367,7 +376,7 @@ describe('the caption', () => {
   it('is ready, can be edited, and is copied as it stands', async () => {
     const copied: string[] = [];
     await show({ mutate: mouthPair, env: fake({ ua: UA.desktopFirefox, clipboard: async (t) => void copied.push(t) }) });
-    await click(buttonWith('Make the picture'));
+    await makePicture();
     const box = $('social-caption') as HTMLTextAreaElement;
     expect(box.value).toContain('Smile makeover');
     expect(box.value).not.toMatch(/Jane|Patient|F-1/);
@@ -383,7 +392,7 @@ describe('the caption', () => {
   it('says so when the copy did not work', async () => {
     await show({ mutate: mouthPair, env: fake({ ua: UA.desktopFirefox, clipboard: async () => Promise.reject(new Error('no')) }) });
     document.execCommand = vi.fn(() => false);
-    await click(buttonWith('Make the picture'));
+    await makePicture();
     await click($('social-copy'));
     expect($('social-line')?.textContent).toContain('could not be copied');
   });

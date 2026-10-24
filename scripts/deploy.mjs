@@ -1,4 +1,4 @@
-// Deploy CaseCapture:  node scripts/deploy.mjs preview|prod [--dry-run]
+// Deploy CaseCapture:  node scripts/deploy.mjs preview|prod [--worker-only] [--dry-run]
 //
 // It runs exactly what `npm run deploy:preview` / `deploy:prod` ran before (build the web app, deploy the Worker, deploy the Pages project), with ONE
 // extra: a build id, "<git short sha>-<time in base 36>", that is put into BOTH halves so they always agree:
@@ -29,13 +29,13 @@ function gitShortSha() {
 
 /**
  * The commands of one deploy, in order. The same three steps as before:
- *   preview: web build `--mode preview`,    `wrangler deploy --env preview`, `wrangler pages deploy --branch main --commit-dirty=true`
+ *   preview: web build `--mode preview`,    `wrangler deploy --env preview`, `wrangler pages deploy --branch staging --commit-dirty=true`
  *   prod:    web build `--mode production`, `wrangler deploy`,               `wrangler pages deploy --branch main`
  */
-export function planDeploy(mode, id) {
+export function planDeploy(mode, id, workerOnly = false) {
   if (!MODES.includes(mode)) throw new Error(`Unknown mode "${mode}". Use: preview or prod.`);
   const preview = mode === 'preview';
-  return [
+  const steps = [
     {
       label: 'Build the web app',
       cwd: ROOT,
@@ -52,9 +52,10 @@ export function planDeploy(mode, id) {
       label: 'Deploy the Pages project',
       cwd: path.join(ROOT, 'apps', 'pages'),
       env: {},
-      command: ['npx', 'wrangler', 'pages', 'deploy', '--branch', 'main', ...(preview ? ['--commit-dirty=true'] : [])],
+      command: ['npx', 'wrangler', 'pages', 'deploy', '--branch', preview ? 'staging' : 'main', ...(preview ? ['--commit-dirty=true'] : [])],
     },
   ];
+  return workerOnly ? steps.slice(0, 2) : steps;
 }
 
 /** One command as a line of text (what is printed, and what a shell runs). Every word is plain: no quoting is ever needed. */
@@ -78,15 +79,16 @@ function run(step) {
 }
 
 function main(argv) {
-  const args = argv.filter((a) => a !== '--dry-run');
-  const dry = args.length !== argv.length;
+  const args = argv.filter((a) => a !== '--dry-run' && a !== '--worker-only');
+  const dry = argv.includes('--dry-run');
+  const workerOnly = argv.includes('--worker-only');
   const mode = args[0];
   if (args.length !== 1 || !MODES.includes(mode)) {
-    process.stderr.write('Usage: node scripts/deploy.mjs preview|prod [--dry-run]\n');
+    process.stderr.write('Usage: node scripts/deploy.mjs preview|prod [--worker-only] [--dry-run]\n');
     return 2;
   }
   const id = makeBuildId(gitShortSha());
-  const steps = planDeploy(mode, id);
+  const steps = planDeploy(mode, id, workerOnly);
   const out = (text) => process.stdout.write(`${text}\n`);
   out(`Deploy ${mode}${dry ? ' (dry run: nothing is executed)' : ''}`);
   out(`Build id: ${id}`);

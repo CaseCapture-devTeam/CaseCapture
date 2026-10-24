@@ -201,10 +201,9 @@ export function SocialPictureCard({
       if (alive.current) setPhase('failed');
     }
   };
-  /** The consent reminder comes first when the picture shows a face. */
+  /** The consent reminder comes before the picture is made. */
   const tapMake = () => {
-    if (face) setConsent(true);
-    else void make();
+    setConsent(true);
   };
 
   const say = (r: DeliverResult) => {

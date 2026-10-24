@@ -741,17 +741,8 @@ export function withoutTeeth(content: PageContent): PageContent {
  * The counts a page can say ("3 of 5 teeth done", "2 steps left"), worked out from the content (so they are not stored and not in the hash). No teeth section = zeros.
  * `teeth` counts what the chips of the section are: a tooth with something of its own is one, and a GROUP of teeth is one too (never the number of teeth in it).
  */
-export interface TeethSummary {
-  teeth: { done: number; now: number; planned: number; total: number };
-  steps: { done: number; left: number; total: number };
-}
-
-export function teethSummary(content: PageContent): TeethSummary {
-  const items = [...(content.teeth?.items ?? []), ...(content.teeth?.groups ?? [])];
-  const count = (state: PageToothState) => items.filter((t) => t.state === state).length;
-  const { done, total } = content.progress;
-  return { teeth: { done: count('done'), now: count('now'), planned: count('planned'), total: items.length }, steps: { done, left: Math.max(0, total - done), total } };
-}
+export { teethSummary } from './teethSummary';
+export type { TeethSummary } from './teethSummary';
 
 /** The diagnosis photos of every place of the page that holds some: under the lines of "What we found", in each tooth's sheet and in each group's sheet. */
 export function findingPhotosOf(content: PageContent): PagePhoto[] {
