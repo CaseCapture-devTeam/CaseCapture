@@ -249,7 +249,9 @@ test('nothing sticks out sideways at 360 px, with or without a sheet open', asyn
 test('the teeth links work from the keyboard alone', async ({ page, browserName }) => {
   test.skip(browserName === 'webkit', 'Safari only tabs to links with the Option key unless the user changed a setting');
   const { frame } = await openPage(page);
-  await frame.locator('svg a[href="#en-t16"]').focus();
+  const toothLink = frame.locator('svg a[href="#en-t16"]');
+  await toothLink.focus();
+  await expect(toothLink).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(frame.locator('#en-t16')).toBeVisible();
   // the sheet's Close is the next stop of the Tab key

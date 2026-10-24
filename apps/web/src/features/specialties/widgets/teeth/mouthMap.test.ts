@@ -24,7 +24,7 @@ const tooth = (today: MouthMapTooth['today'], start = false, end = false, aria =
 const listedOf = (items: Record<string, MouthMapTooth['today']>) => new Map(Object.entries(items).map(([f, today]) => [f, tooth(today, false, false, `Tooth ${f}: ${today}`)] as const));
 const map = (dentition: Dentition, listed: ReadonlyMap<string, MouthMapTooth>, system: NumberingSystem = 'FDI') =>
   mouthMapSvg({ system, dentition, listed, label: 'Your teeth', right: 'Your right', left: 'Your left' });
-const links = (svg: string) => [...svg.matchAll(/<a href="#t(\d\d)" aria-label="([^"]*)">/g)].map((m) => [m[1]!, m[2]!]);
+const links = (svg: string) => [...svg.matchAll(/<a tabindex="0" href="#t(\d\d)" aria-label="([^"]*)">/g)].map((m) => [m[1]!, m[2]!]);
 const groupOf = (svg: string, fdi: string) => svg.slice(svg.indexOf(`href="#t${fdi}"`), svg.indexOf('</a>', svg.indexOf(`href="#t${fdi}"`)));
 const numbers = (svg: string) => [...svg.matchAll(/<text class="n" x="([\d.-]+)" y="([\d.-]+)">([^<]*)<\/text>/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]), text: m[3]! }));
 
@@ -200,8 +200,8 @@ describe('mouthMapSvg', () => {
     const base = { system: 'FDI' as const, dentition: 'permanent' as const, listed, label: 'Your teeth', right: 'Your right', left: 'Your left' };
     const plain = mouthMapSvg(base).svg;
     const prefixed = mouthMapSvg({ ...base, idPrefix: 'ar-' }).svg;
-    expect([...prefixed.matchAll(/<a href="#([^"]*)"/g)].map((m) => m[1])).toEqual(['ar-t16', 'ar-t26']);
-    expect([...plain.matchAll(/<a href="#([^"]*)"/g)].map((m) => m[1])).toEqual(['t16', 't26']);
+    expect([...prefixed.matchAll(/<a tabindex="0" href="#([^"]*)"/g)].map((m) => m[1])).toEqual(['ar-t16', 'ar-t26']);
+    expect([...plain.matchAll(/<a tabindex="0" href="#([^"]*)"/g)].map((m) => m[1])).toEqual(['t16', 't26']);
     expect(prefixed.replaceAll('#ar-t', '#t')).toBe(plain);
   });
 

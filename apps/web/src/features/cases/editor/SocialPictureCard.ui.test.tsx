@@ -84,8 +84,8 @@ const buttonWith = (text: string | RegExp, scope: ParentNode = document) =>
   [...scope.querySelectorAll('button')].find((b) => (typeof text === 'string' ? (b.textContent ?? '').includes(text) : text.test(b.textContent ?? ''))) as HTMLButtonElement | undefined;
 const makePicture = async () => {
   await click(buttonWith('Make the picture'));
-  const dialog = document.querySelector('[role="dialog"]');
-  if (dialog) await click(buttonWith('My patient agreed', dialog));
+  const confirm = document.querySelector('[data-testid="social-consent-confirm"]');
+  if (confirm) await click(confirm);
 };
 const faceCategory = (f: Fx) => photoCategoriesFor(f.sp).find((c) => c.kind === 'face')!.id;
 const mouthCategory = (f: Fx) => photoCategoriesFor(f.sp).find((c) => c.kind === 'intra')!.id;

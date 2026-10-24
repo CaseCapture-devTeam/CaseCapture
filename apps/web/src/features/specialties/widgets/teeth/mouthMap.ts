@@ -638,7 +638,7 @@ export function mouthMapSvg(o: MouthMapOptions): { svg: string; w: number; h: nu
     const classes = `th gb${g.start ? ' a1' : ''} ${STATE_CLASS[g.today]}${g.end ? ' c1' : ''}`;
     const poly = (pts: MouthPoly) => `M${pts.map(([x, y]) => `${x} ${y}`).join('L')}z`;
     parts.push(
-      `<a class="gl" href="#${o.idPrefix ?? ''}g-${esc(g.id)}" aria-label="${esc(g.aria)}"><g class="${classes}">` +
+      `<a class="gl" tabindex="0" href="#${o.idPrefix ?? ''}g-${esc(g.id)}" aria-label="${esc(g.aria)}"><g class="${classes}">` +
         runs.map((r) => `<path class="hit" d="${poly(r.hit)}"/><path class="gband" d="${poly(r.band)}"/>`).join('') +
         `</g></a>`,
     );
@@ -669,7 +669,7 @@ export function mouthMapSvg(o: MouthMapOptions): { svg: string; w: number; h: nu
       const hit = hitArea(o.dentition, fdi, listedSet).points.map(([x, y]) => `${x} ${y}`);
       const classes = `th${info.start ? ' a1' : ''} ${STATE_CLASS[info.today]}${info.end ? ' c1' : ''}`;
       parts.push(
-        `<a href="#${o.idPrefix ?? ''}t${fdi}" aria-label="${esc(info.aria)}"><g class="${classes}"><path class="hit" d="M${hit.join('L')}z"/>${shape}` +
+        `<a tabindex="0" href="#${o.idPrefix ?? ''}t${fdi}" aria-label="${esc(info.aria)}"><g class="${classes}"><path class="hit" d="M${hit.join('L')}z"/>${shape}` +
           `<g transform="translate(${t.x} ${t.y})">${MARKS}</g>${glyph}</g></a>`,
       );
     }

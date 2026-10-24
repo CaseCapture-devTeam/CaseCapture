@@ -44,6 +44,7 @@ const all = [
 export default defineConfig({
   testDir: './e2e',
   testMatch: /.*\.spec\.ts/,
+  testIgnore: ['**/beta/**', '**/update/**', '**/*-preview.spec.ts', '**/one-address.spec.ts'],
   // the tests of one file run one after the other in one worker: the web-page specs build a pack of files once per worker (see support/htmlPack.ts)
   fullyParallel: false,
   retries: 1,

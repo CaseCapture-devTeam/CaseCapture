@@ -107,7 +107,7 @@ describe('the map with a group', () => {
   it.each(DENTITIONS)('draws a group as one link and its teeth as plain shapes (%s)', (d) => {
     const svg = map(d, [group('upper', d)]);
     expect([...svg.matchAll(/<a /g)]).toHaveLength(1);
-    expect(svg).toContain('<a class="gl" href="#en-g-upper" aria-label="Group upper">');
+    expect(svg).toContain('<a class="gl" tabindex="0" href="#en-g-upper" aria-label="Group upper">');
     expect(svg.match(/class="gband"/g)).toHaveLength(d === 'mixed' ? 2 : 1);
     expect(svg).not.toMatch(/href="#en-t\d\d"/);
     expect(svg.match(/<g class="u" aria-hidden="true">/g)).toHaveLength(teethOf(d).length);

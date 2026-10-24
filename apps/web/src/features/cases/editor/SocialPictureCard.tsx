@@ -411,6 +411,7 @@ export function SocialPictureCard({
             <Button
               variant="primary"
               autoFocus
+              data-testid="social-consent-confirm"
               onClick={() => {
                 setConsent(false);
                 void make();
