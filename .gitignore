@@ -35,3 +35,7 @@ apps/web/playwright-report-beta
 apps/web/test-results-beta*
 apps/web/beta-shots
 docs/round-30-preview/*.mp4
+
+# Agent workspace and local config
+.opencode/
+.superpowers/

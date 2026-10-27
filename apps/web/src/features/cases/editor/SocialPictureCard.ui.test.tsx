@@ -410,6 +410,8 @@ describe('Arabic', () => {
     expect(t).not.toContain('Picture for social media');
     expect(t).not.toContain('—');
     await click(buttonWith('إنشاء الصورة'));
+    const confirm = document.querySelector('[data-testid="social-consent-confirm"]');
+    if (confirm) await click(confirm);
     expect(mocks.make.mock.calls[0][3].madeWith.line).toContain('CaseCapture');
     expect(mocks.make.mock.calls[0][3].madeWith.line).not.toBe('Made with CaseCapture'); // the Arabic line
     expect(host!.textContent).toContain('صورتك جاهزة.');

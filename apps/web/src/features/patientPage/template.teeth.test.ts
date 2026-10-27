@@ -112,7 +112,7 @@ describe('the page, in order', () => {
 describe('the mouth map and its three views', () => {
   it('draws every listed tooth as a link to its sheet, with the name, the number and the state in words', () => {
     const html = english(content());
-    expect([...html.matchAll(/<a href="#en-t(\d\d)" aria-label="([^"]*)">/g)].map((m) => [m[1], m[2]])).toEqual([
+    expect([...html.matchAll(/<a tabindex="0" href="#en-t(\d\d)" aria-label="([^"]*)">/g)].map((m) => [m[1], m[2]])).toEqual([
       ['16', 'Tooth 16, upper right first molar: Done'],
       ['26', 'Tooth 26, upper right first molar: In progress'],
       ['36', 'Tooth 36, upper right first molar: Still to do'],
@@ -577,7 +577,7 @@ describe('the size of the page', () => {
     expect(html.length).toBeLessThan(110_000);
     for (const lang of ['en', 'ar']) {
       for (const f of fdis) {
-        expect(html, f).toContain(`<a href="#${lang}-t${f}" aria-label=`);
+        expect(html, f).toContain(`<a tabindex="0" href="#${lang}-t${f}" aria-label=`);
         expect(html, f).toContain(`<a class="tchip" href="#${lang}-t${f}"`);
         expect(html, f).toContain(`<div id="${lang}-t${f}" class="tp"`);
       }

@@ -109,7 +109,7 @@ describe('a group on the page', () => {
   it('draws the group once in the map: one link over a band, no link per tooth', () => {
     const map = mapOf(en);
     expect(count(map, '<a ')).toBe(1);
-    expect(map).toContain('<a class="gl" href="#en-g-upper" aria-label="Your upper teeth, Night guard: Still to do">');
+    expect(map).toContain('<a class="gl" tabindex="0" href="#en-g-upper" aria-label="Your upper teeth, Night guard: Still to do">');
     expect(count(map, 'class="gband"')).toBe(1);
     expect(map).toContain('class="th gb a1 b-plan c1"');
     expect(map).not.toMatch(/href="#en-t\d\d"/);

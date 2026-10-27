@@ -208,8 +208,8 @@ describe('buildPatientPage', () => {
     expect(built.html).not.toContain('data:image');
     expect(built.html.length).toBeLessThan(135_000);
     for (const fdi of fdis) {
-      expect(built.html).toContain(`<a href="#en-t${fdi}" aria-label="Tooth ${fdi}, `);
-      expect(built.html).toContain(`<a href="#ar-t${fdi}" aria-label="السن ${fdi}، `);
+      expect(built.html).toContain(`<a tabindex="0" href="#en-t${fdi}" aria-label="Tooth ${fdi}, `);
+      expect(built.html).toContain(`<a tabindex="0" href="#ar-t${fdi}" aria-label="السن ${fdi}، `);
       expect(built.html).toContain(`<div id="en-t${fdi}" class="tp"`);
       expect(built.html).toContain(`<div id="ar-t${fdi}" class="tp"`);
     }
