@@ -34,6 +34,7 @@ export function monthlyPeriod(start: number, now: number, tz: string = DEFAULT_T
 export interface AllowanceSub {
   startsAt: Date | number;
   endsAt: Date | number;
+  billing: 'monthly' | 'yearly';
   /** `subscriptions.pool_cases`: the yearly pool fixed when it was bought; null = no pool (the cases reset every month). */
   poolCases: number | null;
 }
@@ -61,7 +62,7 @@ const ms = (v: Date | number): number => (typeof v === 'number' ? v : v.getTime(
  */
 export function allowanceWindow(sub: AllowanceSub, casesPerMonth: number | null, now: number): AllowanceWindow {
   const start = ms(sub.startsAt);
-  if (sub.poolCases !== null && sub.poolCases !== undefined && casesPerMonth !== null) {
+  if (sub.billing === 'yearly' && sub.poolCases !== null && sub.poolCases !== undefined && casesPerMonth !== null) {
     return { start, end: ms(sub.endsAt), limit: sub.poolCases, pooled: true };
   }
   const period = monthlyPeriod(start, now);

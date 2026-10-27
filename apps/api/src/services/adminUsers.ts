@@ -132,7 +132,12 @@ async function casesThisPeriod(db: Db, rows: ListRow[], now: number): Promise<Ma
   for (let i = 0; i < withPlan.length; i += PERIOD_CHUNK) {
     const tuples = withPlan.slice(i, i + PERIOD_CHUNK).map((r) => {
       const period = allowanceWindow(
-        { startsAt: Number(r.sub_starts_at), endsAt: Number(r.sub_ends_at), poolCases: r.sub_pool_cases === null ? null : Number(r.sub_pool_cases) },
+        {
+          startsAt: Number(r.sub_starts_at),
+          endsAt: Number(r.sub_ends_at),
+          billing: r.billing === 'yearly' ? 'yearly' : 'monthly',
+          poolCases: r.sub_pool_cases === null ? null : Number(r.sub_pool_cases),
+        },
         r.plan_cases_per_month === null ? null : Number(r.plan_cases_per_month),
         now,
       );

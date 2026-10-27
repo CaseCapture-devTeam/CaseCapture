@@ -3,7 +3,7 @@ import { timeZoneValueSql, zoneFromValue } from './timeZone.js';
 import type { LicenceClaims, QuotaPeriod } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { users } from '../db/schema.js';
-import { allowanceWindow } from '../lib/period.js';
+import { allowanceWindow, type AllowanceSub } from '../lib/period.js';
 import { getAppSettings, parseFeatures, type AppSettings } from './settings.js';
 import { getCurrentSubscription, type SubscriptionWithPlan } from './subscriptions.js';
 
@@ -40,7 +40,7 @@ export function trialEntitlement(settings: AppSettings, trialLimitOverride: numb
 /** The entitlement of a subscription that is in force at `now`: its features, its cases and the window they cover (see `allowanceWindow`), its end. Pure. */
 export function entitlementOf(current: SubscriptionWithPlan, settings: AppSettings, trialLimit: number, now: number): Entitlement {
   const { sub, plan } = current;
-  const window = allowanceWindow(sub, plan.casesPerMonth, now);
+  const window = allowanceWindow(sub as AllowanceSub, plan.casesPerMonth, now);
   return {
     isTrial: false,
     plan: { id: plan.code, name: plan.nameEn, billing: sub.billing as 'monthly' | 'yearly' },

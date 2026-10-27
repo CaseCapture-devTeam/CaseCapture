@@ -9,7 +9,7 @@ const iso = (ms: number) => localDay(ms, 'Africa/Cairo');
 describe('allowanceWindow: the one place that says which window an allowance covers', () => {
   const start = utc(2026, 3, 10);
   const end = utc(2027, 3, 10); // a yearly subscription
-  const yearly = { startsAt: start, endsAt: end, poolCases: 180 };
+  const yearly = { startsAt: start, endsAt: end, billing: 'yearly' as const, poolCases: 180 };
 
   it('a yearly pool is ONE window for the whole subscription, whatever the date: no monthly reset', () => {
     for (const now of [start, utc(2026, 4, 10), utc(2026, 9, 1), utc(2027, 3, 9, 23)]) {
@@ -23,29 +23,34 @@ describe('allowanceWindow: the one place that says which window an allowance cov
   });
 
   it('a subscription without a pool (monthly, or a yearly one bought before pools) keeps the monthly window and the plan\'s cases per month', () => {
-    const grandfathered = { startsAt: start, endsAt: end, poolCases: null };
+    const grandfathered = { startsAt: start, endsAt: end, billing: 'yearly' as const, poolCases: null };
     const w = allowanceWindow(grandfathered, 15, utc(2026, 6, 15));
     expect({ start: iso(w.start), end: iso(w.end), limit: w.limit, pooled: w.pooled }).toEqual({ start: '2026-06-10', end: '2026-07-10', limit: 15, pooled: false });
     // read live from the plan, as always
     expect(allowanceWindow(grandfathered, 20, utc(2026, 6, 15)).limit).toBe(20);
-    const monthly = { startsAt: start, endsAt: utc(2026, 4, 9), poolCases: null };
+    const monthly = { startsAt: start, endsAt: utc(2026, 4, 9), billing: 'monthly' as const, poolCases: null };
     expect(allowanceWindow(monthly, 15, utc(2026, 3, 20))).toEqual({ ...monthlyPeriod(start, utc(2026, 3, 20)), limit: 15, pooled: false });
   });
 
   it('an unlimited plan stays unlimited (null) and monthly-windowed, even if the row carries a pool', () => {
-    expect(allowanceWindow({ startsAt: start, endsAt: end, poolCases: null }, null, utc(2026, 5, 1))).toMatchObject({ limit: null, pooled: false });
+    expect(allowanceWindow({ startsAt: start, endsAt: end, billing: 'yearly' as const, poolCases: null }, null, utc(2026, 5, 1))).toMatchObject({ limit: null, pooled: false });
     expect(allowanceWindow(yearly, null, utc(2026, 5, 1))).toMatchObject({ limit: null, pooled: false });
   });
 
   it('takes dates as Date or ms epoch, and follows an extended end (extending adds days, never cases)', () => {
-    const asDates = { startsAt: new Date(start), endsAt: new Date(end), poolCases: 180 };
+    const asDates = { startsAt: new Date(start), endsAt: new Date(end), billing: 'yearly' as const, poolCases: 180 };
     expect(allowanceWindow(asDates, 15, utc(2026, 8, 1))).toEqual({ start, end, limit: 180, pooled: true });
     const extended = allowanceWindow({ ...asDates, endsAt: new Date(end + 30 * 86_400_000) }, 15, utc(2026, 8, 1));
     expect(extended).toEqual({ start, end: end + 30 * 86_400_000, limit: 180, pooled: true });
   });
 
   it('a pool of zero is still a pool (it is not "no pool")', () => {
-    expect(allowanceWindow({ startsAt: start, endsAt: end, poolCases: 0 }, 15, utc(2026, 8, 1))).toMatchObject({ limit: 0, pooled: true });
+    expect(allowanceWindow({ startsAt: start, endsAt: end, billing: 'yearly' as const, poolCases: 0 }, 15, utc(2026, 8, 1))).toMatchObject({ limit: 0, pooled: true });
+  });
+
+  it('a monthly subscription never uses a pool, even if the row carries one', () => {
+    const monthlyWithPool = { startsAt: start, endsAt: end, billing: 'monthly' as const, poolCases: 180 };
+    expect(allowanceWindow(monthlyWithPool, 15, utc(2026, 6, 15))).toMatchObject({ pooled: false, limit: 15 });
   });
 });
 

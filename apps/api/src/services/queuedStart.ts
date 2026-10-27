@@ -3,7 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { guard, guardExists, selectBatch, type BatchItem } from '../db/atomic.js';
 import { plans, quotaLedger, subscriptions } from '../db/schema.js';
-import { allowanceWindow } from '../lib/period.js';
+import { allowanceWindow, type AllowanceSub } from '../lib/period.js';
 import { auditStmt } from './audit.js';
 import type { RetryClock } from '../lib/clock.js';
 import { entitlementOf, getEntitlementDetail, type Entitlement } from './entitlement.js';
@@ -69,7 +69,7 @@ export async function startQueuedNow(
 
   const [next, ...behind] = await getQueuedSubscriptions(db, userId, now);
   if (!next) return null;
-  const window = allowanceWindow(current.sub, current.plan.casesPerMonth, now);
+  const window = allowanceWindow(current.sub as AllowanceSub, current.plan.casesPerMonth, now);
   if (window.limit === null) return null;
 
   const startMs = Math.max(now, newest + 1);

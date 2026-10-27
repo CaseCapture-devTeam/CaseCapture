@@ -23,7 +23,7 @@ import { likeCi, likePattern } from '../db/sql.js';
 import { bonusCredits, files, packs, paymentRequests, plans, quotaLedger, subscriptions, users, walletLedger } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { movedEnd, offersBilling, planCasesCanRunOut, planCasesUsedUp, planOutcome, priceFor, type CurrentSubscriptionInfo, type PlanOutcome } from '../lib/billingMath.js';
-import { allowanceWindow } from '../lib/period.js';
+import { allowanceWindow, type AllowanceSub } from '../lib/period.js';
 import { retryClock } from '../lib/clock.js';
 import { generateReferenceCode } from '../lib/referenceCode.js';
 import { getEntitlement } from './entitlement.js';
@@ -141,7 +141,7 @@ async function planOutcomeFor(conn: Db, userId: string, plan: PlanRow, billing: 
   let allowance: CurrentAllowance | null = null;
   if (current) {
     // The same window the licence uses (see getEntitlement and `allowanceWindow`): the month, or the whole year of a yearly pool.
-    const window = allowanceWindow(current.sub, current.plan.casesPerMonth, now);
+    const window = allowanceWindow(current.sub as AllowanceSub, current.plan.casesPerMonth, now);
     allowance = { limit: window.limit, used: await countPlanCases(conn, userId, window.start, window.end), periodStart: window.start, periodEnd: window.end, pooled: window.pooled };
   }
   const info = current ? currentInfo(current.sub, current.plan, allowance) : null;
