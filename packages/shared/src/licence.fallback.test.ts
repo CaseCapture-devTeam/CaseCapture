@@ -31,7 +31,27 @@ type Tweaks = { iss?: string; aud?: string; exp?: number; nbf?: number };
 
 async function sign(privateKey: CryptoKey, tweaks: Tweaks = {}) {
   const now = Math.floor(Date.now() / 1000);
-  const jwt = new SignJWT({ sub: 'user-1', name: 'Dr Mona', v: 2, quota: { isTrial: true } })
+  const jwt = new SignJWT({
+    sub: 'user-1',
+    name: 'Dr Mona',
+    v: 2,
+    plan: { id: 'trial', name: 'Free trial', billing: null },
+    features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true },
+    quota: {
+      monthlyLimit: null,
+      usedThisPeriod: 0,
+      periodStart: 0,
+      periodEnd: 0,
+      bonusRemaining: 0,
+      trialLimit: 3,
+      trialUsed: 0,
+      isTrial: true,
+    },
+    subscriptionEnd: null,
+    countRule: 'export',
+    offlineUntil: (now + 14 * 24 * 60 * 60) * 1000,
+    serverTime: now * 1000,
+  })
     .setProtectedHeader({ alg: 'EdDSA' })
     .setIssuer(tweaks.iss ?? 'casecapture')
     .setAudience(tweaks.aud ?? 'casecapture-app')

@@ -65,6 +65,12 @@ describe('verifyLicence', () => {
     const token = await signLicence(privateKey);
     await expect(verifyLicence(token, otherPublicJwk)).rejects.toThrow();
   });
+
+  it('rejects a validly signed card with malformed claims', async () => {
+    const { publicJwk, privateKey } = await makeKeys();
+    const token = await signLicence(privateKey, { quota: { monthlyLimit: 'unlimited' } as unknown as LicenceClaims['quota'] });
+    await expect(verifyLicence(token, publicJwk)).rejects.toThrow();
+  });
 });
 
 describe('licenceStatus', () => {

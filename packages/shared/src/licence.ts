@@ -1,4 +1,5 @@
 import { importJWK, jwtVerify, type JWK } from 'jose';
+import { z } from 'zod';
 import type { QuotaPeriod } from './billing.js';
 import type { LicenceRewards } from './rewards.js';
 import type { GlobalFeatures } from './settings.js';
@@ -70,6 +71,80 @@ export interface LicenceClaims {
   exp: number;
 }
 
+const licenceFormatSchema = z.enum(['pptx', 'pdf', 'html']);
+
+const licenceClaimsSchema = z.object({
+  v: z.literal(2),
+  sub: z.string(),
+  name: z.string(),
+  plan: z.object({
+    id: z.string(),
+    name: z.string(),
+    billing: z.enum(['monthly', 'yearly']).nullable(),
+  }),
+  features: z.object({
+    formats: z.array(licenceFormatSchema),
+    watermark: z.boolean(),
+    branding: z.boolean(),
+    driveBackup: z.boolean(),
+    templates: z.boolean(),
+  }),
+  quota: z.object({
+    monthlyLimit: z.number().nullable(),
+    usedThisPeriod: z.number(),
+    periodStart: z.number(),
+    periodEnd: z.number(),
+    period: z.enum(['month', 'year']).optional(),
+    bonusRemaining: z.number(),
+    trialLimit: z.number(),
+    trialUsed: z.number(),
+    isTrial: z.boolean(),
+  }),
+  subscriptionEnd: z.number().nullable(),
+  countRule: z.enum(['export', 'create']),
+  globalFeatures: z.record(z.boolean()).optional(),
+  wallet: z
+    .object({
+      balance: z.number(),
+      pricePerCase: z.number(),
+      enabled: z.boolean(),
+    })
+    .optional(),
+  level: z.any().optional(),
+  rewards: z.any().optional(),
+  credits: z
+    .object({
+      freeWindowDays: z.number(),
+      photoChangeThresholdPct: z.number(),
+    })
+    .optional(),
+  patientPages: z
+    .object({
+      free: z.number(),
+      freeLeft: z.number(),
+    })
+    .optional(),
+  teamCases: z
+    .object({
+      free: z.number(),
+      freeLeft: z.number(),
+    })
+    .optional(),
+  videos: z
+    .object({
+      free: z.number(),
+      freeLeft: z.number(),
+    })
+    .optional(),
+  contentVersion: z.number().optional(),
+  offlineUntil: z.number(),
+  serverTime: z.number(),
+  iat: z.number(),
+  exp: z.number(),
+  iss: z.string().optional(),
+  aud: z.string().or(z.array(z.string())).optional(),
+});
+
 const ISSUER = 'casecapture';
 const AUDIENCE = 'casecapture-app';
 
@@ -116,13 +191,13 @@ function isUnsupportedByPlatform(e: unknown): boolean {
 async function verifyNative(token: string, publicJwk: JWK): Promise<LicenceClaims> {
   const key = await importJWK(publicJwk, 'EdDSA');
   const { payload } = await jwtVerify(token, key, { issuer: ISSUER, audience: AUDIENCE });
-  return payload as unknown as LicenceClaims;
+  return licenceClaimsSchema.parse(payload);
 }
 
 async function verifyPureJs(token: string, publicJwk: JWK): Promise<LicenceClaims> {
   // Loaded only now, only on devices without native Ed25519 (a separate download).
   const { verifyJwtWithPureJs } = await import('./licenceFallback.js');
-  return (await verifyJwtWithPureJs(token, publicJwk, { issuer: ISSUER, audience: AUDIENCE })) as unknown as LicenceClaims;
+  return licenceClaimsSchema.parse(await verifyJwtWithPureJs(token, publicJwk, { issuer: ISSUER, audience: AUDIENCE }));
 }
 
 /**
