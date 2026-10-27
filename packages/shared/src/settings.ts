@@ -527,11 +527,11 @@ export interface AppConfigResponse {
   /** Celebrations switch and loyalty levels (the app shows the badge and progress only when `levels.enabled`). */
   engagement: EngagementSettings;
   /** How often an open app asks "did anything change?" (ms, already inside the allowed range). An answer remembered from before it existed lacks it: the app then uses PULSE_DEFAULT_MS (see pulseIntervalMs). */
-  pulseEveryMs: number;
+  pulseEveryMs?: number;
   /** Public Google OAuth client id for the Drive backup (a public value, safe to expose); null = Drive backup is not set up on this server. */
-  driveClientId: string | null;
+  driveClientId?: string | null;
   /** The payment screenshot is read by an AI service on the server: the owner's reading switch is on AND a reader is available. false/missing = the classic typed flow. */
-  paymentsRead: boolean;
+  paymentsRead?: boolean;
 }
 
 /** Response of GET /v1/legal/:doc (public). */
