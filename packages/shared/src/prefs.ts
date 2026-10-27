@@ -278,3 +278,11 @@ export const driveHintBodySchema = z.strictObject({
   email: z.string('email_invalid').trim().max(254, 'email_invalid').refine(isEmail, 'email_invalid').nullable(),
 });
 export type DriveHintBody = z.infer<typeof driveHintBodySchema>;
+
+// Compile-time proof that the hand-rolled schemas and interfaces describe the same thing.
+type InferredPrefsChange = z.infer<typeof prefsChangeSchema>;
+const _prefsChangeSame: [PrefsChange] extends [InferredPrefsChange] ? ([InferredPrefsChange] extends [PrefsChange] ? true : never) : never = true;
+type InferredPrefsAnswer = z.infer<typeof prefsAnswerSchema>;
+const _prefsAnswerSame: [PrefsAnswer] extends [InferredPrefsAnswer] ? ([InferredPrefsAnswer] extends [PrefsAnswer] ? true : never) : never = true;
+void _prefsChangeSame;
+void _prefsAnswerSame;

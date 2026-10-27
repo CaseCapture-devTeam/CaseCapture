@@ -223,3 +223,8 @@ export function parseMyToothOptions(raw: unknown): MyToothOptions {
   return { v: 1, findings: side(rec.findings, 'findings'), plan: side(rec.plan, 'plan'), ...(whole.length ? { whole } : {}), hidden, firstBySpecialty, updatedAt: at };
 }
 
+// Compile-time proof that the lazy schema and the interface describe the same thing.
+type InferredMyToothOptions = z.infer<typeof myToothOptionsSchema>;
+const _myToothOptionsSame: [MyToothOptions] extends [InferredMyToothOptions] ? ([InferredMyToothOptions] extends [MyToothOptions] ? true : never) : never = true;
+void _myToothOptionsSame;
+
