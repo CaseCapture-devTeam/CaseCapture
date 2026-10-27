@@ -66,8 +66,12 @@ async function enter(p: Person, how: 'login' | 'register', password: string = p.
     createdAt: '2026-01-01T00:00:00.000Z',
   };
   const licence = await new SignJWT({
+    v: 2,
     name: p.name,
-    plan: { id: 'trial', name: 'Free trial' },
+    plan: { id: 'trial', name: 'Free trial', billing: null },
+    features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true },
+    quota: { monthlyLimit: null, usedThisPeriod: 0, periodStart: 0, periodEnd: 0, bonusRemaining: 0, trialLimit: 3, trialUsed: 0, isTrial: true },
+    subscriptionEnd: null,
     countRule: 'export',
     offlineUntil: now + 14 * DAY,
     serverTime: now,

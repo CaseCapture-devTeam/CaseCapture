@@ -26,10 +26,12 @@ function licence(over: Partial<Pick<LicenceClaims, 'offlineUntil' | 'serverTime'
   const offlineUntil = over.offlineUntil ?? now + 14 * DAY;
   const serverTime = over.serverTime ?? now;
   return new SignJWT({
+    v: 2,
     name: 'Dr Mona',
-    plan: { id: 'trial', name: 'Free trial' },
-    limits: { cases: 3 },
-    used: { cases: 0 },
+    plan: { id: 'trial', name: 'Free trial', billing: null },
+    features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true },
+    quota: { monthlyLimit: null, usedThisPeriod: 0, periodStart: 0, periodEnd: 0, bonusRemaining: 0, trialLimit: 3, trialUsed: 0, isTrial: true },
+    subscriptionEnd: null,
     countRule: 'export',
     offlineUntil,
     serverTime,

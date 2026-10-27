@@ -23,7 +23,17 @@ beforeAll(async () => {
 
 const licence = (sub = 'u1') => {
   const now = Date.now();
-  return new SignJWT({ name: 'Dr Mona', plan: { id: 'trial', name: 'Free trial' }, countRule: 'export', offlineUntil: now + 14 * DAY, serverTime: now })
+  return new SignJWT({
+    v: 2,
+    name: 'Dr Mona',
+    plan: { id: 'trial', name: 'Free trial', billing: null },
+    features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true },
+    quota: { monthlyLimit: null, usedThisPeriod: 0, periodStart: 0, periodEnd: 0, bonusRemaining: 0, trialLimit: 3, trialUsed: 0, isTrial: true },
+    subscriptionEnd: null,
+    countRule: 'export',
+    offlineUntil: now + 14 * DAY,
+    serverTime: now,
+  })
     .setProtectedHeader({ alg: 'EdDSA' })
     .setSubject(sub)
     .setIssuer('casecapture')
