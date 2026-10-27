@@ -1,8 +1,8 @@
 import { importJWK, jwtVerify, type JWK } from 'jose';
 import { z } from 'zod';
 import type { QuotaPeriod } from './billing.js';
-import type { LicenceRewards } from './rewards.js';
-import type { GlobalFeatures } from './settings.js';
+import { licenceRewardsSchema, type LicenceRewards } from './rewards.js';
+import { globalFeaturesSchema, type GlobalFeatures } from './settings.js';
 import type { LevelInfo } from './wallet.js';
 
 export type LicenceFormat = 'pptx' | 'pdf' | 'html';
@@ -102,7 +102,7 @@ const licenceClaimsSchema = z.object({
   }),
   subscriptionEnd: z.number().nullable(),
   countRule: z.enum(['export', 'create']),
-  globalFeatures: z.record(z.boolean()).optional(),
+  globalFeatures: globalFeaturesSchema.optional(),
   wallet: z
     .object({
       balance: z.number(),
@@ -111,7 +111,7 @@ const licenceClaimsSchema = z.object({
     })
     .optional(),
   level: z.any().optional(),
-  rewards: z.any().optional(),
+  rewards: licenceRewardsSchema.optional(),
   credits: z
     .object({
       freeWindowDays: z.number(),
