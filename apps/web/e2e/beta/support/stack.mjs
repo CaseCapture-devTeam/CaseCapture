@@ -39,6 +39,7 @@ const ownerEmail = 'owner-beta@example.test';
 const apiEnv = {
   ...process.env,
   NODE_ENV: 'development',
+  ALLOW_DEV_ACCESS_TOKEN_SECRET: 'true',
   API_PORT: apiPort,
   DATABASE_URL: `file:${resolve(stateDir, 'beta.db').split(String.fromCharCode(92)).join('/')}`,
   UPLOAD_DIR: resolve(stateDir, 'uploads'),

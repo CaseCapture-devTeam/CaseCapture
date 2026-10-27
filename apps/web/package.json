@@ -11,6 +11,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
+    "test:e2e:beta": "playwright test -c playwright.beta.config.ts",
+    "test:e2e:update": "playwright test -c playwright.update.config.ts",
     "test:ocr": "vitest run --config vitest.ocr.config.ts",
     "ocr:samples": "vitest run --config vitest.ocr.config.ts scripts/ocr/samples.ocr.test.ts",
     "ocr:fixtures": "node scripts/ocr/gen-fixtures.mjs",
