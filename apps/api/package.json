@@ -4,8 +4,8 @@
   "version": "2.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
-    "start": "tsx src/server.ts",
+    "dev": "ALLOW_DEV_ACCESS_TOKEN_SECRET=true tsx watch src/server.ts",
+    "start": "ALLOW_DEV_ACCESS_TOKEN_SECRET=true tsx src/server.ts",
     "test": "vitest run",
     "typecheck": "tsc -b --noEmit",
     "db:generate": "drizzle-kit generate",
