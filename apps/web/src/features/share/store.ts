@@ -93,7 +93,8 @@ export function rememberShare(share: ShareLocal): Promise<void> {
 export async function loadShares(caseId: string): Promise<ShareLocal[]> {
   try {
     return parse((await db.kv.get(keyOf(caseId)))?.value).sort((a, b) => b.createdAt - a.createdAt);
-  } catch {
+  } catch (e) {
+    console.warn('loadShares failed', e);
     return [];
   }
 }
@@ -111,7 +112,8 @@ export async function allLocalShares(): Promise<ShareLocal[]> {
   try {
     const rows = await db.kv.where('key').startsWith(SHARE_PREFIX).toArray();
     return rows.flatMap((r) => parse(r.value)).sort((a, b) => b.createdAt - a.createdAt);
-  } catch {
+  } catch (e) {
+    console.warn('allLocalShares failed', e);
     return [];
   }
 }
