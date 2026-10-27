@@ -1,10 +1,10 @@
 {
   // CaseCapture on Cloudflare: ONE Worker that serves the built web app (static assets, SPA fallback) and the API
   // (/v1/* and /health). Same origin, so the refresh cookie (Path=/v1/auth) just works.
-  // Top level = production ("casecapture"). `--env preview` = the staging copy ("casecapture-staging").
+  // Top level = production ("casecapture-preview" until launch). `--env preview` = the staging copy ("casecapture-staging").
   // Secrets (never in this file): ACCESS_TOKEN_SECRET, LICENCE_PRIVATE_JWK, LICENCE_PUBLIC_JWK, ADMIN_EMAIL, RESEND_API_KEY, ANTHROPIC_API_KEY (the AI reader of payment screenshots; optional).
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "casecapture",
+  "name": "casecapture-preview",
   "account_id": "542c7d84acbfd6a2fa1e37ef5e151522",
   "main": "src/worker.ts",
   "compatibility_date": "2026-06-01",
@@ -78,7 +78,9 @@
         "NODE_ENV": "development",
         "DEV_SKIP_STAFF_MFA": "true",
         "WEB_ORIGIN": "https://staging.casecapture.pages.dev",
-        "APP_URL": "https://staging.casecapture.pages.dev"
+        "APP_URL": "https://staging.casecapture.pages.dev",
+        "MAIL_FROM": "CaseCapture <hello@casecapture.pro>",
+        "GOOGLE_CLIENT_ID": "165004775575-to4amcpeahf1afpbavvqaa5i32cafiis.apps.googleusercontent.com"
       }
     }
   }
