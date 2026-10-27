@@ -83,6 +83,14 @@ describe('what comes from storage or the server is checked', () => {
     expect(parseAnnouncements([raw])[0]!.dismissible).toBe(true);
     expect(parseAnnouncements([{ ...make('x'), dismissible: false }])[0]!.dismissible).toBe(false);
   });
+
+  it('drops CTAs with an unknown kind', () => {
+    const parsed = parseAnnouncements([make('bad-cta', { cta: { kind: 'buy_now' as 'recharge' } }), make('good-cta', { cta: { kind: 'recharge' } })]);
+    expect(parsed.map((a) => [a.id, a.cta?.kind ?? null])).toEqual([
+      ['bad-cta', null],
+      ['good-cta', 'recharge'],
+    ]);
+  });
 });
 
 describe('keepLast', () => {

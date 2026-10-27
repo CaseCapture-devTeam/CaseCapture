@@ -1,4 +1,5 @@
-import { isSafeHttpsUrl, type AnnouncementDto, type CtaKind, type LocalizedText } from '@casecapture/shared';
+import { CTA_KINDS, isSafeHttpsUrl, type AnnouncementDto, type CtaKind, type LocalizedText } from '@casecapture/shared';
+import { z } from 'zod';
 
 /** Pure rules of the in-app messages (banner, pop-up, call to action). No React, no storage: easy to test. */
 
@@ -40,6 +41,14 @@ export function ctaOf(a: Pick<AnnouncementDto, 'cta'>, lang: string, opts: { can
   return { kind: cta.kind, label: cta.label ? pickText(cta.label, lang).trim() || null : null, url: cta.kind === 'link' ? (cta.url ?? null) : null };
 }
 
+const localizedTextSchema = z.object({ en: z.string(), ar: z.string() });
+
+const announcementCtaSchema = z.object({
+  kind: z.enum(CTA_KINDS),
+  label: localizedTextSchema.optional(),
+  url: z.string().optional(),
+});
+
 /** A message read from storage or from the server: anything that is not a well-formed announcement is dropped (never trusted). */
 export function parseAnnouncements(raw: unknown): AnnouncementDto[] {
   if (!Array.isArray(raw)) return [];
@@ -49,12 +58,13 @@ export function parseAnnouncements(raw: unknown): AnnouncementDto[] {
     const a = r as Partial<AnnouncementDto>;
     const text = (v: unknown): v is LocalizedText => typeof v === 'object' && v !== null && typeof (v as LocalizedText).en === 'string' && typeof (v as LocalizedText).ar === 'string';
     if (typeof a.id !== 'string' || (a.display !== 'banner' && a.display !== 'popup') || !text(a.title) || !text(a.body) || typeof a.deliveredAt !== 'number') continue;
+    const cta = a.cta && typeof a.cta === 'object' ? announcementCtaSchema.safeParse(a.cta).data ?? null : null;
     out.push({
       id: a.id,
       display: a.display,
       title: a.title,
       body: a.body,
-      cta: a.cta && typeof a.cta === 'object' && typeof a.cta.kind === 'string' ? a.cta : null,
+      cta,
       dismissible: a.dismissible !== false,
       gift: a.gift && typeof a.gift.credits === 'number' ? { credits: a.gift.credits } : null,
       deliveredAt: a.deliveredAt,
