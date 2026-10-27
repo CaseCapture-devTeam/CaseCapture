@@ -11,6 +11,9 @@ import type { RewardKind } from './rewards.js';
 export const LEDGER_KINDS = ['topup', 'bonus', 'charge', 'adjustment', 'refund'] as const;
 export type LedgerKind = (typeof LEDGER_KINDS)[number];
 
+export const QUOTA_LEDGER_KINDS = ['export', 'patient_page', 'team_case', 'video', 'video_clean', 'share_extra', 'share_download'] as const;
+export type QuotaLedgerKind = (typeof QUOTA_LEDGER_KINDS)[number];
+
 /** Largest single top-up or manual adjustment (piasters) - a sanity limit, not a business rule. */
 export const WALLET_AMOUNT_MAX = 10_000_000;
 /** How many ledger rows GET /v1/wallet returns. */

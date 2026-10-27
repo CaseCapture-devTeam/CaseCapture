@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
-import { BASE_ROLES, CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, ISSUE_FORM_FACTORS, ISSUE_KINDS, ISSUE_REQUEST_KINDS, ISSUE_STATUSES, LEDGER_KINDS, PATIENT_ANSWER_BOX_MAX, PAYMENT_KINDS, ROLES, SHARE_CTAS, SORTER_KINDS, SORTER_SOURCES, SYNC_EVENT_TYPES, TEAM_ENTRY_KINDS, TEAM_MEMBER_ROLES, TEAM_SUGGESTION_STATUSES } from '@casecapture/shared';
+import { BASE_ROLES, CAMPAIGN_KINDS, CAMPAIGN_STATUSES, CHARGE_REASONS, CLINIC_TYPES, GOVERNORATES, ISSUE_FORM_FACTORS, ISSUE_KINDS, ISSUE_REQUEST_KINDS, ISSUE_STATUSES, LEDGER_KINDS, PATIENT_ANSWER_BOX_MAX, PAYMENT_KINDS, QUOTA_LEDGER_KINDS, ROLES, SHARE_CTAS, SORTER_KINDS, SORTER_SOURCES, SYNC_EVENT_TYPES, TEAM_ENTRY_KINDS, TEAM_MEMBER_ROLES, TEAM_SUGGESTION_STATUSES } from '@casecapture/shared';
 
 /**
  * SQLite schema (runs on D1 in the cloud, and on a plain SQLite file on a VPS or a developer's PC).
@@ -290,7 +290,7 @@ export const quotaLedger = sqliteTable(
     uniqueIndex('quota_ledger_user_case_kind_cycle_unique').on(table.userId, table.caseUuid, table.kind, table.cycle),
     index('quota_ledger_user_counted_idx').on(table.userId, table.countedAt),
     check('quota_ledger_source_check', sql`${table.source} IN ('trial', 'plan', 'bonus', 'wallet', 'free_page', 'grandfathered', 'free_team', 'free_video')`),
-    check('quota_ledger_kind_check', sql`${table.kind} IN ('export', 'patient_page', 'team_case', 'video', 'video_clean', 'share_extra', 'share_download')`),
+    check('quota_ledger_kind_check', sql`${table.kind} IN (${sqlList(QUOTA_LEDGER_KINDS)})`),
     check('quota_ledger_cycle_check', sql`${table.cycle} >= 1`),
     check('quota_ledger_reason_check', sql`${table.reason} IS NULL OR ${table.reason} IN (${sqlList(CHARGE_REASONS)})`),
     check('quota_ledger_charged_check', sql`${table.charged} >= 0`),
