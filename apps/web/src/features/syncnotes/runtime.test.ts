@@ -187,8 +187,11 @@ describe('change notes: one tick from one device to the other', () => {
     });
     await settleAll(clock, line);
     expect((await b.db.cases.get('c1'))!.patient.name).toBe('ZZ-Marker-Patient');
-    const everything = [...line.frames, ...line.relayed].join('\n');
-    expect(everything).not.toMatch(/Marker|patient|journey|marks|scaling/i);
+    // Privacy is about the unencrypted envelope; the locked box is random-looking base64url and may contain any substring by chance.
+    const envelope = [...line.frames, ...line.relayed]
+      .map((f) => { const { box, ...rest } = JSON.parse(f) as Record<string, unknown>; return JSON.stringify(rest); })
+      .join('\n');
+    expect(envelope).not.toMatch(/Marker|patient|journey|marks|scaling/i);
     for (const frame of line.frames) {
       const parsed = JSON.parse(frame) as Record<string, unknown>;
       expect(Object.keys(parsed).sort()).toEqual(['box', 'code', 'first', 'from', 'last', 'type']);
