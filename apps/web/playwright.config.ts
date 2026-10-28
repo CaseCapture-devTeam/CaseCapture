@@ -33,12 +33,17 @@ function firefoxStarts(): boolean {
 }
 const has = { chromium: installed(chromium), firefox: firefoxStarts(), webkit: installed(webkit) };
 
+// Pure-DOM helpers and the boot-loader run the same code on every engine; keep them on Chromium only.
+const chromiumOnly = /^(?!.*(?:probes|link-loader|\.phone\.spec)).*\.spec\.ts$/;
+const noPhone = /^(?!.*\.phone\.spec).*\.spec\.ts$/;
+const phoneOnly = /.*\.phone\.spec\.ts$/;
+
 const all = [
-  { engine: 'chromium', project: { name: 'chromium', use: { ...devices['Desktop Chrome'] } } },
-  { engine: 'firefox', project: { name: 'firefox', use: { ...devices['Desktop Firefox'] } } },
-  { engine: 'webkit', project: { name: 'webkit', use: { ...devices['Desktop Safari'] } } },
-  { engine: 'chromium', project: { name: 'Pixel 7', use: { ...devices['Pixel 7'] } } },
-  { engine: 'webkit', project: { name: 'iPhone 14', use: { ...devices['iPhone 14'] } } },
+  { engine: 'chromium', project: { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testMatch: noPhone } },
+  { engine: 'firefox', project: { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch: chromiumOnly } },
+  { engine: 'webkit', project: { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: chromiumOnly } },
+  { engine: 'chromium', project: { name: 'Pixel 7', use: { ...devices['Pixel 7'] }, testMatch: phoneOnly } },
+  { engine: 'webkit', project: { name: 'iPhone 14', use: { ...devices['iPhone 14'] }, testMatch: phoneOnly } },
 ] as const;
 
 export default defineConfig({
