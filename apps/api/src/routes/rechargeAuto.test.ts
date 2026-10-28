@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { AUTO_CHECKS, receiptReadSchema } from '@casecapture/shared';
+import { AUTO_CHECKS, DEFAULT_TIME_ZONE, addCalendarDays, receiptReadSchema } from '@casecapture/shared';
 import { api, json, makeUser } from '../test/adminHelpers.js';
 import { DAY_MS, LIVE, PNG, goodRead, rawOf, row, submit, submitRead, world, type World } from '../test/receiptHelpers.js';
 import { adminAuditLog, bonusCredits, notifications, paymentRequests, quotaLedger, receiptReads, subscriptions, users, walletLedger } from '../db/schema.js';
@@ -171,7 +171,7 @@ describe('POST /v1/payment-requests: the AI reads the screenshot on the server',
     const stored = await row(w.ctx, req.id);
     expect(stored.status).toBe('approved');
     expect(stored.decidedBy).toBeNull();
-    expect(stored.undoUntil!.getTime() - stored.autoApprovedAt!.getTime()).toBe(3 * DAY_MS);
+    expect(stored.undoUntil!.getTime()).toBe(addCalendarDays(stored.autoApprovedAt!.getTime(), 3, DEFAULT_TIME_ZONE));
 
     const [log] = await auditOf(w.ctx, 'payment.auto_approved');
     expect(log).toMatchObject({ actorId: null, targetType: 'payment_request', targetId: req.id });
@@ -194,7 +194,7 @@ describe('POST /v1/payment-requests: the AI reads the screenshot on the server',
     const w = await world({ ...LIVE, undoDays: 1 });
     const req = await submitRead(w, w.dentist, goodRead(w.ctx));
     const stored = await row(w.ctx, req.id);
-    expect(stored.undoUntil!.getTime() - stored.autoApprovedAt!.getTime()).toBe(DAY_MS);
+    expect(stored.undoUntil!.getTime()).toBe(addCalendarDays(stored.autoApprovedAt!.getTime(), 1, DEFAULT_TIME_ZONE));
     await w.ctx.close();
   });
 
@@ -400,7 +400,7 @@ describe('GET /v1/admin/payment-requests?auto=', () => {
     expect(a[0].auto.outcome).toBe('approve');
     expect(a[0].ai).toMatchObject({ v: 1, provider: 'fake', ok: true });
     expect(a[0].autoApprovedAt).toBe(approved.autoApprovedAt);
-    expect(new Date(a[0].undoUntil).getTime() - new Date(a[0].autoApprovedAt).getTime()).toBe(3 * DAY_MS);
+    expect(new Date(a[0].undoUntil).getTime()).toBe(addCalendarDays(new Date(a[0].autoApprovedAt).getTime(), 3, DEFAULT_TIME_ZONE));
     expect((await list('auto=held')).map((r) => r.id)).toEqual([held.id]);
     expect((await list('auto=dry')).map((r) => r.id)).toEqual([dry.id]);
     // the plain list (pending) still has the dry-run and the held one and the typed one, with their labels
@@ -473,7 +473,9 @@ describe('POST /v1/admin/requests/:id/undo-auto', () => {
     expect((await undo(w, w.owner.token, randomUUID())).status).toBe(404);
     expect((await undo(w, w.owner.token, 'not-an-id')).status).toBe(404);
 
-    w.ctx.advance(3 * DAY_MS + 1000);
+    const storedReq = await row(w.ctx, req.id);
+    const windowMs = storedReq.undoUntil!.getTime() - storedReq.autoApprovedAt!.getTime();
+    w.ctx.advance(windowMs + 1000);
     const late = await undo(w, w.owner.token, req.id);
     expect(late.status).toBe(409);
     expect((await json(late)).error.code).toBe('undo_window_over');
