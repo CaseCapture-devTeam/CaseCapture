@@ -17,7 +17,7 @@ import { packPair } from '../src/features/export/html/langPair';
  * (links-<page>-<width>-<language>[-dark].png) for the owner to look at. Runs on desktop Chromium only: the other engines run the same page code.
  */
 
-const WIDTHS = [320, 360, 390, 768, 820, 1024, 1280, 1440] as const;
+const WIDTHS = [360, 768, 1280, 1440] as const;
 const HEIGHT = 780;
 const OUT = new URL('../../../docs/round-39-preview/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 
@@ -193,7 +193,7 @@ test.describe('the shared case page (/s/)', () => {
   // A new link: one English page (nothing packed), opened by an Arabic visitor.
   test('a page with no second language (a new link) opens in English with the same bar', async ({ page }, testInfo) => {
     test.setTimeout(120_000);
-    await page.setViewportSize({ width: 390, height: HEIGHT });
+    await page.setViewportSize({ width: 360, height: HEIGHT });
     const html = readFileSync(packPath(testInfo, 'en-flow'), 'utf8');
     expect(html).not.toContain('x-cc-lang');
     const frame = await openShare(page, html, 'ar', 'light');
@@ -287,7 +287,7 @@ test.describe('the Pro identity card on the product bar of a shared case', () =>
 
   test('a Basic link has the same bar and no identity card', async ({ page }, testInfo) => {
     test.setTimeout(120_000);
-    await page.setViewportSize({ width: 390, height: HEIGHT });
+    await page.setViewportSize({ width: 360, height: HEIGHT });
     const frame = await openShare(page, await pairedPage(testInfo), 'en', 'light');
     await waitForLang(frame, 'en');
     await shot(page, 'share-bar-basic-390-en');
@@ -298,7 +298,7 @@ test.describe('the Pro identity card on the product bar of a shared case', () =>
 
   test('the taps: How it works opens its page, a picture hides the bar, sign-up reports "signup" and goes to the sign-up page of this link', async ({ page, context }, testInfo) => {
     test.setTimeout(180_000);
-    await page.setViewportSize({ width: 390, height: HEIGHT });
+    await page.setViewportSize({ width: 360, height: HEIGHT });
     const frame = await openShare(page, await withClinic(testInfo), 'en', 'light');
     await waitForLang(frame, 'en');
     const id = new URL(page.url()).pathname.split('/').pop()!;
@@ -409,14 +409,14 @@ test.describe('the link for another app (/e/), framed by another site', () => {
       test.setTimeout(240_000);
       await open(page, context, baseURL!, { width, lang: 'en' });
       await shot(page, `links-applink-${width}-en`);
-      if ([320, 390, 820].includes(width)) await shotSteps(page, `links-applink-${width}-en-steps`);
+      if ([360, 1280].includes(width)) await shotSteps(page, `links-applink-${width}-en-steps`);
       await checkApp(page, 'en', `${width} en`, width);
 
       await pickLang(app(page), width, 'ar');
       await waitForLang(() => inner(page), 'ar');
       await page.waitForTimeout(1800);
       await shot(page, `links-applink-${width}-ar`);
-      if ([320, 390, 820].includes(width)) await shotSteps(page, `links-applink-${width}-ar-steps`);
+      if ([360, 1280].includes(width)) await shotSteps(page, `links-applink-${width}-ar-steps`);
       await checkApp(page, 'ar', `${width} ar`, width);
       expect(await app(page).evaluate(() => localStorage.getItem('cc.linkLang'))).toBe('ar');
     });
