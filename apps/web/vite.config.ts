@@ -151,8 +151,8 @@ export default defineConfig({
     environment: 'jsdom',
     // The service-worker helper only exists in a built app (vite-plugin-pwa makes it up); tests that need to watch it mock it themselves.
     alias: { 'virtual:pwa-register': fileURLToPath(new URL('./src/test/pwaRegisterStub.ts', import.meta.url)) },
-    // threads is ~40% faster than the default forks here (measured 520 s → 297 s); apps/api must stay on forks — its DB tests race under threads.
-    pool: 'threads',
+    // forks is slower than threads but stays stable under Node 26 on Windows; threads intermittently crashes the worker pool.
+    pool: 'forks',
     setupFiles: ['./src/test/setup.ts'],
     exclude: ['**/node_modules/**', '**/dist/**', '**/dist-e2e/**', '**/*.ocr.test.ts', 'e2e/**'],
     // This machine often runs several test suites at once. A test that is only slow (code loaded on demand, a scan of the whole source tree) must
