@@ -4,9 +4,9 @@
  * there (a notification, a link, an e-mail, a file, a QR code), and a device that finds itself on one moves to the main address
  * (see `oneAddress.ts`, `moveToMain.ts`). This file has no imports and no side effects, so anything may import it.
  *
- * FOR THE BROWSER TESTS ONLY (e2e/one-address.spec.ts): a build made with `VITE_E2E_OLD_HOST` / `VITE_MOVE_TARGET` set stands a second local
- * address in for the old one (127.0.0.1) and a local address for the main one. A real build never sets them, so both are compiled away; the
- * unit test `testHosts.test.ts` proves that nothing is a test address without them.
+ * `VITE_MOVE_TARGET` overrides the main address at build time. `VITE_E2E_OLD_HOST` was used by the removed one-address browser test and is
+ * kept for a possible manual regression run; a real build never sets it, so it is compiled away. The unit test `testHosts.test.ts` proves
+ * that nothing is a test address without these flags.
  */
 
 const env = import.meta.env as Record<string, string | undefined>;
