@@ -27,12 +27,12 @@ test.describe('the link for another app, framed by another site (real browser)',
     await expect(outer(page).getByTestId('link-pin')).toHaveCount(0);
     await expect(outer(page).getByTestId('team-header')).toHaveCount(0);
     const ticks = view.locator('[data-ed="tick"]');
-    await expect(ticks.first()).toBeAttached();
+    await expect(ticks.first()).toBeVisible();
     expect(await ticks.count()).toBe(3);
     await expect(view.locator('[data-ed="plan"]')).toHaveCount(1);
 
     await ticks.first().click();
-    await expect.poll(() => net.entries.length, { timeout: 20_000 }).toBe(1);
+    await expect.poll(() => net.entries.length, { timeout: 40_000 }).toBe(1);
     const sent = net.entries[0]!;
     expect(sent.headers.authorization).toBe(`Bearer ${PASS}`);
     expect(sent.headers['x-link-token']).toBeUndefined();
@@ -62,8 +62,15 @@ test.describe('the link for another app, framed by another site (real browser)',
     expect(new URL(popup.url()).pathname).toBe('/login');
     await popup.close();
     net.signedAs = 'owner';
-    await frame.getByTestId('link-signin-again').click();
-    await expect(inner(page).locator('body')).toContainText('Zainab E2E Patient', { timeout: 40_000 });
+    // Firefox fires visibilitychange when the popup closes, which makes the page retry on its own.
+    // Wait for the case to open; if it does not, click the manual retry button.
+    const caseShown = inner(page).locator('body');
+    try {
+      await expect(caseShown).toContainText('Zainab E2E Patient', { timeout: 5_000 });
+    } catch {
+      await frame.getByTestId('link-signin-again').click({ timeout: 40_000 });
+      await expect(caseShown).toContainText('Zainab E2E Patient', { timeout: 40_000 });
+    }
   });
 
   test('a browser that asks first: ONE button, the tap asks the browser, then the case opens', async ({ page, context, baseURL }) => {

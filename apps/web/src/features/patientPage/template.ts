@@ -613,7 +613,7 @@ function sheetHtml(o: Sheet, shared: Shared, k: Copy): string {
   return (
     `<div id="${k.p}${o.id}" class="tp" role="dialog" aria-labelledby="${k.p}${o.headingId}" tabindex="-1">` +
     `<a class="scrim" href="#close" tabindex="-1" aria-hidden="true"></a>` +
-    `<div class="sheet"><div class="shead"><h3 id="${k.p}${o.headingId}">${o.heading}</h3><a class="close" href="#close">${esc(w.teeth.sheet.close)}</a></div>` +
+    `<div class="sheet" tabindex="-1"><div class="shead"><h3 id="${k.p}${o.headingId}">${o.heading}</h3><a class="close" href="#close">${esc(w.teeth.sheet.close)}</a></div>` +
     `<div class="story"><p class="meta"><span class="tag st-${o.state}">${esc(w.teeth.state[o.state])}</span></p>` +
     o.also +
     (o.found.length || foundPics ? `<h4>${esc(w.teeth.found)}</h4>${o.found.length ? lines(o.found) : ''}${foundPics}` : '') +

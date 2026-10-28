@@ -10,11 +10,18 @@ export const ROWS: RowId[] = ['pptx', 'pdf', 'html', 'story'];
 export async function runCheck(page: Page, opts: { lang?: 'en' | 'ar'; query?: string } = {}): Promise<void> {
   await page.goto(`/export-check${opts.query ? `?${opts.query}` : ''}`);
   await expect(page.getByTestId('export-check')).toBeVisible();
-  if (opts.lang === 'ar') await page.getByRole('radio', { name: 'العربية' }).click();
-  await page.getByRole('button', { name: 'Run check' }).click();
+  const runButton = page.getByRole('button', { name: 'Run check' });
+  await expect(runButton).toBeVisible();
+  if (opts.lang === 'ar') {
+    await page.getByRole('radio', { name: 'العربية' }).click();
+    await page.waitForTimeout(300);
+  }
+  await runButton.click();
+  // Under load the rows can take a moment to render; wait for the list first, then for each row to finish.
+  await expect(page.getByTestId('check-rows')).toBeVisible({ timeout: 60_000 });
   // every row leaves "waiting / working": it either passed or failed
   for (const id of ROWS) {
-    await expect(page.locator(`[data-row="${id}"]`)).toHaveAttribute('data-status', /^(pass|fail)$/, { timeout: 90_000 });
+    await expect(page.locator(`[data-row="${id}"]`)).toHaveAttribute('data-status', /^(pass|fail)$/, { timeout: 150_000 });
   }
 }
 

@@ -100,7 +100,9 @@ async function openExportStep(page: Page): Promise<void> {
   await page.getByRole('main').getByRole('button', { name: 'New case' }).first().click();
   await page.getByRole('dialog').getByRole('button', { name: /^Orthodontics/ }).click();
   await page.waitForURL(/\/cases\/[^/]+\/photos/);
-  await page.goto(page.url().replace(/\/photos$/, '/export'));
+  // Navigate to the export step through the UI instead of a direct URL rewrite:
+  // Firefox can abort a goto while the page is still settling from the new-case flow.
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Review & export', level: 2 })).toBeVisible();
 }
 

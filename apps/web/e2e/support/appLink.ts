@@ -130,8 +130,18 @@ export async function frameFromOtherSite(page: Page, context: BrowserContext, ad
     // the server's answers come from the routes registered earlier
     if (url.pathname.startsWith('/v1/')) return route.fallback();
     if (hold) await hold(url);
-    const res = await route.fetch({ url: `${real.origin}${url.pathname}${url.search}` });
-    return route.fulfill({ response: res });
+    // Under heavy parallel load the preview server can refuse a connection; retry a few times before giving up.
+    let lastErr: unknown;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        const res = await route.fetch({ url: `${real.origin}${url.pathname}${url.search}` });
+        return route.fulfill({ response: res });
+      } catch (e) {
+        lastErr = e;
+        await new Promise((r) => setTimeout(r, 100 * (attempt + 1)));
+      }
+    }
+    throw lastErr;
   });
   await context.route(`${PARENT}/**`, (route) =>
     route.fulfill({

@@ -261,7 +261,7 @@ describe('a tooth’s sheet', () => {
     const page = render(content());
     for (const lang of ['en', 'ar'] as const) {
       for (const f of ['16', '26', '36']) {
-        expect(copyOf(page, lang)).toContain(`<div id="${lang}-t${f}" class="tp" role="dialog" aria-labelledby="${lang}-th${f}" tabindex="-1"><a class="scrim" href="#close" tabindex="-1" aria-hidden="true"></a><div class="sheet"><div class="shead"><h3 id="${lang}-th${f}">`);
+        expect(copyOf(page, lang)).toContain(`<div id="${lang}-t${f}" class="tp" role="dialog" aria-labelledby="${lang}-th${f}" tabindex="-1"><a class="scrim" href="#close" tabindex="-1" aria-hidden="true"></a><div class="sheet" tabindex="-1"><div class="shead"><h3 id="${lang}-th${f}">`);
       }
     }
     expect(copyOf(page, 'en')).toContain('<a class="close" href="#close">Close</a>');

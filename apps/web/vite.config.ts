@@ -141,6 +141,10 @@ export default defineConfig({
       '/health': { target: 'http://localhost:8787', changeOrigin: true },
     },
   },
+  preview: {
+    // The e2e app-link tests answer made-up cross-site hosts inside the browser (see e2e/support/appLink.ts).
+    allowedHosts: ['casecapture-e2e.test', 'clinic-system.test'],
+  },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
