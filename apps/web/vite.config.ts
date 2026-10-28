@@ -166,5 +166,7 @@ export default defineConfig({
     // The heavy suite can starve itself (and anything else running) when every core gets a worker: use half the cores by default.
     // To override: VITEST_MAX_WORKERS=<number> (for example 2 on a busy machine, or the core count on an idle one).
     maxWorkers: Number(process.env.VITEST_MAX_WORKERS) || Math.max(2, Math.floor(availableParallelism() / 2)),
+    restoreMocks: true,
+    unstubGlobals: true,
   },
 } as any);
