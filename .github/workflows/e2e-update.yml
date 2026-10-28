@@ -1,6 +1,7 @@
 name: e2e update worker
 
 on:
+  pull_request:
   push:
     branches: [staging, main]
   workflow_dispatch:
