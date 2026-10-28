@@ -52,12 +52,18 @@ export interface Person extends Author {
   lock?: DeviceLock;
 }
 
+const worldCounter = { n: (globalThis as unknown as { __ccWorldCounter?: number }).__ccWorldCounter ?? 0 };
+(globalThis as unknown as { __ccWorldCounter?: number }).__ccWorldCounter = worldCounter.n;
+
 export class World {
   readonly server = new FakeTeamServer();
   readonly people = new Map<string, Person>();
   private n = 0;
+  private readonly prefix: string;
 
   constructor() {
+    this.prefix = String(++worldCounter.n).padStart(6, '0');
+    (globalThis as unknown as { __ccWorldCounter?: number }).__ccWorldCounter = worldCounter.n;
     vi.stubGlobal('crypto', webcrypto);
     // A node test has no localStorage (the invite stash lives there): a small stand-in.
     if (typeof localStorage === 'undefined') {
@@ -75,12 +81,12 @@ export class World {
     const id = `1a2b3c4d-0000-4000-8000-${String(++this.n).padStart(12, '0')}`;
     const password = `Pw-${name.replace(/\W+/g, '')}-${this.n}!`;
     this.server.addUser(id, name, specialty, password);
-    return this.deviceOf(id, name, id, password);
+    return this.deviceOf(id, name, `${this.prefix}-${id}`, password);
   }
 
   /** Another device of the same person: the same server account, its own database and its own request log. */
   device(of: Person): Person {
-    return this.deviceOf(of.userId, of.name, `${of.userId}-b${++this.n}`, of.password);
+    return this.deviceOf(of.userId, of.name, `${this.prefix}-${of.userId}-b${++this.n}`, of.password);
   }
 
   private deviceOf(id: string, name: string, dbId: string, password: string): Person {
