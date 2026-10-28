@@ -1,5 +1,5 @@
 import { test, expect } from './support/test';
-import { fileRow, rowStatus, runCheck } from './support/check';
+import { rowStatus, runCheck } from './support/check';
 
 /**
  * Exports with no internet (Chromium only: it is the engine whose service worker and offline switch Playwright drives reliably).
