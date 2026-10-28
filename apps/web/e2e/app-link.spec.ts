@@ -65,11 +65,11 @@ test.describe('the link for another app, framed by another site (real browser)',
     // Firefox fires visibilitychange when the popup closes, which makes the page retry on its own.
     // Wait for the case to open; if it does not, click the manual retry button.
     const caseShown = inner(page).locator('body');
-    const retryButton = frame.getByTestId('link-signin-again');
-    const patientName = caseShown.filter({ hasText: 'Zainab E2E Patient' });
-    await expect(patientName.or(retryButton)).toBeVisible({ timeout: 40_000 });
-    if (await retryButton.isVisible()) {
-      await retryButton.click();
+    try {
+      await expect(caseShown).toContainText('Zainab E2E Patient', { timeout: 5_000 });
+    } catch {
+      await expect(frame.getByTestId('link-signin-again')).toBeVisible({ timeout: 40_000 });
+      await frame.getByTestId('link-signin-again').click();
       await expect(caseShown).toContainText('Zainab E2E Patient', { timeout: 40_000 });
     }
   });
