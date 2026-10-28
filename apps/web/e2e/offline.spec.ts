@@ -56,6 +56,7 @@ test('exports work offline: English after one online English check, Arabic after
     for (const id of ['pptx', 'pdf', 'html', 'story'] as const) expect(await rowStatus(app, id), `English ${id} offline`).toBe('pass');
     await app.getByRole('radio', { name: 'العربية' }).click();
     await app.getByRole('button', { name: 'Run again' }).click();
+    for (const id of ['pptx', 'pdf', 'html', 'story'] as const) await expect(app.locator(`[data-row="${id}"]`)).toHaveAttribute('data-status', /^(waiting|running)$/, { timeout: 5_000 });
     for (const id of ['pptx', 'pdf', 'html', 'story'] as const) await expect(app.locator(`[data-row="${id}"]`)).toHaveAttribute('data-status', /^(pass|fail)$/, { timeout: 90_000 });
     for (const id of ['pptx', 'pdf', 'html', 'story'] as const) expect(await rowStatus(app, id), `Arabic ${id} offline`).toBe('pass');
   });
