@@ -36,7 +36,8 @@ async function aPhoto(): Promise<Uint8Array<ArrayBuffer>> {
 let sources: Uint8Array<ArrayBuffer>[] = [];
 beforeAll(async () => {
   sources = [];
-  for (let i = 0; i < 15; i++) sources.push(await aPhoto());
+  const one = await aPhoto();
+  for (let i = 0; i < 15; i++) sources.push(one);
 });
 beforeEach(() => {
   pixels.calls.length = 0;

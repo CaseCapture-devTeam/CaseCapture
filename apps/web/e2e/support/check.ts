@@ -13,8 +13,9 @@ export async function runCheck(page: Page, opts: { lang?: 'en' | 'ar'; query?: s
   const runButton = page.getByRole('button', { name: 'Run check' });
   await expect(runButton).toBeVisible();
   if (opts.lang === 'ar') {
-    await page.getByRole('radio', { name: 'العربية' }).click();
-    await page.waitForTimeout(300);
+    const ar = page.getByRole('radio', { name: 'العربية' });
+    await ar.click();
+    await expect(ar).toBeChecked();
   }
   await runButton.click();
   // Under load the rows can take a moment to render; wait for the list first, then for each row to finish.
