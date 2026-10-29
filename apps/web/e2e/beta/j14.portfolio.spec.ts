@@ -1,10 +1,7 @@
 import { test, expect, createAccount, login, newDevice, expectNoSidewaysScroll, watchErrors } from './support/app';
 import { seedExports } from './support/db';
 import { buildFullCase } from './support/flows';
-import { NO_BLOBS } from './support/skips';
-
-test('J14 public portfolio: unlock, add a finished case with consent, open the public page', async ({ page, request, browser, browserName }) => {
-  test.skip(browserName === 'webkit', NO_BLOBS);
+test('J14 public portfolio: unlock, add a finished case with consent, open the public page', async ({ page, request, browser }) => {
   test.setTimeout(240_000);
   const watch = watchErrors(page);
   const u = await createAccount(request);

@@ -1,8 +1,6 @@
 import { test, expect, createAccount, login, newDevice, expectNoSidewaysScroll, watchErrors } from './support/app';
 import { startCase, settleFirstRun, goStep } from './support/flows';
 import { photoFile } from './support/photos';
-import { NO_BLOBS } from './support/skips';
-
 /** Text that looks like a translation key that was not found ("auth.register.title"): it would show to a dentist as code. */
 async function expectNoKeyLeaks(page: import('@playwright/test').Page, where: string) {
   const text = await page.locator('body').innerText();
@@ -10,8 +8,7 @@ async function expectNoKeyLeaks(page: import('@playwright/test').Page, where: st
   expect(leaks, `${where}: text that looks like a missing translation`).toEqual([]);
 }
 
-test('J16 Arabic on a 360 px phone: sign-up, Home, the case steps, export', async ({ browser, request, browserName }) => {
-  test.skip(browserName === 'webkit', NO_BLOBS);
+test('J16 Arabic on a 360 px phone: sign-up, Home, the case steps, export', async ({ browser, request }) => {
   test.setTimeout(240_000);
   const phone = await newDevice(browser, { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await phone.context.addInitScript(() => {

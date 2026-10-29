@@ -1,10 +1,9 @@
 // @vitest-environment node
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PDF_GLOB_IGNORES, isPdfRuntimeAsset, pdfRuntimeMatch } from './vite.pdfAssets';
 
 const dist = new URL('./dist/', import.meta.url);
-const built = existsSync(new URL('sw.js', dist));
 
 describe('Arabic PDF files stay out of the precache and are cached when first used', () => {
   it('the runtime rule matches the engine chunk and the two fonts, and nothing else', () => {
@@ -29,7 +28,7 @@ describe('Arabic PDF files stay out of the precache and are cached when first us
   });
 
   // Needs `npm run build` first (it checks the worker the build wrote); skipped when there is no build folder.
-  it.skipIf(!built)('in the built worker: not precached, but cached at runtime; the chunk and fonts exist', () => {
+  it('in the built worker: not precached, but cached at runtime; the chunk and fonts exist', () => {
     const sw = readFileSync(new URL('sw.js', dist), 'utf8');
     // not in the precache list (the runtime rule below names the files in its pattern, so look at the list entries: url:"...")
     expect(sw).not.toMatch(/url:"[^"]*fontkit/);

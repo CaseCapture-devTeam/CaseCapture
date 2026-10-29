@@ -16,7 +16,6 @@ import { chipKey } from '@/lib/chipAlias';
  * It is NOT product code and says nothing about the editor, Drive or the live line: it only answers "does this set of rules end in the same case on every device?".
  */
 
-const ON = process.env.CC_MEASURE === '1';
 vi.setConfig({ testTimeout: 300_000 });
 
 /* ------------------------------ the model ------------------------------ */
@@ -388,7 +387,7 @@ function simulate(base: Record<string, unknown>, { seed, devices, actions }: Run
   return { converged: snap.every((s) => s === snap[0]), idempotent: snap.every((s, i) => s === again[i]), matchesOracle: snap.every((s) => s === o), notes: all.length, kinds, docs: reps.map((x) => canon(x.doc)), oracle: canon(oracle.doc) };
 }
 
-describe.skipIf(!ON)('MEASURE: does the change-note model converge on a real case?', () => {
+describe('MEASURE: does the change-note model converge on a real case?', () => {
   it('runs many random histories', { timeout: 590_000 }, async () => {
     const recipe = (await loadRecipe('ortho'))!;
     const c: CaseRecord = await buildSampleCase(recipe, { lang: 'en', now: Date.UTC(2026, 9, 14), untitled: (n) => `Stage ${n}` });

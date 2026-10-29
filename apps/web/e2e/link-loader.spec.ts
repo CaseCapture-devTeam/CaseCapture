@@ -113,10 +113,9 @@ test.describe('the loading screen of a link, in the real build', () => {
   });
 });
 
-test.describe('pictures of the loading screen', () => {
-  test.skip(!PICTURES, 'only when LOADER_PICTURES=1');
-
-  test('share, phone 390, English, about 60 percent', async ({ page, context }) => {
+if (PICTURES) {
+  test.describe('pictures of the loading screen', () => {
+    test('share, phone 390, English, about 60 percent', async ({ page, context }) => {
     const { keyB64, bytes } = await sealPage(CASE_HTML);
     await holdDownload(context, 'share', bytes);
     await open(page, `/s/${SHARE_ID}#${keyB64}`);
@@ -159,4 +158,5 @@ test.describe('pictures of the loading screen', () => {
     await waitForPct(page, 55, 66);
     await page.screenshot({ path: `${OUT}patient-phone-390-en.png` });
   });
-});
+  });
+}

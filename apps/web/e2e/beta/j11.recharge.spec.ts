@@ -2,8 +2,7 @@ import { test, expect, createAccount, login, newDevice, OWNER, watchErrors } fro
 import { settleFirstRun } from './support/flows';
 import { photoFile } from './support/photos';
 
-test('J11 recharge request with a made-up receipt, the owner approves it in the console', async ({ page, request, browser, browserName }) => {
-  test.skip(browserName === 'webkit', 'the receipt picture is stored through the same file path that Playwright WebKit on Windows cannot do; the console part is covered on Chromium');
+test('J11 recharge request with a made-up receipt, the owner approves it in the console', async ({ page, request, browser }) => {
   test.setTimeout(240_000);
   const watch = watchErrors(page);
   const dentist = await createAccount(request);

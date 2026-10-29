@@ -3,8 +3,6 @@ import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test
 import { test, expect, createAccount, login, newDevice, ownerApi, watchErrors, fakeIp, type TestUser } from './support/app';
 import { buildFullCase, goStep } from './support/flows';
 import { localSql } from './support/db';
-import { NO_BLOBS } from './support/skips';
-
 /**
  * J18 Patient ratings, early warning, review boost and page insights, END TO END on the real local stack (server + database + built web app), with made-up people only.
  *
@@ -88,8 +86,7 @@ async function patientSees(phone: Page, matcher: (frame: ReturnType<Page['frameL
   }).toPass({ timeout: 90_000, intervals: [2500] });
 }
 
-test('J18 Pro dentist: patient answers, early warning, ratings, review buttons and page insights, end to end', async ({ page, request, browser, browserName }) => {
-  test.skip(browserName === 'webkit', NO_BLOBS);
+test('J18 Pro dentist: patient answers, early warning, ratings, review buttons and page insights, end to end', async ({ page, request, browser }) => {
   test.setTimeout(600_000);
   const user = await createAccount(request);
   const userId = await makePro(user.email);
@@ -268,8 +265,7 @@ test('J18 Pro dentist: patient answers, early warning, ratings, review buttons a
   await phone.context.close();
 });
 
-test('J18 Basic dentist with no free case (the owner sets 0): locked teasers, no review buttons on the patient page, the private ratings still work', async ({ page, request, browser, browserName }) => {
-  test.skip(browserName === 'webkit', NO_BLOBS);
+test('J18 Basic dentist with no free case (the owner sets 0): locked teasers, no review buttons on the patient page, the private ratings still work', async ({ page, request, browser }) => {
   test.setTimeout(420_000);
   // the patient engine is free for a few cases (the owner's number, 3 by default: see J20); with 0 it is Pro only, which is what this journey looks at
   const owner = await ownerApi(request);

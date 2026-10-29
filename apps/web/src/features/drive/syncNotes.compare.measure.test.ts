@@ -38,7 +38,6 @@ vi.setConfig({ testTimeout: 1_800_000, hookTimeout: 120_000 });
  * What it can NOT measure: the real internet, Cloudflare's relay time, Google's latency, a tablet's slow database. The timers of the two ways are the constants of the code.
  */
 
-const ON = process.env.CC_MEASURE === '1';
 
 interface Req {
   method: string;
@@ -248,7 +247,7 @@ afterEach(async () => {
   dbs = [];
 });
 
-describe.skipIf(!ON)('MEASURE: the old way against change notes, on the same scripted sessions', () => {
+describe('MEASURE: the old way against change notes, on the same scripted sessions', () => {
   it('measures', async () => {
     const key = await makeAccountKey();
     const result: Record<string, unknown> = {};

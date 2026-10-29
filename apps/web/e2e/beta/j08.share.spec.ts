@@ -1,9 +1,6 @@
 import { test, expect, createAccount, login, newDevice, newUser, expectNoSidewaysScroll, watchErrors } from './support/app';
 import { buildFullCase, goStep, createShareLink } from './support/flows';
-import { NO_BLOBS } from './support/skips';
-
-test('J08 share a link, open it signed out on a phone, Forward sheet, sign-up from it', async ({ page, request, browser, browserName }) => {
-  test.skip(browserName === 'webkit', NO_BLOBS);
+test('J08 share a link, open it signed out on a phone, Forward sheet, sign-up from it', async ({ page, request, browser }) => {
   test.setTimeout(240_000);
   await login(page, await createAccount(request));
   const c = await buildFullCase(page, { tick: true, hero: true });

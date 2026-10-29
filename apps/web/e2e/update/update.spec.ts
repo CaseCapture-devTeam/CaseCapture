@@ -103,9 +103,6 @@ for (const way of ways) {
 }
 
 test('offline: the installed app still opens from its saved copy (the page from the network first never breaks this)', async ({ browser }, testInfo) => {
-  // Playwright's WebKit cannot open any page offline through a service worker ("WebKit encountered an internal error", the code before this fix too), so
-  // like offline.spec.ts this runs on Chromium only.
-  test.skip(testInfo.project.name !== 'chromium', 'offline with a service worker is driven on Chromium only');
   const server: UpdateServer = await startUpdateServer();
   const context = await browser.newContext({ baseURL: server.url, serviceWorkers: 'allow' });
   const page = await context.newPage();

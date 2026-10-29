@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { entry, next, open, skipUnlessCore, preparePack, visit } from './support/htmlSpec';
+import { entry, next, open, preparePack, visit } from './support/htmlSpec';
 import { hiddenContent, sectionCount, settle } from './support/htmlProbe';
 
 /**
@@ -12,7 +12,6 @@ preparePack(['ar-flow', 'ar-slides', 'ar-cinematic', 'ar-flow-ivory', 'en-flow',
 test.describe('Arabic', () => {
   for (const key of ['ar-flow', 'ar-slides', 'ar-cinematic', 'ar-flow-ivory']) {
     test(`${key}: right to left, text on the right, nothing clipped`, async ({ page }, testInfo) => {
-      skipUnlessCore(testInfo, key);
       const e = entry(key);
       const errors = await open(page, e, testInfo);
       await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
@@ -64,7 +63,6 @@ test.describe('Arabic', () => {
 test.describe('print', () => {
   for (const key of ['en-flow', 'ar-flow', 'en-slides', 'en-cinematic', 'ar-cinematic']) {
     test(`${key}: content in the flow, no fixed chrome`, async ({ page }, testInfo) => {
-      skipUnlessCore(testInfo, key);
       await open(page, entry(key), testInfo);
       await page.emulateMedia({ media: 'print' });
       await settle(page);

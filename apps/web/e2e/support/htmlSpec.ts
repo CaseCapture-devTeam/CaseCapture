@@ -16,10 +16,6 @@ export const modeOf = (e: PackEntry): string => MOTIONS.find((m) => e.key.includ
 export const CORE = ['en-flow', 'en-slides', 'en-cinematic', 'ar-flow', 'ar-slides', 'ar-cinematic'];
 const PHONE_PROJECTS = ['Pixel 7', 'iPhone 14'];
 export const onPhoneProject = (testInfo: TestInfo): boolean => PHONE_PROJECTS.includes(testInfo.project.name);
-/** Skip a page that a phone project does not repeat. Call first thing in a test. */
-export function skipUnlessCore(testInfo: TestInfo, key: string): void {
-  test.skip(onPhoneProject(testInfo) && !CORE.includes(key), 'the desktop project of the same engine covers this page');
-}
 
 /** Make sure the files of these pages exist before the tests of the file start (a `beforeAll`). */
 export function preparePack(keys: readonly string[]): void {

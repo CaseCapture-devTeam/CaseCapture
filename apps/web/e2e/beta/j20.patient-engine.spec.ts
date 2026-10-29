@@ -2,7 +2,6 @@ import type { APIRequestContext } from '@playwright/test';
 import { test, expect, createAccount, login, newDevice, ownerApi, watchErrors, fakeIp, expectNoSidewaysScroll, type TestUser } from './support/app';
 import { goStep, settleFirstRun } from './support/flows';
 import { localSql, seedExports } from './support/db';
-import { NO_BLOBS } from './support/skips';
 import { findSqueezeViolations, formatSqueeze, type SqueezeResult } from './support/squeeze';
 import { enginePages, makePro, pageDialog, patientSees, simpleCase, waitAccountLock } from './support/patientFlows';
 
@@ -31,8 +30,7 @@ async function dentistApi(request: APIRequestContext, user: TestUser) {
   };
 }
 
-test('J20 patient engine: 3 free cases, then locked; the owner and Pro open it; the server agrees', async ({ page, request, browser, browserName }) => {
-  test.skip(browserName === 'webkit', NO_BLOBS);
+test('J20 patient engine: 3 free cases, then locked; the owner and Pro open it; the server agrees', async ({ page, request, browser }) => {
   test.setTimeout(1_500_000);
   const user = await createAccount(request);
   const watch = watchErrors(page, [/TensorFlow Lite XNNPACK/, /ERR_NETWORK_CHANGED/]);

@@ -11,8 +11,7 @@ import { rowStatus, runCheck } from './support/check';
 
 test.use({ serviceWorkers: 'allow' });
 
-test('exports work offline: English after one online English check, Arabic after one online Arabic check', async ({ app, context }, testInfo) => {
-  test.skip(testInfo.project.name !== 'chromium', 'service worker and offline switch are driven on Chromium only');
+test('exports work offline: English after one online English check, Arabic after one online Arabic check', async ({ app, context }) => {
   test.setTimeout(240_000);
   const errors: string[] = [];
   app.on('pageerror', (e) => errors.push(e.message));

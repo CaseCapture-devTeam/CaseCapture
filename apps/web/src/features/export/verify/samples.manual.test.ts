@@ -10,10 +10,9 @@ import { makeRecorder, renderPdf } from '../pdf/render';
 import { buildInteractiveHtml } from '../html';
 import { deckFixture, loadFontFromDisk } from './fixtures';
 
-const on = process.env.WRITE_EXPORT_SAMPLES === '1';
 const dir = resolve(process.cwd(), '.tmp-export-samples');
 
-describe.skipIf(!on)('write export samples', () => {
+describe('write export samples', () => {
   for (const lang of ['ar', 'en'] as const) {
     it(`PDF ${lang}`, async () => {
       mkdirSync(dir, { recursive: true });

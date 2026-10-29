@@ -1,9 +1,6 @@
 import { test, expect, createAccount, login, newDevice, expectNoSidewaysScroll, watchErrors } from './support/app';
 import { buildFullCase, goStep } from './support/flows';
-import { NO_BLOBS } from './support/skips';
-
-test('J09 patient page: create it, open it as the patient on a phone, update it after a tick', async ({ page, request, browser, browserName }) => {
-  test.skip(browserName === 'webkit', NO_BLOBS);
+test('J09 patient page: create it, open it as the patient on a phone, update it after a tick', async ({ page, request, browser }) => {
   test.setTimeout(240_000);
   await login(page, await createAccount(request));
   const c = await buildFullCase(page, { tick: false, hero: false });

@@ -3,8 +3,6 @@ import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test
 import { test, expect, createAccount, login, newDevice, ownerApi, watchErrors, fakeIp, expectNoSidewaysScroll, type TestUser } from './support/app';
 import { buildFullCase, chooseSuggestedTreatment, goStep, recordFinding, settleFirstRun } from './support/flows';
 import { localSql, seedExports } from './support/db';
-import { NO_BLOBS } from './support/skips';
-
 /**
  * J19 Patient feedback overview, the bell row for a low rating, and the public rating badge with approved comments, END TO END on the real local stack
  * (server + database + built web app), with made-up people only.
@@ -142,8 +140,7 @@ async function rate(phone: Page, link: string, r: Rate, wantShot?: string): Prom
   await expect(frame.getByText('The clinic will read your note')).toBeVisible({ timeout: 20_000 });
 }
 
-test('J19 Pro dentist: patient feedback page, bell row, rating badge and approved words on the public page, end to end', async ({ page, request, browser, browserName }) => {
-  test.skip(browserName === 'webkit', NO_BLOBS);
+test('J19 Pro dentist: patient feedback page, bell row, rating badge and approved words on the public page, end to end', async ({ page, request, browser }) => {
   test.setTimeout(Number(process.env.J19_TIMEOUT ?? 1_500_000));
   const user = await createAccount(request);
   const userId = await makePro(user.email);
@@ -406,8 +403,7 @@ test('J19 Pro dentist: patient feedback page, bell row, rating badge and approve
   await stranger.context.close();
 });
 
-test('J19 Basic dentist with no free case (the owner sets 0): the basics are free, the details are locked with Upgrade, the words still work', async ({ page, request, browser, browserName }) => {
-  test.skip(browserName === 'webkit', NO_BLOBS);
+test('J19 Basic dentist with no free case (the owner sets 0): the basics are free, the details are locked with Upgrade, the words still work', async ({ page, request, browser }) => {
   test.setTimeout(600_000);
   // the patient engine is free for a few cases (3 by default, see J20); with 0 the details are Pro only, which is what this journey looks at
   const owner = await ownerApi(request);

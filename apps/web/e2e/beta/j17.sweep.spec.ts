@@ -13,8 +13,7 @@ import { settleFirstRun } from './support/flows';
 const LIMIT_MS = 4500;
 const ROUTES = ['/', '/cases', '/cases/templates', '/subscription', '/how-it-works', '/settings', '/settings/account', '/settings/data', '/settings/sync', '/portfolio', '/export-check'];
 
-test('J17 every main screen at 360 px with a mid-phone speed', async ({ browser, request, browserName }, info) => {
-  test.skip(browserName !== 'chromium', 'CPU and network slowing is a Chromium feature');
+test('J17 every main screen at 360 px with a mid-phone speed', async ({ browser, request }, info) => {
   test.setTimeout(300_000);
   const phone = await newDevice(browser, { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, serviceWorkers: 'allow' });
   const page = phone.page;

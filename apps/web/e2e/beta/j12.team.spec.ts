@@ -1,9 +1,6 @@
 import { test, expect, expectNoSidewaysScroll, createAccount, login, newDevice, newUser, setFeature, watchErrors } from './support/app';
 import { buildFullCase, goStep } from './support/flows';
-import { NO_BLOBS } from './support/skips';
-
-test('J12 team case: invite a colleague by link, he joins, ticks his step, the lead sees it', async ({ page, request, browser, browserName }) => {
-  test.skip(browserName === 'webkit', NO_BLOBS);
+test('J12 team case: invite a colleague by link, he joins, ticks his step, the lead sees it', async ({ page, request, browser }) => {
   test.setTimeout(300_000);
   await setFeature(request, 'teams', true);
   const watch = watchErrors(page);

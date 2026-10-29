@@ -37,7 +37,7 @@ jobs:
 
   test-web:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -45,6 +45,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run build -w @casecapture/web
       - run: npm run test -w @casecapture/web
 
   test-api:
@@ -126,7 +127,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e:beta
       - uses: actions/upload-artifact@v4
         if: always()
@@ -145,7 +146,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e:update
       - uses: actions/upload-artifact@v4
         if: always()

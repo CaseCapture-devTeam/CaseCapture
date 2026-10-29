@@ -26,7 +26,6 @@ vi.setConfig({ testTimeout: 300_000, hookTimeout: 60_000 });
  * The delays are assumptions (the fake has no network): they show the SHAPE, they are not measurements of a dentist's connection.
  */
 
-const ON = process.env.CC_MEASURE === '1';
 
 interface Req {
   method: string;
@@ -143,7 +142,7 @@ afterEach(async () => {
 
 const settle = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 
-describe.skipIf(!ON)('MEASURE: Drive requests, bytes and time for one tick', () => {
+describe('MEASURE: Drive requests, bytes and time for one tick', () => {
   it('measures', async () => {
     const result: Record<string, unknown> = {};
     for (const [label, big, nPhotos] of [['typical case (ortho sample, 13 photos)', false, 13], ['large case (fullrehab sample, 60 photos)', true, 60]] as const) {

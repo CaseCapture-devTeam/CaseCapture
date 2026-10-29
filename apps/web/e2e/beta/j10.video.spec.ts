@@ -1,10 +1,8 @@
 import { test, expect, createAccount, login, watchErrors } from './support/app';
 import { buildFullCase, goStep } from './support/flows';
-import { NO_BLOBS } from './support/skips';
 import { mp4Tracks } from './support/mp4';
 
-test('J10 case video: open the studio, choose a style, make a short video, save it', async ({ page, request, browserName }) => {
-  test.skip(browserName === 'webkit', NO_BLOBS);
+test('J10 case video: open the studio, choose a style, make a short video, save it', async ({ page, request }) => {
   test.setTimeout(300_000);
   const watch = watchErrors(page);
   await login(page, await createAccount(request));

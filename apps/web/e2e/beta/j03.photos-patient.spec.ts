@@ -1,10 +1,7 @@
 import { test, expect, createAccount, login, expectNoSidewaysScroll, watchErrors } from './support/app';
 import { photoFile } from './support/photos';
 import { startCase } from './support/flows';
-import { NO_BLOBS } from './support/skips';
-
-test('J03 new case with photos: add, sort, before / after, patient step', async ({ page, request, browserName }) => {
-  test.skip(browserName === 'webkit', NO_BLOBS);
+test('J03 new case with photos: add, sort, before / after, patient step', async ({ page, request }) => {
   const watch = watchErrors(page);
   const u = await createAccount(request);
   await login(page, u);

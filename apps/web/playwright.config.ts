@@ -34,7 +34,8 @@ function firefoxStarts(): boolean {
 const has = { chromium: installed(chromium), firefox: firefoxStarts(), webkit: installed(webkit) };
 
 // Pure-DOM helpers and the boot-loader run the same code on every engine; keep them on Chromium only.
-const chromiumOnly = /^(?!.*(?:probes|link-loader|\.phone\.spec)).*\.spec\.ts$/;
+// offline.spec.ts and links-fit.spec.ts also need Chromium only (service-worker/offline switching and size screenshots).
+const chromiumOnly = /^(?!.*(?:probes|link-loader|\.phone\.spec|offline|links-fit)).*\.spec\.ts$/;
 const noPhone = /^(?!.*\.phone\.spec).*\.spec\.ts$/;
 const phoneOnly = /.*\.phone\.spec\.ts$/;
 

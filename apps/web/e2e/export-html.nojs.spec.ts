@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { ENTRIES, skipUnlessCore, preparePack } from './support/htmlSpec';
+import { ENTRIES, preparePack } from './support/htmlSpec';
 import { brokenPictures, hiddenContent } from './support/htmlProbe';
 import { fileUrl, packPath } from './support/htmlPack';
 
@@ -13,7 +13,6 @@ test.use({ javaScriptEnabled: false });
 
 for (const e of ENTRIES) {
   test(`${e.key}: everything is there and readable`, async ({ page }, testInfo) => {
-    skipUnlessCore(testInfo, e.key);
     await page.goto(fileUrl(packPath(testInfo, e.key)));
     await expect(page.locator('.sec').first()).toBeVisible();
     await expect(page.locator('html')).toHaveClass(/\bno-js\b/);

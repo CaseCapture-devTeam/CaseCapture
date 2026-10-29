@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { ENTRIES, open, skipUnlessCore, preparePack, visit } from './support/htmlSpec';
+import { ENTRIES, open, preparePack, visit } from './support/htmlSpec';
 import { brokenPictures, hiddenContent, sectionCount } from './support/htmlProbe';
 
 /**
@@ -13,7 +13,6 @@ preparePack(ENTRIES.map((e) => e.key));
 
 for (const e of ENTRIES) {
   test(`${e.key}: every section becomes visible, no errors`, async ({ page }, testInfo) => {
-    skipUnlessCore(testInfo, e.key);
     const errors = await open(page, e, testInfo);
     const n = await sectionCount(page);
     expect(n).toBeGreaterThanOrEqual(6);

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ENTRY_FILE_NAMES, HASHED_NAME_PATTERN, HEAVY_DIR, HEAVY_GLOB_IGNORES, HEAVY_LIST_FILE, TEXT_DIR, assetFileName, chunkFileName, heavyRuntimeMatch, isHeavyModule, onlyHeavyFolders, textChunkOf } from './vite.chunks';
 
@@ -102,13 +102,12 @@ describe('the service worker rules', () => {
 
 // Needs `npm run build` first (it checks what the build wrote); skipped when there is no build folder.
 const dist = new URL('./dist/', import.meta.url);
-const built = existsSync(new URL('sw.js', dist));
 
-describe.skipIf(!built)('in the built app', () => {
-  const sw = built ? readFileSync(new URL('sw.js', dist), 'utf8') : '';
+describe('in the built app', () => {
+  const sw = readFileSync(new URL('sw.js', dist), 'utf8');
   const manifest = [...sw.matchAll(/\{url:"([^"]+)",revision:(null|"[^"]*")\}/g)].map((m) => ({ url: m[1]!, revision: m[2]! }));
   const urls = manifest.map((m) => m.url);
-  const heavyFiles = built ? readdirSync(new URL(`${HEAVY_DIR}/`, dist)) : [];
+  const heavyFiles = readdirSync(new URL(`${HEAVY_DIR}/`, dist));
 
   it('the shell and the core screens are precached', () => {
     expect(urls).toContain('index.html');

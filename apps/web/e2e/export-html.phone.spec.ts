@@ -1,20 +1,20 @@
 import { test, expect } from '@playwright/test';
-import { entry, open, skipUnlessCore, step, preparePack, visit } from './support/htmlSpec';
+import { CORE, entry, open, step, preparePack, visit } from './support/htmlSpec';
 import { currentDot, hiddenContent, overflowing, sectionCount, settle } from './support/htmlProbe';
 
 /**
  * The exported web page on a phone screen (375 x 812, whatever the project): nothing sticks out sideways and the top bar (clinic,
  * presenter) stays off the hero photo; and with "reduce motion" switched on the page still fades in, gently (nothing blurs, zooms or glides).
+ * Phone projects repeat only the core modes; the desktop projects cover the rest.
  */
 
-const PHONE = ['en-flow', 'ar-flow', 'en-slides', 'ar-slides', 'en-cinematic', 'ar-cinematic', 'en-kinetic', 'en-parallax', 'en-reveal', 'en-tilt'];
-const CALM = ['en-flow', 'ar-flow', 'en-kinetic', 'en-reveal', 'en-tilt', 'en-slides', 'en-cinematic'];
+const PHONE = CORE;
+const CALM = ['en-flow', 'ar-flow', 'en-slides', 'ar-slides', 'en-cinematic', 'ar-cinematic'];
 preparePack([...new Set([...PHONE, ...CALM])]);
 
 test.describe('phone screen', () => {
   for (const key of PHONE) {
     test(`${key}: nothing sticks out and the top bar stays off the hero photo`, async ({ page }, testInfo) => {
-      skipUnlessCore(testInfo, key);
       await page.setViewportSize({ width: 375, height: 812 });
       const e = entry(key);
       const errors = await open(page, e, testInfo);
@@ -53,7 +53,6 @@ test.describe('reduced motion (gentle: the page still moves, softly)', () => {
   test.use({ reducedMotion: 'reduce' });
   for (const key of CALM) {
     test(`${key}: everything fades in after a moment, nothing blurs, zooms or glides`, async ({ page }, testInfo) => {
-      skipUnlessCore(testInfo, key);
       const e = entry(key);
       await open(page, e, testInfo);
       await settle(page);

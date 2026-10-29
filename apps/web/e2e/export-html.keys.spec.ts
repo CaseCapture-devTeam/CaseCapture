@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { entry, isFlowLike, next, back, open, skipUnlessCore, preparePack, visit } from './support/htmlSpec';
+import { entry, isFlowLike, next, back, open, preparePack, visit } from './support/htmlSpec';
 import { currentDot, hiddenContent, sectionCount } from './support/htmlProbe';
 
 /**
@@ -14,7 +14,6 @@ preparePack([...new Set([...KEYBOARD, ...SLIDER])]);
 
 for (const key of KEYBOARD) {
   test(`${key}: the keyboard moves through the sections and back`, async ({ page }, testInfo) => {
-    skipUnlessCore(testInfo, key);
     const e = entry(key);
     const errors = await open(page, e, testInfo);
     const n = await sectionCount(page);
@@ -34,7 +33,6 @@ for (const key of KEYBOARD) {
 
 for (const key of SLIDER) {
   test(`${key}: the before / after slider follows a drag and the keyboard`, async ({ page }, testInfo) => {
-    skipUnlessCore(testInfo, key);
     const e = entry(key);
     const errors = await open(page, e, testInfo);
     const idx = await page.locator('.sec').evaluateAll((all) => all.findIndex((s) => s.classList.contains('ba')));

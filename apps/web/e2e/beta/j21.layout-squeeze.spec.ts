@@ -4,7 +4,6 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { test, expect, createAccount, login, newDevice, watchErrors, fakeIp, setFeature, OWNER, type TestUser } from './support/app';
 import { buildFullCase, goStep } from './support/flows';
 import { localSql } from './support/db';
-import { NO_BLOBS } from './support/skips';
 import { findSqueezeViolations, formatSqueeze, sidewaysCulprits, SQUEEZED_FIXTURE, type SqueezeResult } from './support/squeeze';
 
 /**
@@ -371,8 +370,7 @@ test.describe.serial('J21 Pro dentist: no screen, card or dialog squeezes its te
   let caseUrl = '';
   let watch: ReturnType<typeof watchErrors>;
 
-  test.beforeAll(async ({ browser, playwright, browserName }) => {
-    test.skip(browserName === 'webkit', NO_BLOBS);
+  test.beforeAll(async ({ browser, playwright }) => {
     test.setTimeout(900_000);
     mkdirSync(SHOTS, { recursive: true });
     const base = process.env.BETA_BASE_URL ?? `http://127.0.0.1:${process.env.BETA_WEB_PORT ?? '5392'}`;
@@ -451,8 +449,7 @@ test.describe.serial('J21 Pro dentist: no screen, card or dialog squeezes its te
 
   for (const lang of LANGS) {
     for (const theme of ['light', 'dark'] as const) {
-      test(`J21 ${lang} ${theme}: every screen, card and dialog at 320 to 1280 px`, async ({ browserName }) => {
-        test.skip(browserName === 'webkit', NO_BLOBS);
+      test(`J21 ${lang} ${theme}: every screen, card and dialog at 320 to 1280 px`, async () => {
         test.setTimeout(Number(process.env.J21_TIMEOUT ?? 3_600_000));
         const holder = { page, ctx: ctx! };
         try {
@@ -476,8 +473,7 @@ ${formatSqueeze(pending)}`);
 });
 
 // ------------------------------------------------------------------------------------------------------- the owner's console, on a phone and a tablet
-test('J21 owner console: the tables and cards do not squeeze (EN + AR, 320 to 1280 px)', async ({ browser, browserName }) => {
-  test.skip(browserName === 'webkit', NO_BLOBS);
+test('J21 owner console: the tables and cards do not squeeze (EN + AR, 320 to 1280 px)', async ({ browser }) => {
   test.setTimeout(Number(process.env.J21_TIMEOUT ?? 3_600_000));
   const o = await newDevice(browser, { viewport: { width: 1280, height: 900 } });
   await login(o.page, OWNER);

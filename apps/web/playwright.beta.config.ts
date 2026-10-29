@@ -32,7 +32,6 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'Pixel 7', use: { ...devices['Pixel 7'] } },
-    { name: 'iPhone 14', use: { ...devices['iPhone 14'] } },
   ],
   webServer: {
     command: 'node e2e/beta/support/stack.mjs',

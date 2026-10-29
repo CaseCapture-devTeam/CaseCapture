@@ -4,12 +4,10 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test, expect, createAccount, login, watchErrors } from './support/app';
 import { buildFullCase, goStep } from './support/flows';
-import { NO_BLOBS } from './support/skips';
 import { downloadFile } from '../support/check';
 import { loadPptx, pdfTexts } from '../support/verify';
 
-test('J07 export PowerPoint, PDF and web page; open each file', async ({ page, request, browserName }) => {
-  test.skip(browserName === 'webkit', NO_BLOBS);
+test('J07 export PowerPoint, PDF and web page; open each file', async ({ page, request }) => {
   test.setTimeout(240_000);
   const watch = watchErrors(page);
   await login(page, await createAccount(request));

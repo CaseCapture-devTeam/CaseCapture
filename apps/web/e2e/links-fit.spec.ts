@@ -21,11 +21,6 @@ const WIDTHS = [360, 768, 1280, 1440] as const;
 const HEIGHT = 780;
 const OUT = new URL('../../../docs/round-39-preview/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 
-// eslint-disable-next-line no-empty-pattern -- Playwright wants a destructured first argument; this hook needs no fixture
-test.beforeEach(({}, testInfo) => {
-  test.skip(testInfo.project.name !== 'chromium', 'the same page code runs in every engine; desktop Chromium covers the sizes');
-});
-
 const shot = async (page: Page, name: string): Promise<void> => {
   mkdirSync(OUT, { recursive: true });
   await page.screenshot({ path: `${OUT}${name}.png` });

@@ -23,10 +23,6 @@ test.beforeAll(async ({ browser }, testInfo) => {
   test.setTimeout(900_000);
   if (RUNS_ON.includes(testInfo.project.name)) await ensurePack(browser, testInfo, ENTRIES.filter((e) => KEYS.includes(e.key)));
 });
-// eslint-disable-next-line no-empty-pattern -- Playwright wants a destructured first argument; this hook needs no fixture
-test.beforeEach(({}, testInfo) => {
-  test.skip(!RUNS_ON.includes(testInfo.project.name), 'the other desktop engines run the same page code; the phone emulations and Chromium cover it');
-});
 
 const pageOf = (testInfo: TestInfo, key: string): string => readFileSync(packPath(testInfo, key), 'utf8');
 

@@ -27,7 +27,6 @@ import { makePhoto } from './fakeDrive';
  * is NOT product code: it only exists to put honest numbers on the design.
  */
 
-const ON = process.env.CC_MEASURE === '1';
 vi.setConfig({ testTimeout: 120_000 });
 
 /* ------------------------------ the prototype note maker ------------------------------ */
@@ -278,7 +277,7 @@ afterEach(async () => {
   dbs = [];
 });
 
-describe.skipIf(!ON)('MEASURE: case file, mirror and change-note sizes', () => {
+describe('MEASURE: case file, mirror and change-note sizes', () => {
   it('measures', async () => {
     const result: Record<string, unknown> = {};
     const built = await buildAll();
