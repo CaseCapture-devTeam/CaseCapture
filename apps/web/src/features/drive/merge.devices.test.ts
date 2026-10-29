@@ -1099,7 +1099,7 @@ describe('a step removed on one device while the others work on the same case', 
 describe('the quick way and what is around it', () => {
   const puts = () => drive.count('putCase') + drive.count('putPhoto') + drive.count('putLibrary') + drive.count('markDeleted') + drive.count('deletePhoto');
 
-  it.runIf(QUICK)('A edits text while B and C are idle: they have it after one targeted look each, with no listing and no library file read', async () => {
+  if (QUICK) it('A edits text while B and C are idle: they have it after one targeted look each, with no listing and no library file read', async () => {
     later();
     await edit('A', (c) => void (c.doctor = 'Dr A'));
     later();
@@ -1165,7 +1165,7 @@ describe('the quick way and what is around it', () => {
     for (const d of DEVICES) expect((await photosOn(d)).map((p) => p.id).sort(), `on ${d}`).toEqual(['c1-p0', 'c1-p1']);
   });
 
-  it.runIf(QUICK)('a notice is lost: the other devices do not hear it, and the periodic full look (half an hour on) still brings the change', async () => {
+  if (QUICK) it('a notice is lost: the other devices do not hear it, and the periodic full look (half an hour on) still brings the change', async () => {
     lose = true; // (the notice, and with the instant mirror the mirrored copy too)
     later();
     await edit('A', (c) => void (c.doctor = 'Dr A'));
@@ -1230,7 +1230,7 @@ describe('the quick way and what is around it', () => {
 
 /* ------------------------------ the instant mirror itself ------------------------------ */
 
-describe.runIf(MIRROR)('the instant mirror between the devices', () => {
+if (MIRROR) describe('the instant mirror between the devices', () => {
   const puts = () => drive.count('putCase') + drive.count('putPhoto') + drive.count('putLibrary') + drive.count('markDeleted') + drive.count('deletePhoto');
   const fileDoctor = () => (JSON.parse(drive.cases.get('c1')!.json) as { case: CaseRecord }).case.doctor;
   const sameVersionEverywhere = async () => {
@@ -1621,7 +1621,7 @@ describe('the tooth chart\'s rows: a device that knows them and an older one edi
 
 /* ------------------------------ change notes themselves ------------------------------ */
 
-describe.runIf(NOTES)('change notes between the devices', () => {
+if (NOTES) describe('change notes between the devices', () => {
   const puts = () => drive.count('putCase') + drive.count('putPhoto') + drive.count('putLibrary') + drive.count('markDeleted') + drive.count('deletePhoto');
   const fileDoctor = () => (JSON.parse(drive.cases.get('c1')!.json) as { case: CaseRecord }).case.doctor;
   const sameVersionEverywhere = async () => {

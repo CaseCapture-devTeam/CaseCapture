@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ENTRY_FILE_NAMES, HASHED_NAME_PATTERN, HEAVY_DIR, HEAVY_GLOB_IGNORES, HEAVY_LIST_FILE, TEXT_DIR, assetFileName, chunkFileName, heavyRuntimeMatch, isHeavyModule, onlyHeavyFolders, textChunkOf } from './vite.chunks';
 

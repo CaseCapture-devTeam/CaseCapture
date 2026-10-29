@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PDF_GLOB_IGNORES, isPdfRuntimeAsset, pdfRuntimeMatch } from './vite.pdfAssets';
 
