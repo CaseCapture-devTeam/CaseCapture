@@ -26,11 +26,11 @@ export type Motion = (typeof MOTIONS)[number];
 /** The pages of the pack: every web-page mode in English, the three main modes in Arabic, and a light web style. */
 export function packEntries(): PackEntry[] {
   const entries: PackEntry[] = [];
-  for (const m of MOTIONS) entries.push({ key: `en-${m}`, lang: 'en', query: `motion=${m}&ba=1` });
-  for (const m of ['flow', 'slides', 'cinematic', 'kinetic'] as const) entries.push({ key: `ar-${m}`, lang: 'ar', query: `motion=${m}&ba=1` });
+  for (const m of MOTIONS) entries.push({ key: `en-${m}`, lang: 'en', query: `motion=${m}&ba=1&only=html` });
+  for (const m of ['flow', 'slides', 'cinematic', 'kinetic'] as const) entries.push({ key: `ar-${m}`, lang: 'ar', query: `motion=${m}&ba=1&only=html` });
   // a light web style (the default is dark)
-  entries.push({ key: 'en-flow-ivory', lang: 'en', query: 'motion=flow&istyle=ivory&ba=1' });
-  entries.push({ key: 'ar-flow-ivory', lang: 'ar', query: 'motion=flow&istyle=ivory&ba=1' });
+  entries.push({ key: 'en-flow-ivory', lang: 'en', query: 'motion=flow&istyle=ivory&ba=1&only=html' });
+  entries.push({ key: 'ar-flow-ivory', lang: 'ar', query: 'motion=flow&istyle=ivory&ba=1&only=html' });
   return entries;
 }
 

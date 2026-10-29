@@ -3,6 +3,8 @@
  * both sides fold digits, read amounts, convert Cairo time and recognise phone numbers in exactly one way.
  */
 
+import { wallToUtc } from './dates';
+
 const ARABIC_INDIC = '٠١٢٣٤٥٦٧٨٩';
 const PERSIAN = '۰۱۲۳۴۵۶۷۸۹';
 
@@ -36,20 +38,8 @@ export function textToPiasters(text: string): number | null {
 
 /** The instant (UTC ms) at which Cairo's wall clock showed this date and time (the apps print Egypt time). */
 export function cairoToUtc(y: number, mo: number, d: number, h: number, mi: number): number | undefined {
-  const asUtc = Date.UTC(y, mo - 1, d, h, mi);
-  if (new Date(asUtc).getUTCMonth() !== mo - 1) return undefined; // 31 Feb and friends
-  try {
-    const fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Cairo', hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
-    const offsetAt = (t: number) => {
-      const p = Object.fromEntries(fmt.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
-      return Date.UTC(+p.year!, +p.month! - 1, +p.day!, +p.hour!, +p.minute!) - t;
-    };
-    let t = asUtc - offsetAt(asUtc);
-    t = asUtc - offsetAt(t);
-    return t;
-  } catch {
-    return asUtc - 2 * 3_600_000; // no time-zone data: Egypt's winter time
-  }
+  const t = wallToUtc(y, mo, d, h, mi, 0, 0, 'Africa/Cairo');
+  return Number.isNaN(t) ? undefined : t;
 }
 
 /** An Egyptian mobile number written any usual way ("010 5550 1234", "+20 10 5550 1234", "٠١٠٥٥٥٠١٢٣٤") -> the 11 digits "01[0125]xxxxxxxx", else undefined. */

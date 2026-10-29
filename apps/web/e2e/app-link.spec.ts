@@ -68,7 +68,8 @@ test.describe('the link for another app, framed by another site (real browser)',
     try {
       await expect(caseShown).toContainText('Zainab E2E Patient', { timeout: 5_000 });
     } catch {
-      await frame.getByTestId('link-signin-again').click({ timeout: 40_000 });
+      await expect(frame.getByTestId('link-signin-again')).toBeVisible({ timeout: 40_000 });
+      await frame.getByTestId('link-signin-again').click();
       await expect(caseShown).toContainText('Zainab E2E Patient', { timeout: 40_000 });
     }
   });

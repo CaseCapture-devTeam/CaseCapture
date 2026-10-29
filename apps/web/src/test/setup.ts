@@ -24,12 +24,25 @@ if (typeof document !== 'undefined') {
 
 // The language a link page remembers for its visitor (features/linkLang) must not leak from one test into the next.
 if (typeof document !== 'undefined') {
-  const { afterEach } = await import('vitest');
+  const { afterEach, vi } = await import('vitest');
   afterEach(() => {
     try {
-      localStorage.removeItem('cc.linkLang');
+      localStorage.clear();
+      sessionStorage.clear();
     } catch {
       /* no storage in this test */
     }
+  });
+  afterEach(async () => {
+    try {
+      const { default: i18n, applyDir } = await import('@/i18n');
+      await i18n.changeLanguage('en');
+      applyDir('en');
+    } catch {
+      /* i18n not available */
+    }
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 }

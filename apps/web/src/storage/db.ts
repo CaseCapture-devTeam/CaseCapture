@@ -370,6 +370,7 @@ export async function openUserDb(userId: string): Promise<CaseCaptureDB> {
   await next.open();
   db = next;
   currentUserId = userId;
+  await trackTestDbCleanup(next.name);
   return db;
 }
 
@@ -383,6 +384,7 @@ export async function openNamedDb(name: string): Promise<CaseCaptureDB> {
   await next.open();
   db = next;
   currentUserId = null;
+  await trackTestDbCleanup(name);
   return db;
 }
 
@@ -399,6 +401,29 @@ export async function deleteUserDb(userId: string) {
   await Dexie.delete(userDbName(userId));
   // The last known case list kept for the Home screen goes with the database it describes.
   forgetGlance(userDbName(userId));
+}
+
+/**
+ * In tests, schedule the just-opened database to be closed and deleted when the current test finishes.
+ * This is a no-op in production and a no-op when called outside a test (e.g. in `beforeAll`), where the
+ * caller remains responsible for cleanup.
+ */
+async function trackTestDbCleanup(name: string) {
+  if (typeof process === 'undefined' || process.env?.NODE_ENV !== 'test') return;
+  try {
+    const { onTestFinished } = await import('vitest');
+    onTestFinished(async () => {
+      if (db.name === name) {
+        db.close();
+        db = placeholder();
+        currentUserId = null;
+      }
+      await Dexie.delete(name);
+      forgetGlance(name);
+    });
+  } catch {
+    // Not inside a test (beforeAll, etc.). The caller must clean up manually.
+  }
 }
 
 export async function kvGet<T>(key: string, fallback: T): Promise<T> {

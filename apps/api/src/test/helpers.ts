@@ -1,4 +1,5 @@
 import { generateKeyPair, exportJWK } from 'jose';
+import { onTestFinished } from 'vitest';
 import type { Config } from '../config.js';
 import type { DbHandle } from '../db/client.js';
 import { createDb } from '../db/node.js';
@@ -122,6 +123,21 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
     receiptReader: options.receiptReader,
   });
 
+  let closed = false;
+  const close = async () => {
+    if (closed) return;
+    closed = true;
+    await handle.close();
+  };
+
+  try {
+    onTestFinished(async () => {
+      await close();
+    });
+  } catch {
+    // Called outside a test (e.g. beforeAll): the caller is responsible for close().
+  }
+
   return {
     app,
     db: handle.db,
@@ -137,7 +153,7 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
     advance: (ms: number) => {
       currentTime += ms;
     },
-    close: handle.close,
+    close,
   };
 }
 

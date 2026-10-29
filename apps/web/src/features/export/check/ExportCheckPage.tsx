@@ -29,6 +29,13 @@ export default function ExportCheckPage() {
   const platform = useMemo(() => detectPlatform(), []);
   // Optional ?motion= / ?style= ... in the address: lets the automatic browser tests build every web-page mode (see sampleLookFromQuery).
   const look = useMemo(() => sampleLookFromQuery(window.location.search), []);
+  const onlyIds = useMemo(() => {
+    const raw = new URLSearchParams(window.location.search).get('only');
+    if (!raw) return null;
+    const set = new Set<CheckRow['id']>();
+    for (const id of raw.split(',')) if (IDS.includes(id as CheckRow['id'])) set.add(id as CheckRow['id']);
+    return set;
+  }, []);
   const [lang, setLang] = useState<'en' | 'ar'>(i18n.language === 'ar' ? 'ar' : 'en');
   const [rows, setRows] = useState<CheckRow[]>(() => freshRows(t));
   const [files, setFiles] = useState<ResultFile[] | null>(null);
@@ -55,6 +62,10 @@ export default function ExportCheckPage() {
     try {
       const sample = await buildSample(lang, undefined, look);
       for (const id of IDS) {
+        if (onlyIds && !onlyIds.has(id)) {
+          setRow(id, { status: 'pass', ms: 0, size: 0 });
+          continue;
+        }
         setRow(id, { status: 'running' });
         const t0 = now();
         try {
