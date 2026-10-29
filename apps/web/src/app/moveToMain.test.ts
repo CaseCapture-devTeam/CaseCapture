@@ -63,6 +63,15 @@ describe('the test addresses', () => {
     for (const h of ['casecapture.pages.dev', 'abc123.casecapture.pages.dev', 'CASECAPTURE-PREVIEW.FAYOUM.WORKERS.DEV']) expect(isTestHost(h), h).toBe(true);
     for (const h of ['casecapture.pro', 'www.casecapture.pro', 'localhost', '127.0.0.1', 'pages.dev.evil.example', 'notpages.dev.example']) expect(isTestHost(h), h).toBe(false);
   });
+  it('a build can name its own address main, so that address stops being a test address', async () => {
+    vi.stubEnv('VITE_MOVE_TARGET', 'https://staging.casecapture.pages.dev');
+    vi.resetModules();
+    const t = await import('./testHosts');
+    expect(t.MAIN_ORIGIN).toBe('https://staging.casecapture.pages.dev');
+    expect(t.isTestHost('staging.casecapture.pages.dev')).toBe(false);
+    expect(t.isTestHost('other.casecapture.pages.dev')).toBe(true);
+    expect(t.isTestHost('casecapture.pro')).toBe(false);
+  });
   it('knows the link pages', () => {
     for (const p of ['/s/abc', '/p/abc', '/j/abc', '/e/abc', '/dr/handle', '/s']) expect(LINK_PAGE_RE.test(p), p).toBe(true);
     for (const p of ['/', '/cases', '/settings', '/sample', '/p2/x', '/drx/y']) expect(LINK_PAGE_RE.test(p), p).toBe(false);

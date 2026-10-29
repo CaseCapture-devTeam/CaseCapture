@@ -15,6 +15,15 @@ const clean = (v: string | undefined): string => (typeof v === 'string' ? v.trim
 /** The only address people are ever sent to. */
 export const MAIN_ORIGIN: string = clean(env.VITE_MOVE_TARGET) || 'https://casecapture.pro';
 
+/** The host inside MAIN_ORIGIN ("staging.casecapture.pages.dev"): one address that counts as main, not as a test address. */
+const MAIN_HOST: string = (() => {
+  try {
+    return new URL(MAIN_ORIGIN).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+})();
+
 const SUFFIXES = ['.pages.dev', '.workers.dev'] as const;
 const E2E_OLD_HOST = clean(env.VITE_E2E_OLD_HOST).toLowerCase();
 
@@ -30,6 +39,7 @@ function e2eStay(): boolean {
 /** Is this host one of the hosting provider's test addresses? (`localhost`, an IP, the main address and its `www.` are not.) */
 export function isTestHost(hostname: string): boolean {
   const host = hostname.toLowerCase();
+  if (host === MAIN_HOST && MAIN_HOST !== '') return false;
   if (SUFFIXES.some((s) => host.endsWith(s))) return true;
   return E2E_OLD_HOST !== '' && host === E2E_OLD_HOST && !e2eStay();
 }
