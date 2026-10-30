@@ -1,8 +1,9 @@
 import { kvGet, kvSet } from '@/storage/db';
+import { routePattern } from '@/features/issues/scrub';
 import {
   currentSessionId,
   currentTraceId,
-  makeEvent,
+  recordEvent as recordEventRaw,
   resetDiagnosticsForTests,
   setTraceId,
   startTrace,
@@ -69,7 +70,11 @@ function trim(events: JourneyEvent[]): JourneyEvent[] {
 
 async function persist(): Promise<void> {
   memory = trim(memory);
-  await kvSet(BUFFER_KEY, memory);
+  try {
+    await kvSet(BUFFER_KEY, memory);
+  } catch {
+    /* the buffer is best-effort: a closed or missing db must not break the app */
+  }
 }
 
 async function schedulePersist(): Promise<void> {
@@ -95,7 +100,10 @@ export function recordEvent(info: {
   serverTraceId?: string;
   detail?: string;
 }): JourneyEvent | null {
-  const ev = makeEvent(info);
+  const ev = recordEventRaw({
+    ...info,
+    ...(info.screen ? { screen: routePattern(info.screen) } : {}),
+  });
   appendEvent(ev);
   return ev;
 }

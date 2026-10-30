@@ -6,6 +6,7 @@ import i18n from '@/i18n';
 import { FullPhotosError } from '@/features/drive/fullPhotos';
 import { buildContext, type Branding } from './context';
 import type { MadeWith } from './madeWith';
+import { traceOp } from '@/features/diagnostics/criticalOps';
 import { buildDeck } from './pptx/deck';
 import { postprocessPptx } from './pptx/postprocess';
 import { makeRecorder, renderPdfBytes } from './pdf/render';
@@ -67,18 +68,19 @@ export const sampleMark = (lang: 'en' | 'ar'): string => i18n.t('sample.mark', {
 
 /** Generate the requested files. Engines are imported lazily so they never weigh on first load. */
 export async function generateFiles(c: CaseRecord, sp: Specialty, photos: PhotoRecord[], opts: GenerateOptions) {
-  // Never build a file from small previews: the caller must have completed the photos first (`ensureFullPhotos`).
-  const incomplete = photos.filter((p) => p.pending).length;
-  if (incomplete > 0) throw new FullPhotosError('failed', incomplete);
-  opts.onStep?.('prepare');
-  const team = opts.team !== undefined ? opts.team : c.team ? await (await import('@/features/team/creditRoster')).leadRoster(c).catch(() => null) : null;
-  const ctx = await buildContext(c, sp, photos, { brand: opts.brand, watermark: isSample(c) ? sampleMark(c.output.lang) : opts.watermark, madeWith: opts.madeWith, journey: opts.journey, team });
-  const base = baseFileName(c);
-  const files: GeneratedFile[] = [];
-  const errors: { format: OutputFormat | 'stories'; message: string }[] = [];
-  let stories: StoryFile[] = [];
+  return traceOp('export.generate', async () => {
+    // Never build a file from small previews: the caller must have completed the photos first (`ensureFullPhotos`).
+    const incomplete = photos.filter((p) => p.pending).length;
+    if (incomplete > 0) throw new FullPhotosError('failed', incomplete);
+    opts.onStep?.('prepare');
+    const team = opts.team !== undefined ? opts.team : c.team ? await (await import('@/features/team/creditRoster')).leadRoster(c).catch(() => null) : null;
+    const ctx = await buildContext(c, sp, photos, { brand: opts.brand, watermark: isSample(c) ? sampleMark(c.output.lang) : opts.watermark, madeWith: opts.madeWith, journey: opts.journey, team });
+    const base = baseFileName(c);
+    const files: GeneratedFile[] = [];
+    const errors: { format: OutputFormat | 'stories'; message: string }[] = [];
+    let stories: StoryFile[] = [];
 
-  for (const format of opts.formats) {
+    for (const format of opts.formats) {
     opts.onStep?.(format);
     // Let the browser breathe (draw the progress text, free what the last format used) before the next heavy build.
     await yieldToBrowser();
@@ -119,6 +121,7 @@ export async function generateFiles(c: CaseRecord, sp: Specialty, photos: PhotoR
     }
   }
   return { files, errors, stories };
+});
 }
 
 /**

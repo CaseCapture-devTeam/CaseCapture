@@ -1,6 +1,7 @@
 import i18n from '@/i18n';
 import { toast } from '@/ui/overlays';
 import { isApiError } from '@/features/auth/api';
+import { recordEvent } from '@/features/diagnostics/session';
 
 const SAME_MESSAGE_MS = 5000;
 let lastAt = 0;
@@ -21,6 +22,7 @@ export function reportUnhandled(reason: unknown, now = Date.now()): boolean {
   lastKey = key;
   lastAt = now;
   console.error('Unhandled promise rejection', reason);
+  recordEvent({ name: 'app.unhandled', status: 'error', detail: reason instanceof Error ? reason.name : 'rejected' });
   toast(i18n.t('common.somethingFailed', 'Something went wrong. Please try again.'), { tone: 'error' });
   return true;
 }

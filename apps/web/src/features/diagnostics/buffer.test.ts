@@ -1,15 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const device = vi.hoisted(() => ({ kv: new Map<string, unknown>() }));
-const settings = vi.hoisted(() => ({ issueReports: true }));
 
 vi.mock('@/storage/db', () => ({
   kvGet: async (k: string, d: unknown) => (device.kv.has(k) ? device.kv.get(k) : d),
   kvSet: async (k: string, v: unknown) => void device.kv.set(k, v),
-}));
-
-vi.mock('@/app/stores', () => ({
-  useSettings: { getState: () => ({ issueReports: settings.issueReports }) },
 }));
 
 import {
@@ -23,11 +18,12 @@ import {
   resetDiagnosticsForTests,
   startTrace,
 } from './buffer';
+import { setReportsEnabled } from './session';
 
 describe('diagnostics buffer', () => {
   beforeEach(async () => {
     device.kv.clear();
-    settings.issueReports = true;
+    setReportsEnabled(true);
     resetDiagnosticsForTests();
     await clearBuffer();
   });
@@ -59,7 +55,7 @@ describe('diagnostics buffer', () => {
   });
 
   it('does not record when the privacy switch is off', async () => {
-    settings.issueReports = false;
+    setReportsEnabled(false);
     const a = recordEvent({ name: 'should.not.record' });
     expect(a).toBeNull();
     await expect(flushSessionToReport()).resolves.toEqual({});

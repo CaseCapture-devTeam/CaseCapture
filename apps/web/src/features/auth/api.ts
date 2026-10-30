@@ -27,6 +27,8 @@ import type {
 import { AUTH_CALL_HEADER } from '@casecapture/shared';
 import { FILE_BASE_MS, SMALL_CALL_MS, SyncTimeoutError, fetchLimited, fileLimitMs } from '@/lib/timeLimit';
 import { clockMs, reasonOf, type RequestNote } from '@/features/drive/netLog';
+import { currentSessionId, currentTraceId, recordEvent, startTrace } from '@/features/diagnostics/session';
+import { traceOp } from '@/features/diagnostics/criticalOps';
 
 /** Everything the web app knows about the CaseCapture server's sign-in API (all calls go to `/v1`). */
 
@@ -207,6 +209,9 @@ async function send(path: string, init: SendInit): Promise<Response> {
   const limitMs = init.limitMs ?? (init.raw ? fileLimitMs(init.raw.body.size) : init.form ? FILE_BASE_MS : SMALL_CALL_MS);
   const started = clockMs();
   const kind = kindOfPath(path);
+  const traceId = currentTraceId() ?? startTrace();
+  headers['X-Session-Id'] = currentSessionId();
+  headers['X-Client-Trace-Id'] = traceId;
   // (The problem reports' own send is not counted in the log or the totals, or it would count itself.)
   const tell = path.startsWith('/issues') ? () => undefined : tellAll;
   try {
@@ -225,13 +230,16 @@ async function send(path: string, init: SendInit): Promise<Response> {
     const sent = init.raw ? init.raw.body.size : undefined;
     const answered = Number(res.headers?.get?.('content-length'));
     const bytes = sent ?? (Number.isFinite(answered) && answered > 0 ? answered : undefined);
+    const serverTraceId = res.headers?.get?.('X-Trace-Id') ?? undefined;
     // Our own error code (never its message) says why a refusal happened; only read when the answer was an error.
     const code = res.ok ? undefined : await errorCodeOf(res);
     tell({ kind, ms, status: res.status, reason: code === 'rate_limited' ? 'rate_limited' : reasonOf(res.status, undefined, false), ...(code ? { code } : {}), ...(bytes ? { bytes } : {}) });
+    recordEvent({ name: `api.${kind}`, status: res.ok ? 'ok' : 'error', serverTraceId, durationMs: ms });
     return res;
   } catch (e) {
     const failure = e instanceof SyncTimeoutError ? 'timeout' : 'offline';
     tell({ kind, ms: Math.round(clockMs() - started), status: null, failure, reason: reasonOf(null, failure, false) });
+    recordEvent({ name: `api.${kind}`, status: failure === 'offline' ? 'offline' : 'error', durationMs: Math.round(clockMs() - started), detail: failure });
     // fetch only rejects when the request could not be made at all: no internet, server down, blocked; or it was given up on (too slow).
     const err = new ApiError(0, 'offline', e instanceof SyncTimeoutError ? 'Timed out' : 'Network unavailable');
     if (e instanceof SyncTimeoutError) err.reason = 'timeout';
@@ -288,20 +296,22 @@ export function withRefreshLock<T>(run: () => Promise<T>): Promise<T> {
  * server rotates the cookie on every use, so two parallel refreshes would make the second look like a stolen key.
  */
 export function refreshSession(): Promise<AuthPayload> {
-  inflight ??= (async () => {
-    try {
-      const payload = await withRefreshLock(() => call<AuthPayload>('POST', '/auth/refresh'));
-      accessToken = payload.accessToken;
-      listeners.forEach((fn) => fn(payload));
-      return payload;
-    } catch (e) {
-      if (isApiError(e) && e.status === 401) accessToken = null;
-      throw e;
-    } finally {
-      inflight = null;
-    }
-  })();
-  return inflight;
+  return traceOp('auth.refresh', async () => {
+    inflight ??= (async () => {
+      try {
+        const payload = await withRefreshLock(() => call<AuthPayload>('POST', '/auth/refresh'));
+        accessToken = payload.accessToken;
+        listeners.forEach((fn) => fn(payload));
+        return payload;
+      } catch (e) {
+        if (isApiError(e) && e.status === 401) accessToken = null;
+        throw e;
+      } finally {
+        inflight = null;
+      }
+    })();
+    return inflight;
+  });
 }
 
 /** A call that needs the access pass: on a 401 it refreshes once (shared) and retries once. */

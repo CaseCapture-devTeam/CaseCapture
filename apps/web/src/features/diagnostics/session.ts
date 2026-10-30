@@ -1,6 +1,3 @@
-import { useSettings } from '@/app/stores';
-import { routePattern } from '@/features/issues/scrub';
-
 const SESSION_KEY = 'cc:diagnostics:session';
 const SEQ_KEY = 'cc:diagnostics:seq';
 
@@ -16,6 +13,16 @@ export interface JourneyEvent {
   traceId?: string;
   serverTraceId?: string;
   detail?: string;
+}
+
+let reportsEnabled = true;
+
+export function setReportsEnabled(enabled: boolean): void {
+  reportsEnabled = enabled;
+}
+
+export function getReportsEnabled(): boolean {
+  return reportsEnabled;
 }
 
 function newId(): string {
@@ -87,6 +94,40 @@ export function clearTrace(): void {
   activeTraceId = null;
 }
 
+function safeName(input: string): string {
+  return input.toLowerCase().replace(/[^a-z0-9_.]/g, '.').replace(/\.{2,}/g, '.').slice(0, 40) || 'event';
+}
+
+function safeDetail(input: string | undefined): string | undefined {
+  if (!input) return undefined;
+  const trimmed = input.replace(/\s+/g, ' ').trim().slice(0, 120);
+  return trimmed || undefined;
+}
+
+export function recordEvent(info: {
+  name: string;
+  status?: JourneyStatus;
+  screen?: string;
+  durationMs?: number;
+  serverTraceId?: string;
+  detail?: string;
+}): JourneyEvent | null {
+  if (!reportsEnabled) return null;
+  const ev: JourneyEvent = {
+    seq: nextSeq++,
+    at: Date.now(),
+    name: safeName(info.name),
+    ...(info.status ? { status: info.status } : {}),
+    ...(info.screen ? { screen: info.screen } : {}),
+    ...(typeof info.durationMs === 'number' && Number.isFinite(info.durationMs) ? { durationMs: Math.max(0, Math.round(info.durationMs)) } : {}),
+    ...(activeTraceId ? { traceId: activeTraceId } : {}),
+    ...(info.serverTraceId ? { serverTraceId: info.serverTraceId } : {}),
+    ...(info.detail ? { detail: safeDetail(info.detail) } : {}),
+  };
+  writeSeq(nextSeq);
+  return ev;
+}
+
 /** Reset in-memory and sessionStorage state. For tests only. */
 export function resetDiagnosticsForTests(): void {
   sessionId = newId();
@@ -100,46 +141,4 @@ export function resetDiagnosticsForTests(): void {
   } catch {
     /* ignore */
   }
-}
-
-function safeName(input: string): string {
-  return input.toLowerCase().replace(/[^a-z0-9_.]/g, '.').replace(/\.{2,}/g, '.').slice(0, 40) || 'event';
-}
-
-function safeDetail(input: string | undefined): string | undefined {
-  if (!input) return undefined;
-  const trimmed = input.replace(/\s+/g, ' ').trim().slice(0, 120);
-  return trimmed || undefined;
-}
-
-export function reportsEnabled(): boolean {
-  try {
-    return useSettings.getState().issueReports !== false;
-  } catch {
-    return false;
-  }
-}
-
-export function makeEvent(info: {
-  name: string;
-  status?: JourneyStatus;
-  screen?: string;
-  durationMs?: number;
-  serverTraceId?: string;
-  detail?: string;
-}): JourneyEvent | null {
-  if (!reportsEnabled()) return null;
-  const ev: JourneyEvent = {
-    seq: nextSeq++,
-    at: Date.now(),
-    name: safeName(info.name),
-    ...(info.status ? { status: info.status } : {}),
-    ...(info.screen ? { screen: routePattern(info.screen) } : {}),
-    ...(typeof info.durationMs === 'number' && Number.isFinite(info.durationMs) ? { durationMs: Math.max(0, Math.round(info.durationMs)) } : {}),
-    ...(activeTraceId ? { traceId: activeTraceId } : {}),
-    ...(info.serverTraceId ? { serverTraceId: info.serverTraceId } : {}),
-    ...(info.detail ? { detail: safeDetail(info.detail) } : {}),
-  };
-  writeSeq(nextSeq);
-  return ev;
 }
