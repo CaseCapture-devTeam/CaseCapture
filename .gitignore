@@ -39,3 +39,6 @@ docs/round-30-preview/*.mp4
 # Agent workspace and local config
 .opencode/
 .superpowers/
+
+# Understand-anything code knowledge graph (local artifacts)
+.ua/

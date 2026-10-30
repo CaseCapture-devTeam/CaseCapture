@@ -83,6 +83,12 @@ npm run dev:api
 - The licence card controls offline access; clock rollback is detected.
 - There are 7 staff roles in the admin console; default permissions are in `packages/shared/src/admin.ts`.
 
+## Knowledge graph (.ua/)
+
+- A code knowledge graph lives at `.ua/knowledge-graph.json` (built by `/understand`, snapshot of a commit in `.ua/meta.json`). Onboarding guide: `docs/UA_ONBOARDING.md`.
+- Use it to orient before changes: query with `node -e` slices (`layers`, `tour`, per-node `summary`/`tags`, `imports` edges for impact radius, `tested_by` to find covering tests, fan-in for hub files). Do not feed the 9.9 MB file wholesale to a model.
+- After merging significant changes, re-run `/understand` (incremental by default) to refresh the graph; the guide's snapshot claim goes stale otherwise.
+
 ## Git
 
 - Conventional commits: `feat(auth): ...`, `fix(quota): ...`, `docs(readme): ...`
