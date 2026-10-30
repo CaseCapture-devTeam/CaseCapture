@@ -130,15 +130,23 @@
 
 ---
 
-### Task 6: Verification and staging rollout
+### Task 6: Review, checks, and staging rollout via GitHub workflows
 
 **Files:**
 - Create/update: `docs/OBSERVABILITY.md` (owner runbook)
 
-- [ ] **Step 1: Staging deploy** — `npm run db:migrate:preview` (if no migration needed, skip) then `npm run deploy:preview -- --worker-only` for Task 1+4, or full deploy when web changes are included.
-- [ ] **Step 2: Smoke tests on staging** — Open `https://staging.casecapture.pages.dev`, sign in, trigger a Drive sync, confirm Cloudflare Traces and Logs show `sessionId`, `clientTraceId`, `X-Trace-Id`.
-- [ ] **Step 3: Failure scenario** — Force offline → edit case → fail Drive sync → reconnect → confirm issue report in admin with ordered timeline.
-- [ ] **Step 4: Verify Cloudflare Issues** — Trigger server 500 in staging (e.g. invalid route input) and confirm grouping in dashboard.
-- [ ] **Step 5: Typecheck/lint** — `npm run typecheck && npm run lint`.
-- [ ] **Step 6: Final whole-branch test** — `npm test`.
-- [ ] **Step 7: Commit runbook** — `git commit -m "docs(observability): owner investigation runbook"`.
+Do **not** deploy directly with Wrangler. Use the project's GitHub workflow gates instead.
+
+- [ ] **Step 1: Final local verification** — `npm run typecheck && npm run lint && npm test`.
+- [ ] **Step 2: Push branch** — `git push -u origin feat/observability`.
+- [ ] **Step 3: Open PR to main convergence** — Create a PR from `feat/observability` into `chore/main-convergence`.
+- [ ] **Step 4: Review agent** — Run `pr-sentinel` / `requesting-code-review` on the PR, address every comment, and re-push fixes.
+- [ ] **Step 5: Watch checks on the PR** — Wait for the checks workflow on the open PR to pass. If it fails, fix the issue, push again, and re-watch.
+- [ ] **Step 6: Merge to main convergence** — Once checks pass, merge `feat/observability` into `chore/main-convergence` and push the merge commit.
+- [ ] **Step 7: Watch checks after merge** — Confirm the checks workflow triggered by the push to `chore/main-convergence` passes; fix and re-push if needed.
+- [ ] **Step 8: Merge to staging** — Once `chore/main-convergence` checks pass, merge `chore/main-convergence` into `staging` and push.
+- [ ] **Step 9: Watch deploy staging workflow** — Wait for the `deploy staging` workflow to complete successfully. If it fails, fix the issue, push to the relevant branch, and re-watch.
+- [ ] **Step 10: Smoke tests on staging** — Open `https://staging.casecapture.pages.dev`, sign in, trigger a Drive sync, confirm Cloudflare Traces and Logs show `sessionId`, `clientTraceId`, `X-Trace-Id`.
+- [ ] **Step 11: Failure scenario** — Force offline → edit case → fail Drive sync → reconnect → confirm issue report in admin with ordered timeline.
+- [ ] **Step 12: Verify Cloudflare Issues** — Trigger server 500 in staging (e.g. invalid route input) and confirm grouping in dashboard.
+- [ ] **Step 13: Commit runbook** — `git commit -m "docs(observability): owner investigation runbook"`.
