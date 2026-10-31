@@ -14,6 +14,7 @@ import { bindFramerMotion } from './features/motion/framer';
 import { RadixDirection } from './app/RadixDirection';
 import { startAppUpdate } from './app/appUpdate';
 import { openUpdateCheck } from './app/openUpdate';
+import { RouteTracker } from './features/diagnostics/router';
 import { registerUpdateFlushes } from './app/updateFlushes';
 import { InterruptedNotice } from './app/InterruptedNotice';
 import { startDiagnostics } from './features/drive/diag/start';
@@ -159,6 +160,7 @@ const PUBLIC_HOME = ['/'];
 function AppFrame() {
   return (
     <>
+      <RouteTracker />
       <Outlet />
       <ResumeAfterUpdate />
       <PhotoHealthBanner />

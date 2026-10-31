@@ -1,4 +1,5 @@
 import type { CaseCaptureDB, PhotoSyncRow } from '@/storage/db';
+import { traceOp } from '@/features/diagnostics/criticalOps';
 import { readLibraryData } from '@/storage/backup';
 import { photoStamp } from '@/storage/merge';
 import { forgetSync, forgetSyncOfCases, photosOfCase, prunePhotoSync, setSync, syncRowOf, unchangedSince } from '@/storage/photoSync';
@@ -1291,34 +1292,37 @@ export function createDriveEngine(deps: EngineDeps): DriveEngine {
   }
 
   function runPass(why?: PassWhy): Promise<void> {
-    if (running) {
-      rerun = true;
-      return running;
-    }
-    if (why) nextWhy = why;
-    // Every change made from here on is for the NEXT pass.
-    firstUnsentAt = null;
-    running = pass().finally(() => {
-      running = null;
-      if (stopped) return;
-      // An edit was made while we were busy: the next pass follows right away (after a problem, the old pause: the back-off must not be hurried).
-      const edited = changedWhileRunning;
-      changedWhileRunning = false;
-      if (edited && !sticky) {
-        // (After a problem the retry the pass armed is the rhythm: it is only brought forward when nothing is armed.)
-        if (failures > 0) {
-          if (timer === null) schedule(AFTER_ACTIVITY_MS);
-        } else armEdit(SEND_AFTER_PASS_MS);
-        rerun = false;
+    return traceOp('drive.pass', async () => {
+      if (running) {
+        rerun = true;
+        await running;
         return;
       }
-      // A look or a pass was asked for while we were busy (a notice from another device, a case opened): it follows right when this one ends.
-      if (rerun) {
-        rerun = false;
-        schedule(failures > 0 ? AFTER_ACTIVITY_MS : SEND_AFTER_PASS_MS);
-      }
+      if (why) nextWhy = why;
+      // Every change made from here on is for the NEXT pass.
+      firstUnsentAt = null;
+      running = pass().finally(() => {
+        running = null;
+        if (stopped) return;
+        // An edit was made while we were busy: the next pass follows right away (after a problem, the old pause: the back-off must not be hurried).
+        const edited = changedWhileRunning;
+        changedWhileRunning = false;
+        if (edited && !sticky) {
+          // (After a problem the retry the pass armed is the rhythm: it is only brought forward when nothing is armed.)
+          if (failures > 0) {
+            if (timer === null) schedule(AFTER_ACTIVITY_MS);
+          } else armEdit(SEND_AFTER_PASS_MS);
+          rerun = false;
+          return;
+        }
+        // A look or a pass was asked for while we were busy (a notice from another device, a case opened): it follows right when this one ends.
+        if (rerun) {
+          rerun = false;
+          schedule(failures > 0 ? AFTER_ACTIVITY_MS : SEND_AFTER_PASS_MS);
+        }
+      });
+      await running;
     });
-    return running;
   }
 
   /**

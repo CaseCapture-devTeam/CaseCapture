@@ -3,6 +3,8 @@ import { registerSW } from 'virtual:pwa-register';
 import { afterLinkPageShown, isUpdateScreenShowing, showUpdateLater, showUpdateScreen } from '@/lib/bootLoader';
 import { useDrive } from '@/features/drive/store';
 import { reportUpdateFailed, reportUpdateRecovered } from '@/features/issues/reporting';
+import { recordEvent } from '@/features/diagnostics/buffer';
+import { traceOp } from '@/features/diagnostics/criticalOps';
 import { runBeforeUpdate } from './beforeUpdate';
 import { busyReasons, isBusy } from './busy';
 import { ownBuildId } from './buildId';
@@ -275,6 +277,7 @@ function switchOnQuietly() {
  */
 async function hardRecover(why: 'no_worker' | 'still_old'): Promise<void> {
   if (reloading || cannotSelfReload()) return;
+  recordEvent({ name: 'app.update.hard_recover', status: 'error', detail: why });
   const rec = readTarget();
   if (rec) writeTarget({ ...rec, hard: true, verify: true });
   try {
@@ -498,64 +501,66 @@ export function forceUpdate(reason: ForceReason, target: string | null = null): 
 }
 
 async function doForce(reason: ForceReason, target: string | null): Promise<ForceOutcome> {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return 'skipped';
-  // A link page is never reloaded: the newer version waits there and goes in the next time the app is opened.
-  if (cannotSelfReload()) return 'skipped';
-  if (reloading) return 'skipped';
-  if (!running && reason !== 'open') return 'skipped';
+  return traceOp('app.update', async () => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return 'skipped';
+    // A link page is never reloaded: the newer version waits there and goes in the next time the app is opened.
+    if (cannotSelfReload()) return 'skipped';
+    if (reloading) return 'skipped';
+    if (!running && reason !== 'open') return 'skipped';
 
-  const own = ownBuildId();
-  let build = target;
-  if (reason === 'waiting' && own) {
-    // A downloaded version is waiting, but this page may well be that very build already (the page came from the network, the worker caught up): then it
-    // is only switched on quietly, so that the offline copy is the newest too.
-    build = await fetchLiveBuild(2500);
-    if (build && build === own) {
-      switchOnQuietly();
-      return 'skipped';
+    const own = ownBuildId();
+    let build = target;
+    if (reason === 'waiting' && own) {
+      // A downloaded version is waiting, but this page may well be that very build already (the page came from the network, the worker caught up): then it
+      // is only switched on quietly, so that the offline copy is the newest too.
+      build = await fetchLiveBuild(2500);
+      if (build && build === own) {
+        switchOnQuietly();
+        return 'skipped';
+      }
     }
-  }
 
-  // The tries for one build are spaced out: 30 s, then 1, 2, 4, 8, 10 minutes (never a reload loop). The same for a build we cannot name.
-  const key = build ?? 'unknown';
-  const now = Date.now();
-  const last = readTarget(now);
-  const same = last !== null && last.target === key;
-  if (same && now < last.next) return 'skipped';
-  const attempts = same ? last.attempts + 1 : 1;
-  writeTarget({ target: key, from: own, at: now, attempts, hard: same ? last.hard : false, next: now + retryGap(attempts), verify: true });
-  rememberPlace();
+    // The tries for one build are spaced out: 30 s, then 1, 2, 4, 8, 10 minutes (never a reload loop). The same for a build we cannot name.
+    const key = build ?? 'unknown';
+    const now = Date.now();
+    const last = readTarget(now);
+    const same = last !== null && last.target === key;
+    if (same && now < last.next) return 'skipped';
+    const attempts = same ? last.attempts + 1 : 1;
+    writeTarget({ target: key, from: own, at: now, attempts, hard: same ? last.hard : false, next: now + retryGap(attempts), verify: true });
+    rememberPlace();
 
-  // From here the dentist sees the full-screen "Updating…" and can no longer type into the page behind it.
-  const shown = showUpdateScreen();
-  if (reason !== 'open') {
-    try {
-      (document.activeElement as HTMLElement | null)?.blur?.();
-    } catch {
-      /* a field that cannot lose focus: the save below still runs */
+    // From here the dentist sees the full-screen "Updating…" and can no longer type into the page behind it.
+    const shown = showUpdateScreen();
+    if (reason !== 'open') {
+      try {
+        (document.activeElement as HTMLElement | null)?.blur?.();
+      } catch {
+        /* a field that cannot lose focus: the save below still runs */
+      }
+      await runBeforeUpdate();
+      // Whatever long job is STILL running now is cut off by the reload: write it down for the page that comes back.
+      noteInterruptedJobs(busyReasons());
     }
-    await runBeforeUpdate();
-    // Whatever long job is STILL running now is cut off by the reload: write it down for the page that comes back.
-    noteInterruptedJobs(busyReasons());
-  }
 
-  await refreshApp(build);
-  if (!useAppUpdate.getState().problem) {
-    // The reload has been started. A page that is still here after the watchdog did not make it.
-    await new Promise<void>((resolve) => setTimeout(resolve, RELOAD_WATCHDOG_MS));
-  }
+    await refreshApp(build);
+    if (!useAppUpdate.getState().problem) {
+      // The reload has been started. A page that is still here after the watchdog did not make it.
+      await new Promise<void>((resolve) => setTimeout(resolve, RELOAD_WATCHDOG_MS));
+    }
 
-  // The update did not happen: the app carries on as it was, and a later trigger tries again (not before the gap above).
-  // A forced update that failed or never finished (not just no internet) is a problem worth telling (features/issues; only when the dentist's switch allows it).
-  if (useAppUpdate.getState().problem !== 'offline' && !isOffline()) reportUpdateFailed({ online: true, waiting: useAppUpdate.getState().ready });
-  reloading = false;
-  const rec = readTarget();
-  if (rec && rec.target === key) writeTarget({ ...rec, verify: false });
-  clearInterruptedJobs();
-  // "Could not update now, will try again", then the screen goes away.
-  if (shown || isUpdateScreenShowing()) showUpdateLater();
-  useAppUpdate.setState({ applying: false });
-  return 'failed';
+    // The update did not happen: the app carries on as it was, and a later trigger tries again (not before the gap above).
+    // A forced update that failed or never finished (not just no internet) is a problem worth telling (features/issues; only when the dentist's switch allows it).
+    if (useAppUpdate.getState().problem !== 'offline' && !isOffline()) reportUpdateFailed({ online: true, waiting: useAppUpdate.getState().ready });
+    reloading = false;
+    const rec = readTarget();
+    if (rec && rec.target === key) writeTarget({ ...rec, verify: false });
+    clearInterruptedJobs();
+    // "Could not update now, will try again", then the screen goes away.
+    if (shown || isUpdateScreenShowing()) showUpdateLater();
+    useAppUpdate.setState({ applying: false });
+    return 'failed';
+  });
 }
 
 /** What the page that comes back after an update reload found (see verifyAfterUpdate). */

@@ -4,6 +4,7 @@ import type { AppDeps } from '../app.js';
 import { ApiError, sendError } from '../lib/errors.js';
 import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
+import { traceOp } from '../lib/tracing.js';
 
 export const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 export const DRIVE_TOKEN_RATE_LIMIT_PER_MINUTE = 20;
@@ -37,62 +38,64 @@ export function createDriveRoutes(deps: AppDeps): Hono {
   app.use('/drive/*', rateLimitMiddleware(limiter, now, (c) => `drive:${getAuth(c).userId}`));
 
   app.post('/drive/token', async (c) => {
-    const clientId = config.GOOGLE_CLIENT_ID?.trim();
-    const clientSecret = config.GOOGLE_CLIENT_SECRET?.trim();
-    if (!clientId || !clientSecret) return sendError(c, 503, 'drive_not_configured', 'Google Drive backup is not set up on this server.');
+    return traceOp(c, 'drive.token', async () => {
+      const clientId = config.GOOGLE_CLIENT_ID?.trim();
+      const clientSecret = config.GOOGLE_CLIENT_SECRET?.trim();
+      if (!clientId || !clientSecret) return sendError(c, 503, 'drive_not_configured', 'Google Drive backup is not set up on this server.');
 
-    let raw: unknown;
-    try {
-      raw = await c.req.json();
-    } catch {
-      throw new ApiError(422, 'invalid_json', 'The request body must be valid JSON.');
-    }
-    const parsed = driveTokenRequestSchema.safeParse(raw);
-    if (!parsed.success) {
-      const fields = parsed.error.issues.map((i) => ({ path: i.path.join('.'), code: i.code }));
-      return sendError(c, 422, 'validation_failed', 'The request is invalid.', fields);
-    }
-    const body: DriveTokenRequest = parsed.data;
-    if (body.grant === 'code' && !allowedDriveRedirects(config).includes(trimSlash(body.redirectUri))) {
-      return sendError(c, 422, 'validation_failed', 'The request is invalid.', [{ path: 'redirectUri', code: 'redirect_not_allowed' }]);
-    }
+      let raw: unknown;
+      try {
+        raw = await c.req.json();
+      } catch {
+        throw new ApiError(422, 'invalid_json', 'The request body must be valid JSON.');
+      }
+      const parsed = driveTokenRequestSchema.safeParse(raw);
+      if (!parsed.success) {
+        const fields = parsed.error.issues.map((i) => ({ path: i.path.join('.'), code: i.code }));
+        return sendError(c, 422, 'validation_failed', 'The request is invalid.', fields);
+      }
+      const body: DriveTokenRequest = parsed.data;
+      if (body.grant === 'code' && !allowedDriveRedirects(config).includes(trimSlash(body.redirectUri))) {
+        return sendError(c, 422, 'validation_failed', 'The request is invalid.', [{ path: 'redirectUri', code: 'redirect_not_allowed' }]);
+      }
 
-    const form = new URLSearchParams(
-      body.grant === 'code'
-        ? { grant_type: 'authorization_code', code: body.code, code_verifier: body.codeVerifier, redirect_uri: body.redirectUri, client_id: clientId, client_secret: clientSecret }
-        : { grant_type: 'refresh_token', refresh_token: body.refreshToken, client_id: clientId, client_secret: clientSecret },
-    );
+      const form = new URLSearchParams(
+        body.grant === 'code'
+          ? { grant_type: 'authorization_code', code: body.code, code_verifier: body.codeVerifier, redirect_uri: body.redirectUri, client_id: clientId, client_secret: clientSecret }
+          : { grant_type: 'refresh_token', refresh_token: body.refreshToken, client_id: clientId, client_secret: clientSecret },
+      );
 
-    let status: number;
-    let answer: unknown;
-    try {
-      const res = await (deps.fetch ?? fetch)(GOOGLE_TOKEN_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-        body: form.toString(),
-      });
-      status = res.status;
-      answer = await res.json().catch(() => null);
-    } catch {
-      // Deliberately nothing about the error is logged: it could carry the request.
-      return sendError(c, 502, 'google_unavailable', 'Google could not be reached.');
-    }
+      let status: number;
+      let answer: unknown;
+      try {
+        const res = await (deps.fetch ?? fetch)(GOOGLE_TOKEN_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+          body: form.toString(),
+        });
+        status = res.status;
+        answer = await res.json().catch(() => null);
+      } catch {
+        // Deliberately nothing about the error is logged: it could carry the request.
+        return sendError(c, 502, 'google_unavailable', 'Google could not be reached.');
+      }
 
-    // Google says "this code or refresh key is no good (any more)": the dentist has to connect again.
-    if (status === 400) return sendError(c, 400, 'invalid_grant', 'Google did not accept this sign-in. Please connect again.');
-    const t = answer as { access_token?: unknown; expires_in?: unknown; refresh_token?: unknown; scope?: unknown } | null;
-    if (status !== 200 || !t || typeof t.access_token !== 'string' || typeof t.expires_in !== 'number') {
-      // 401 means Google refused OUR client id/secret: a server set-up mistake, worth one fixed line (no bodies) in the logs.
-      if (status === 401) console.error('drive: Google rejected the server client credentials');
-      return sendError(c, 502, 'google_unavailable', 'Google could not complete the request.');
-    }
-    const out: DriveTokenResponse = {
-      accessToken: t.access_token,
-      expiresIn: t.expires_in,
-      ...(typeof t.refresh_token === 'string' && t.refresh_token ? { refreshToken: t.refresh_token } : {}),
-      scope: typeof t.scope === 'string' ? t.scope : '',
-    };
-    return c.json(out, 200);
+      // Google says "this code or refresh key is no good (any more)": the dentist has to connect again.
+      if (status === 400) return sendError(c, 400, 'invalid_grant', 'Google did not accept this sign-in. Please connect again.');
+      const t = answer as { access_token?: unknown; expires_in?: unknown; refresh_token?: unknown; scope?: unknown } | null;
+      if (status !== 200 || !t || typeof t.access_token !== 'string' || typeof t.expires_in !== 'number') {
+        // 401 means Google refused OUR client id/secret: a server set-up mistake, worth one fixed line (no bodies) in the logs.
+        if (status === 401) console.error('drive: Google rejected the server client credentials');
+        return sendError(c, 502, 'google_unavailable', 'Google could not complete the request.');
+      }
+      const out: DriveTokenResponse = {
+        accessToken: t.access_token,
+        expiresIn: t.expires_in,
+        ...(typeof t.refresh_token === 'string' && t.refresh_token ? { refreshToken: t.refresh_token } : {}),
+        scope: typeof t.scope === 'string' ? t.scope : '',
+      };
+      return c.json(out, 200);
+    });
   });
 
   return app;

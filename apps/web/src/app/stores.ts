@@ -18,6 +18,7 @@ import { editorSaved } from '@/features/live/afterSave';
 import { editorChanged, editorFlushStart, editorFlushed, setEditorAccess } from '@/features/syncnotes/bridge';
 import { applyWrites } from '@/features/syncnotes/apply';
 import { emitPrefChange } from '@/features/prefs/changes';
+import { setReportsEnabled } from '@/features/diagnostics/session';
 import type { PatientReminders } from '@casecapture/shared';
 import { defaultReminders, normalizeReminders } from '@/features/patientPage/retention/prefs';
 
@@ -136,6 +137,9 @@ export const useSettings = create<AppSettings & { loaded: boolean; load: () => P
     },
   }),
 );
+
+setReportsEnabled(DEFAULT_SETTINGS.issueReports);
+useSettings.subscribe((s) => setReportsEnabled(s.issueReports));
 
 export function noteSpecialtyUsed(id: string) {
   const s = useSettings.getState();

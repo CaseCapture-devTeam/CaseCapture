@@ -143,6 +143,18 @@ const en = {
     installed: 'Installed app',
     tab: 'Browser tab',
     tableOfRequests: 'Requests of this report',
+    journeyTitle: 'Journey timeline',
+    journeyHint: 'What happened on this device before the report. Ordered by step, not by clock.',
+    journey: {
+      session: 'Session',
+      trace: 'Trace',
+      serverTrace: 'Server trace',
+      screen: 'Screen',
+      duration: 'Duration',
+      detail: 'Detail',
+      empty: 'No journey events in this report.',
+      status: { start: 'Start', ok: 'OK', error: 'Error', offline: 'Offline', cancelled: 'Cancelled' },
+    },
   },
   explain: {
     sync_slow: {
@@ -378,6 +390,18 @@ const ar = {
     installed: 'تطبيق مثبّت',
     tab: 'تبويب متصفح',
     tableOfRequests: 'طلبات هذا البلاغ',
+    journeyTitle: 'خط الرحلة',
+    journeyHint: 'ما حدث على هذا الجهاز قبل البلاغ. مرتّب حسب الخطوة لا حسب الوقت.',
+    journey: {
+      session: 'الجلسة',
+      trace: 'التتبع',
+      serverTrace: 'تتبع الخادم',
+      screen: 'الشاشة',
+      duration: 'المدة',
+      detail: 'التفصيل',
+      empty: 'لا أحداث رحلة في هذا البلاغ.',
+      status: { start: 'بداية', ok: 'نجاح', error: 'خطأ', offline: 'غير متصل', cancelled: 'أُلغي' },
+    },
   },
   explain: {
     sync_slow: {

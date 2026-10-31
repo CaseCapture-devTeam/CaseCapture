@@ -97,7 +97,7 @@ describe('what a report holds', () => {
 
   it('carries the answer in short words, the size, our error code and the retry reason', () => {
     const f = passFacts(pass({ requestList: [req({ status: 429, reason: 'rate_limited', code: 'rate_limited', bytes: 2048, retried: 'rate_limited' })], retries: [{ kind: 'upload', reason: 'rate_limited', count: 2, waitMs: 3000 }] }));
-    expect((f.requests as Record<string, unknown>[])[0]).toEqual({ kind: 'upload', ms: 400, status: 429, reason: 'rate_limited', code: 'rate_limited', bytes: 2048, retried: 'rate_limited', stage: 'send' });
+    expect((f.requests as Record<string, unknown>[])[0]).toEqual({ kind: 'upload', ms: 400, status: 429, reason: 'rate_limited', code: 'rate_limited', bytes: 2048, retried: 'rate_limited', stage: 'send', at: 1000 });
     expect(f.retries).toEqual([{ kind: 'upload', reason: 'rate_limited', count: 2, waitMs: 3000 }]);
   });
 
