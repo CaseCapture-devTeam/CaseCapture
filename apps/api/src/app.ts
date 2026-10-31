@@ -37,6 +37,8 @@ import { pushOutboxMiddleware } from './services/pushOutbox.js';
 import { createNudgeDispatcher, nudgeOutboxMiddleware, type LineNamespaceLike } from './services/live.js';
 import { UsageCollector, meterMiddleware } from './services/meter.js';
 import type { ReceiptReader, ReceiptReaderSource } from './services/receiptReader/types.js';
+import { setTraceContext } from './lib/tracing.js';
+import { routePattern } from './lib/routePattern.js';
 
 export interface AppDeps {
   db: Db;
@@ -121,7 +123,7 @@ export function createApp(given: AppDeps): Hono {
       credentials: true,
       // X-Charge-For: the case whose patient page was paid for (POST /v1/patient-pages). X-Team-Device: the asking device of a team case (its id picks the box in the answer). X-CC-Auth: our own app marks its calls to the sign-in cookie's routes; it forces a pre-flight only our origin passes. If-Match / If-None-Match: the library file's save-check and "not changed" answer. ETag must be readable from another origin (the dev server).
       allowHeaders: ['Content-Type', 'Authorization', 'If-Match', 'If-None-Match', 'X-Charge-For', 'X-Team-Device', 'X-CC-Auth'],
-      exposeHeaders: ['ETag', 'X-Share-Id', 'X-Share-Pw', 'X-Share-Pdf', 'X-Page-Rev'],
+      exposeHeaders: ['ETag', 'X-Share-Id', 'X-Share-Pw', 'X-Share-Pdf', 'X-Page-Rev', 'X-Trace-Id'],
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     }),
   );
@@ -192,9 +194,23 @@ export function createApp(given: AppDeps): Hono {
 
   app.use('*', async (c, next) => {
     const start = deps.now();
+    const sessionId = c.req.header('X-Session-Id') ?? undefined;
+    const clientTraceId = c.req.header('X-Client-Trace-Id') ?? undefined;
+    const traceId = crypto.randomUUID();
+    setTraceContext(c, { traceId, sessionId, clientTraceId });
     await next();
     const ms = deps.now() - start;
-    console.log(`${c.req.method} ${c.req.path} ${c.res.status} ${ms}ms`);
+    console.log(
+      JSON.stringify({
+        method: c.req.method,
+        path: routePattern(c.req.path),
+        status: c.res.status,
+        ms,
+        traceId,
+        sessionId,
+        clientTraceId,
+      }),
+    );
   });
 
   // Phone notifications for account events (payments, rewards, support replies ...): a writer puts the rows its batch read into the request's outbox and they are
