@@ -316,6 +316,31 @@ describe('Issues: the drawer of a group', () => {
     expect(text(document.body)).toContain('Something went wrong. Please try again.');
     expect(button('Watching', $('[data-issues="track"]')!)!.getAttribute('aria-checked')).toBe('true');
   });
+
+  it('shows the journey timeline from the report, ordered by sequence, with session and trace ids', async () => {
+    await show('/admin/issues?g=sync.failed.timeout_drive');
+    const journey = $('[data-issues="journey"]')!;
+    expect(text(journey)).toContain('Journey timeline');
+    expect(text(journey)).toContain('Session:');
+    expect(text(journey)).toContain('Trace:');
+    const events = $$('[data-issues="journey"] li');
+    expect(events.length).toBe(6);
+    expect(events.map((e) => text(e))).toEqual([
+      expect.stringContaining('app.start'),
+      expect.stringContaining('route.cases'),
+      expect.stringContaining('sync.start'),
+      expect.stringContaining('api.sync'),
+      expect.stringContaining('drive.upload'),
+      expect.stringContaining('sync.retry'),
+    ]);
+    expect(text(events[4]!)).toContain('Error');
+    expect(text(events[5]!)).toContain('Cancelled');
+  });
+
+  it('says when there is no journey timeline', async () => {
+    await show('/admin/issues?g=app.error:TypeError:k3j9d2');
+    expect(text($('[data-issues="journey"]'))).toContain('No journey events in this report.');
+  });
 });
 
 describe('Issues: Arabic', () => {

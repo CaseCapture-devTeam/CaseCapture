@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ISSUE_STATUSES, type IssueDetailResponse, type IssueGroup, type IssueReportFull, type IssueReportRow, type IssueStatus } from '@casecapture/shared';
 import { Badge, Button, Field, Input, Segmented, Textarea } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
+import type { JourneyEvent } from '@/features/diagnostics/buffer';
 import { RequestTable } from '@/features/sync/RequestTable';
 import type { PassReport, PassRequest } from '@/features/drive/passReport';
 import { adminApi } from '../api';
@@ -36,6 +37,110 @@ export function StatusBadge({ group }: { group: Pick<IssueGroup, 'status' | 'fix
 function requestsOf(facts: Record<string, unknown>): PassRequest[] {
   const list = Array.isArray(facts.requests) ? (facts.requests as Record<string, unknown>[]) : [];
   return list.map((r, i) => ({ ...(r as unknown as PassRequest), at: i }));
+}
+
+type JourneyStatus = NonNullable<JourneyEvent['status']>;
+
+const JOURNEY_STATUS_TONE: Record<JourneyStatus, 'neutral' | 'ok' | 'danger' | 'warn'> = {
+  start: 'neutral',
+  ok: 'ok',
+  error: 'danger',
+  offline: 'warn',
+  cancelled: 'neutral',
+};
+
+function journeyEvents(input: unknown): JourneyEvent[] {
+  if (!Array.isArray(input)) return [];
+  return input
+    .filter((e): e is JourneyEvent => e && typeof e.seq === 'number' && typeof e.at === 'number' && typeof e.name === 'string')
+    .sort((a, b) => a.seq - b.seq);
+}
+
+function JourneyTimeline({
+  journey,
+  sessionId,
+  traceId,
+  lang,
+}: {
+  journey: unknown;
+  sessionId: unknown;
+  traceId: unknown;
+  lang: string;
+}) {
+  const { t } = useTranslation();
+  const events = useMemo(() => journeyEvents(journey), [journey]);
+  const start = events[0]?.at;
+  const ids = [
+    { key: 'session', value: sessionId },
+    { key: 'trace', value: traceId },
+  ] as const;
+  return (
+    <section aria-labelledby="issue-journey" className="rounded-xl border border-line bg-surface-2/40 p-3 sm:p-4" data-issues="journey">
+      <h3 id="issue-journey" className="m-0 text-[14px] font-bold text-ink">
+        {t('console.issues.drawer.journeyTitle')}
+      </h3>
+      <p className="m-0 mt-0.5 text-[12.5px] text-ink-3">{t('console.issues.drawer.journeyHint')}</p>
+      <div className="mt-3 flex flex-wrap gap-3 text-[12px] text-ink-3">
+        {ids.map(({ key, value }) =>
+          value ? (
+            <span key={key} dir="ltr" className="max-w-full truncate">
+              <span className="text-ink-2">{t(`console.issues.drawer.journey.${key}`)}:</span> {String(value).slice(0, 36)}
+            </span>
+          ) : null,
+        )}
+      </div>
+      {events.length === 0 ? (
+        <p className="m-0 mt-3 text-[14px] text-ink-3">{t('console.issues.drawer.journey.empty')}</p>
+      ) : (
+        <ol className="m-0 mt-3 flex list-none flex-col gap-2 border-s border-line ps-3 p-0">
+          {events.map((ev) => {
+          const rel = ev.at - start;
+          return (
+            <li key={ev.seq} className="relative">
+              <span className="absolute -start-[15px] top-2.5 block size-2 rounded-full bg-line" />
+              <div className="rounded-lg bg-surface p-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-[13px] font-semibold text-ink" dir="ltr">
+                    {ev.name}
+                  </span>
+                  {ev.status && <Badge tone={JOURNEY_STATUS_TONE[ev.status]}>{t(`console.issues.drawer.journey.status.${ev.status}`)}</Badge>}
+                </div>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-ink-3">
+                  {ev.screen && (
+                    <span dir="ltr">
+                      {t('console.issues.drawer.journey.screen')}: {ev.screen}
+                    </span>
+                  )}
+                  {typeof ev.durationMs === 'number' && (
+                    <span dir="ltr">
+                      {t('console.issues.drawer.journey.duration')}: {durationText(ev.durationMs, lang)}
+                    </span>
+                  )}
+                  {ev.serverTraceId && (
+                    <span dir="ltr" className="max-w-[12rem] truncate">
+                      {t('console.issues.drawer.journey.serverTrace')}: {String(ev.serverTraceId).slice(0, 24)}
+                    </span>
+                  )}
+                  <span dir="ltr">{formatStamp(ev.at, lang)}</span>
+                  {rel > 0 && (
+                    <span dir="ltr" className="tnum">
+                      +{durationText(rel, lang)}
+                    </span>
+                  )}
+                </div>
+                {ev.detail && (
+                  <p className="m-0 mt-1 text-[12.5px] text-ink-2" dir="auto">
+                    {ev.detail}
+                  </p>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      )}
+    </section>
+  );
 }
 
 function Example({ sample, lang }: { sample: IssueReportFull; lang: string }) {
@@ -256,6 +361,8 @@ export function GroupDrawer({ signature, onClose, onChanged }: { signature: stri
             </section>
 
             {data.sample ? <Example sample={data.sample} lang={lang} /> : <p className="m-0 text-[14px] text-ink-3">{t('console.issues.drawer.noExample')}</p>}
+
+            <JourneyTimeline journey={data.sample?.facts?.journey} sessionId={data.sample?.facts?.sessionId} traceId={data.sample?.facts?.traceId} lang={lang} />
 
             <section aria-labelledby="issue-reports">
               <h3 id="issue-reports" className="m-0 mb-2 text-[14px] font-bold text-ink">
