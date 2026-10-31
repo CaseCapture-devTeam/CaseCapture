@@ -69,11 +69,13 @@
     setTimeout(go, 4000);
     if (window.console && console.warn) console.warn('CaseCapture: the page did not start (' + why + '); the cached copy was dropped and the page is loaded again.');
   }
-  // a script or stylesheet of ours that does not load (an old copy naming files that are gone)
+  // a script or stylesheet of ours that does not load (an old copy naming files that are gone).
+  // Heavy engines are fetched on demand and are allowed to fail: offline they may not be cached yet, and the page does not need them to start.
+  function isHeavyFile(src) { return typeof src === 'string' && src.indexOf('/assets/heavy/') >= 0; }
   window.addEventListener('error', function (e) {
     var t = e && e.target;
     var src = t && (t.src || t.href);
-    if (t && t !== window && typeof src === 'string' && src.indexOf('/assets/') >= 0) reset('a file failed to load');
+    if (t && t !== window && typeof src === 'string' && src.indexOf('/assets/') >= 0 && !isHeavyFile(src)) reset('a file failed to load');
   }, true);
   // nothing drawn after a while
   setTimeout(function () {

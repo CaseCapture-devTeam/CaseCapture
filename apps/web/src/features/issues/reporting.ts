@@ -4,6 +4,7 @@ import { useSession } from '@/features/auth/session';
 import { useSettings } from '@/app/stores';
 import { ownBuildId } from '@/app/buildId';
 import { getDeviceId } from '@/features/sync/deviceId';
+import { flushSessionToReport } from '@/features/diagnostics/buffer';
 import type { PassReport } from '@/features/drive/passReport';
 import { appErrorReport, picturesStuckReport, requestsFailingReport, syncReportFor, updateFailedReport, updateRecoveredReport, userReport, videoFailedReport, type DraftReport } from './collect';
 import { readIssueDevice } from './device';
@@ -143,12 +144,13 @@ export async function submitReport(draft: DraftReport, opts: { explicit?: boolea
     const explicit = opts.explicit === true;
     if (!explicit && !issueReportsEnabled()) return false;
     if (!explicit && !(await takeRoom(draft.kind, draft.signature, Date.now()))) return false;
+    const ctx = await flushSessionToReport();
     const item: QueuedReport = {
       id: crypto.randomUUID(),
       kind: draft.kind,
       signature: draft.signature,
       at: Date.now(),
-      facts: draft.facts,
+      facts: { ...draft.facts, ...ctx },
       ...(draft.note ? { note: draft.note } : {}),
       queuedAt: Date.now(),
     };

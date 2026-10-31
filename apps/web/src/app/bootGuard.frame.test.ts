@@ -91,6 +91,19 @@ describe('the blank-page guard', () => {
     expect(document.getElementById('root')!.innerHTML).toBe('<p>the app</p>');
     expect(getRegistrations).not.toHaveBeenCalled();
   });
+
+  it('a failing heavy-engine file does not drop the offline copy, because heavy engines are fetched on demand and are not needed to start', async () => {
+    frameIs(false);
+    runGuard();
+    document.getElementById('root')!.innerHTML = '<p>the app</p>';
+    const script = document.createElement('script');
+    script.src = '/assets/heavy/buildCaseHtml-abc123.js';
+    document.body.appendChild(script);
+    script.dispatchEvent(new Event('error', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(12_100);
+    expect(getRegistrations).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem('cc.bootGuard')).not.toBe('tried');
+  });
 });
 
 describe('the blank-page guard on a link page (the key lives after the #)', () => {

@@ -113,6 +113,16 @@ const sampleFacts = {
   errorKind: 'timeout_drive',
   totalMs: 47_200,
   lockWaitMs: 0,
+  sessionId: 'sess-7a8b9c0d-1e2f-3a4b-5c6d-7e8f9a0b1c2d',
+  traceId: 'trace-8b9c0d1e-2f3a-4b5c-6d7e-8f9a0b1c2d3e',
+  journey: [
+    { seq: 1, at: ISSUES_NOW - 120_000, name: 'app.start', status: 'start' },
+    { seq: 2, at: ISSUES_NOW - 110_000, name: 'route.cases', screen: '/cases', status: 'ok' },
+    { seq: 3, at: ISSUES_NOW - 95_000, name: 'sync.start', status: 'start' },
+    { seq: 4, at: ISSUES_NOW - 94_000, name: 'api.sync', status: 'ok', serverTraceId: 'srv-trace-9c0d1e2f-3a4b-5c6d-7e8f-9a0b1c2d3e4f', durationMs: 820 },
+    { seq: 5, at: ISSUES_NOW - 93_000, name: 'drive.upload', status: 'error', detail: 'timed out after 30000 ms', durationMs: 30_000 },
+    { seq: 6, at: ISSUES_NOW - 62_000, name: 'sync.retry', status: 'cancelled' },
+  ],
   stages: [
     { stage: 'token', ms: 420, ok: true, requests: 1 },
     { stage: 'folder', ms: 1_800, ok: true, requests: 2 },

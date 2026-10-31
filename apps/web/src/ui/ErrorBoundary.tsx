@@ -7,6 +7,7 @@ import { isChunkLoadError, recoverFromChunkTrouble } from '@/app/chunkRecovery';
 import { Button } from './primitives';
 import { SectionFold } from './fold';
 import { reportAppError } from '@/features/issues/reporting';
+import { recordEvent } from '@/features/diagnostics/buffer';
 
 const errorText = (e: unknown): string => {
   if (e instanceof Error) return e.message;
@@ -119,7 +120,10 @@ export class ErrorBoundary extends Component<Props, State> {
   componentDidCatch(error: unknown, info: ErrorInfo) {
     console.error('The screen crashed', error, info.componentStack);
     // A broken screen is reported (name, scrubbed message, the screen as a pattern, component names) when the dentist's switch allows it. A part of the app that is merely older than the server is not a crash.
-    if (!isChunkLoadError(error)) reportAppError(error, info.componentStack);
+    if (!isChunkLoadError(error)) {
+      recordEvent({ name: 'app.crash', status: 'error', detail: error instanceof Error ? error.name : 'render' });
+      reportAppError(error, info.componentStack);
+    }
   }
 
   componentDidUpdate(prev: Props) {
@@ -147,7 +151,10 @@ export function RouteError() {
   const error = useRouteError();
   console.error('A route failed', error);
   useEffect(() => {
-    if (!isChunkLoadError(error)) reportAppError(error);
+    if (!isChunkLoadError(error)) {
+      recordEvent({ name: 'app.route_crash', status: 'error', detail: error instanceof Error ? error.name : 'route' });
+      reportAppError(error);
+    }
   }, [error]);
   return <ErrorScreen error={error} />;
 }

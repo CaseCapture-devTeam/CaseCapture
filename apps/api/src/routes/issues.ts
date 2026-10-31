@@ -6,6 +6,7 @@ import { ApiError } from '../lib/errors.js';
 import { getAuth, requireAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { parseJsonBody } from '../lib/validate.js';
+import { traceOp } from '../lib/tracing.js';
 import { ingestIssues, networkFacts } from '../services/issues.js';
 
 /** A body of up to 10 reports of at most 16 KB of facts each, plus the tallies (a little slack). */
@@ -27,17 +28,19 @@ export function createIssueRoutes(deps: AppDeps): Hono {
   app.use('/issues', rateLimitMiddleware(limiter, now, (c) => `issues:${getAuth(c).userId}`));
 
   app.post('/issues', async (c) => {
-    const { userId } = getAuth(c);
-    const body = await parseJsonBody(c, postIssuesBodySchema);
-    try {
-      const answer: PostIssuesAnswer = await ingestIssues(db, userId, body, networkFacts((c.get as (key: string) => unknown)('cf'), body.device.netType), now());
-      c.header('Cache-Control', 'no-store');
-      return c.json(answer);
-    } catch (err) {
-      // The account was deleted while the device still held a pass: the same answer as any other call.
-      if (errorText(err).includes('FOREIGN KEY')) throw new ApiError(401, 'unauthorized', 'Account no longer exists.');
-      throw err;
-    }
+    return traceOp(c, 'issues.ingest', async () => {
+      const { userId } = getAuth(c);
+      const body = await parseJsonBody(c, postIssuesBodySchema);
+      try {
+        const answer: PostIssuesAnswer = await ingestIssues(db, userId, body, networkFacts((c.get as (key: string) => unknown)('cf'), body.device.netType), now());
+        c.header('Cache-Control', 'no-store');
+        return c.json(answer);
+      } catch (err) {
+        // The account was deleted while the device still held a pass: the same answer as any other call.
+        if (errorText(err).includes('FOREIGN KEY')) throw new ApiError(401, 'unauthorized', 'Account no longer exists.');
+        throw err;
+      }
+    });
   });
 
   return app;

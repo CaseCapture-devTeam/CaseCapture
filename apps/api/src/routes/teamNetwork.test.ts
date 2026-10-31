@@ -899,7 +899,8 @@ describe('privacy of the network routes', () => {
       expect(text).not.toContain(key);
     }
     // the access line shows the path that was asked for; everything else must be free of what the client sent
-    expect(logs.filter((line) => !/^(GET|POST|PUT|PATCH|DELETE) \/v1\/\S* \d{3} \d+ms$/.test(line)).join('\n')).not.toContain(MARKER);
+    const accessLine = /^(?:(?:GET|POST|PUT|PATCH|DELETE) \/v1\/\S* \d{3} \d+ms|\{"method":"(?:GET|POST|PUT|PATCH|DELETE)","path":"\/v1\/[^"]*"(?:,"status":\d+)(?:,"ms":\d+)(?:,"traceId":"[^"]*")?(?:,"sessionId":"[^"]*")?(?:,"clientTraceId":"[^"]*")?\})$/;
+    expect(logs.filter((line) => !accessLine.test(line)).join('\n')).not.toContain(MARKER);
     expect(logs.join('\n')).not.toContain(key);
   });
 });

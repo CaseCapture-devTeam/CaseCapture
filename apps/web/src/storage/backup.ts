@@ -48,7 +48,7 @@ type PhotoMeta = Omit<PhotoRecord, 'blob' | 'thumb' | 'orig' | 'tiny' | 'tinyTyp
  * make sense on the device that made them.
  * Change notes keep this device's emergency switch under "sync.notes" (features/syncnotes): a choice about THIS device only (its counter and clock live under "drive.notes.").
  */
-export const DEVICE_ONLY_PREFIXES: readonly string[] = ['drive.', 'hero.', 'mirror.', 'share.', 'team.', 'sample.cue.', 'sync.notes'];
+export const DEVICE_ONLY_PREFIXES: readonly string[] = ['drive.', 'hero.', 'mirror.', 'share.', 'team.', 'sample.cue.', 'sync.notes', 'diagnostics.'];
 export const isDeviceOnlyKey = (key: string): boolean => DEVICE_ONLY_PREFIXES.some((p) => key.startsWith(p));
 
 /**
