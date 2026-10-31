@@ -7,7 +7,7 @@ import { isChunkLoadError, recoverFromChunkTrouble } from '@/app/chunkRecovery';
 import { Button } from './primitives';
 import { SectionFold } from './fold';
 import { reportAppError } from '@/features/issues/reporting';
-import { recordEvent } from '@/features/diagnostics/session';
+import { recordEvent } from '@/features/diagnostics/buffer';
 
 const errorText = (e: unknown): string => {
   if (e instanceof Error) return e.message;

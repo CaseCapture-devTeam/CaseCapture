@@ -198,19 +198,22 @@ export function createApp(given: AppDeps): Hono {
     const clientTraceId = c.req.header('X-Client-Trace-Id') ?? undefined;
     const traceId = crypto.randomUUID();
     setTraceContext(c, { traceId, sessionId, clientTraceId });
-    await next();
-    const ms = deps.now() - start;
-    console.log(
-      JSON.stringify({
-        method: c.req.method,
-        path: routePattern(c.req.path),
-        status: c.res.status,
-        ms,
-        traceId,
-        sessionId,
-        clientTraceId,
-      }),
-    );
+    try {
+      await next();
+    } finally {
+      const ms = deps.now() - start;
+      console.log(
+        JSON.stringify({
+          method: c.req.method,
+          path: routePattern(c.req.path),
+          status: c.res?.status ?? 500,
+          ms,
+          traceId,
+          sessionId,
+          clientTraceId,
+        }),
+      );
+    }
   });
 
   // Phone notifications for account events (payments, rewards, support replies ...): a writer puts the rows its batch read into the request's outbox and they are

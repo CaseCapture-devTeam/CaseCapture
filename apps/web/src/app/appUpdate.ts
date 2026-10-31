@@ -3,7 +3,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { afterLinkPageShown, isUpdateScreenShowing, showUpdateLater, showUpdateScreen } from '@/lib/bootLoader';
 import { useDrive } from '@/features/drive/store';
 import { reportUpdateFailed, reportUpdateRecovered } from '@/features/issues/reporting';
-import { recordEvent } from '@/features/diagnostics/session';
+import { recordEvent } from '@/features/diagnostics/buffer';
 import { traceOp } from '@/features/diagnostics/criticalOps';
 import { runBeforeUpdate } from './beforeUpdate';
 import { busyReasons, isBusy } from './busy';

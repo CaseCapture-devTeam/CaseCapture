@@ -36,7 +36,7 @@ export function StatusBadge({ group }: { group: Pick<IssueGroup, 'status' | 'fix
 /** The request list of a report's facts, drawn the way Sync details draws it. */
 function requestsOf(facts: Record<string, unknown>): PassRequest[] {
   const list = Array.isArray(facts.requests) ? (facts.requests as Record<string, unknown>[]) : [];
-  return list.map((r, i) => ({ ...(r as unknown as PassRequest), at: i }));
+  return list.map((r, i) => ({ ...(r as unknown as PassRequest), at: typeof r.at === 'number' ? r.at : i }));
 }
 
 type JourneyStatus = NonNullable<JourneyEvent['status']>;

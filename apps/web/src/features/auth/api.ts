@@ -27,7 +27,8 @@ import type {
 import { AUTH_CALL_HEADER } from '@casecapture/shared';
 import { FILE_BASE_MS, SMALL_CALL_MS, SyncTimeoutError, fetchLimited, fileLimitMs } from '@/lib/timeLimit';
 import { clockMs, reasonOf, type RequestNote } from '@/features/drive/netLog';
-import { currentSessionId, currentTraceId, recordEvent, startTrace } from '@/features/diagnostics/session';
+import { currentSessionId, currentTraceId, startTrace } from '@/features/diagnostics/session';
+import { recordEvent } from '@/features/diagnostics/buffer';
 import { traceOp } from '@/features/diagnostics/criticalOps';
 
 /** Everything the web app knows about the CaseCapture server's sign-in API (all calls go to `/v1`). */

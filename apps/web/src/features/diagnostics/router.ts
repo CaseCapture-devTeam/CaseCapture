@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { recordEvent } from './session';
+import { recordEvent } from './buffer';
 import { routePattern } from '@/features/issues/scrub';
 
 let lastPathname = '';

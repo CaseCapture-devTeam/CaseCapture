@@ -1,7 +1,7 @@
 import i18n from '@/i18n';
 import { toast } from '@/ui/overlays';
 import { isApiError } from '@/features/auth/api';
-import { recordEvent } from '@/features/diagnostics/session';
+import { recordEvent } from '@/features/diagnostics/buffer';
 
 const SAME_MESSAGE_MS = 5000;
 let lastAt = 0;
