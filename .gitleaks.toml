@@ -1,0 +1,11 @@
+[allowlist]
+description = "High-entropy constants used only by tests and browser fixtures"
+paths = [
+  '''apps/web/src/.*\.(test|spec)\.tsx?''',
+  '''apps/web/e2e/.*''',
+  '''apps/api/src/.*\.(test|spec)\.ts''',
+]
+regexes = [
+  '''KEY\s*=\s*'[A-Za-z0-9+/=]{20,}'''',
+  '''const\s+[A-Z_]+\s*=\s*'[A-Za-z0-9+/=]{20,}'''',
+]

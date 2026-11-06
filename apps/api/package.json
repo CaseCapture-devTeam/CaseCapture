@@ -4,8 +4,8 @@
   "version": "2.0.0",
   "type": "module",
   "scripts": {
-    "dev": "ALLOW_DEV_ACCESS_TOKEN_SECRET=true tsx watch src/server.ts",
-    "start": "ALLOW_DEV_ACCESS_TOKEN_SECRET=true tsx src/server.ts",
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
     "test": "vitest run",
     "typecheck": "tsc -b --noEmit",
     "db:generate": "drizzle-kit generate",
@@ -30,13 +30,13 @@
     "drizzle-orm": "^0.45.3",
     "hono": "^4.13.11",
     "jose": "^6.1.0",
-    "zod": "^4.6.5"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vitest": "^5.0.2",
-    "wrangler": "^4.144.0"
+    "wrangler": "^4.158.0"
   }
 }

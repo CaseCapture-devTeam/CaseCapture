@@ -14,6 +14,7 @@ export default tseslint.config(
   { files: ['apps/web/public/shell-sw.js'], languageOptions: { globals: globals.serviceworker }, rules: { 'no-unused-vars': ['error', { caughtErrors: 'none' }], '@typescript-eslint/no-unused-vars': 'off' } },
   // Build helper scripts in the web package run in Node.
   { files: ['apps/web/scripts/*.mjs'], languageOptions: { globals: globals.node } },
+  { files: ['**/*.cjs'], languageOptions: { globals: globals.node } },
   {
     files: ['**/*.{ts,tsx}'],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },

@@ -35,6 +35,12 @@
   "engines": {
     "node": ">=22"
   },
+  "overrides": {
+    "pptxgenjs": {
+      "image-size": false
+    },
+    "undici": ">=8.12.4"
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "concurrently": "^9.2.1",
