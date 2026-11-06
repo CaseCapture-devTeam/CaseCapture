@@ -114,8 +114,23 @@ export function createApp(given: AppDeps): Hono {
   }
 
   // Public images (the payment QR) are shown by the web app from another origin, so they may be embedded cross-origin.
-  const secure = secureHeaders();
-  const securePublicAsset = secureHeaders({ crossOriginResourcePolicy: 'cross-origin' });
+  const contentSecurityPolicy = {
+    defaultSrc: ["'self'"],
+    baseUri: ["'self'"],
+    objectSrc: ["'none'"],
+    scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
+    styleSrc: ["'self'", "'unsafe-inline'"],
+    imgSrc: ["'self'", 'data:', 'blob:'],
+    fontSrc: ["'self'", 'data:'],
+    connectSrc: ["'self'"],
+    mediaSrc: ["'self'", 'blob:'],
+    workerSrc: ["'self'", 'blob:'],
+    frameAncestors: ["'none'"],
+    formAction: ["'self'"],
+    upgradeInsecureRequests: [],
+  };
+  const secure = secureHeaders({ contentSecurityPolicy });
+  const securePublicAsset = secureHeaders({ crossOriginResourcePolicy: 'cross-origin', contentSecurityPolicy });
   app.use('*', (c, next) => (c.req.path.startsWith('/v1/public/files/') || (c.req.path.startsWith('/v1/public/portfolio/') && c.req.path.includes('/pic/')) || (c.req.path.startsWith('/v1/public/') && c.req.path.endsWith('/preview.jpg')) ? securePublicAsset(c, next) : secure(c, next)));
   app.use(
     '*',

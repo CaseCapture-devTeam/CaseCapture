@@ -260,7 +260,7 @@ describe('DEV_SKIP_STAFF_MFA', () => {
   }, 30_000);
 
   it('is ignored in production and parsed from the environment otherwise', () => {
-    const base = { ACCESS_TOKEN_SECRET: 'x'.repeat(32) };
+    const base = { ACCESS_TOKEN_SECRET: 'admin-local-auth-secret-abcdefghijklmnopqrstuvwxyz' };
     try {
       resetConfigCache();
       expect(loadConfig({ ...base, NODE_ENV: 'production', DEV_SKIP_STAFF_MFA: 'true' }).DEV_SKIP_STAFF_MFA).toBe(false);

@@ -6,7 +6,7 @@ import { api, json, makeUser } from '../test/adminHelpers.js';
 import { users } from '../db/schema.js';
 import { signLinkToken, signUnsubscribeToken, verifyLinkToken, verifyUnsubscribeToken } from '../lib/unsubscribe.js';
 
-const SECRET = { ACCESS_TOKEN_SECRET: 'test-access-token-secret' };
+const SECRET = { ACCESS_TOKEN_SECRET: randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, '') };
 
 describe('marketing email consent: who is opted in, and when they chose', () => {
   let ctx: TestContext;
@@ -82,7 +82,7 @@ describe('the unsubscribe token (stateless HMAC)', () => {
     const signature = token.slice(id.length + 1);
     expect(await verifyUnsubscribeToken(SECRET, `${randomUUID()}.${signature}`)).toBeNull();
     expect(await verifyUnsubscribeToken(SECRET, `${id}.${signature.slice(0, -2)}AA`)).toBeNull();
-    expect(await verifyUnsubscribeToken({ ACCESS_TOKEN_SECRET: 'another-secret' }, token)).toBeNull();
+    expect(await verifyUnsubscribeToken({ ACCESS_TOKEN_SECRET: 'another-local-access-token-secret-abcdefghijklmnopqrstuvwxyz' }, token)).toBeNull();
     for (const bad of ['', 'abc', `${id}`, `${id}.`, `not-a-uuid.${signature}`, `${id}.${'A'.repeat(300)}`, `${id}.%%%`]) {
       expect(await verifyUnsubscribeToken(SECRET, bad)).toBeNull();
     }
