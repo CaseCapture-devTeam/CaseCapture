@@ -313,6 +313,7 @@ describe('link options', () => {
     mocks.putShareOptions.mockRejectedValue(new Error('x'));
     mocks.listShares.mockImplementation(async () => list({ plan: 'pro', pro: true, max: 15, baseMax: 15 }));
     await render();
+    await vi.waitFor(() => expect(mocks.getMine).toHaveBeenCalled());
     await click(q('#share-opt-noexpiry'));
     await click(create());
     await settle();
