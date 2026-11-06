@@ -17,6 +17,9 @@
     "test:api": "npm run test -w @casecapture/api -w @casecapture/shared",
     "test:e2e:beta": "npm run test:e2e:beta -w @casecapture/web",
     "test:e2e:update": "npm run test:e2e:update -w @casecapture/web",
+    "check:secrets": "gitleaks git --redact .",
+    "check:unused": "knip",
+    "check:duplicates": "jscpd .",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -36,6 +39,9 @@
     "eslint": "^10.11.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.12.0",
+    "jscpd": "^5.4.2",
+    "knip": "^6.44.1",
+    "lefthook": "^2.2.2",
     "prettier": "^3.9.9",
     "typescript-eslint": "^8.71.0"
   }

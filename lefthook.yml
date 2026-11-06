@@ -1,0 +1,14 @@
+pre-commit:
+  scripts:
+    "gitleaks.sh":
+      runner: sh
+
+pre-push:
+  parallel: true
+  commands:
+    knip:
+      skip_empty: false
+      run: npm run check:unused
+    jscpd:
+      skip_empty: false
+      run: npm run check:duplicates

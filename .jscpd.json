@@ -1,0 +1,26 @@
+{
+  "minTokens": 50,
+  "minLines": 5,
+  "threshold": 5,
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/dist-*/**",
+    "**/*.min.*",
+    "legacy/**",
+    "apps/api/drizzle/**",
+    "apps/web/e2e/.generated/**",
+    "package-lock.json",
+    "docs/**/*.md",
+    "docs/**/*.html",
+    ".gitleaks-report.json",
+    ".jscpd-report/**",
+    ".superpowers/**",
+    ".opencode/**",
+    ".serena/**",
+    ".ua/**",
+    ".github/**"
+  ],
+  "reporters": ["console"],
+  "output": ".jscpd-report"
+}
