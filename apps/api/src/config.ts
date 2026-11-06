@@ -55,6 +55,7 @@ const envSchema = z
     const accessTokenSecret = env.ACCESS_TOKEN_SECRET;
     const knownWeakSecrets = [
       'dev-only-access-token-secret-change-me',
+      'replace-with-a-random-secret-of-at-least-32-characters',
       'test-access-token-secret',
       'beta-dev-access-token-secret',
       'access-token-secret',
@@ -62,7 +63,8 @@ const envSchema = z
     const isWeakSecret =
       !accessTokenSecret ||
       accessTokenSecret.length < 32 ||
-      knownWeakSecrets.some((weak) => accessTokenSecret.includes(weak));
+      knownWeakSecrets.some((weak) => accessTokenSecret.includes(weak)) ||
+      new Set(accessTokenSecret).size < 8;
     if (isWeakSecret) {
       ctx.addIssue({
         code: 'custom',
