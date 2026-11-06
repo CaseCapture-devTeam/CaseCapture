@@ -39,6 +39,7 @@ import { UsageCollector, meterMiddleware } from './services/meter.js';
 import type { ReceiptReader, ReceiptReaderSource } from './services/receiptReader/types.js';
 import { setTraceContext } from './lib/tracing.js';
 import { routePattern } from './lib/routePattern.js';
+import { getAuth } from './lib/authMiddleware.js';
 
 export interface AppDeps {
   db: Db;
@@ -192,6 +193,18 @@ export function createApp(given: AppDeps): Hono {
     return defaultBodyLimit(c, next);
   });
 
+  function operationForPath(path: string): string | undefined {
+    if (path.startsWith('/v1/sync')) return 'sync';
+    if (path.startsWith('/v1/issues')) return 'issues';
+    if (path.startsWith('/v1/drive')) return 'drive';
+    if (path.startsWith('/v1/charges')) return 'charges';
+    return undefined;
+  }
+
+  function redactedErrorMessage(message: string): string {
+    return message.length > 120 ? `${message.slice(0, 120)}…` : message;
+  }
+
   app.use('*', async (c, next) => {
     const start = deps.now();
     const sessionId = c.req.header('X-Session-Id') ?? undefined;
@@ -202,17 +215,37 @@ export function createApp(given: AppDeps): Hono {
       await next();
     } finally {
       const ms = deps.now() - start;
-      console.log(
-        JSON.stringify({
-          method: c.req.method,
-          path: routePattern(c.req.path),
-          status: c.res?.status ?? 500,
-          ms,
-          traceId,
-          sessionId,
-          clientTraceId,
-        }),
-      );
+      const path = routePattern(c.req.path);
+      const auth = getAuth(c);
+      const log: Record<string, unknown> = {
+        message: `${c.req.method} ${path}`,
+        method: c.req.method,
+        path,
+        status: c.res?.status ?? 500,
+        ms,
+        traceId,
+        sessionId,
+        clientTraceId,
+      };
+      if (auth.userId) log.userId = auth.userId;
+      if (auth.userName) log.userName = auth.userName;
+      const operation = operationForPath(c.req.path);
+      if (operation) log.operation = operation;
+      const errorCode = c.get('errorCode');
+      const errorName = c.get('errorName');
+      const errorMessage = c.get('errorMessage');
+      if (errorCode) log.errorCode = errorCode;
+      if (errorName) log.errorName = errorName;
+      if (errorMessage) log.errorMessage = errorMessage;
+      const reportsCount = c.get('reportsCount');
+      const accepted = c.get('accepted');
+      const dropped = c.get('dropped');
+      const failureReason = c.get('failureReason');
+      if (reportsCount !== undefined) log.reportsCount = reportsCount;
+      if (accepted !== undefined) log.accepted = accepted;
+      if (dropped !== undefined) log.dropped = dropped;
+      if (failureReason) log.failureReason = failureReason;
+      console.log(JSON.stringify(log));
     }
   });
 
@@ -225,12 +258,21 @@ export function createApp(given: AppDeps): Hono {
 
   app.onError((err, c) => {
     if (err instanceof ApiError) {
+      c.set('errorCode', err.code);
+      c.set('errorName', err.constructor.name);
+      c.set('errorMessage', redactedErrorMessage(err.message));
       return sendError(c, err.status, err.code, err.message, err.fields, err.extra);
     }
     if (err instanceof HTTPException && err.status === 413) {
+      c.set('errorCode', 'payload_too_large');
+      c.set('errorName', err.constructor.name);
+      c.set('errorMessage', 'The request body is too large.');
       return sendError(c, 413, 'payload_too_large', 'The request body is too large.');
     }
     console.error(err);
+    c.set('errorCode', 'internal_error');
+    c.set('errorName', err.constructor.name);
+    c.set('errorMessage', 'Something went wrong.');
     return sendError(c, 500, 'internal_error', 'Something went wrong.');
   });
 

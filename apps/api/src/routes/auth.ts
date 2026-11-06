@@ -93,7 +93,7 @@ export function createAuthRoutes(deps: AppDeps): Hono {
 
   async function issueAuthPayload(user: UserRow) {
     const setupRequired = await needsMfaSetup(user);
-    const accessToken = await signAccessToken(config, { sub: user.id, role: user.role as never, ...(setupRequired ? { mfa: 'setup_required' as const } : {}) }, now());
+    const accessToken = await signAccessToken(config, { sub: user.id, role: user.role as never, name: user.name, ...(setupRequired ? { mfa: 'setup_required' as const } : {}) }, now());
     const licence = await issueLicence(config, db, { id: user.id, name: user.name }, now());
     return { user: toUserDto(user), accessToken, licence, ...(setupRequired ? { mfaSetupRequired: true as const } : {}) };
   }

@@ -113,8 +113,10 @@ const sampleFacts = {
   errorKind: 'timeout_drive',
   totalMs: 47_200,
   lockWaitMs: 0,
+  userName: 'Dr Mona Said',
   sessionId: 'sess-7a8b9c0d-1e2f-3a4b-5c6d-7e8f9a0b1c2d',
-  traceId: 'trace-8b9c0d1e-2f3a-4b5c-6d7e-8f9a0b1c2d3e',
+  clientTraceId: 'trace-8b9c0d1e-2f3a-4b5c-6d7e-8f9a0b1c2d3e',
+  serverTraceId: 'srv-trace-9c0d1e2f-3a4b-5c6d-7e8f-9a0b1c2d3e4f',
   journey: [
     { seq: 1, at: ISSUES_NOW - 120_000, name: 'app.start', status: 'start' },
     { seq: 2, at: ISSUES_NOW - 110_000, name: 'route.cases', screen: '/cases', status: 'ok' },

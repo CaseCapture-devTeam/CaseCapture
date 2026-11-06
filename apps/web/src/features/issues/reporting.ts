@@ -145,12 +145,13 @@ export async function submitReport(draft: DraftReport, opts: { explicit?: boolea
     if (!explicit && !issueReportsEnabled()) return false;
     if (!explicit && !(await takeRoom(draft.kind, draft.signature, Date.now()))) return false;
     const ctx = await flushSessionToReport();
+    const user = useSession.getState().user;
     const item: QueuedReport = {
       id: crypto.randomUUID(),
       kind: draft.kind,
       signature: draft.signature,
       at: Date.now(),
-      facts: { ...draft.facts, ...ctx },
+      facts: { ...(user ? { userId: user.id, userName: user.name } : {}), ...draft.facts, ...ctx },
       ...(draft.note ? { note: draft.note } : {}),
       queuedAt: Date.now(),
     };

@@ -321,8 +321,10 @@ describe('Issues: the drawer of a group', () => {
     await show('/admin/issues?g=sync.failed.timeout_drive');
     const journey = $('[data-issues="journey"]')!;
     expect(text(journey)).toContain('Journey timeline');
+    expect(text(journey)).toContain('User:');
     expect(text(journey)).toContain('Session:');
-    expect(text(journey)).toContain('Trace:');
+    expect(text(journey)).toContain('Client trace:');
+    expect(text(journey)).toContain('Server trace:');
     const events = $$('[data-issues="journey"] li');
     expect(events.length).toBe(6);
     expect(events.map((e) => text(e))).toEqual([

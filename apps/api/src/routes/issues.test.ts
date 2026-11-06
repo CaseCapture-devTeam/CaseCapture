@@ -37,6 +37,29 @@ describe('POST /v1/issues: the app reports its own troubles', () => {
       expect(JSON.parse(String(row!.facts_json))).toEqual({ outcome: 'ok', totalMs: 25_000 });
     });
 
+    it('adds issue ingestion metadata to the access log', async () => {
+      const lines: string[] = [];
+      const orig = console.log;
+      console.log = (...a: unknown[]) => void lines.push(a.join(' '));
+      try {
+        const b = body({ reports: [report(), report({ signature: 'sync.slow.list' })] });
+        const res = await postIssues(ctx, dentist.token, b);
+        expect(res.status).toBe(200);
+      } finally {
+        console.log = orig;
+      }
+      const access = lines
+        .map((line) => {
+          try {
+            return JSON.parse(line);
+          } catch {
+            return null;
+          }
+        })
+        .find((entry) => entry && entry.path === '/v1/issues');
+      expect(access).toMatchObject({ reportsCount: 2, accepted: 2, dropped: 0, operation: 'issues' });
+    });
+
     it('refuses an unknown field, a bad kind, a missing device and an empty send (nothing is stored)', async () => {
       for (const bad of [
         { ...body(), extra: 1 },

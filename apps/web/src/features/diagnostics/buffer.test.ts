@@ -38,12 +38,14 @@ describe('diagnostics buffer', () => {
     await expect(flushSessionToReport()).resolves.toMatchObject({ sessionId: currentSessionId(), journey: [a, b] });
   });
 
-  it('records trace ids and server trace ids', () => {
+  it('records the session and the client and server trace ids in the report', async () => {
     startTrace();
-    const a = recordEvent({ name: 'drive.pass', status: 'start' });
-    expect(a?.traceId).toBe(currentTraceId());
-    const b = recordEvent({ name: 'api.request', status: 'ok', serverTraceId: 'srv-123' });
-    expect(b?.serverTraceId).toBe('srv-123');
+    recordEvent({ name: 'api.request', status: 'ok', serverTraceId: 'srv-123' });
+    await expect(flushSessionToReport()).resolves.toMatchObject({
+      sessionId: currentSessionId(),
+      clientTraceId: currentTraceId(),
+      serverTraceId: 'srv-123',
+    });
   });
 
   it('orders events by seq and keeps the most recent when over the limit', async () => {

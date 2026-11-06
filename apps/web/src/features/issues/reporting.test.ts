@@ -3,6 +3,7 @@ import { ISSUE_OUTBOX_MAX_DAYS, ISSUE_SLOW_MS, ISSUE_SLOW_SERVER_MS, histBucket,
 import { ApiError } from '@/features/auth/api';
 import { closeUserDb, deleteUserDb, kvGet, openUserDb } from '@/storage/db';
 import { useSettings } from '@/app/stores';
+import { useSession } from '@/features/auth/session';
 import type { RequestNote } from '@/features/drive/netLog';
 import { OTHER_REPORTS_PER_DAY, SAME_SIGNATURE_MS, SYNC_REPORTS_PER_DAY, queueRead, readLastSent, takeRoom } from './store';
 import { FAILING_COUNT, configureTally, currentTally, failureCode, isFailure, isSlow, persistTally, recordRequest, resetTally, startTally, tallyForTest } from './tally';
@@ -35,6 +36,7 @@ beforeEach(async () => {
   clock = Date.UTC(2026, 9, 19, 12);
   isOnline = true;
   useSettings.setState({ issueReports: true });
+  useSession.setState({ user: { id: 'issues-u1', name: 'Dr Test' } as never });
   await openUserDb('issues-u1');
   resetTally();
   await startTally();
@@ -78,6 +80,12 @@ describe('the switch', () => {
     expect(sent[0]!.reports).toHaveLength(1);
     expect(sent[0]!.reports[0]).toMatchObject({ kind: 'user_report', note: 'Photos do not upload' });
     expect(sent[0]!.tallies).toEqual([]);
+  });
+
+  it('adds the signed-in user id and name to report facts', async () => {
+    await submitReport({ kind: 'sync_slow', signature: 'sync.slow.send', facts: { totalMs: 30_000 } });
+    await flushIssues({ deps: deps() });
+    expect(sent[0]!.reports[0]!.facts).toMatchObject({ userId: 'issues-u1', userName: 'Dr Test' });
   });
 
   it('turning it OFF drops the automatic reports that were waiting but keeps the dentist\'s own', async () => {

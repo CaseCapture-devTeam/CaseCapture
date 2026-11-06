@@ -59,20 +59,26 @@ function journeyEvents(input: unknown): JourneyEvent[] {
 function JourneyTimeline({
   journey,
   sessionId,
-  traceId,
+  clientTraceId,
+  serverTraceId,
+  userName,
   lang,
 }: {
   journey: unknown;
   sessionId: unknown;
-  traceId: unknown;
+  clientTraceId: unknown;
+  serverTraceId: unknown;
+  userName: unknown;
   lang: string;
 }) {
   const { t } = useTranslation();
   const events = useMemo(() => journeyEvents(journey), [journey]);
   const start = events[0]?.at;
   const ids = [
+    { key: 'userName', value: userName },
     { key: 'session', value: sessionId },
-    { key: 'trace', value: traceId },
+    { key: 'clientTrace', value: clientTraceId },
+    { key: 'serverTrace', value: serverTraceId },
   ] as const;
   return (
     <section aria-labelledby="issue-journey" className="rounded-xl border border-line bg-surface-2/40 p-3 sm:p-4" data-issues="journey">
@@ -362,7 +368,7 @@ export function GroupDrawer({ signature, onClose, onChanged }: { signature: stri
 
             {data.sample ? <Example sample={data.sample} lang={lang} /> : <p className="m-0 text-[14px] text-ink-3">{t('console.issues.drawer.noExample')}</p>}
 
-            <JourneyTimeline journey={data.sample?.facts?.journey} sessionId={data.sample?.facts?.sessionId} traceId={data.sample?.facts?.traceId} lang={lang} />
+            <JourneyTimeline journey={data.sample?.facts?.journey} sessionId={data.sample?.facts?.sessionId} clientTraceId={data.sample?.facts?.clientTraceId} serverTraceId={data.sample?.facts?.serverTraceId} userName={data.sample?.facts?.userName} lang={lang} />
 
             <section aria-labelledby="issue-reports">
               <h3 id="issue-reports" className="m-0 mb-2 text-[14px] font-bold text-ink">

@@ -33,11 +33,17 @@ export function createIssueRoutes(deps: AppDeps): Hono {
       const body = await parseJsonBody(c, postIssuesBodySchema);
       try {
         const answer: PostIssuesAnswer = await ingestIssues(db, userId, body, networkFacts((c.get as (key: string) => unknown)('cf'), body.device.netType), now());
+        c.set('reportsCount', body.reports.length);
+        c.set('accepted', answer.accepted);
+        c.set('dropped', answer.dropped);
         c.header('Cache-Control', 'no-store');
         return c.json(answer);
       } catch (err) {
         // The account was deleted while the device still held a pass: the same answer as any other call.
-        if (errorText(err).includes('FOREIGN KEY')) throw new ApiError(401, 'unauthorized', 'Account no longer exists.');
+        if (errorText(err).includes('FOREIGN KEY')) {
+          c.set('failureReason', 'account_deleted');
+          throw new ApiError(401, 'unauthorized', 'Account no longer exists.');
+        }
         throw err;
       }
     });

@@ -119,7 +119,8 @@ export function resetBufferForTests(): void {
 
 export interface DiagnosticContext {
   sessionId?: string;
-  traceId?: string;
+  clientTraceId?: string;
+  serverTraceId?: string;
   journey?: JourneyEvent[];
 }
 
@@ -127,9 +128,11 @@ export interface DiagnosticContext {
 export async function flushSessionToReport(): Promise<DiagnosticContext> {
   const events = await loadBuffer();
   if (events.length === 0) return {};
+  const serverTraceId = [...events].reverse().find((e) => e?.serverTraceId)?.serverTraceId;
   return {
     sessionId: currentSessionId(),
-    traceId: currentTraceId() ?? undefined,
+    clientTraceId: currentTraceId() ?? undefined,
+    serverTraceId,
     journey: events.slice(-MAX_EVENTS),
   };
 }

@@ -73,7 +73,7 @@ describe('wrangler.jsonc observability', () => {
     const preview = config.env.preview;
     expect(preview.observability?.enabled).toBe(true);
     expect(preview.observability?.logs?.enabled).toBe(true);
-    expect(preview.observability?.logs?.invocation_logs).toBe(true);
+    expect(preview.observability?.logs?.invocation_logs).toBe(false);
     expect(preview.observability?.logs?.head_sampling_rate).toBe(1);
     expect(preview.observability?.traces?.enabled).toBe(true);
     expect(preview.observability?.traces?.head_sampling_rate).toBe(1);

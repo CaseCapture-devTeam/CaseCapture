@@ -6,6 +6,8 @@ import type { Config } from '../config.js';
 export interface AccessTokenClaims {
   sub: string;
   role: Role;
+  /** Account display name, used for readable request logs. */
+  name?: string;
   /** Set on a staff token issued before two-step login was set up (informational; the server re-checks in the database). */
   mfa?: 'setup_required';
 }
@@ -19,7 +21,7 @@ export async function signAccessToken(config: Config, claims: AccessTokenClaims,
   const secret = new TextEncoder().encode(config.ACCESS_TOKEN_SECRET);
   const iat = Math.floor(now / 1000);
   const ttl = claims.role === 'user' ? USER_ACCESS_TTL_SECONDS : STAFF_ACCESS_TTL_SECONDS;
-  return new SignJWT({ sub: claims.sub, role: claims.role, ...(claims.mfa ? { mfa: claims.mfa } : {}) })
+  return new SignJWT({ sub: claims.sub, role: claims.role, ...(claims.name ? { name: claims.name } : {}), ...(claims.mfa ? { mfa: claims.mfa } : {}) })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt(iat)
     .setExpirationTime(iat + ttl)
@@ -34,6 +36,7 @@ export async function verifyAccessToken(config: Config, token: string): Promise<
   return {
     sub: payload.sub as string,
     role: payload.role as Role,
+    ...(typeof payload.name === 'string' ? { name: payload.name } : {}),
     ...(payload.mfa === 'setup_required' ? { mfa: 'setup_required' as const } : {}),
   };
 }
