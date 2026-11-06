@@ -94,7 +94,7 @@ Local hooks:
 
 CI runs all four checks (Gitleaks, Knip, jscpd, OSV-Scanner) on every pull request. OSV-Scanner also runs weekly and on pushes to `main`.
 
-> Current status: Gitleaks and Knip report existing findings in the branch that are intentionally left for the repo review/cleanup phase. jscpd is set to a 5% threshold based on the current baseline.
+> Current status: Gitleaks, Knip, and jscpd report existing findings in the branch that are intentionally left for the repo review/cleanup phase. jscpd threshold is set to 0% so every clone fails the check.
 
 ## Coding conventions
 
