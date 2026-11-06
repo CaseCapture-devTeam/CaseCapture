@@ -83,12 +83,14 @@ export async function newDevice(browser: Browser, opts: Parameters<Browser['newC
 /** Collects console errors and page errors of a page; `expectClean()` fails the test when there were any (known noise is filtered). */
 export function watchErrors(page: Page, ignore: RegExp[] = []) {
   const errors: string[] = [];
-  const skip = [/due to access control checks/, /Blocked script execution in 'about:srcdoc'/, /Failed to read the 'serviceWorker'/, /WebSocket connection to .*me\/live/, /Viewport argument key/, /Failed to load resource.*(401|404|429|503)/, /favicon/, /service ?worker/i, ...ignore];
+  const baseSkip = [/due to access control checks/, /Blocked script execution in 'about:srcdoc'/, /Failed to read the 'serviceWorker'/, /WebSocket connection to .*me\/live/, /Viewport argument key/, /Failed to load resource.*(401|404|429|503)/, /favicon/, /service ?worker/i, ...ignore];
+  const consoleSkip = [...baseSkip, /Created TensorFlow Lite XNNPACK delegate for CPU/];
+  const pageSkip = baseSkip;
   page.on('console', (m) => {
-    if (m.type() === 'error' && !skip.some((r) => r.test(m.text()))) errors.push(`console: ${m.text()}`);
+    if (m.type() === 'error' && !consoleSkip.some((r) => r.test(m.text()))) errors.push(`console: ${m.text()}`);
   });
   page.on('pageerror', (e) => {
-    if (!skip.some((r) => r.test(e.message))) errors.push(`pageerror: ${e.message}`);
+    if (!pageSkip.some((r) => r.test(e.message))) errors.push(`pageerror: ${e.message}`);
   });
   return { errors, expectClean: () => expect(errors, errors.join('\n')).toEqual([]) };
 }

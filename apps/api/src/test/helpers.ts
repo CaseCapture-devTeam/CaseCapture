@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { generateKeyPair, exportJWK } from 'jose';
 import { onTestFinished } from 'vitest';
 import type { Config } from '../config.js';
@@ -81,7 +82,7 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
     DATABASE_URL: undefined,
     WEB_ORIGIN: 'http://localhost:5173',
     APP_URL: 'http://localhost:5173',
-    ACCESS_TOKEN_SECRET: 'test-access-token-secret',
+    ACCESS_TOKEN_SECRET: randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, ''),
     LICENCE_PRIVATE_JWK,
     LICENCE_PUBLIC_JWK,
     ADMIN_EMAIL,

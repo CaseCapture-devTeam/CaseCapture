@@ -1,4 +1,3 @@
-/* global process, console, fetch, setTimeout */
 // Starts the whole app on this computer for the beta-readiness journeys: the real server (Hono + a throw-away SQLite file, mail printed to a
 // log file instead of sent) and the real web app (built, then served with `vite preview`, which forwards /v1 to that server).
 // Run by playwright.beta.config.ts. Ports: web 5392, api 8822 (BETA_WEB_PORT / BETA_API_PORT). Nothing leaves this machine.
@@ -39,7 +38,7 @@ const ownerEmail = 'owner-beta@example.test';
 const apiEnv = {
   ...process.env,
   NODE_ENV: 'development',
-  ACCESS_TOKEN_SECRET: 'beta-dev-access-token-secret',
+  ACCESS_TOKEN_SECRET: crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, ''),
   API_PORT: apiPort,
   DATABASE_URL: `file:${resolve(stateDir, 'beta.db').split(String.fromCharCode(92)).join('/')}`,
   UPLOAD_DIR: resolve(stateDir, 'uploads'),

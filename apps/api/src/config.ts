@@ -53,10 +53,22 @@ const envSchema = z
   })
   .transform((env, ctx) => {
     const accessTokenSecret = env.ACCESS_TOKEN_SECRET;
-    if (!accessTokenSecret) {
+    const knownWeakSecrets = [
+      'dev-only-access-token-secret-change-me',
+      'test-access-token-secret',
+      'beta-dev-access-token-secret',
+      'access-token-secret',
+    ];
+    const isWeakSecret =
+      !accessTokenSecret ||
+      accessTokenSecret.length < 32 ||
+      knownWeakSecrets.some((weak) => accessTokenSecret.includes(weak)) ||
+      new Set(accessTokenSecret).size < 16;
+    if (isWeakSecret) {
       ctx.addIssue({
         code: 'custom',
-        message: 'ACCESS_TOKEN_SECRET is required in all environments',
+        message:
+          'ACCESS_TOKEN_SECRET is required in all environments, must be at least 32 characters, cannot be a known placeholder, and must have sufficient entropy',
       });
       return z.NEVER;
     }
