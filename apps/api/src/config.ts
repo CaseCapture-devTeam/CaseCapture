@@ -64,7 +64,7 @@ const envSchema = z
       !accessTokenSecret ||
       accessTokenSecret.length < 32 ||
       knownWeakSecrets.some((weak) => accessTokenSecret.includes(weak)) ||
-      new Set(accessTokenSecret).size < 8;
+      new Set(accessTokenSecret).size < 12;
     if (isWeakSecret) {
       ctx.addIssue({
         code: 'custom',
