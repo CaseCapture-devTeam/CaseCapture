@@ -129,6 +129,36 @@ jobs:
       - run: npm ci
       - run: npm run check:duplicates
 
+  architecture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check:architecture:graph
+        continue-on-error: true
+      - run: npm run check:architecture:report
+        continue-on-error: true
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y graphviz
+          dot -T svg .dependency-cruiser-archi.dot > .dependency-cruiser-archi.svg
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-cruiser-report
+          path: |
+            .dependency-cruiser-report.html
+            .dependency-cruiser-archi.dot
+            .dependency-cruiser-archi.svg
+          if-no-files-found: ignore
+      - run: npm run check:architecture
+
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 90

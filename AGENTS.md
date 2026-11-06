@@ -82,9 +82,17 @@ npx lefthook install
 Manual checks:
 
 ```bash
-npm run check:secrets      # gitleaks — scans git history for secrets
-npm run check:unused       # knip — unused dependencies, exports, files
-npm run check:duplicates   # jscpd — copy/paste detection
+npm run check:secrets         # gitleaks — scans git history for secrets
+npm run check:unused          # knip — unused dependencies, exports, files
+npm run check:duplicates      # jscpd — copy/paste detection
+npm run check:architecture    # dependency-cruiser — enforces monorepo boundaries and detects circular imports
+```
+
+Report commands (outputs are gitignored):
+
+```bash
+npm run check:architecture:report  # err-html report of all violations
+npm run check:architecture:graph   # archi/dot high-level dependency graph
 ```
 
 Local hooks:
@@ -92,9 +100,9 @@ Local hooks:
 - `pre-commit`: runs Gitleaks on staged changes.
 - `pre-push`: runs Knip and jscpd in parallel.
 
-CI runs all four checks (Gitleaks, Knip, jscpd, OSV-Scanner) on every pull request. OSV-Scanner also runs weekly and on pushes to `main`.
+CI runs all five checks (Gitleaks, Knip, jscpd, OSV-Scanner, dependency-cruiser) on every pull request. OSV-Scanner also runs weekly and on pushes to `main`.
 
-> Current status: Gitleaks, Knip, and jscpd report existing findings in the branch that are intentionally left for the repo review/cleanup phase. jscpd threshold is set to 0% so every clone fails the check.
+> Current status: Gitleaks, Knip, jscpd, and dependency-cruiser report existing findings in the branch that are intentionally left for the repo review/cleanup phase. jscpd threshold is set to 0% so every clone fails the check.
 
 ## Coding conventions
 
