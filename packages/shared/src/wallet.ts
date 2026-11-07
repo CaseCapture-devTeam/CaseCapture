@@ -3,6 +3,7 @@ import type { LicenceClaims } from './licence.js';
 import type { ChargeSource } from './chargeOrder.js';
 import { selectCharge } from './chargeOrder.js';
 import type { CreditsTier, LevelId } from './settings.js';
+import type { LevelInfo } from './levels.js';
 import type { RewardKind } from './rewards.js';
 
 /**
@@ -54,15 +55,7 @@ export interface WalletLedgerEntryDto {
   createdAt: string;
 }
 
-/** The dentist's loyalty level (only present when the owner switched levels on). */
-export interface LevelInfo {
-  id: LevelId;
-  name: { en: string; ar: string };
-  /** Charged cases so far (all sources). */
-  cases: number;
-  /** The next level, or null at the top. */
-  next: { id: LevelId; name: { en: string; ar: string }; minCases: number; giftCredits: number } | null;
-}
+export type { LevelInfo } from './levels.js';
 
 export interface WalletTierDto {
   pay: number;

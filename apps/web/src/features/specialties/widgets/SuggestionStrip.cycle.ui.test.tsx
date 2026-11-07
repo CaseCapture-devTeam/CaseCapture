@@ -7,7 +7,7 @@ import { deleteUserDb, openUserDb } from '@/storage/db';
 import { setCycle } from '@/test/cycleSwitch';
 import { SchemaWidgetEditor } from './SchemaWidgetEditor';
 import { parseWidgetData, type WidgetSchema } from './schema';
-import { CEPH_SCHEMA } from './schemas';
+import { CEPH_SCHEMA } from './tools/ceph.tool';
 import { BPE_SCHEMA } from './tools/bpeScreen.tool';
 import { $, $$, mount, setupDom, unmount } from './ui.testkit';
 

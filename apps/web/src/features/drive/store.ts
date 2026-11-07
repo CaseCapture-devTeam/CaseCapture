@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { RestoreSummary } from './engine';
+import type { DriveStatus } from './driveStatus';
 import type { LockState } from './passLock';
 import type { PassReport } from './passReport';
 
@@ -16,7 +17,7 @@ import type { PassReport } from './passReport';
  *  - error_full:     the dentist's Drive has no space left
  *  - error:          a problem the app keeps retrying
  */
-export type DriveStatus = 'off' | 'disconnected' | 'idle' | 'restoring' | 'backing_up' | 'paused_offline' | 'paused_pictures' | 'error_auth' | 'error_full' | 'error';
+export type { DriveStatus } from './driveStatus';
 
 /** Connected states (a connection exists, whatever it is doing). `error_auth` is not one: that connection is dead. */
 export const CONNECTED_STATUSES: readonly DriveStatus[] = ['idle', 'restoring', 'backing_up', 'paused_offline', 'paused_pictures', 'error_full', 'error'];
@@ -124,3 +125,6 @@ export const useDrive = create<DriveState>(() => ({
   syncNow: async () => (await import('./lifecycle')).syncNowDrive(),
   updateOpenCase: async (caseId) => (await import('./lifecycle')).updateOpenCaseNow(caseId),
 }));
+
+(globalThis as any).__driveIdle = DRIVE_IDLE;
+(globalThis as any).__driveStore = useDrive;

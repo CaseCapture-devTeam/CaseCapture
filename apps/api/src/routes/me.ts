@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { LIBRARY_MAX_BYTES, driveBeatBodySchema, driveHintBodySchema, emailChangeSchema, librarySchema, passwordCheckSchema, profileSchema, putPrefsBodySchema, timeZoneBodySchema } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { issueLicence } from '../lib/licence.js';
 import { ApiError, sendError } from '../lib/errors.js';

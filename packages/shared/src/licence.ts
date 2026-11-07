@@ -3,9 +3,10 @@ import { z } from 'zod';
 import type { QuotaPeriod } from './billing.js';
 import { licenceRewardsSchema, type LicenceRewards } from './rewards.js';
 import { globalFeaturesSchema, type GlobalFeatures } from './settings.js';
-import type { LevelInfo } from './wallet.js';
+import type { LevelInfo } from './levels.js';
+import type { LicenceFormat } from './formats.js';
 
-export type LicenceFormat = 'pptx' | 'pdf' | 'html';
+export type { LicenceFormat } from './formats.js';
 
 export interface LicenceClaims {
   v: 2;

@@ -16,12 +16,12 @@ import {
   type PaymentsAutoSettings,
   type ReceiptRead,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import type { Db } from '../db/client.js';
 import { guard, optimistic, RETRY, runAtomic, selectBatch, sqlValues, type BatchItem } from '../db/atomic.js';
 import { num } from '../db/sql.js';
 import { auditStmt, type AuditCtx } from './audit.js';
-import { setSettingStmt } from './consoleSettings.js';
+import { setSettingStmt } from './settings.js';
 
 /**
  * RECHARGE WITHOUT TYPING, the server's side of the decision.

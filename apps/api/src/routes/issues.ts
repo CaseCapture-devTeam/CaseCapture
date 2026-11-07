@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { postIssuesBodySchema, type PostIssuesAnswer } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { errorText } from '../db/atomic.js';
 import { ApiError } from '../lib/errors.js';
 import { getAuth, requireAuth } from '../lib/authMiddleware.js';

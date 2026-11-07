@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import type { PaymentsSettings } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
 import { files } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { auditStmt, type AuditCtx } from './audit.js';
-import { getSettingsGroup, groupGuards, setSettingStmt } from './consoleSettings.js';
+import { getSettingsGroup, groupGuards } from './consoleSettings.js';
+import { setSettingStmt } from './settings.js';
 import { detectReceiptType, newStorageKey } from './files.js';
 import { qrUrlFor } from './settings.js';
 

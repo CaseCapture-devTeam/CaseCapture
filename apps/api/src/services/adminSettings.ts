@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import type { PaymentsSettings, SettingsGroup } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
 import { files } from '../db/schema.js';
 import { auditStmt, type AuditCtx } from './audit.js';

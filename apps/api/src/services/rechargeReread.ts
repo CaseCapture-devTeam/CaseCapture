@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import type { AdminPaymentRequestDto } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { runAtomic } from '../db/atomic.js';
 import { paymentRequests } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';

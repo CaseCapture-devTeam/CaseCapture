@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { ISSUE_SIGNATURE_RE, issuePatchSchema, issuesDrillQuerySchema, issuesExportQuerySchema, issuesListQuerySchema, issuesOverviewQuerySchema } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
 import { csvResponse, toCsv } from '../lib/csv.js';
 import { ApiError } from '../lib/errors.js';

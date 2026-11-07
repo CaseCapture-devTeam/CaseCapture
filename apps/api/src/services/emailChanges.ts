@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { maskEmail } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import type { Db } from '../db/client.js';
 import { guardExists, guardMissing, isUniqueViolation, optimistic, RETRY, runAtomic, selectBatch, type BatchItem } from '../db/atomic.js';
 import { emailChanges, emailVerifications, passwordResets, users } from '../db/schema.js';

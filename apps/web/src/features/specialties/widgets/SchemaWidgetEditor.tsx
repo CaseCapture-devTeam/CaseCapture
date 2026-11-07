@@ -39,7 +39,7 @@ import {
   worstTone,
 } from '@/ui/formField';
 import { Dialog, toast } from '@/ui/overlays';
-import type { WidgetEditorProps } from './tool';
+import type { WidgetEditorProps } from './widgetTypes';
 import {
   addGroup,
   fieldNorm,

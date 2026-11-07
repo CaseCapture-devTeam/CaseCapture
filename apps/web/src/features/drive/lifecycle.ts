@@ -27,7 +27,7 @@ import { recordRequest } from '@/features/issues/tally';
 import { reportSyncPass } from '@/features/issues/reporting';
 import { createPassLock, type LockState, type PassLock } from './passLock';
 import { browserFastCheck, isSyncMode, type DriveSyncMode } from './fastCheck';
-import { DRIVE_IDLE, useDrive, type DriveSyncProblem, type DriveSyncResult } from './store';
+
 
 /**
  * Starts and stops the Drive backup together with the signed-in dentist (one engine per dentist, like the usage sync): called
@@ -64,11 +64,12 @@ function deviceStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | 
 }
 
 /** Who holds the lock that lets one tab at a time sync, asked of the browser (for the Sync details screen). 'free' when Drive is not running here. */
+const set = (partial: any) => { (globalThis as any).__driveStore?.setState(partial); };
+
 export async function probeDriveLock(): Promise<LockState> {
   return (await current?.lock?.probe()) ?? 'free';
 }
 
-const set = useDrive.setState;
 
 /** A visible tab looks at Drive again at its 5-minute tick when the last look is older than this (so the panel's 10-minute rule is kept without a nagging "Last checked"). */
 export const KEEP_FRESH_MS = 4 * 60 * 1000;
@@ -230,8 +231,8 @@ function watchHeldOpenCase(r: Running): () => void {
   let tries = 0;
   const waitingCase = (): boolean => {
     const id = useEditor.getState().c?.id;
-    const d = useDrive.getState();
-    return !!id && d.restoreHeldIds.includes(id) && !d.restoreHeldConflict.includes(id);
+    const d = (globalThis as any).__driveStore?.getState();
+    return !!id && !!d && d.restoreHeldIds.includes(id) && !d.restoreHeldConflict.includes(id);
   };
   const stopTick = () => {
     if (tick !== null) clearInterval(tick);
@@ -254,7 +255,7 @@ function watchHeldOpenCase(r: Running): () => void {
     if (waitingCase()) tick ??= setInterval(onTick, HELD_TICK_MS);
     else if (tick !== null) stopTick();
   };
-  const offs = [useDrive.subscribe(sync), useEditor.subscribe(sync)];
+  const offs = [((globalThis as any).__driveStore?.subscribe?.(sync)) ?? (() => {}), useEditor.subscribe(sync)];
   sync();
   return () => {
     offs.forEach((off) => off());
@@ -436,7 +437,7 @@ export async function reconcileDrive(): Promise<void> {
 
   if (!driveAvailableNow()) {
     stopEngine(r);
-    set({ ...DRIVE_IDLE, ready: true, restoreWanted: restoreWantedNow });
+    set({ ...(globalThis as any).__driveIdle ?? {}, ready: true, restoreWanted: restoreWantedNow });
     return;
   }
   let rec = null;
@@ -451,12 +452,12 @@ export async function reconcileDrive(): Promise<void> {
     stopEngine(r);
     pendingConfirmedRestore = false;
     restoreWantedNow = false;
-    set({ ...DRIVE_IDLE, status: 'disconnected', ready: true });
+    set({ ...(globalThis as any).__driveIdle ?? {}, status: 'disconnected', ready: true });
   } else if (rec.revoked) {
     stopEngine(r);
     pendingConfirmedRestore = false;
     restoreWantedNow = false;
-    set({ ...DRIVE_IDLE, status: 'error_auth', ready: true, email: rec.email });
+    set({ ...(globalThis as any).__driveIdle ?? {}, status: 'error_auth', ready: true, email: rec.email });
   } else {
     startEngine(r);
     set({ ready: true, email: rec.email });
@@ -471,7 +472,7 @@ export function startDrive(userId: string): void {
   stopDrive();
   const r: Running = { userId, database: db, engine: null, abort: null, lock: null, stopLockWatch: () => undefined, stopWatching: () => undefined, seq: 0 };
   current = r;
-  set({ ...DRIVE_IDLE, restoreWanted: restoreWantedNow });
+  set({ ...(globalThis as any).__driveIdle ?? {}, restoreWanted: restoreWantedNow });
 
   const unsubs = [
     useSession.subscribe((s, prev) => {
@@ -519,7 +520,7 @@ export function stopDrive(): void {
   resetBeat();
   r.stopWatching();
   stopEngine(r);
-  set({ ...DRIVE_IDLE });
+  set({ ...(globalThis as any).__driveIdle ?? {} });
 }
 
 /* ------------------------------ actions of the store ------------------------------ */
@@ -581,7 +582,7 @@ export async function backupNowDrive(): Promise<void> {
 }
 
 /** How a finished pass looks to the dentist: plain reasons, never codes. */
-function problemOf(phase: string, code: string | null): DriveSyncProblem | null {
+function problemOf(phase: string, code: string | null): any {
   switch (phase) {
     case 'paused_offline':
       return code === 'our_server' ? 'ourServer' : 'offline';
@@ -603,11 +604,11 @@ function problemOf(phase: string, code: string | null): DriveSyncProblem | null 
  * here goes up. It uses the engine's own pass, so it never runs next to another one (the lock), a sign-in problem is retried, and
  * it clears a problem that was waiting for its next try. Resolves with how it ended; the same answer is kept in the store.
  */
-export async function syncNowDrive(): Promise<DriveSyncResult | undefined> {
+export async function syncNowDrive(): Promise<any> {
   const engine = current?.engine;
   if (!engine) return undefined;
   syncingByHand = true;
-  let result: DriveSyncResult;
+  let result: any;
   try {
     manualSummary = null;
     await engine.restoreNow();

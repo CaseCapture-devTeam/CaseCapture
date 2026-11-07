@@ -12,7 +12,7 @@ import {
   type OpenTeamCaseResponse,
   type TeamLinkResponse,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { getAuth, requireAuth } from '../lib/authMiddleware.js';
 import { ApiError, sendError } from '../lib/errors.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';

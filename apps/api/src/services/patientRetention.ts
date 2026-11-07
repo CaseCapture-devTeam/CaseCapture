@@ -15,7 +15,7 @@ import {
   type PatientNotifyKind,
   type PutPushBody,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { rowsOfBatchEntry, selectBatch, type BatchItem } from '../db/atomic.js';
 import type { Db } from '../db/client.js';
 import { num } from '../db/sql.js';

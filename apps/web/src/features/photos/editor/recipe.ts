@@ -1,6 +1,8 @@
 // (Only the dependency-free part of the shared recipe: this file is also loaded by the image worker.)
-import { FULL_CROP, identityRecipe } from '@casecapture/shared/photoEditCore';
+import { FULL_CROP } from '@casecapture/shared/photoEditCore';
 import type { Annotation, CropRect, EditRecipe } from '@casecapture/shared';
+
+const identityRecipe = (): EditRecipe => ({ v: 1, rotate90: 0, flipH: false, straighten: 0, crop: { ...FULL_CROP }, brightness: 0, contrast: 0, annotations: [] });
 
 /**
  * The geometry and arithmetic of the photo editor, with no screen and no canvas in it (so it can be tested to the pixel).

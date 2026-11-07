@@ -16,7 +16,7 @@ import type {
   PaymentStatus,
   ReceiptMime,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import type { Db } from '../db/client.js';
 import { guard, guardExists, guardMissing, isGuardFailure, isUniqueViolation, optimistic, queryRows, RETRY, selectBatch, type BatchItem } from '../db/atomic.js';
 import { likeCi, likePattern } from '../db/sql.js';

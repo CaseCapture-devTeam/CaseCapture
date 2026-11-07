@@ -7,7 +7,7 @@ import { Button, cx } from '@/ui/primitives';
 import { useSession } from '@/features/auth/session';
 import { useBilling } from '@/features/billing/store';
 import { formatDate, formatMoneyExact } from '@/features/billing/logic';
-import { shortDate, useBalanceValue } from './BalanceRow';
+import { shortDate, useBalanceValue } from './balanceValue';
 import type { HeroModel, Notice, Source, SourceId } from './heroModel';
 
 /** The price of one case as the wallet or the licence card says it (null when neither does: then the price line is simply not drawn). */

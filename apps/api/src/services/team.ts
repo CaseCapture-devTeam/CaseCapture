@@ -8,7 +8,7 @@ import {
   type StaffMemberDto,
   type TeamResponse,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import type { Db } from '../db/client.js';
 import { guard, guardExists, isUniqueViolation, optimistic, RETRY, runAtomic } from '../db/atomic.js';
 import { staffInvites, staffRoleMarks, staffTotp, users } from '../db/schema.js';
