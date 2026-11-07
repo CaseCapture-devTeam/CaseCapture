@@ -54,8 +54,12 @@ test.describe('Arabic', () => {
   test('ar-slides: the next slide comes from the left, as in any right-to-left book', async ({ page }, testInfo) => {
     await open(page, entry('ar-slides'), testInfo);
     expect(await next(page, true)).toBe(1);
-    // in slides mode the row runs from the right: the next slide is now in place and the first one waits off to the right
+    // in slides mode the row runs from the right: the next slide is now in place (the poll allows a
+    // beat for the press to commit)...
     await expect.poll(() => page.locator('.sec').nth(1).evaluate((s) => Math.round(s.getBoundingClientRect().left)), { timeout: 6_000 }).toBe(0);
+    // ...but the poll exits the instant its count matches, while a transition might still be
+    // mid-flight in a loaded firefox: settle until everything has truly ended, THEN ask geometry.
+    await settle(page);
     expect(await page.locator('.sec').nth(0).evaluate((s) => s.getBoundingClientRect().left), 'the first slide waits off to the right').toBeGreaterThan(100);
   });
 });
