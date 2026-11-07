@@ -6,7 +6,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { slotKey } from '@/features/templates/identity';
 import { deleteUserDb, openUserDb } from '@/storage/db';
 import { suggestions, type Suggested } from './schema';
-import { CEPH_SCHEMA } from './schemas';
+import { CEPH_SCHEMA } from './tools/ceph.tool';
 import { applySuggestion, placementOf, removeSuggestion } from './suggest';
 
 /** "Class II skeletal" is suggested for the column called Skeletal; "Acute nasolabial angle" for Soft tissue. */

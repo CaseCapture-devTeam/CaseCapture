@@ -15,7 +15,7 @@ import { MeteredFileStorage, UsageCollector, d1UsageHook } from '../services/met
 import { MemoryCache } from '../services/cache.js';
 import { seedLegacyTestCatalog } from './legacyCatalog.js';
 import { seedSimpleTestCatalog } from './simpleCatalog.js';
-import type { LineNamespaceLike } from '../services/live.js';
+import type { LineNamespaceLike } from '../ports.js';
 import type { ReceiptReader } from '../services/receiptReader/types.js';
 
 export const ADMIN_EMAIL = 'admin@casecapture.test';

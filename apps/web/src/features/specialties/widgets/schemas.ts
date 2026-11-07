@@ -4,7 +4,6 @@ import { WIDGET_SCHEMAS } from './registry';
 export { WIDGET_SCHEMAS };
 
 // The ones the code and tests name directly.
-export { CEPH_SCHEMA } from './tools/ceph.tool';
 export { ORTHO_SCHEMA } from './tools/orthoAnalysis.tool';
 export { IMPLANT_SCHEMA } from './tools/implantSite.tool';
 export { CANALS_SCHEMA } from './tools/canals.tool';

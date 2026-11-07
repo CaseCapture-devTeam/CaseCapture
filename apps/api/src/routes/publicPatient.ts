@@ -10,7 +10,7 @@ import {
   putPushBodySchema,
   type PatientOwnerKeyResponse,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { ApiError, sendError } from '../lib/errors.js';
 import { clientIp, createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { parseJsonBody } from '../lib/validate.js';

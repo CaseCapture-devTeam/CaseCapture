@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Context, MiddlewareHandler } from 'hono';
 import { LIVE_TICKET_TTL_S, liveDeviceId, type CaseSignal, type DriveBeatBody, type LiveCaseSignal, type LiveNudge, type LiveTicketResponse, type PulsePartName } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import type { JsonCache } from './cache.js';
 
 /**
@@ -18,11 +18,8 @@ import type { JsonCache } from './cache.js';
  * PRIVACY: what leaves for the object is `{ part, at }` and nothing else (checked by the object's schema as well).
  */
 
-/** The part of a Durable Object namespace the Worker uses (so this file needs no Workers types). */
-export interface LineNamespaceLike {
-  idFromName(name: string): unknown;
-  get(id: unknown): { fetch(input: string | Request, init?: RequestInit): Promise<Response> };
-}
+import type { LineNamespaceLike } from '../ports.js';
+export type { LineNamespaceLike } from '../ports.js';
 
 /** What a `drive` nudge may name besides the part (case codes, times, whether the library changed, and the sending device's id: nothing else). */
 export type NudgeDetail = Pick<DriveBeatBody, 'cases' | 'library' | 'from'>;

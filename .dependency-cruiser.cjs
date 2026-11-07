@@ -42,7 +42,7 @@ module.exports = {
         '\\.dependency-cruiser\\.cjs$',
       ].join('|'),
     },
-    tsPreCompilationDeps: true,
+    tsPreCompilationDeps: false,
     combinedDependencies: false,
     moduleSystems: ['es6'],
     enhancedResolveOptions: {

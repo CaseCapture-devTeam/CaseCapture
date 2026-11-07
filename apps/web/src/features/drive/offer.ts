@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/storage/db';
 import { KV } from './bookkeeping';
-import type { DriveStatus } from './store';
+import type { DriveStatus } from './driveStatus';
 
 /**
  * When CaseCapture may OFFER to connect Google Drive. One shared policy for the three gentle offers:

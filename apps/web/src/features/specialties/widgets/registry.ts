@@ -13,8 +13,8 @@ import type { ClinicalTool, StaleProposal, WidgetDef } from './tool';
 
 // One module per tool, found by file name and loaded ON DEMAND: a case only pays for its own specialty's tools (see `ensureTools`).
 // A tool's id is its file name (a test checks this).
-const loaders = import.meta.glob<ClinicalTool>('./tools/*.tool.ts', { import: 'tool' });
-const idOfPath = (path: string): string => path.replace(/^.*\/([^/]+)\.tool\.ts$/, '$1');
+const loaders = import.meta.glob<ClinicalTool>('./tools/*.tool.{ts,tsx}', { import: 'tool' });
+const idOfPath = (path: string): string => path.replace(/^.*\/([^/]+)\.tool\.tsx?$/, '$1');
 const LOADER_BY_ID = new Map(Object.entries(loaders).map(([path, load]) => [idOfPath(path), load] as const));
 const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 

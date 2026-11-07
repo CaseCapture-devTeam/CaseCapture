@@ -30,7 +30,7 @@ import { ApiError } from '../lib/errors.js';
 import { readInsightSettings } from './adminInsights.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 import { getSetting } from './settings.js';
-import { messagingRowObject, writeMessagingRow } from './autopilot.js';
+import { messagingRowObject, writeMessagingRow } from './messagingSettings.js';
 import { dentistRowsSql, type OpportunityContext } from './insightOpportunities.js';
 import { buildMarketingMessage } from './marketingEmail.js';
 import type { Mailer } from './mailer.js';

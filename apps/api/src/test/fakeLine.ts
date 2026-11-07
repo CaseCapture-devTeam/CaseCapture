@@ -1,5 +1,5 @@
 import type { PulsePartName } from '@casecapture/shared';
-import type { LineNamespaceLike } from '../services/live.js';
+import type { LineNamespaceLike } from '../ports.js';
 
 /** What the fake line recorded for one nudge: who it went to and the raw text that was sent (so a test can look at every byte of it). */
 export interface RecordedNudge {

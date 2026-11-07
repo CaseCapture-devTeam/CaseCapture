@@ -7,7 +7,7 @@ import {
   paymentRequestFieldsSchema,
   type PaymentRequestFields,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { ApiError, sendError } from '../lib/errors.js';
 import { getAuth, loadStaffAccess, requireAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';

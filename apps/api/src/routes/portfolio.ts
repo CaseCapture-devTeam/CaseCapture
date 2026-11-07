@@ -7,7 +7,7 @@ import {
   portfolioHandleSchema,
   portfolioPageBodySchema,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { ApiError } from '../lib/errors.js';
 import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { UUID_RE } from '../lib/cursor.js';

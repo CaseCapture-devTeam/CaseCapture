@@ -1,6 +1,6 @@
 /** Pure helpers of the review list: which rows start ticked, how typed numbers are read and checked, which alternatives are offered. */
 import type { CephKey, CephReading } from '@/features/photos/cephParse';
-import { CEPH_SCHEMA } from '../schemas';
+import { CEPH_SCHEMA } from '../tools/cephSchema';
 import { formatNumber, parseNumber } from '../schema';
 
 export type CephField = NonNullable<ReturnType<typeof fieldOf>>;

@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { patientAnswersHandledBodySchema, type PatientAnswersResponse } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { getAuth, requireAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { parseJsonBody } from '../lib/validate.js';

@@ -47,7 +47,7 @@ import type { Db } from '../db/client.js';
 import { guard, type BatchItem } from '../db/atomic.js';
 import { appSettings, files } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
-import { getAppSettings, getPaymentInstructions, getSetting, qrUrlFor } from './settings.js';
+import { getAppSettings, getPaymentInstructions, getSetting, qrUrlFor, setSettingStmt } from './settings.js';
 import { parsePaymentsAuto } from './rechargeAuto.js';
 
 /**
@@ -295,13 +295,7 @@ const GROUP_KEYS: Record<SettingsGroup, string[]> = {
   engagement: ['engagement'],
 };
 
-/** The batch statement that saves one setting (insert or replace). */
-export function setSettingStmt(db: Db, key: string, value: unknown, now: number) {
-  return db
-    .insert(appSettings)
-    .values({ key, value, updatedAt: new Date(now) })
-    .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedAt: new Date(now) } });
-}
+export { setSettingStmt } from './settings.js';
 
 /** Batch guards: every stored value of the group is exactly as it is now (nobody saved the group in between). */
 export async function groupGuards(db: Db, group: SettingsGroup): Promise<BatchItem<'sqlite'>[]> {

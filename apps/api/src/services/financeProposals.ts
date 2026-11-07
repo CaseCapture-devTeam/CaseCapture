@@ -24,7 +24,7 @@ import {
   type ProposalValue,
   type TrialSettings,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import type { Db } from '../db/client.js';
 import { guardExists, optimistic, queryRows, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
 import { campaigns, financeProposals, plans } from '../db/schema.js';

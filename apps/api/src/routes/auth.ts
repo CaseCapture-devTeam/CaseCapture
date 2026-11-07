@@ -19,7 +19,7 @@ import {
   type MfaRequiredResponse,
   type MfaSetupResponse,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { ApiError, sendError } from '../lib/errors.js';
 import { createRateLimiter, rateLimitMiddleware, clientIp } from '../lib/rateLimit.js';

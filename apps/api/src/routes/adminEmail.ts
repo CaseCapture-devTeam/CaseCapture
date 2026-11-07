@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { emailAudienceSchema, emailSettingsSchema, sendBatchSchema, type EmailStatsResponse } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
 import { ApiError } from '../lib/errors.js';
 import { parseJsonBody } from '../lib/validate.js';

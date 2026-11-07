@@ -85,3 +85,11 @@ export async function getPaymentInstructions(db: Db): Promise<PaymentInstruction
     note_ar: str(v.note_ar),
   };
 }
+
+/** The batch statement that saves one setting (insert or replace). */
+export function setSettingStmt(db: Db, key: string, value: unknown, now: number) {
+  return db
+    .insert(appSettings)
+    .values({ key, value, updatedAt: new Date(now) })
+    .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedAt: new Date(now) } });
+}

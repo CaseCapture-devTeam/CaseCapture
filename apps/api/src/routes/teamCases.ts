@@ -46,7 +46,7 @@ import {
   type TeamTurnResponse,
   type RevokeTeamInviteResponse,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { getAuth, requireAuth } from '../lib/authMiddleware.js';
 import { UUID_RE } from '../lib/cursor.js';
 import { ApiError, sendError } from '../lib/errors.js';

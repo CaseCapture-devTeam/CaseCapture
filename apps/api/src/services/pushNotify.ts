@@ -1,7 +1,8 @@
 import type { Context } from 'hono';
 import { sql, type SQL } from 'drizzle-orm';
 import { PUSH_NOTICE_TYPES, isPushTeamType, pushPayloadSchema, type PushPayload } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
+import type { PushRow } from './pushTypes.js';
 import type { BatchItem } from '../db/atomic.js';
 import { isGuardFailure, isUniqueViolation, rowsOfBatchEntry, sqlValues } from '../db/atomic.js';
 import type { Db } from '../db/client.js';
@@ -24,7 +25,7 @@ import { ensureVapid, sendPush, vapidSubject } from './webPush.js';
  * probe SELECTS only those columns: the note of a rejected payment, a stage title, an amount, a plan name never leave the notice row. It is encrypted to the device.
  */
 
-export type PushRow = Record<string, unknown>;
+export type { PushRow } from './pushTypes.js';
 
 /** A subscription whose sends have been failing for this long is left alone until the device checks in again (the PUT refreshes it). */
 export const PUSH_FAILED_KEEP_MS = 14 * 86_400_000;

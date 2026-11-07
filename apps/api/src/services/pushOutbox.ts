@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Context, MiddlewareHandler } from 'hono';
-import type { PushRow } from './pushNotify.js';
+import type { PushRow } from './pushTypes.js';
 
 /**
  * THE REQUEST'S PUSH OUTBOX. A notice that buzzes the phone is written deep inside a service (a payment approval, a charge that reaches a level, a reward, a

@@ -3,7 +3,6 @@
  * the editor's drawing code can use them without loading the validation library. The schemas that read a recipe back from stored
  * JSON are in `photoEdit.ts`.
  */
-import type { Annotation, BeforeAfterLayout } from './photoEdit.js';
 
 export const RECIPE_VERSION = 1;
 
@@ -20,7 +19,6 @@ export const MAX_TEXT_LENGTH = 200;
 export const STRAIGHTEN_MAX = 15;
 export const ADJUST_MAX = 100;
 
-
 export interface CropRect {
   x: number;
   y: number;
@@ -29,32 +27,4 @@ export interface CropRect {
 }
 
 export const FULL_CROP: CropRect = { x: 0, y: 0, w: 1, h: 1 };
-
-export interface EditRecipe {
-  v: 1;
-  /** Quarter turns clockwise. */
-  rotate90: 0 | 1 | 2 | 3;
-  /** Mirror left-right (after the quarter turns). */
-  flipH: boolean;
-  /** Degrees clockwise, -15..15, applied after the quarter turns and the mirror. */
-  straighten: number;
-  /** The kept part, normalised to the straightened picture's frame. */
-  crop: CropRect;
-  brightness: number;
-  contrast: number;
-  annotations: Annotation[];
-}
-
-export const identityRecipe = (): EditRecipe => ({ v: 1, rotate90: 0, flipH: false, straighten: 0, crop: { ...FULL_CROP }, brightness: 0, contrast: 0, annotations: [] });
-
-
-export const defaultBeforeAfterLayout = (beforeLabel = 'Before', afterLabel = 'After'): BeforeAfterLayout => ({
-  orientation: 'side',
-  divider: true,
-  showLabels: true,
-  beforeLabel,
-  afterLabel,
-  left: { zoom: 1, panX: 0, panY: 0 },
-  right: { zoom: 1, panX: 0, panY: 0 },
-});
 

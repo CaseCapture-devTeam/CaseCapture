@@ -1,5 +1,3 @@
-import { isRealTime, localDay } from '@casecapture/shared';
-import { dateText, userTimeZone } from '@/lib/dates';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Gift, Ticket, TriangleAlert, Zap } from 'lucide-react';
@@ -9,13 +7,8 @@ import { openInviteDialog } from '@/features/referral/inviteDialogStore';
 import type { InviteOffer } from '@/features/referral/useInviteOffer';
 import { BalanceDetailsDialog } from './BalanceDetailsDialog';
 import { isLowBalance, type DetailPart, type HeroModel } from './heroModel';
+import { shortDate, useBalanceValue } from './balanceValue';
 
-export const shortDate = (iso: string, lang: string): string => {
-  const ms = Date.parse(iso);
-  // The year of the date and the year of today are read on the dentist's own calendar (not UTC, not the year of the machine's other zone).
-  const sameYear = isRealTime(ms) && localDay(ms, userTimeZone()).slice(0, 4) === localDay(Date.now(), userTimeZone()).slice(0, 4);
-  return dateText(ms, lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
-};
 
 /** The quiet line's words: "Plan 0 of 5 · renews 30 Oct · Credits 12". Only the parts that apply, in the order the cases are used. */
 export function useDetailText(): (parts: DetailPart[]) => string {
@@ -54,12 +47,6 @@ export const rechargeClass = (low: boolean): string =>
     low ? 'recharge-glow bg-white/[0.14] ring-reward/85 hover:bg-white/20' : 'bg-transparent ring-white/75 hover:bg-white/10',
   );
 
-/** The number's words: "12 cases", "Unlimited", "No cases left". */
-export function useBalanceValue(model: HeroModel): string {
-  const { t } = useTranslation();
-  const total = model.total;
-  return total === 'unlimited' ? t('hero.balance.unlimited') : total <= 0 ? t('hero.balance.none') : t('hero.balance.cases', { count: total });
-}
 
 /**
  * On a phone (`compact`) it hands the parent's 2 x 2 grid TWO cells (a fragment, see `CasesHero`): the balance as plain text with no box, label and
@@ -295,3 +282,5 @@ function CardActions({ unlimited, low, offer, onAdd }: { unlimited: boolean; low
     </div>
   );
 }
+export { useBalanceValue } from './balanceValue';
+export { shortDate } from './balanceValue';
