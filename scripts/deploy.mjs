@@ -50,9 +50,11 @@ export function planDeploy(mode, id, workerOnly = false) {
     },
     {
       label: 'Deploy the Pages project',
-      cwd: ROOT,
+      // wrangler is a dependency of the API workspace (not hoisted); the Pages command refuses
+      // --config, so its own wrangler.toml must sit in the working directory.
+      cwd: path.join(ROOT, 'apps', 'pages'),
       env: {},
-      command: ['npm', 'run', preview ? 'deploy:pages:preview' : 'deploy:pages:prod', '-w', '@casecapture/api'],
+      command: ['node', '../api/node_modules/wrangler/bin/wrangler.js', 'pages', 'deploy', '--branch', preview ? 'staging' : 'main', ...(preview ? ['--commit-dirty=true'] : [])],
     },
   ];
   return workerOnly ? steps.slice(0, 2) : steps;
