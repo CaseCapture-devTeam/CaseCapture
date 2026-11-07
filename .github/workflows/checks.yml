@@ -6,6 +6,9 @@ on:
 permissions:
   contents: read
 
+env:
+  NODE_OPTIONS: '--max-old-space-size=4096'
+
 concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
@@ -20,7 +23,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install
       - run: npm run lint
 
   typecheck:
@@ -32,7 +35,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install
       - run: npm run typecheck
 
   test-web:
@@ -48,7 +51,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install
       - run: npm run build -w @casecapture/web
       - run: npm run test -w @casecapture/web -- --shard=${{ matrix.shard }}/3
 
@@ -61,7 +64,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install
       - run: npm run test -w @casecapture/api
 
   test-shared:
@@ -73,7 +76,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install
       - run: npm run test -w @casecapture/shared
 
   test-scripts:
@@ -85,7 +88,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install
       - run: npm run test:scripts
 
   build:
@@ -97,7 +100,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install
       - run: npm run build
 
   gitleaks:
@@ -118,7 +121,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install
       - run: npm run check:unused
 
   jscpd:
@@ -130,7 +133,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install
       - run: npm run check:duplicates
 
   architecture:
@@ -142,7 +145,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install
       - run: npm run check:architecture:graph
         continue-on-error: true
       - run: npm run check:architecture:report
@@ -172,7 +175,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install
       - run: npx playwright install --with-deps
       - run: npm run test:e2e -w @casecapture/web
         env:
@@ -193,7 +196,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm install
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e:update
       - uses: actions/upload-artifact@v4
