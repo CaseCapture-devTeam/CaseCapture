@@ -6,6 +6,7 @@ export * from './sync.js';
 export * from './charges.js';
 export * from './drive.js';
 export * from './billing.js';
+export * from './chargeOrder.js';
 export * from './wallet.js';
 export * from './referral.js';
 export * from './profile.js';
