@@ -15,7 +15,6 @@ concurrency:
 
 jobs:
   osv:
-    name: osv-scan
     uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@v2.7.0
     permissions:
       actions: read
