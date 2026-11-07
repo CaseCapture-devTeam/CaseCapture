@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   osv-scan:
-    name: osv-scan
+    name: vulns
     runs-on: ubuntu-latest
     permissions:
       actions: read
