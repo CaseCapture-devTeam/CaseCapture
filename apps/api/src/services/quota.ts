@@ -7,6 +7,7 @@ import { bonusCredits, quotaLedger, subscriptions } from '../db/schema.js';
 import { planCasesCanRunOut } from '../lib/billingMath.js';
 import type { Entitlement } from './entitlement.js';
 import type { Usage } from './usage.js';
+import { selectCharge as selectChargeOrder } from '@casecapture/shared';
 import { emitNudge } from './live.js';
 
 export interface SourceChoice {
@@ -52,18 +53,22 @@ export function chooseCharge(
   usage: Usage,
   wallet: { balance: number; pricePerCase: number },
 ): ChargeChoice {
-  const free = ent.isTrial
-    ? usage.trialUsed < ent.trialLimit
-      ? ('trial' as const)
-      : null
-    : ent.monthlyLimit === null || usage.usedThisPeriod < ent.monthlyLimit
-      ? ('plan' as const)
-      : usage.bonusRemaining > 0
-        ? ('bonus' as const)
-        : null;
-  if (free) return { source: free, overage: false, charged: 0 };
-  const price = wallet.pricePerCase;
-  if (price > 0 && wallet.balance >= price) return { source: 'wallet', overage: false, charged: price };
+  const result = selectChargeOrder({
+    isTrial: ent.isTrial,
+    trialLimit: ent.trialLimit,
+    trialUsed: usage.trialUsed,
+    monthlyLimit: ent.monthlyLimit,
+    usedThisPeriod: usage.usedThisPeriod,
+    periodEnd: 0,
+    bonusRemaining: usage.bonusRemaining,
+    walletBalance: wallet.balance,
+    pricePerCase: wallet.pricePerCase,
+    pendingLocal: 0,
+    now: 0,
+  });
+  if (result.source) {
+    return { source: result.source, overage: false, charged: result.charged };
+  }
   return { source: ent.isTrial ? 'trial' : 'plan', overage: true, charged: 0 };
 }
 
