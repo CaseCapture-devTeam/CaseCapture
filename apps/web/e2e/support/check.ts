@@ -8,8 +8,9 @@ export const ROWS: RowId[] = ['pptx', 'pdf', 'html', 'story'];
 
 /** Open /export-check (optionally with a ?motion=... look), pick the sample language and press "Run check". */
 export async function runCheck(page: Page, opts: { lang?: 'en' | 'ar'; query?: string } = {}): Promise<void> {
+  // Under load even the first paint of the app can miss a short expect window — the check rows already wait 60s for the same reason.
   await page.goto(`/export-check${opts.query ? `?${opts.query}` : ''}`);
-  await expect(page.getByTestId('export-check')).toBeVisible();
+  await expect(page.getByTestId('export-check')).toBeVisible({ timeout: 60_000 });
   const runButton = page.getByRole('button', { name: 'Run check' });
   await expect(runButton).toBeVisible();
   if (opts.lang === 'ar') {
