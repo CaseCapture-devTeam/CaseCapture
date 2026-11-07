@@ -41,7 +41,7 @@ export const StepForContext = createContext<StepForCtx | null>(null);
 export const useStepFor = (): StepForCtx | null => useContext(StepForContext);
 
 /** The most unlinked steps that ask with their box at once: a case full of hand-typed steps stays calm, the others keep a quiet "Link to a problem" line. */
-export const BOXES_MAX = 3;
+const BOXES_MAX = 3;
 
 /** The words of the problems a link names, each with its dot, in the problem list's order. */
 function Names({ keys, ctx }: { keys: readonly string[]; ctx: Pick<StepForCtx, 'order' | 'nameOf'> }) {
@@ -80,7 +80,7 @@ export function ForLine({ link, ctx, className }: { link: StepLink | undefined; 
  * The choices of a problem list: every problem with its dot, then "The whole treatment". `picked` marks what is chosen (a tick); a tap calls `onPick`. With `suggested` (problems, best first) the
  * list has three groups: "Suggested" at the top (the problems whose treatments or words fit the step), then the other problems, then the whole treatment. Without it, one list.
  */
-export function ProblemChoices({ ctx, picked, onPick, label, suggested }: { ctx: Pick<StepForCtx, 'rows' | 'order' | 'nameOf'>; picked: ReadonlySet<string>; onPick: (key: string) => void; label: string; suggested?: readonly string[] }) {
+function ProblemChoices({ ctx, picked, onPick, label, suggested }: { ctx: Pick<StepForCtx, 'rows' | 'order' | 'nameOf'>; picked: ReadonlySet<string>; onPick: (key: string) => void; label: string; suggested?: readonly string[] }) {
   const { t } = useTranslation();
   const row = (key: string, text: string, dot: ReactNode) => {
     const on = picked.has(key);
@@ -132,7 +132,7 @@ export function ProblemChoices({ ctx, picked, onPick, label, suggested }: { ctx:
 }
 
 /** The box that asks about a step nobody linked: the app's best guess with Link, Pick another (the whole list opens in the box) and Not now (also the small x). */
-export function LinkAsk({ step, stageId, ctx, className }: { step: Pick<StepView, 'text' | 'teeth'>; stageId: string; ctx: StepForCtx & Required<Pick<StepForCtx, 'actions'>>; className?: string }) {
+function LinkAsk({ step, stageId, ctx, className }: { step: Pick<StepView, 'text' | 'teeth'>; stageId: string; ctx: StepForCtx & Required<Pick<StepForCtx, 'actions'>>; className?: string }) {
   const { t } = useTranslation();
   const [picking, setPicking] = useState(false);
   const guess: Guess | null = useMemo(() => guessProblem(step, ctx.rows, ctx.say), [step, ctx.rows, ctx.say]);

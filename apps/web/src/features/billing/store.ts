@@ -19,7 +19,7 @@ import type { SubmissionFields } from './logic';
  * can draw loading / empty / error states.
  */
 
-export interface Load {
+interface Load {
   status: 'idle' | 'loading' | 'ready' | 'error';
   /** Machine word of the failure (offline, unknown, …) — the screen translates it. */
   error: string | null;

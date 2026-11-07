@@ -59,7 +59,7 @@ export interface ToothStories {
 
 const ROLE_RANK: Record<ToothPhotoRole, number> = { before: 0, during: 1, after: 2 };
 const SEP = ' · ';
-export const MAX_REASONS = 2;
+const MAX_REASONS = 2;
 
 const keyOf = (fdis: readonly string[]): string => [...fdis].sort(compareFdi).join(',');
 

@@ -36,8 +36,8 @@ const CANAL_COLUMNS: { key: string; head: L10n; w: number }[] = [
 const FACT_KEYS = ['pulpalDx', 'periapicalDx', 'rubberDam', 'visits', 'restoration', 'recall'] as const;
 
 /** Fields of a treated tooth that go on their own slides: the tests, then the radiographic follow-up (the diagnosis stays on the tooth line, once). */
-export const TEST_KEYS: readonly string[] = ['controlTooth', 'controlResponse', 'spontaneous', 'coldTest', 'heatTest', 'eptTest', 'percussion', 'palpation', 'biteTest', 'softTissue', 'probing', 'mobility'];
-export const FOLLOW_UP_KEYS: readonly string[] = ['paiPre', 'paiRecall', 'recallMonths', 'recallSymptoms', 'outcome'];
+const TEST_KEYS: readonly string[] = ['controlTooth', 'controlResponse', 'spontaneous', 'coldTest', 'heatTest', 'eptTest', 'percussion', 'palpation', 'biteTest', 'softTissue', 'probing', 'mobility'];
+const FOLLOW_UP_KEYS: readonly string[] = ['paiPre', 'paiRecall', 'recallMonths', 'recallSymptoms', 'outcome'];
 /** The facts about the whole tooth, as one line: "Pulpal: Pulp necrosis · Rubber dam: Used · …". */
 function toothFacts(g: GroupReading, lang: Lang): string {
   // one diagnosis line each: the diagnosis field already reads an older case's first-version choice (see `ProposalField.legacyKey`)

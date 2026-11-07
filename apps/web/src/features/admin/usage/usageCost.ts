@@ -11,19 +11,19 @@ import { usageStorageTotal, type HostingPrices, type UsageCounters, type UsageFe
  */
 
 export const BYTES_PER_GB = 1_000_000_000;
-export const MONTH_DAYS = 30;
+const MONTH_DAYS = 30;
 
 type CloudflarePrices = HostingPrices['cloudflare'];
 
 /** The five kinds of billed work, in the order the formula lists them. */
 export const COST_PART_IDS = ['requests', 'kvReads', 'kvWrites', 'd1Reads', 'd1Writes'] as const;
-export type CostPartId = (typeof COST_PART_IDS)[number];
+type CostPartId = (typeof COST_PART_IDS)[number];
 export type CostParts = Record<CostPartId, number>;
 
 const PER_M = 1_000_000;
 
 /** How many billed units each kind of work counted (KV deletes are billed like writes). */
-export function partUnits(c: UsageCounters): CostParts {
+function partUnits(c: UsageCounters): CostParts {
   return { requests: c.requests, kvReads: c.kvReads, kvWrites: c.kvWrites + c.kvDeletes, d1Reads: c.rowsRead, d1Writes: c.rowsWritten };
 }
 
@@ -39,7 +39,7 @@ export function costParts(c: UsageCounters, p: CloudflarePrices): CostParts {
   return Object.fromEntries(COST_PART_IDS.map((id) => [id, (units[id] / PER_M) * price[id]])) as CostParts;
 }
 
-export const sumParts = (parts: CostParts): number => COST_PART_IDS.reduce((sum, id) => sum + parts[id], 0);
+const sumParts = (parts: CostParts): number => COST_PART_IDS.reduce((sum, id) => sum + parts[id], 0);
 export const variableCost = (c: UsageCounters, p: CloudflarePrices): number => sumParts(costParts(c, p));
 
 /** The kinds of files a dentist holds, as the meter names them. */
@@ -63,7 +63,7 @@ export function observedDays(period: { from: string; to: string }, firstDay: str
 /** What to multiply the counted work by to get a 30-day month. */
 export const monthFactor = (observed: number): number => (observed > 0 ? MONTH_DAYS / observed : 0);
 
-export interface FeatureCost {
+interface FeatureCost {
   feature: UsageFeature;
   /** USD a month (work only). */
   monthly: number;

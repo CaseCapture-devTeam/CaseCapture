@@ -22,7 +22,7 @@ export function thumbKey(p: Pick<PhotoRecord, 'thumb' | 'w' | 'h'>): string {
   return `${t?.size ?? 0}:${t?.type ?? ''}:${p.w}x${p.h}`;
 }
 
-export const isBuffer = (v: unknown): v is ArrayBuffer => Object.prototype.toString.call(v) === '[object ArrayBuffer]';
+const isBuffer = (v: unknown): v is ArrayBuffer => Object.prototype.toString.call(v) === '[object ArrayBuffer]';
 
 /** Does this loaded photo carry a copy that belongs to its current thumbnail? */
 export function hasFreshTiny(p: Pick<PhotoRecord, 'thumb' | 'w' | 'h' | 'tiny' | 'tinyOf'>): boolean {

@@ -11,7 +11,7 @@ import { shortDate, useBalanceValue } from './balanceValue';
 
 
 /** The quiet line's words: "Plan 0 of 5 · renews 30 Oct · Credits 12". Only the parts that apply, in the order the cases are used. */
-export function useDetailText(): (parts: DetailPart[]) => string {
+function useDetailText(): (parts: DetailPart[]) => string {
   const { t, i18n } = useTranslation();
   return (parts) => {
     const out: string[] = [];
@@ -40,7 +40,7 @@ export function RechargeIcon({ className }: { className?: string }) {
  * When the balance is low (`low`) it gets a faint gold frame (1.5px gold at 85%), a light fill (white at 14%) and the soft gold glow
  * (`recharge-glow` in index.css: a halo that breathes a few times, then rests; static when Motion is Off).
  */
-export const rechargeClass = (low: boolean): string =>
+const rechargeClass = (low: boolean): string =>
   cx(
     'inline-flex w-full items-center justify-center rounded-xl text-center font-semibold leading-snug text-white ring-[1.5px] ring-inset',
     'transition-[background-color,transform] duration-150 active:translate-y-px',
@@ -282,5 +282,5 @@ function CardActions({ unlimited, low, offer, onAdd }: { unlimited: boolean; low
     </div>
   );
 }
-export { useBalanceValue } from './balanceValue';
+;
 export { shortDate } from './balanceValue';

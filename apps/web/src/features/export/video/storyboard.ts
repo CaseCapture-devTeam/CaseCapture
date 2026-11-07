@@ -20,7 +20,7 @@ export const MIN_SECONDS = 15;
 /** The dentist's own hello is at most this long. */
 export const MAX_HELLO_SECONDS = 10;
 /** A "short" film aims at this many seconds and may run to the maximum. */
-export const SHORT_TARGET = 30;
+const SHORT_TARGET = 30;
 export const SHORT_MAX = 36;
 /** A "full" film runs up to this long. */
 export const FULL_MAX = 90;
@@ -30,12 +30,12 @@ export const FULL_MAX = 90;
  */
 export const STORY_MAX = 180;
 /** How far the scenes may be squeezed before a scene is dropped instead. */
-export const MIN_SQUEEZE = 0.72;
+const MIN_SQUEEZE = 0.72;
 /** The most findings, and the most plan stages, a full film tells (the rest would only repeat). */
 export const MAX_LIST = 8;
 
-export const DEFAULT_ACCENT = VIDEO_STYLES.clean.accent;
-export const DEFAULT_DEEP = VIDEO_STYLES.clean.deep;
+const DEFAULT_ACCENT = VIDEO_STYLES.clean.accent;
+const DEFAULT_DEEP = VIDEO_STYLES.clean.deep;
 
 export const SIZES: Record<VideoFormat, { width: number; height: number }> = {
   story: { width: 1080, height: 1920 },

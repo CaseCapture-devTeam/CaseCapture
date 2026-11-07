@@ -37,7 +37,7 @@ export function rgbToHsl([r, g, b]: Rgb): Hsl {
   return [h, clamp(s), l];
 }
 
-export function hslToRgb([h, s, l]: Hsl): Rgb {
+function hslToRgb([h, s, l]: Hsl): Rgb {
   const hh = ((h % 360) + 360) % 360;
   const c = (1 - Math.abs(2 * l - 1)) * s;
   const x = c * (1 - Math.abs(((hh / 60) % 2) - 1));
@@ -95,7 +95,7 @@ export function mix(a: string, b: string, t: number): string {
 }
 
 /** Same colour with a new lightness (and optionally saturation). */
-export function withLightness(hex: string, l: number, s?: number): string {
+function withLightness(hex: string, l: number, s?: number): string {
   const [h, s0] = hexToHsl(hex);
   return hslToHex([h, s ?? s0, clamp(l)]);
 }

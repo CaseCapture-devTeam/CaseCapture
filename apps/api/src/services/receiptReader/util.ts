@@ -58,7 +58,7 @@ export function safeDetail(e: unknown): string {
     .slice(0, 120);
 }
 
-export function failure(provider: Extract<ReaderResult, { ok: false }>['provider'], started: number, reason: ReaderFailure, extra: { model?: string; detail?: string } = {}): Extract<ReaderResult, { ok: false }> {
+function failure(provider: Extract<ReaderResult, { ok: false }>['provider'], started: number, reason: ReaderFailure, extra: { model?: string; detail?: string } = {}): Extract<ReaderResult, { ok: false }> {
   const out: Extract<ReaderResult, { ok: false }> = { ok: false, provider, ms: Math.max(0, Date.now() - started), reason };
   if (extra.model) out.model = extra.model;
   if (extra.detail) out.detail = extra.detail.slice(0, 120);

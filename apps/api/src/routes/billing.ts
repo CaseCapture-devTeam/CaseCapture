@@ -21,7 +21,7 @@ import { getWallet, getWalletGifts } from '../services/wallet.js';
 import { getReferral } from '../services/referrals.js';
 import { findUserById } from '../services/users.js';
 
-export const PAYMENT_REQUESTS_PER_HOUR = 10;
+const PAYMENT_REQUESTS_PER_HOUR = 10;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

@@ -48,7 +48,7 @@ const SILENT_PINGS = 2;
 const SPREAD_MS = 250;
 const NORMAL_CLOSE = 1000;
 /** Our own code for "no answer to our pings / no hello / the internet went" (4000-4999 is free for applications). */
-export const LIVE_CLOSE_SILENT = 4000;
+const LIVE_CLOSE_SILENT = 4000;
 
 let stopCurrent: (() => void) | null = null;
 
@@ -67,7 +67,7 @@ export const backoffMs = (tries: number): number => Math.min(LIVE_RECONNECT_MAX_
  * What a `changed` message does: the same refresh the pulse runs when that part's fingerprint moved. `build`, `support` and `casesElsewhere` live in the
  * pulse's own answer, so the pulse is asked at once; `drive` looks at Drive.
  */
-export function applyChanged(part: PulsePartName, detail?: LiveDriveNotice): Promise<void> {
+function applyChanged(part: PulsePartName, detail?: LiveDriveNotice): Promise<void> {
   if (part === 'drive') {
     onLiveDrive(detail);
     return Promise.resolve();

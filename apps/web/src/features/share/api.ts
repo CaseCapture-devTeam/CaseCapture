@@ -310,7 +310,7 @@ export async function putSharePdf(id: string, bytes: Uint8Array): Promise<ShareD
 }
 
 /** Switch the download off. False when the link is gone or has no PDF. */
-export async function deleteSharePdf(id: string): Promise<boolean> {
+async function deleteSharePdf(id: string): Promise<boolean> {
   try {
     await authedCall<unknown>('DELETE', `/share/${id}/pdf`);
     return true;
@@ -324,7 +324,7 @@ export async function deleteSharePdf(id: string): Promise<boolean> {
 export const registerShareExtra = (id: string, shareId?: string): Promise<BuyShareExtraResponse> =>
   authedCall<BuyShareExtraResponse>('POST', '/share/extras', { id, ...(shareId ? { shareId } : {}) });
 
-export type { ShareExtraDto };
+;
 
 /** Pro: the numbers of one link. */
 export const fetchShareInsights = (id: string): Promise<ShareInsightsDto> => authedCall<ShareInsightsDto>('GET', `/share/${id}/insights`);

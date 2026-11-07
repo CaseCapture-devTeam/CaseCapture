@@ -47,7 +47,7 @@ export function orderPlans<T extends { code: string }>(plans: readonly T[]): T[]
 /* ------------------------------ export defaults ------------------------------ */
 
 /** Which default field belongs to which access kind (transitions have no access rule). */
-export const DEFAULT_ACCESS_KIND = {
+const DEFAULT_ACCESS_KIND = {
   theme: 'themes',
   design: 'designs',
   istyle: 'webStyles',

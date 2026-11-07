@@ -43,14 +43,14 @@ import { setEditorSaveListener } from './afterSave';
 /** At most one mirror per case this often. */
 export const MIRROR_GAP_MS = 400;
 /** A device sends at most this many mirror messages a minute (the server's own cap is higher; this keeps a busy session well inside it). */
-export const MIRROR_SEND_PER_MINUTE = 90;
+const MIRROR_SEND_PER_MINUTE = 90;
 export const MIRROR_SEND_BURST = 15;
 /** Partial sets of chunks kept at the same time. */
 const MAX_PARTIAL_SETS = 8;
 /** After the line first opens, versions that came in earlier and were never confirmed are looked at after this long (the first look at Drive has run by then). */
-export const MIRROR_DEMOTE_AFTER_START_MS = 60_000;
+const MIRROR_DEMOTE_AFTER_START_MS = 60_000;
 /** A copy that needs Drive's pictures asks for the look this long after it arrived (the sending device has usually put its files into Drive by then). */
-export const MIRROR_DRIVE_LOOK_DELAY_MS = 3_000;
+const MIRROR_DRIVE_LOOK_DELAY_MS = 3_000;
 /** ...and asks again for the same case no sooner than this (a sender that keeps editing a case whose pictures this device lacks must not make a look every few seconds). */
 export const MIRROR_DRIVE_LOOK_COOLDOWN_MS = 30_000;
 
@@ -60,7 +60,7 @@ export const MIRROR_DRIVE_LOOK_COOLDOWN_MS = 30_000;
  * 'yes' = this device holds the private half of the account's CURRENT lock (the one the server shows); 'no' = it holds no account key at all; 'old' = it holds a key, but the
  * account's lock has been changed since (a changed password makes a new lock), so it cannot open what the other devices lock; 'unknown' = not checked yet, or the server could not be asked.
  */
-export type MirrorKeyState = 'unknown' | 'yes' | 'no' | 'old';
+type MirrorKeyState = 'unknown' | 'yes' | 'no' | 'old';
 
 /** Why a mirrored change was NOT written (or not sent). */
 export type MirrorSkip = 'cannotOpen' | 'noKey' | 'alreadyHad' | 'notHere' | 'noDrive' | 'tooBig' | 'rateCap' | 'keptForEditor' | 'needsDrive' | 'unusable';
@@ -73,7 +73,7 @@ export interface MirrorStats {
   written: { count: number; lastAt: number | null; lastDelayMs: number | null };
   skipped: Record<MirrorSkip, number>;
 }
-export const initialStats = (): MirrorStats => ({
+const initialStats = (): MirrorStats => ({
   sent: { count: 0, lastAt: null },
   received: 0,
   written: { count: 0, lastAt: null, lastDelayMs: null },
@@ -172,7 +172,7 @@ async function unpack(bytes: Uint8Array): Promise<string> {
   throw new Error('mirror_format');
 }
 
-export const randomText = (bytes: number): string => toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(bytes)));
+const randomText = (bytes: number): string => toBase64Url(globalThis.crypto.getRandomValues(new Uint8Array(bytes)));
 
 /**
  * Lock a text the way the mirror does (and change notes after it): a fresh random key locks the (compressed) text, the key is locked for the account. The text sent is

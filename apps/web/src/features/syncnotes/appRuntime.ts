@@ -108,7 +108,7 @@ export async function setNotesDeviceOff(off: boolean): Promise<void> {
 export const notesDeviceOff = (): boolean => deviceOff;
 /** Are change notes working on this device right now (the owner's switch, this device's switch, this window)? */
 export const notesActive = (): boolean => enabled();
-export const notesFeatureOn = featureOn;
+const notesFeatureOn = featureOn;
 
 /** Sign-out or account switch: everything in memory is dropped. */
 export function stopNotes(): void {

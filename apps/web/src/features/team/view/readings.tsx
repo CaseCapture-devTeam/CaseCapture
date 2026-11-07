@@ -10,7 +10,7 @@ type Lang = 'en' | 'ar';
 type CellObject = Extract<WidgetCell, object>;
 
 /** The words of a cell. */
-export const cellText = (c: WidgetCell | undefined): string => (c === undefined ? '' : typeof c === 'string' ? c : c.text);
+const cellText = (c: WidgetCell | undefined): string => (c === undefined ? '' : typeof c === 'string' ? c : c.text);
 const asObject = (c: WidgetCell | undefined): CellObject | undefined => (c && typeof c !== 'string' ? c : undefined);
 
 /** The numbers stay left-to-right inside Arabic text (Unicode isolate: LRI ... PDI). */
@@ -118,7 +118,7 @@ function ReadingList({ items, lang }: { items: Item[]; lang: Lang }) {
 /* ---------------------------------------------------------------- any other table */
 
 /** A table that is not a list of readings (the periodontal chart, aligner steps, a canal record): the words in dark ink, a flagged cell on a soft red ground. */
-export function PlainTable({ table, caption }: { table: WidgetTable; caption: string }) {
+function PlainTable({ table, caption }: { table: WidgetTable; caption: string }) {
   const tint = (c: WidgetCell): string => {
     const tone = toneOfCell(asObject(c));
     return tone === 'danger' ? 'rounded-md bg-danger-soft font-semibold text-danger' : tone === 'warn' ? 'rounded-md bg-warn-soft font-semibold text-warn' : '';
@@ -168,7 +168,7 @@ export function PlainTable({ table, caption }: { table: WidgetTable; caption: st
 /* ---------------------------------------------------------------- one tool */
 
 /** From this many readings a tool offers "All | Outside the norm" (the form's own number). */
-export const REVIEW_FROM = 8;
+const REVIEW_FROM = 8;
 
 /**
  * The tables of one clinical tool. A table of readings is drawn like the form's rows, read-only: the name, the value in dark ink, the norm quietly, the sentence,

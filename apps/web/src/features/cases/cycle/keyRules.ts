@@ -93,17 +93,17 @@ export const SEVERITY_TABLE: readonly SeverityRow[] = [
 const SEVERITY_BY_ID: ReadonlyMap<string, SeverityRow> = new Map(SEVERITY_TABLE.map((r) => [r.id, r]));
 
 /** The plan roots a finding can lead to that count as a MAJOR treatment. */
-export const MAJOR_TREATMENT_ROOTS: ReadonlySet<string> = new Set(['rct', 'retreatment', 'extraction', 'implant', 'bridgeAbutment', 'bridgePontic', 'perioSurgery']);
+const MAJOR_TREATMENT_ROOTS: ReadonlySet<string> = new Set(['rct', 'retreatment', 'extraction', 'implant', 'bridgeAbutment', 'bridgePontic', 'perioSurgery']);
 /** The rank of an item that only leads to a major treatment. */
-export const MAJOR_RANK = 60;
+const MAJOR_RANK = 60;
 /** The rank of a finding a clinical tool proposes for the key findings, and of one it flags. */
-export const TOOL_RANK = 70;
-export const TOOL_FLAGGED_RANK = 92;
+const TOOL_RANK = 70;
+const TOOL_FLAGGED_RANK = 92;
 /** An option the dentist taught as key: at least this rank, plus a nudge so it wins a tie against the same rank. */
-export const TAUGHT_RANK = 65;
+const TAUGHT_RANK = 65;
 const TAUGHT_NUDGE = 0.5;
 
-export type KeyWhy = 'severity' | 'major' | 'tool' | 'taught' | 'none';
+type KeyWhy = 'severity' | 'major' | 'tool' | 'taught' | 'none';
 
 export interface KeyRank {
   rank: number;

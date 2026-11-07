@@ -64,7 +64,7 @@ function startingOutput() {
 const untitledIn = (lang: Lang) => (n: number) => i18n.t('journey.untitled', { n, lng: lang });
 
 /** The sample of this specialty that is on this device (not in the trash), if there is one. */
-export async function findSample(specialtyId: string): Promise<CaseRecord | undefined> {
+async function findSample(specialtyId: string): Promise<CaseRecord | undefined> {
   return db.cases.filter((c) => isSample(c) && !c.deletedAt && c.specialty === specialtyId && c.sample?.story === specialtyId).first();
 }
 
@@ -148,4 +148,4 @@ export async function resetSample(caseId: string, lang: Lang = langNow()): Promi
 }
 
 /** The sample specialties a dentist can pick from: the built-in ones that have a recipe, in the New case order. */
-export const sampleSpecialty = (id: string) => BUILT_IN_SPECIALTIES[id] ?? getSpecialty(id);
+const sampleSpecialty = (id: string) => BUILT_IN_SPECIALTIES[id] ?? getSpecialty(id);

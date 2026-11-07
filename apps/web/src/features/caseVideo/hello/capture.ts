@@ -36,9 +36,9 @@ export interface CaptureDeps {
 }
 
 /** In order of preference: Safari makes MP4, the others WebM. */
-export const CLIP_TYPES = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'] as const;
+const CLIP_TYPES = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'] as const;
 
-export interface RecordedClip {
+interface RecordedClip {
   blob: Blob;
   /** Seconds, as measured while recording. */
   seconds: number;

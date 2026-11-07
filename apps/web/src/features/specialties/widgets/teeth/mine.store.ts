@@ -23,7 +23,7 @@ import {
 
 export const MINE_AUTOSAVE_MS = 600;
 
-export type MineSave = 'idle' | 'dirty' | 'saving' | 'saved' | 'invalid' | 'error';
+type MineSave = 'idle' | 'dirty' | 'saving' | 'saved' | 'invalid' | 'error';
 
 interface MineState {
   /** The saved copy has been read (until then the charts use the standard options). */
@@ -120,7 +120,7 @@ export const useToothOptions = create<MineState>((set, get) => ({
 }));
 
 /** The current working copy, or null when the dentist has never saved anything. */
-export const currentMine = (): MyToothOptions | null => {
+const currentMine = (): MyToothOptions | null => {
   const m = useToothOptions.getState().mine;
   return hasMyToothOptions(m) ? m : null;
 };

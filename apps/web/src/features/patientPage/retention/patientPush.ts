@@ -14,8 +14,8 @@ import { writeMemory } from './memory';
  */
 
 /** The cache the service worker reads (the same name is in public/push-sw.js). One entry per page, keyed by a fake address that is never fetched. */
-export const PATIENT_STORE = 'cc-patient-pages';
-export const storeKey = (pageId: string): string => `/__pp/${pageId}`;
+const PATIENT_STORE = 'cc-patient-pages';
+const storeKey = (pageId: string): string => `/__pp/${pageId}`;
 
 export interface PatientRecord {
   /** The clinic's name (the notification's title); '' = say nothing special. */

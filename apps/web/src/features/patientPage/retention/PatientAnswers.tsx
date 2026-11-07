@@ -15,7 +15,7 @@ import { matchesFilter, usePatientAnswers, type AnswerFilter, type AnswerView } 
  * each with a one-tap "Reply on WhatsApp". The answers are opened on this device; our server cannot read them.
  */
 
-export const PAGE_SIZE = 6;
+const PAGE_SIZE = 6;
 const FILTERS: AnswerFilter[] = ['all', 'call', 'visits', 'ratings'];
 
 const T = 'patientRetention.answers.';
@@ -69,7 +69,7 @@ function questionLine(r: AnswerView, t: (k: string, o?: Record<string, unknown>)
 }
 
 /** The words the WhatsApp chat opens with, by kind (in the dentist's language). */
-export function replyText(r: AnswerView, t: (k: string, o?: Record<string, unknown>) => string): string {
+function replyText(r: AnswerView, t: (k: string, o?: Record<string, unknown>) => string): string {
   const name = r.firstName;
   if (r.kind === 'feel') return t(`${T}msg.${r.value === 'call' ? 'call' : r.value === 'pain' ? 'pain' : 'fine'}`, { name });
   if (r.kind === 'confirm') return t(`${T}msg.confirm`, { name });

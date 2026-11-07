@@ -12,7 +12,7 @@ import type { GuideId } from './guides';
 export const GUIDES_SEEN_KEY = FLAG_KV_KEY.guidesSeen;
 
 /** The ids stored (only well-formed ones, sorted). Never throws. */
-export async function readGuidesSeen(): Promise<string[]> {
+async function readGuidesSeen(): Promise<string[]> {
   try {
     return flagFromStored('guidesSeen', await kvGet<unknown>(GUIDES_SEEN_KEY, [])) ?? [];
   } catch {
@@ -21,7 +21,7 @@ export async function readGuidesSeen(): Promise<string[]> {
 }
 
 /** Remember that this guide's button has drawn attention. Never throws (a note that cannot be saved means the ring may show once more). */
-export async function markGuideSeen(id: GuideId): Promise<void> {
+async function markGuideSeen(id: GuideId): Promise<void> {
   try {
     const now = await readGuidesSeen();
     if (!now.includes(id)) await kvSet(GUIDES_SEEN_KEY, flagFromStored('guidesSeen', [...now, id]) ?? now);

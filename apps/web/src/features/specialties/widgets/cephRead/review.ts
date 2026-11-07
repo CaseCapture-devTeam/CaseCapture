@@ -3,7 +3,7 @@ import type { CephKey, CephReading } from '@/features/photos/cephParse';
 import { CEPH_SCHEMA } from '../tools/cephSchema';
 import { formatNumber, parseNumber } from '../schema';
 
-export type CephField = NonNullable<ReturnType<typeof fieldOf>>;
+type CephField = NonNullable<ReturnType<typeof fieldOf>>;
 
 const FIELDS = new Map(
   CEPH_SCHEMA.sections.flatMap((s) => s.fields.flatMap((f) => (f.kind === 'number' || f.kind === 'computed' ? [[f.key as CephKey, f] as const] : []))),

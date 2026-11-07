@@ -10,7 +10,7 @@ import { hasFindingPhotos, planFindingPhotos } from './findingPhotoPlan';
 import { widgetSlides } from '@/features/specialties/widgets/slides';
 import { isPlanStepWidget } from '@casecapture/shared';
 
-export type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'journey' | 'team' | 'journeyPhotos' | 'findingPhotos' | 'record' | 'widget' | 'before' | 'after' | 'references';
+type SlideKind = 'cover' | 'notes' | 'photos' | 'problem' | 'plan' | 'justify' | 'steps' | 'journey' | 'team' | 'journeyPhotos' | 'findingPhotos' | 'record' | 'widget' | 'before' | 'after' | 'references';
 
 export interface SlideEntry {
   id: string;
@@ -27,7 +27,7 @@ export interface SlideEntry {
   note?: string;
 }
 
-export function hasRationale(ctx: DeckContext) {
+function hasRationale(ctx: DeckContext) {
   return ctx.c.plan.some((r) => r.values.some((v) => (ctx.c.justify[justifyKey(r.label, v)] || '').trim()));
 }
 

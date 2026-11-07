@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 /** A PC-wide screen (the width where the chart folds of the team page start open). */
-export const WIDE_QUERY = '(min-width: 1024px)';
+const WIDE_QUERY = '(min-width: 1024px)';
 
 /** A wide PC screen (the width where the Track tab puts the mouth beside the stages). */
 export const XL_QUERY = '(min-width: 1280px)';

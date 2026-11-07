@@ -8,7 +8,7 @@ import { cx } from '@/ui/primitives';
 // The sharing dialog is its own chunk, fetched when the chip is first tapped.
 const InviteDialog = lazy(() => import('./InviteDialog').then((m) => ({ default: m.InviteDialog })));
 import { useTeamChipData } from './teamChipData';
-export type { TeamChipData } from './teamChipData';
+;
 export { useTeamChipData } from './teamChipData';
 
 

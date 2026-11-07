@@ -9,7 +9,7 @@ import { Button, cx } from '@/ui/primitives';
 import { usePhotoHealth } from './store';
 
 /** The signed-in pages that have the phone tab bar and the support bubble (the app shell, outside the case editor). */
-export const SHELL_PATH = /^\/(?:cases(?:\/templates)?|settings(?:\/.*)?|subscription|how-it-works)?\/?$/;
+const SHELL_PATH = /^\/(?:cases(?:\/templates)?|settings(?:\/.*)?|subscription|how-it-works)?\/?$/;
 
 /**
  * "This device cannot open your pictures right now": shown for as long as the device cannot read its stored pictures (see store.ts), and

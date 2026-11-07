@@ -8,7 +8,7 @@
  * shared sorter's prototypes, can all be compared. If the model or the projection ever changes, `EMBED_VERSION` changes and old fingerprints
  * are not compared with new ones.
  */
-export const EMBED_VERSION = 1;
+const EMBED_VERSION = 1;
 export const EMBED_DIM = 64;
 /** Length of MobileNet-V3-small's own embedding. */
 const MODEL_DIM = 1024;

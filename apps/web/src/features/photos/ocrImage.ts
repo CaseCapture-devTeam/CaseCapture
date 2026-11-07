@@ -39,7 +39,7 @@ export interface LumaStats {
 }
 
 /** How to treat the polarity of the picture. 'auto' decides from the pixels; 'opposite' flips the automatic decision. */
-export type InvertMode = 'auto' | 'opposite' | boolean;
+type InvertMode = 'auto' | 'opposite' | boolean;
 
 export interface PreprocessOptions {
   invert?: InvertMode;
@@ -372,7 +372,7 @@ export function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 }
 
 /** One-shot: decode a photo, prepare one region, return a PNG blob. */
-export async function prepareRegionBlob(source: Blob, region: OcrRegion, opts: RenderOptions = {}): Promise<{ blob: Blob; inverted: boolean }> {
+async function prepareRegionBlob(source: Blob, region: OcrRegion, opts: RenderOptions = {}): Promise<{ blob: Blob; inverted: boolean }> {
   const img = await loadImage(source);
   try {
     const { canvas, inverted } = renderRegion(img, region, opts);

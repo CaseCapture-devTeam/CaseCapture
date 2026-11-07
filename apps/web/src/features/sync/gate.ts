@@ -14,7 +14,7 @@ import { chargeAfterExport } from './charge';
 import { authoriseCharge } from './onlineCharge';
 import { useQuotaDialog } from './quotaDialogState';
 
-export { useQuotaDialog, type BlockReason } from './quotaDialogState';
+export { useQuotaDialog,  } from './quotaDialogState';
 
 const REFRESH_WAIT_MS = 4000;
 
@@ -38,7 +38,7 @@ export const countRuleOf = (claims: LicenceClaims | null): CountRule => claims?.
  * When this case was counted, if ever. The saved copy in the database is the truth: the copy in the editor can be
  * older (after an undo, for instance).
  */
-export async function countedAtOf(c: Pick<CaseRecord, 'id' | 'countedAt'>): Promise<number | null> {
+async function countedAtOf(c: Pick<CaseRecord, 'id' | 'countedAt'>): Promise<number | null> {
   return c.countedAt || (await db.cases.get(c.id))?.countedAt || null;
 }
 

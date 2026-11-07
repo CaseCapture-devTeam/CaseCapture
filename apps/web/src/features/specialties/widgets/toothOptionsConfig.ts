@@ -31,8 +31,8 @@ import {
 } from '@casecapture/shared';
 import type { NodeChange } from '@/features/toothOptions/types';
 
-export { MY_TOOTH_OPTIONS_KEY, MY_TOOTH_OPTION_LIMITS, emptyMyToothOptions, hiddenKey, isMyToothOptionsEmpty, parseMyToothOptions };
-export type { MyToothOptions, OwnToothOption, OwnWholeOption };
+export { MY_TOOTH_OPTIONS_KEY, MY_TOOTH_OPTION_LIMITS, emptyMyToothOptions,  isMyToothOptionsEmpty, parseMyToothOptions };
+export type { MyToothOptions,  OwnWholeOption };
 
 type Side = ToothOptionSide;
 
@@ -117,7 +117,7 @@ export function retireWhole(m: MyToothOptions, id: string, retired: boolean, at:
 // ---------------------------------------------------------------- reading
 
 /** Is the option named (a new one has no name until the dentist types it)? */
-export const isNamed = (n: Pick<OwnToothOption, 'label'>): boolean => n.label.en.trim() !== '' || n.label.ar.trim() !== '';
+const isNamed = (n: Pick<OwnToothOption, 'label'>): boolean => n.label.en.trim() !== '' || n.label.ar.trim() !== '';
 
 /** Own options that are not retired, in one chart. */
 export const activeCount = (m: MyToothOptions, side: Side): number => m[side].filter((n) => !n.retired).length;
@@ -249,4 +249,4 @@ export const resetAll = (m: MyToothOptions, at: number): MyToothOptions => touch
 /** The newer of two copies, as a whole (a tie keeps the first). */
 export const newerOf = (a: MyToothOptions | null | undefined, b: MyToothOptions | null | undefined): MyToothOptions | null => (hasMyToothOptions(a) && hasMyToothOptions(b) ? (b.updatedAt > a.updatedAt ? b : a) : hasMyToothOptions(a) ? a : hasMyToothOptions(b) ? b : null);
 
-export { isOwnOptionId };
+;

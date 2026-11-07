@@ -11,7 +11,7 @@ import { useDrive, type DriveSyncResult } from './store';
  */
 
 /** An answer is worth showing for a couple of minutes; after that the button is just a button again. */
-export const SYNC_RESULT_SHOWN_MS = 2 * 60 * 1000;
+const SYNC_RESULT_SHOWN_MS = 2 * 60 * 1000;
 
 export function useDriveSyncNow() {
   const syncNow = useDrive((s) => s.syncNow);

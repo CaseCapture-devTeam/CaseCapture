@@ -11,7 +11,7 @@ import type { VideoMissing } from './types';
  */
 
 /** The most before photos (and the most after photos) the film takes. */
-export const MAX_PAIR_PHOTOS = 6;
+const MAX_PAIR_PHOTOS = 6;
 
 /** What is missing for the film: it needs at least one before photo and one after photo. `null` = nothing is missing. */
 export function videoMissing(hasBefore: boolean, hasAfter: boolean): VideoMissing | null {

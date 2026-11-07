@@ -2,7 +2,7 @@
  * PptxGenJS can't emit type="pic" placeholders or native p14 transitions. Patch the XML so the
  * During/Final frames become real click-to-add picture placeholders and slides carry the transition.
  */
-export function transXml(kind: string): string {
+function transXml(kind: string): string {
   const M: Record<string, [string, string]> = {
     fade: ['<p:fade/>', '1400'],
     push: ['<p:push dir="l"/>', '900'],
@@ -29,7 +29,7 @@ export function transXml(kind: string): string {
 
 const RTL_TEXT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 /** A face PowerPoint has on Windows, Mac and the web that draws Arabic; it is set as the complex-script face of Arabic runs. */
-export const ARABIC_FACE = 'Arial';
+const ARABIC_FACE = 'Arial';
 const arabicCapable = (face: string) => /^(arial|times new roman|tahoma|segoe ui)$/i.test(face.trim());
 
 /** One run (`<a:r>…</a:r>`): when its text holds Arabic, mark its language and give it a face that has Arabic letters. */

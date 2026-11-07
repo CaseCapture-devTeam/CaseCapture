@@ -17,7 +17,7 @@ export function realRoleSql(alias = 'u') {
   return sql.raw(`(case when ${alias}.role = 'viewer' then coalesce((select m.role from staff_role_marks m where m.user_id = ${alias}.id), ${alias}.role) else ${alias}.role end)`);
 }
 
-export async function getRealRole(db: Db, userId: string): Promise<string | undefined> {
+async function getRealRole(db: Db, userId: string): Promise<string | undefined> {
   const [row] = await db
     .select({ role: users.role, mark: staffRoleMarks.role })
     .from(users)

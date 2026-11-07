@@ -32,7 +32,7 @@ import type { StepWay } from '@/features/cases/stepWay';
  *  - weeks: the union.
  */
 
-export interface TaughtEntry<V extends string> {
+interface TaughtEntry<V extends string> {
   v: V;
   at: number;
 }
@@ -45,7 +45,7 @@ export interface Habits {
 
 export const emptyHabits = (): Habits => ({ keyTaught: {}, wayTaught: {}, toothUsage: { findings: {}, plan: {} }, weeks: [] });
 
-export const isEmptyHabits = (h: Habits): boolean =>
+const isEmptyHabits = (h: Habits): boolean =>
   Object.keys(h.keyTaught).length === 0 && Object.keys(h.wayTaught).length === 0 && Object.keys(h.toothUsage.findings).length === 0 && Object.keys(h.toothUsage.plan).length === 0 && h.weeks.length === 0;
 
 const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 10_000_000_000_000;

@@ -19,7 +19,7 @@ export interface TreatmentLinesProps {
 }
 
 /** More groups than this fold to "N steps · Show" so a treatment on six teeth does not make a page of lines. */
-export const FOLD_AFTER = 3;
+const FOLD_AFTER = 3;
 
 /**
  * The rest of a problem's line once it has a treatment: for each planned treatment, one block per GROUP of teeth the dentist chose (teeth chosen together are one block, teeth

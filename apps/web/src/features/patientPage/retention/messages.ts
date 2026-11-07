@@ -3,9 +3,9 @@
  * window, be exactly this shape, and name only a card, an action and a value from the fixed lists below. Anything else is dropped without a word.
  */
 
-export const FRAME_CARDS = ['today', 'visit', 'late', 'care', 'rate', 'notify', 'done', 'next'] as const;
+const FRAME_CARDS = ['today', 'visit', 'late', 'care', 'rate', 'notify', 'done', 'next'] as const;
 export const FRAME_ACTS = ['late', 'confirm', 'open_other', 'pick', 'other', 'back', 'calendar', 'book', 'booked', 'feel', 'again', 'care_wa', 'care_call', 'rate', 'note', 'review', 'review_google', 'review_facebook', 'prompt', 'notify_on', 'notify_off', 'notify_later'] as const;
-export type FrameCard = (typeof FRAME_CARDS)[number];
+type FrameCard = (typeof FRAME_CARDS)[number];
 export type FrameAct = (typeof FRAME_ACTS)[number];
 
 export interface FrameMessage {

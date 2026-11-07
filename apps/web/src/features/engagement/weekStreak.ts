@@ -41,7 +41,7 @@ export function previousWeekKey(key: string): string {
 }
 
 /** The most weeks the library file carries (about two years). */
-export const WEEKS_FILE_MAX = 120;
+const WEEKS_FILE_MAX = 120;
 
 /**
  * The weeks of two copies (this device and a backup / Drive library / the account's file): once each, oldest first, the newest {@link WEEKS_FILE_MAX} kept, anything

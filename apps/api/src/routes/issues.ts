@@ -12,7 +12,7 @@ import { ingestIssues, networkFacts } from '../services/issues.js';
 /** A body of up to 10 reports of at most 16 KB of facts each, plus the tallies (a little slack). */
 export const ISSUES_BODY_MAX = 200 * 1024;
 /** Sends per account per hour (a device normally sends a few times a day). */
-export const ISSUES_SENDS_PER_HOUR = 30;
+const ISSUES_SENDS_PER_HOUR = 30;
 
 /**
  * `POST /v1/issues`: a device hands in its reports (a slow or failed sync, an app error, a video that could not be made, the dentist's own "Report a problem") and its daily request

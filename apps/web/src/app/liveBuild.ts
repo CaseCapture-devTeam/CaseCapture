@@ -7,7 +7,7 @@
 /** The longest the check at open may take before the saved version is opened instead. */
 export const OPEN_CHECK_MS = 1500;
 /** The longest a check while the app is open may take. */
-export const POLL_CHECK_MS = 6000;
+const POLL_CHECK_MS = 6000;
 
 const ID = /^[A-Za-z0-9._-]{1,64}$/;
 

@@ -62,7 +62,7 @@ function getCanvasCtx() {
 }
 
 /** Measures with the browser's real fonts through an offscreen canvas. Null when canvas is not available. */
-export function canvasMeasure(): Measure | null {
+function canvasMeasure(): Measure | null {
   const c = getCanvasCtx();
   if (!c) return null;
   return (text, sizePt, bold, italic) => {
@@ -86,7 +86,7 @@ export function getMeasure(): Measure {
 /* ---------- font loading: re-measure when web fonts arrive ---------- */
 
 /** Forget measured widths and tell the slides to redraw (called when a web font finishes loading). */
-export function bumpFontEpoch() {
+function bumpFontEpoch() {
   cache.clear();
   epoch++;
   listeners.forEach((l) => l());

@@ -51,7 +51,7 @@ function ChangeRow({ c }: { c: ListChange }) {
   );
 }
 
-export function ChangesDialog({ open, onOpenChange, name, update }: { open: boolean; onOpenChange: (o: boolean) => void; name: string; update: StandardUpdate }) {
+function ChangesDialog({ open, onOpenChange, name, update }: { open: boolean; onOpenChange: (o: boolean) => void; name: string; update: StandardUpdate }) {
   const { t } = useTranslation();
   // For a copy without a saved snapshot only what was added is reliable, so only that is listed.
   const list = update.approximate ? update.changes.map((c) => ({ ...c, removed: [], groupRemoved: false })).filter((c) => c.added.length > 0) : update.changes;

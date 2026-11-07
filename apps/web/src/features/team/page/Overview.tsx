@@ -29,10 +29,10 @@ import { SuggestionsWaiting } from './SuggestionsWaiting';
 // The mouth chart drawing is part of the tooth chart's own download: it loads when the Overview is opened on a case that has teeth to show.
 const ProgressMouth = lazy(() => import('../view/ProgressMouth'));
 
-export const WAITING_ID = 'team-waiting';
+const WAITING_ID = 'team-waiting';
 
 /** The suggestions that need an answer (the lead decides here) or are waiting for the lead (everyone else), with the last few decided ones folded away under them. */
-export const WaitingBox = forwardRef<HTMLElement, { data: PageData }>(function WaitingBox({ data }, ref) {
+const WaitingBox = forwardRef<HTMLElement, { data: PageData }>(function WaitingBox({ data }, ref) {
   const { t } = useTranslation();
   const { view, isLead } = data;
   const open = view.proposals.filter((p) => p.state === 'open');

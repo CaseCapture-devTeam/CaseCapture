@@ -17,11 +17,11 @@ import type { ToothChartData, ToothOptionId } from './model';
 
 // The 21 roots keep living under their old names (they are stored in saved cases and read all over the app).
 export { PLAN_ITEMS, PLAN_ITEM_IDS };
-export type { PlanItemDef, PlanItemId };
+export type {  PlanItemId };
 
 const ITEM_BY_ID = new Map(PLAN_ITEMS.map((i) => [i.id, i]));
 /** The definition of a BUILT-IN planned item (name). An option outside the built-in tree has none: ask the tree (`planLabelOf`, `markOf`). */
-export const planItemDef = (id: PlanItemId): PlanItemDef => ITEM_BY_ID.get(id)!;
+const planItemDef = (id: PlanItemId): PlanItemDef => ITEM_BY_ID.get(id)!;
 
 /** Specialties the table covers (a test keeps it equal to the built-in list). */
 export const PLAN_ITEMS_BY_SPECIALTY = FIRST_PLAN_BY_SPECIALTY;
@@ -44,7 +44,7 @@ export function planItemsFor(specialtyId: string, tree: ToothOptionTree = BUILTI
 
 export const PLAN_NOTE_MAX = 60;
 
-export interface PlanToothEntry {
+interface PlanToothEntry {
   /** The option ids planned for the tooth (leaf ids; siblings may coexist, an ancestor and its descendant never), in tree order. */
   plan: PlanOptionId[];
   /** Only for the "other" item. */
@@ -140,7 +140,7 @@ export const planStepOptionOf = (key: string): string => key.split('@')[0]!;
 
 const STEP_KEY_TEETH_RE = /^\d{2}(,\d{2}){0,31}$/;
 /** Is this a well-formed `<optionId>` or `<optionId>@<teeth>` (the key of a step record, and of a plan line's memory)? */
-export const isStepKey = (k: string): boolean => {
+const isStepKey = (k: string): boolean => {
   const [option, teeth, ...more] = k.split('@');
   return !more.length && TOOTH_OPTION_ID_RE.test(option!) && (teeth === undefined || STEP_KEY_TEETH_RE.test(teeth));
 };

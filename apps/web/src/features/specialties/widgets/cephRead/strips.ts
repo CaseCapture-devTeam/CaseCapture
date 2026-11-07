@@ -8,7 +8,7 @@ interface StripSource {
   strip(rect: Rect, maxW?: number): Promise<Blob>;
 }
 
-export const STRIP_MAX_WIDTH = 480;
+const STRIP_MAX_WIDTH = 480;
 
 const canUrl = () => typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
 

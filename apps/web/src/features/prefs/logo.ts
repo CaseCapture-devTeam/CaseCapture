@@ -1,8 +1,8 @@
 /** The clinic logo as the server wants it: a PNG, at most 256 KB and 512 px on a side. */
 
-export const LOGO_MAX_BYTES = 256 * 1024;
+const LOGO_MAX_BYTES = 256 * 1024;
 /** Sizes tried, in order, when the picture is too big for the server. */
-export const LOGO_SIDES = [384, 256] as const;
+const LOGO_SIDES = [384, 256] as const;
 
 /** The browser pieces this needs, in a small box so a test can stand in for them. */
 export interface LogoCodec {
@@ -10,7 +10,7 @@ export interface LogoCodec {
   render(source: Blob, side: number | null): Promise<Blob>;
 }
 
-export function dataUrlToBlob(dataUrl: string): Blob | null {
+function dataUrlToBlob(dataUrl: string): Blob | null {
   const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(dataUrl);
   if (!m) return null;
   try {
@@ -35,7 +35,7 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 /** The real browser codec (a canvas). */
-export const canvasCodec: LogoCodec = {
+const canvasCodec: LogoCodec = {
   async render(source, side) {
     const bitmap = await createImageBitmap(source);
     try {
@@ -76,7 +76,7 @@ export async function logoForUpload(dataUrl: string, codec: LogoCodec = canvasCo
 }
 
 /** The bytes of a blob (FileReader works in every browser we support, `blob.arrayBuffer()` is newer). */
-export function blobBytes(blob: Blob): Promise<Uint8Array> {
+function blobBytes(blob: Blob): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));

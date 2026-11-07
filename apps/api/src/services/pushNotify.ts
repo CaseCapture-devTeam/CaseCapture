@@ -141,7 +141,7 @@ export function emitProbe(entry: unknown): void {
 
 // ---------------------------------------------------------------- rows -> sends
 
-export interface PushJob {
+interface PushJob {
   subscriptionId: string;
   endpoint: string;
   p256dh: string;
@@ -156,7 +156,7 @@ const textOrUndefined = (v: unknown): string | undefined => (typeof v === 'strin
  * Rows -> validated jobs. A row that does not fit the contract is dropped; the same subscription gets one push per (type, case) for a team notice and one per
  * type for an account notice. The payload is BUILT here from named columns, never copied from the row, so whatever else a probe returned cannot reach a push.
  */
-export function jobsFromRows(rows: readonly PushRow[]): PushJob[] {
+function jobsFromRows(rows: readonly PushRow[]): PushJob[] {
   const seen = new Set<string>();
   const jobs: PushJob[] = [];
   for (const row of rows) {

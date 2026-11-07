@@ -38,7 +38,7 @@ export function emitNudge(userId: string, part: PulsePartName, detail?: NudgeDet
 }
 
 /** Tell one account's line that a part changed. Never throws, never waits longer than the call itself. */
-export async function nudge(line: LineNamespaceLike | undefined, userId: string, part: PulsePartName, at: number, detail?: NudgeDetail): Promise<void> {
+async function nudge(line: LineNamespaceLike | undefined, userId: string, part: PulsePartName, at: number, detail?: NudgeDetail): Promise<void> {
   if (!line) return;
   try {
     const body: LiveNudge = { part, at, ...(detail?.cases ? { cases: detail.cases } : {}), ...(detail?.library !== undefined ? { library: detail.library } : {}), ...(detail?.from ? { from: detail.from } : {}) };
@@ -127,7 +127,7 @@ export async function issueLiveTicket(cache: JsonCache, userId: string, now: num
 }
 
 /** The user a ticket was issued to, or null (unknown, used, expired, malformed). The ticket is deleted when found: it works once. One read and one delete. */
-export async function redeemLiveTicket(cache: JsonCache, ticket: string | null | undefined): Promise<string | null> {
+async function redeemLiveTicket(cache: JsonCache, ticket: string | null | undefined): Promise<string | null> {
   if (!ticket || !TICKET_RE.test(ticket)) return null;
   const stored = await cache.get(ticketKey(ticket));
   if (stored === null) return null;

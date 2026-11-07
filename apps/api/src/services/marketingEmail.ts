@@ -23,9 +23,9 @@ export async function unsubscribeUser(db: Db, userId: string, now: number): Prom
 const trimSlash = (url: string): string => url.replace(/\/+$/, '');
 
 /** The page a person lands on from the link at the bottom of the email (it asks the server to unsubscribe). */
-export const unsubscribePageUrl = (config: Pick<Config, 'APP_URL'>, token: string): string => `${trimSlash(config.APP_URL)}/unsubscribe?token=${encodeURIComponent(token)}`;
+const unsubscribePageUrl = (config: Pick<Config, 'APP_URL'>, token: string): string => `${trimSlash(config.APP_URL)}/unsubscribe?token=${encodeURIComponent(token)}`;
 /** The server address mail apps call (GET for a person, POST for the one-click button). */
-export const unsubscribeApiUrl = (config: Pick<Config, 'APP_URL'>, token: string): string => `${trimSlash(config.APP_URL)}/v1/public/unsubscribe?token=${encodeURIComponent(token)}`;
+const unsubscribeApiUrl = (config: Pick<Config, 'APP_URL'>, token: string): string => `${trimSlash(config.APP_URL)}/v1/public/unsubscribe?token=${encodeURIComponent(token)}`;
 
 export async function buildMarketingMessage(
   config: Pick<Config, 'APP_URL' | 'ACCESS_TOKEN_SECRET'>,

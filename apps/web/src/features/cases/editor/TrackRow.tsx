@@ -54,7 +54,7 @@ export function StepBadge({ step, system, dentition, onClick }: { step: StepView
  * The camera button of a step's row in Track: one tap opens the add-a-photo sheet already on that step. The number is how many photos the step has (the button is filled
  * when it has some). It is a "chip action": a press on it never ticks the step and never starts a drag of the row, and it is always there, so it does not move when the first photo comes.
  */
-export function StepCamera({ step, onOpen }: { step: StepView; onOpen: () => void }) {
+function StepCamera({ step, onOpen }: { step: StepView; onOpen: () => void }) {
   const { t } = useTranslation();
   const { say } = useEditorWords();
   const n = step.photos.length;
@@ -130,7 +130,7 @@ export function toastStepRemoved(t: TFunction, say: (text: string) => string, v:
 }
 
 /** The step a chip of a list stands for, with the stage it is in. */
-export interface RowStep {
+interface RowStep {
   stageId: string;
   stageTitle: string;
   step: StepView;

@@ -28,7 +28,7 @@ export function useRememberGlance(cases: readonly GlanceSource[] | undefined): v
 }
 
 /** The calm line above the placeholders: it says what is happening, and is read out once by a screen reader. */
-export function LoadingCasesLine({ className }: { className?: string }) {
+function LoadingCasesLine({ className }: { className?: string }) {
   const { t } = useTranslation();
   return (
     <p role="status" data-loading-cases className={cx('flex items-center gap-2 text-[13.5px] font-medium text-ink-3', className)}>
@@ -39,7 +39,7 @@ export function LoadingCasesLine({ className }: { className?: string }) {
 }
 
 /** One case of the last known list: name, specialty, status and when it changed. It opens the case (the editor reads the case itself); it has no menu or picture yet. */
-export function GlanceCard({ item, row }: { item: CaseGlance; row?: boolean }) {
+function GlanceCard({ item, row }: { item: CaseGlance; row?: boolean }) {
   const { t, i18n } = useTranslation();
   const rel = useRelativeTime();
   const sp = getSpecialty(item.specialty);

@@ -10,7 +10,7 @@ import { isGuideSeen, useGuidesSeen } from './seen';
 
 export type GuideVariant = 'pill' | 'icon';
 /** The look the owner chose: the labelled pill, or only the round icon. */
-export const DEFAULT_GUIDE_VARIANT: GuideVariant = 'pill';
+const DEFAULT_GUIDE_VARIANT: GuideVariant = 'pill';
 
 /** One pulse of the ring is 1.5 s and it runs three times (see `.guide-ring` in the stylesheet); the class is taken off a little after. */
 const RING_MS = 3 * 1500 + 300;

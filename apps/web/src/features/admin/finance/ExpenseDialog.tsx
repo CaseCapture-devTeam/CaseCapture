@@ -19,7 +19,7 @@ const NEW_GROUP = '__new__';
 export const FINANCE_FIELD_CODES = ['title_required', 'title_too_long', 'category_required', 'category_invalid', 'kind_invalid', 'currency_invalid', 'amount_invalid', 'date_invalid', 'ends_before_start', 'note_too_long', 'channel_invalid', 'name_required', 'name_too_long', 'rate_invalid', 'form'] as const;
 
 /** The sentence for a field problem code (the shared schemas' codes); anything unknown gets the general "check the fields" line. */
-export const financeFieldError = (t: TFunction, code: string): string =>
+const financeFieldError = (t: TFunction, code: string): string =>
   t(`console.finance.err.${code}`, { defaultValue: t('console.finance.err.form') });
 
 /**

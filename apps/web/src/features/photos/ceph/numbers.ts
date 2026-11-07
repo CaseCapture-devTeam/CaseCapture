@@ -11,7 +11,7 @@
  */
 import type { Word } from '@/features/reader/types';
 
-export type Unit = '°' | 'mm' | '%';
+type Unit = '°' | 'mm' | '%';
 
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
@@ -263,7 +263,7 @@ export function itemsOfRow(words: Word[], h: number): RowItem[] {
 }
 
 /** The number a cell stands for, for display and for the plain parsers (as read). */
-export const cellValue = (c: Cell): number => c.num.value;
+const cellValue = (c: Cell): number => c.num.value;
 
 /** The part of a cell's box that holds the digits: leaves out an attached unit ("84.3°", "3.2mm") so a close-up reads digits only. */
 export function digitBox(c: Cell): { x0: number; y0: number; x1: number; y1: number } {

@@ -20,7 +20,7 @@ export async function setTask(db: Db, ctx: AuditCtx, ownerId: string, taskId: st
   return { id: taskId, doneAt: done ? new Date(ctx.now).toISOString() : null };
 }
 
-export async function getMarketingSettings(db: Db, ownerId: string): Promise<MarketingSettingsPut> {
+async function getMarketingSettings(db: Db, ownerId: string): Promise<MarketingSettingsPut> {
   const [row] = await queryRows<{ beta_start: string | null; weekly_export_target: number | null }>(db, sql`select beta_start, weekly_export_target from marketing_settings where owner_id = ${ownerId}`);
   return { betaStart: row?.beta_start ?? null, weeklyExportTarget: row?.weekly_export_target == null ? null : num(row.weekly_export_target) };
 }

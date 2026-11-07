@@ -85,7 +85,7 @@ export const OPPORTUNITIES: readonly OpportunityDef[] = [
 ];
 
 /** A guard so the table above can never drift from the ids the shared package promises. */
-export const OPPORTUNITY_ORDER: readonly OpportunityId[] = OPPORTUNITIES.map((o) => o.id);
+const OPPORTUNITY_ORDER: readonly OpportunityId[] = OPPORTUNITIES.map((o) => o.id);
 if (OPPORTUNITY_ORDER.join() !== OPPORTUNITY_IDS.join()) throw new Error('OPPORTUNITIES must list exactly OPPORTUNITY_IDS, in the same order.');
 
 /** `with d as (...)`: one row per active dentist with every fact the conditions above use. */

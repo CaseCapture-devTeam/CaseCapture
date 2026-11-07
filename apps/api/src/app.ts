@@ -36,7 +36,7 @@ import { setTraceContext } from './lib/tracing.js';
 import { routePattern } from './lib/routePattern.js';
 import { getAuth } from './lib/authMiddleware.js';
 
-export type { AppDeps } from './ports.js';
+;
 
 /** `PUT /v1/patient-pages/<id>`. */
 const PATIENT_PAGE_PATH_RE = /^\/v1\/patient-pages\/[^/]+$/;

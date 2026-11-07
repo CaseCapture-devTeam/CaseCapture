@@ -15,7 +15,7 @@ import { BatchLines } from '../view/BatchLines';
 import type { PageData } from './ctx';
 
 /** `data-testid` of the box, and how long an answered card stays in its place (saying so) before it leaves, so the cards under it never jump under a finger. */
-export const CHARTS_WAITING_ID = 'team-charts-waiting';
+const CHARTS_WAITING_ID = 'team-charts-waiting';
 export const ANSWERED_STAY_MS = 1200;
 
 type Answer = 'accepted' | 'declined';

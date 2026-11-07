@@ -269,7 +269,7 @@ export function sortPhoto(name: string, stats: ImageStats | null, face?: FaceEvi
 }
 
 /** Returns a photo *kind* (face/intra/opg/ceph/rad/during/final): the best guess, even when `sortPhoto` is not sure. */
-export function classify(name: string, stats: ImageStats | null, face?: FaceEvidence | null): string {
+function classify(name: string, stats: ImageStats | null, face?: FaceEvidence | null): string {
   return sortPhoto(name, stats, face).kind;
 }
 

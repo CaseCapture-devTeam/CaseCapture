@@ -36,7 +36,7 @@ export const kindOfEntry = (e: Pick<JournalEntry, 'type'>): TeamEntryKind | null
 const FALLBACK_NAME = 'Colleague';
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-export const nameIn = (roster: readonly TeamMemberDto[], userId: string): string =>
+const nameIn = (roster: readonly TeamMemberDto[], userId: string): string =>
   userId === TEAM_LINK_AUTHOR_ID ? TEAM_LINK_AUTHOR_NAME : roster.find((m) => m.userId === userId)?.name.trim().slice(0, 80) || FALLBACK_NAME;
 
 /** One row, opened and stamped; null when it cannot be used (damaged, another key, a mismatched kind, a forged author). */
@@ -61,7 +61,7 @@ export async function stampRow(row: TeamEntryDto, key: CryptoKey, roster: readon
 }
 
 /** The same rows with the names the roster says now (a person may have changed their name). */
-export const restamp = (rows: readonly StampedRow[], roster: readonly TeamMemberDto[]): StampedRow[] =>
+const restamp = (rows: readonly StampedRow[], roster: readonly TeamMemberDto[]): StampedRow[] =>
   rows.map((r) => ({ ...r, entry: { ...r.entry, by: { userId: r.authorId, name: nameIn(roster, r.authorId) } } as JournalEntry }));
 
 export interface Pulled {

@@ -17,7 +17,7 @@ import { dentitionNeeded } from './numbering';
 import { renderChartSvg, type PrintedChart } from './printSvg';
 
 /** The legend line that explains the faded grey marks. */
-export const FADED_LEGEND: L10n = both('Grey: today’s findings', 'رمادي: الموجودات الحالية');
+const FADED_LEGEND: L10n = both('Grey: today’s findings', 'رمادي: الموجودات الحالية');
 
 /** The dentition a plan picture needs: the one asked for, widened so no planned or recorded tooth is ever left out. */
 export function dentitionFor(base: Dentition, plan: ToothPlanData, findings?: ToothChartData): Dentition {

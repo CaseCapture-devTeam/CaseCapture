@@ -18,7 +18,7 @@ import { beginSpan } from '@/features/drive/diag/storageTiming';
 /** A first "stuck" answer is checked once more after this long: a brief hiccup clears itself and nothing is said. */
 export const RECHECK_DELAY_MS = 2000;
 
-export type HealthState = 'unknown' | 'ok' | 'stuck';
+type HealthState = 'unknown' | 'ok' | 'stuck';
 
 interface PhotoHealthState {
   state: HealthState;

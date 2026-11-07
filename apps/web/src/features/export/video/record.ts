@@ -32,8 +32,8 @@ export const MAX_FILE_BYTES = 40 * 1024 * 1024;
  * grows for a film longer than the full story's 90 seconds: from 40 MB at 90 seconds, in a straight line, to 56 MB at 180 seconds (still under the 64 MB WhatsApp takes), and the floor
  * for such a film is 2.0 Mbps. A film of 90 seconds or less is exactly as before.
  */
-export const LONG_FILM_FROM_SECONDS = 90;
-export const LONG_FILM_TO_SECONDS = 180;
+const LONG_FILM_FROM_SECONDS = 90;
+const LONG_FILM_TO_SECONDS = 180;
 export const MAX_LONG_FILE_BYTES = 56 * 1024 * 1024;
 export const MIN_LONG_VIDEO_BITRATE = 2_000_000;
 /** The picture never gets less than this (text and photos turn to mush below it) nor more than this (more is only size). */
@@ -64,4 +64,4 @@ export function fileBudget(seconds: number): number {
 export const H264_CODECS = ['avc1.640028', 'avc1.4d0028', 'avc1.42E028', 'avc1.640033'] as const;
 
 /** The extension and the Content-Type of a finished film. */
-export const extensionOf = (container: 'mp4' | 'webm'): 'mp4' | 'webm' => container;
+const extensionOf = (container: 'mp4' | 'webm'): 'mp4' | 'webm' => container;

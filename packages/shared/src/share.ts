@@ -248,7 +248,6 @@ export const SHARE_CTAS = ['signup', 'login', 'signup_end', 'signup_nudge', 'for
 export type ShareCta = (typeof SHARE_CTAS)[number];
 
 /** What the public page may report: the same names that are stored. */
-export const SHARE_BEACON_CTAS = SHARE_CTAS;
 /** The two taps that are NOT sign-up taps and never replace one in the funnel (the last sign-up tap stays counted): "Ask Dr ..." and "Download this case (PDF)". They have their own counters. */
 export const SHARE_SIDE_CTAS = ['ask', 'download'] as const;
 
@@ -269,7 +268,7 @@ export const shareBeaconBodySchema = z.strictObject({
   visitor: z.string().regex(SHARE_VISITOR_RE),
   seconds: z.number().int().min(0).max(SHARE_VISIT_MAX_SECONDS),
   scroll: z.number().int().min(0).max(100),
-  cta: z.enum(SHARE_BEACON_CTAS).optional(),
+  cta: z.enum(SHARE_CTAS).optional(),
   /** What kind of screen the visitor has (from the browser's own width and touch): counted for the owner's "12 phone, 4 PC". */
   device: z.enum(SHARE_DEVICES).optional(),
   /** The pictures the visitor opened full screen since the last beacon (labels, at most 3 per beacon). */

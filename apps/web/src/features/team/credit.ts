@@ -8,7 +8,7 @@ import { drName } from './names';
  * they only follow the case). The lead's stages are the ones nobody else edits.
  */
 
-export type CreditRole = 'lead' | 'contributor' | 'viewer';
+type CreditRole = 'lead' | 'contributor' | 'viewer';
 
 /** What the credit needs to know about one person of the roster (a `TeamMember` fits). */
 export interface CreditMember {

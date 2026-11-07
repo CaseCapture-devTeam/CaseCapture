@@ -22,7 +22,7 @@ import { Button, Card, Textarea, cx } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
 
 /** The card's anchor: "Share your work" on the card after the fifth case scrolls here. */
-export const SOCIAL_CARD_ID = 'social-picture-card';
+const SOCIAL_CARD_ID = 'social-picture-card';
 
 /** Bring the card into view and put the reading position on it (the fifth-case card's "Share your work"). */
 export function focusSocialCard(): void {

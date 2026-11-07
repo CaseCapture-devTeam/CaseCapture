@@ -11,7 +11,7 @@ import { emptyTally, readTally, writeTally, type TallyStore } from './store';
 const KEEP_DAYS = 3;
 const SAVE_AFTER_MS = 15_000;
 /** Three failures of one kind of request within this long are told as a report of their own. */
-export const FAILING_WINDOW_MS = 10 * 60 * 1000;
+const FAILING_WINDOW_MS = 10 * 60 * 1000;
 export const FAILING_COUNT = 3;
 
 let mem: TallyStore | null = null;

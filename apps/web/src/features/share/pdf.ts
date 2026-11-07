@@ -16,7 +16,7 @@ import { encryptBytes, importKey } from './crypto';
 const HIGHLIGHT_HIDDEN = ['notes', 'findingPhotos', 'justify', 'journey', 'team', 'record:during', 'journeyPhotos', 'photos:steps', 'record:final', 'references'];
 
 /** The case as the PDF is made from: without the patient's identifiers when the page hides them, with only the highlight slides for a "highlights" page. */
-export function caseForSharePdf(c: CaseRecord, sp: Specialty, o: { hidePatient: boolean; scope: ShareScope }): CaseRecord {
+function caseForSharePdf(c: CaseRecord, sp: Specialty, o: { hidePatient: boolean; scope: ShareScope }): CaseRecord {
   const patient = o.hidePatient ? { ...c.patient, name: '', age: '', dob: '', fileNo: '', phone: undefined } : c.patient;
   const hidden =
     o.scope === 'highlights'

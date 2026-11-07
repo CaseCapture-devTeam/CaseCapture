@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 
 export type AutoBlock = 'consent' | 'too_large' | 'ended' | 'elsewhere' | 'limit' | 'photos' | 'failed';
 
-export type KindStatus = { s: 'sending' } | { s: 'sent'; at: number } | { s: 'blocked'; why: AutoBlock };
+type KindStatus = { s: 'sending' } | { s: 'sent'; at: number } | { s: 'blocked'; why: AutoBlock };
 
 interface StatusState {
   /** case id -> when the updater will look at it next because something changed (ms). */

@@ -81,4 +81,4 @@ export function reconcile(published: readonly PortfolioTestimonialDto[], rows: r
 }
 
 export const toInput = (t: PortfolioTestimonialDto): PortfolioTestimonialInput => ({ sourceId: t.sourceId, text: t.text, month: t.month });
-export { PORTFOLIO_TESTIMONIALS_MAX, PORTFOLIO_TESTIMONIAL_MAX };
+;

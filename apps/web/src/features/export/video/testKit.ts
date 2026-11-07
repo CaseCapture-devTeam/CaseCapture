@@ -206,7 +206,7 @@ export const MINIMAL_INPUT: StoryInput = {
 };
 
 /** A picture drawn with `drawImage`: what was drawn, which part of it (source) and where, in the film's own pixels (the destination after the transforms). */
-export interface ImageCall {
+interface ImageCall {
   src: unknown;
   /** The source rectangle, or null when the short form (no source rectangle) was used. */
   source: { x: number; y: number; w: number; h: number } | null;
@@ -292,7 +292,7 @@ export function fakeCanvas(w: number, h: number, log?: DrawLog): HTMLCanvasEleme
   return { width: w, height: h, getContext: () => ctx, captureStream: () => fakeStream() } as unknown as HTMLCanvasElement;
 }
 
-export function fakeStream(): MediaStream {
+function fakeStream(): MediaStream {
   const tracks: { stop: () => void }[] = [];
   return { addTrack: (t: { stop: () => void }) => tracks.push(t), getTracks: () => tracks, getAudioTracks: () => [] } as unknown as MediaStream;
 }

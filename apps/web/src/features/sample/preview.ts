@@ -17,7 +17,7 @@ export interface PreviewPair {
 }
 
 /** The first before picture and the first after picture of the recipe, preferring the ones that show a mouth (a smile or a retracted view) over an X-ray. */
-export function pickPair(photos: readonly RecipePhoto[]): { before: RecipePhoto; after: RecipePhoto } | null {
+function pickPair(photos: readonly RecipePhoto[]): { before: RecipePhoto; after: RecipePhoto } | null {
   const rank = (p: RecipePhoto) => (LOOKS.has(p.kind) ? 0 : 1);
   const best = (role: 'before' | 'after') => [...photos].filter((p) => p.role === role).sort((a, b) => rank(a) - rank(b))[0];
   const before = best('before');

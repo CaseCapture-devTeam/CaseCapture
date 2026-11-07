@@ -41,7 +41,7 @@ export interface ResolvedLook {
   look: Look;
 }
 
-export const SERIF_FACE = 'Times New Roman';
+const SERIF_FACE = 'Times New Roman';
 
 /* ------------------------------------------------------------------ dark studio */
 
@@ -224,7 +224,6 @@ export function resolveLook(output: OutputSettings, brand?: { palette?: BrandPal
 }
 
 /** Style ids in the order the picker shows them. */
-export const STYLE_ORDER: readonly StyleId[] = STYLE_IDS;
 
 /** Used by the picker to tell which swatch to paint on a card (the real colours, so a locked style still shows what it is). */
 export function styleSwatch(id: StyleId, brand?: BrandPalette | null): { bg: string; accent: string } {

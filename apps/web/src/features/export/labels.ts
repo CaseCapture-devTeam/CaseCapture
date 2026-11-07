@@ -90,7 +90,7 @@ export interface DeckLabels {
 }
 
 /** Every word of the interactive web page that is not the dentist's own content (so an Arabic page has no English UI word). */
-export interface WebLabels {
+interface WebLabels {
   scroll: string;
   dragToReveal: string;
   caseDocumentation: string;

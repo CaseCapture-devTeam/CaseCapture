@@ -21,14 +21,14 @@ export const FILL_PAGE = 20;
 /** Keys read per page when looking for work (keys are tiny). */
 export const FILL_KEY_PAGE = 200;
 /** After the app starts, and after photos are added or changed, wait this long (the browser must also be idle) before filling. */
-export const FILL_START_DELAY_MS = 4_000;
-export const FILL_DEBOUNCE_MS = 3_000;
+const FILL_START_DELAY_MS = 4_000;
+const FILL_DEBOUNCE_MS = 3_000;
 /** Busy (an import or export is running) or a Drive restore is running: look again after this long. */
-export const FILL_PAUSED_RETRY_MS = 15_000;
+const FILL_PAUSED_RETRY_MS = 15_000;
 /** A thumbnail that could not be read: try again after this long, doubling each time up to the maximum, and stop after a few tries per session. */
-export const FILL_RETRY_BASE_MS = 60_000;
-export const FILL_RETRY_MAX_MS = 10 * 60_000;
-export const FILL_MAX_TRIES = 4;
+const FILL_RETRY_BASE_MS = 60_000;
+const FILL_RETRY_MAX_MS = 10 * 60_000;
+const FILL_MAX_TRIES = 4;
 const YIELD_MS = 25;
 
 export interface FillResult {

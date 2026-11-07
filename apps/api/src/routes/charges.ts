@@ -10,7 +10,7 @@ import { chargeOnline } from '../services/onlineCharge.js';
 import { getRegistrationSettings } from '../services/consoleSettings.js';
 import { traceOp } from '../lib/tracing.js';
 
-export const CHARGES_RATE_LIMIT_PER_MINUTE = 30;
+const CHARGES_RATE_LIMIT_PER_MINUTE = 30;
 
 /**
  * POST /v1/charges: the server authorises a new case (a new charge cycle) while the device is online. See `chargeOnline`.

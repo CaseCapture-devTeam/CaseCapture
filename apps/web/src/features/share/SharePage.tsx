@@ -34,7 +34,7 @@ export const shareViewKey = (id: string): string => `share.view.${id}`;
 /** The slide-up invitation comes once per link and browser (this key marks it as shown), after this long on the page and when this much of the case was read. */
 export const shareNudgeKey = (id: string): string => `share.nudge.${id}`;
 export const NUDGE_AFTER_MS = 20_000;
-export const NUDGE_AT_PCT = 50;
+const NUDGE_AT_PCT = 50;
 /** The invitation takes the bottom bar's place for this long, then the dock comes back (it stays while the visitor hovers it or has the keyboard on it). */
 export const NUDGE_SHOWN_MS = 8_000;
 /** The bottom bar (the action dock) slides in once the visitor has read this much of the case, or has been on the page this long, whichever comes first (so the first screen is clean). */

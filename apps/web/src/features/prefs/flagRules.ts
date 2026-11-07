@@ -27,15 +27,15 @@ export interface FlagRule<K extends PrefKey> {
 export function stableText(x: unknown): string {
   return JSON.stringify(x, (_k, v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v));
 }
-export const sameJson = (a: unknown, b: unknown): boolean => a !== undefined && b !== undefined && stableText(a) === stableText(b);
+const sameJson = (a: unknown, b: unknown): boolean => a !== undefined && b !== undefined && stableText(a) === stableText(b);
 const sameValue = (a: unknown, b: unknown): boolean => a !== undefined && b !== undefined && Object.is(a, b);
 
 /** The larger of two numbers. */
-export const maxNumber = (a: number, b: number): number => Math.max(a, b);
+const maxNumber = (a: number, b: number): number => Math.max(a, b);
 /** True when either is true (a dismissal never comes back). */
-export const anyTrue = (a: boolean, b: boolean): boolean => a || b;
+const anyTrue = (a: boolean, b: boolean): boolean => a || b;
 /** The later of two day / month texts that sort like dates ("2026-10-02"). */
-export const laterText = (a: string, b: string): string => (a < b ? b : a);
+const laterText = (a: string, b: string): string => (a < b ? b : a);
 
 /**
  * The union of two lists of plain values, as a set: no duplicates, sorted (so every device answers with the same list), the LAST `cap` kept

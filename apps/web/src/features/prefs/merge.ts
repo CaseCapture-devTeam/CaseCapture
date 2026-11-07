@@ -39,7 +39,7 @@ export const HANDLED_PREF_KEYS: readonly PrefKey[] = PREF_KEYS.filter((k) => !UN
 export type LocalPrefs = Partial<Prefs>;
 export type ServerPrefs = PrefsAnswer['prefs'];
 
-export interface KeyMeta {
+interface KeyMeta {
   /** The server's change time (ms) of the value this device last agreed with. */
   at: number;
   /** A change made here that the server has not confirmed yet: when it was made (ms, this device's clock). */
@@ -105,7 +105,7 @@ export function markLogoDirty(meta: MirrorMeta, now: number): MirrorMeta {
   return { ...meta, logoDirty: { since: now } };
 }
 
-export const isDirty = (meta: MirrorMeta, key: PrefKey): boolean => meta.keys[key]?.dirtySince !== undefined;
+const isDirty = (meta: MirrorMeta, key: PrefKey): boolean => meta.keys[key]?.dirtySince !== undefined;
 export const hasDirty = (meta: MirrorMeta): boolean => HANDLED_PREF_KEYS.some((k) => isDirty(meta, k));
 
 export interface PullPlan {

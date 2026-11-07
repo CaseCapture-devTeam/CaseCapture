@@ -29,7 +29,7 @@ const TONES: Record<HeroTone, string> = {
  * `glass` (the default): dark glass with a white ring, readable on both ends of the gradient. `primary`: filled white. `solid`: dark navy
  * fill, for the "Got it" on the amber gift row. `onGold`: a quiet outlined pill with the dark on-reward text, the second button next to it.
  */
-export const heroPill = (tone: HeroTone = 'glass', className?: string): string =>
+const heroPill = (tone: HeroTone = 'glass', className?: string): string =>
   cx(
     'relative inline-flex h-7 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 text-[12.5px] font-semibold',
     "after:absolute after:-inset-x-1.5 after:-inset-y-2 after:content-['']",

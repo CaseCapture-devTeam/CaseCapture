@@ -36,7 +36,7 @@ export interface SegmentEntry {
   at: number;
 }
 
-export const SEGMENT_NAME = /^([A-Za-z0-9_-]{1,64})-(\d{1,15})-(\d{1,15})\.ccn$/;
+const SEGMENT_NAME = /^([A-Za-z0-9_-]{1,64})-(\d{1,15})-(\d{1,15})\.ccn$/;
 export const segmentName = (d: string, first: number, last: number): string => `${d}-${first}-${last}.ccn`;
 
 export function parseSegmentName(name: string): { d: string; first: number; last: number } | null {

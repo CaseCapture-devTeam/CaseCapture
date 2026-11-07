@@ -911,7 +911,7 @@ function PayStep({ method, onMethod, amount, lang }: { method: PaymentMethod; on
  * The payment account's holder is a person, and the dentist talks to CaseCapture, never to a person: only the shape of the name is shown ("D*** E***"), so the dentist can match what the bank
  * displays while making the transfer, and nothing in the app names anybody.
  */
-export function maskName(name: string): string {
+function maskName(name: string): string {
   return name
     .trim()
     .split(/\s+/)

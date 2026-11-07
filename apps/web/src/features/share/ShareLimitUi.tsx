@@ -32,7 +32,7 @@ export function limitsFrom(list: { active: number; max: number; baseMax?: number
 }
 
 /** What Pro holds: the owner's number from the plan list when it is known, else the plain default. */
-export function useProHolds(): number {
+function useProHolds(): number {
   const plans = useBilling((s) => s.plans);
   const own = plans?.plans?.find((p) => /^pro/i.test(p.code))?.features?.shareLinks;
   return typeof own === 'number' ? own : SHARE_LINKS_DEFAULTS.pro;
@@ -64,7 +64,7 @@ export function UpgradeLink({ className, children, testId }: { className?: strin
 const bar = (active: number, max: number) => Math.max(0, Math.min(100, Math.round((active / Math.max(1, max)) * 100)));
 
 /** The name of what the dentist pays for, as in "Your Basic plan". */
-export function usePlanName(): (plan: SharePlanKind) => string {
+function usePlanName(): (plan: SharePlanKind) => string {
   const { t } = useTranslation();
   return (plan) => t(`share.income.plan.${plan}`);
 }

@@ -41,7 +41,7 @@ export const makeCase = (id: string, updatedAt = 5000, over: Partial<CaseRecord>
 });
 
 /** What the fake keeps of an exported file: its content, how often it was replaced (revisions) and whether it is a "keep both" copy. */
-export interface FakeExportFile {
+interface FakeExportFile {
   id: string;
   name: string;
   blob: Blob;

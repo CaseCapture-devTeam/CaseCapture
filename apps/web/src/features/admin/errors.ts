@@ -70,7 +70,7 @@ export function errorCodeOf(e: unknown): string {
 }
 
 /** i18n key for an error: unknown codes get a calm generic sentence instead of a raw code. */
-export const errorKeyFor = (code: string): string => `console.errors.${KNOWN.has(code) ? code : 'unknown'}`;
+const errorKeyFor = (code: string): string => `console.errors.${KNOWN.has(code) ? code : 'unknown'}`;
 
 export function errorText(t: TFunction, e: unknown): string {
   return t(errorKeyFor(errorCodeOf(e)));
@@ -182,7 +182,7 @@ export const FIELD_ERROR_CODES = [
 ] as const;
 const FIELD_KNOWN = new Set<string>(FIELD_ERROR_CODES);
 
-export const fieldErrorKeyFor = (code: string): string => `console.fieldErrors.${FIELD_KNOWN.has(code) ? code : 'invalid'}`;
+const fieldErrorKeyFor = (code: string): string => `console.fieldErrors.${FIELD_KNOWN.has(code) ? code : 'invalid'}`;
 export const fieldErrorText = (t: TFunction, code: string): string => t(fieldErrorKeyFor(code));
 
 /** The per-field problems of a refused save, as {path: code} (empty for any other kind of error). */

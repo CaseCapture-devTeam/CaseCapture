@@ -23,7 +23,7 @@ import {
 import { TapCheckbox } from '../ui/TapCheckbox';
 
 /** The words for one option of an enum field (a governorate, a specialty, "trial"...) or a yes/no. */
-export function optionLabel(t: TFunction, lang: string, field: SegmentFieldId, value: SegmentScalar): string {
+function optionLabel(t: TFunction, lang: string, field: SegmentFieldId, value: SegmentScalar): string {
   if (typeof value === 'boolean') return value ? t('console.messaging.yes') : t('console.messaging.no');
   switch (field) {
     case 'governorate':

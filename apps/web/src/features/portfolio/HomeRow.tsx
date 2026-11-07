@@ -15,7 +15,7 @@ import { usePortfolioStatus } from './store';
 export const PORTFOLIO_MOMENT_KEY = 'portfolio.momentSeen';
 
 /** The sample page, in a sheet. */
-export function PortfolioPeek({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+function PortfolioPeek({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const { t, i18n } = useTranslation();
   const lang: Lang = i18n.language.startsWith('ar') ? 'ar' : 'en';
   return (

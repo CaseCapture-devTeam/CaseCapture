@@ -21,7 +21,7 @@ import type { OcrLine } from './ocrSession';
 export type PatientField = 'name' | 'age' | 'dob' | 'gender' | 'fileNo';
 export const PATIENT_FIELDS: PatientField[] = ['name', 'age', 'dob', 'gender', 'fileNo'];
 
-export type CandidateFlag =
+type CandidateFlag =
   /** Day and month could be swapped (both 12 or less); the clinic's day-first habit was assumed. */
   | 'ambiguous-date'
   /** The value had no label in front of it (found by its shape only). */
@@ -77,7 +77,7 @@ export interface ConfText {
 const DIRECTION_MARKS = /[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g;
 
 /** Same-length cleanup: Arabic/Persian digits to ASCII, odd spaces and direction marks to a plain space. */
-export function normalizeChars(s: string): string {
+function normalizeChars(s: string): string {
   return s
     .replace(DIRECTION_MARKS, ' ')
     .replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660))
@@ -129,13 +129,13 @@ export function spanConfidence(ct: ConfText, start: number, end: number): number
 // ---------------------------------------------------------------------------------------------------------------------
 // Labels (the tables are shared with reader/kv.ts, which matches them by position and tolerates reading slips)
 
-export type LabelField = PatientField | 'otherDate' | 'other';
+type LabelField = PatientField | 'otherDate' | 'other';
 
 /**
  * Words that label a value, per field. A space stands for "optional space" and a dot for "optional dot", so "pat. id" also matches
  * "PatID" and "Pat ID". Latin entries are lower case. The first words listed are the most specific ones.
  */
-export const LABEL_PHRASES: Record<LabelField, readonly string[]> = {
+const LABEL_PHRASES: Record<LabelField, readonly string[]> = {
   name: [
     "patient's name", 'patient name', 'patient full name', 'pt. name', 'pat. name', 'p. name', 'full name', 'client name', 'name of patient', 'name', 'pn',
     "patient's", 'patient', 'pat.', 'pt', 'client',
@@ -167,7 +167,7 @@ export const LABEL_PHRASES: Record<LabelField, readonly string[]> = {
   ],
 };
 
-export const LABEL_FIELDS = Object.keys(LABEL_PHRASES) as LabelField[];
+const LABEL_FIELDS = Object.keys(LABEL_PHRASES) as LabelField[];
 
 /** The same tables in the shape `reader/kv.ts` takes. */
 export const PATIENT_LABEL_SPECS: LabelSpec[] = LABEL_FIELDS.map((field) => ({ field, phrases: LABEL_PHRASES[field] }));
@@ -658,11 +658,11 @@ export function ageYearsOf(age: string): number | null {
 const Y_UNIT = '(?:y\\.?\\s?o\\.?|y/o|yrs?\\.?|years?|yr|y|سنة|سنوات|سنه|عام|عاما)';
 const M_UNIT = '(?:mos?\\.?|months?|m|شهر|أشهر|اشهر|شهور)';
 
-export function formatAge(years: number | null, months: number | null): string {
+function formatAge(years: number | null, months: number | null): string {
   return [years !== null ? `${years} Y` : '', months !== null ? `${months} M` : ''].filter(Boolean).join(' ');
 }
 
-export function parseAgeText(s: string, labelled: boolean): { value: string; length: number } | null {
+function parseAgeText(s: string, labelled: boolean): { value: string; length: number } | null {
   // 8Y 6M / 8 years and 6 months
   const both = new RegExp(`^[^\\d\\p{L}]{0,2}(\\d{1,3})\\s*${Y_UNIT}\\s*(?:and\\s*|,\\s*)?(\\d{1,2})\\s*${M_UNIT}(?![\\p{L}])`, 'iu').exec(s);
   if (both && +both[1] <= 120 && +both[2] <= 11) return { value: formatAge(+both[1], +both[2]), length: both[0].length };
@@ -677,7 +677,7 @@ export function parseAgeText(s: string, labelled: boolean): { value: string; len
   return n <= 120 ? { value: formatAge(n, null), length: one[0].length } : null;
 }
 
-export function genderOf(word: string): 'Male' | 'Female' | null {
+function genderOf(word: string): 'Male' | 'Female' | null {
   const w = word.toLowerCase();
   if (/^(?:f|female|woman|girl|[أاإ]نث[ىي]|امرأة|بنت|انثي)$/u.test(w)) return 'Female';
   if (/^(?:m|male|man|boy|ذكر|رجل|ولد)$/u.test(w)) return 'Male';
@@ -713,7 +713,7 @@ const ID_TOKEN = /^[^A-Za-z0-9]{0,2}([A-Za-z0-9][A-Za-z0-9\-_/]{2,23})(?![A-Za-z
 /** "A - 77421" (the reader split the dash) */
 const ID_SPLIT = /^[^A-Za-z0-9]{0,2}([A-Za-z]{1,4})\s*[-–—]\s*(\d{2,12})(?![A-Za-z0-9])/;
 
-export function idFromSegment(piece: string): { value: string; length: number } | null {
+function idFromSegment(piece: string): { value: string; length: number } | null {
   const sp = ID_SPLIT.exec(piece);
   if (sp) return { value: `${sp[1]}-${sp[2]}`, length: sp[0].length };
   const m = ID_TOKEN.exec(piece);
@@ -988,4 +988,4 @@ export function isGoodEnough(r: PatientReading): boolean {
   return ok('name') && (ok('dob') || ok('age'));
 }
 
-export const hasAnything = (r: PatientReading) => Object.keys(r.patient).length > 0;
+const hasAnything = (r: PatientReading) => Object.keys(r.patient).length > 0;

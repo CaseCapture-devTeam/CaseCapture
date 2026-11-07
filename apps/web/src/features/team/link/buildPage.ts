@@ -150,4 +150,4 @@ export async function buildLinkPage(input: LinkPageInput): Promise<{ html: strin
   return { html, map: { steps, planIds: new Set(planIds), dx } };
 }
 
-export type { JournalEntry };
+;

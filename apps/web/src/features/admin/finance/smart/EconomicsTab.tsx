@@ -14,7 +14,7 @@ import { InfoTile } from './common';
 const pct = (change: number, lang: string): string => `${change >= 0 ? '+' : '−'}${formatNumber(Math.round(Math.abs(change) * 100), lang)}%`;
 
 /** The eight tiles of what one dentist brings, costs and is worth. Every tile has its plain line and its formula behind an "i"; one that cannot be known says why instead of a number. */
-export function EconomicsTiles({ econ, currency, lang }: { econ: UnitEconomics; currency: FinanceCurrency; lang: string }) {
+function EconomicsTiles({ econ, currency, lang }: { econ: UnitEconomics; currency: FinanceCurrency; lang: string }) {
   const { t } = useTranslation();
   const k = (key: string, vars?: Record<string, unknown>) => t(`console.finance.smart.econ.${key}`, vars);
   const money = (v: number) => formatMoneyAuto(v, currency, lang);

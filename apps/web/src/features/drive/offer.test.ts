@@ -19,7 +19,6 @@ import {
   recordMirror,
   recordSettingsVisit,
   recordWelcome,
-  shouldShowExportOffer,
   shouldShowHomeOffer,
   shouldShowWelcomeOffer,
   type OfferContext,
@@ -35,7 +34,7 @@ const dismissed = (n: number, daysAgo: number): OfferState => ({ ...EMPTY_OFFER,
 describe('the shared rules of the repeating offers (export results and Home)', () => {
   it('allow an offer where Drive is available and not connected, for a dentist who has never said "Not now"', () => {
     expect(canOffer(base)).toBe(true);
-    expect(shouldShowExportOffer(base)).toBe(true);
+    expect(canOffer(base)).toBe(true);
   });
 
   it('never when Drive is unavailable, not looked up yet, connected, or in any other state', () => {

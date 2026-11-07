@@ -7,8 +7,8 @@ import sharp from 'sharp';
 
 export type RGB = [number, number, number];
 
-export const hex = (c: RGB): string => '#' + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
-export const mul = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
+const hex = (c: RGB): string => '#' + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+const mul = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
 
 /** Skin tones (the main colour in daylight): light, medium/olive, brown, dark. */
 export const SKIN: Record<'light' | 'olive' | 'brown' | 'dark', RGB> = {
@@ -161,7 +161,7 @@ export function objectSvg(o: { w: number; h: number; paper: RGB; ink: RGB }): { 
 }
 
 /** Deterministic noise (a small seeded generator), so a test never flickers. */
-export function rng(seed: number): () => number {
+function rng(seed: number): () => number {
   let s = seed >>> 0 || 1;
   return () => {
     s = (s * 1664525 + 1013904223) >>> 0;

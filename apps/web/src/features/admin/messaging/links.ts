@@ -2,4 +2,4 @@
 export const messagingNewLink = (segment?: string | null): string => `/admin/messaging?campaign=new${segment ? `&segment=${encodeURIComponent(segment)}` : ''}`;
 
 /** Open an existing campaign in the form. */
-export const messagingEditLink = (id: string): string => `/admin/messaging?campaign=${encodeURIComponent(id)}`;
+const messagingEditLink = (id: string): string => `/admin/messaging?campaign=${encodeURIComponent(id)}`;

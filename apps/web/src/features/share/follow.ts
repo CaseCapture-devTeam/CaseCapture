@@ -26,7 +26,7 @@ export interface FollowLocal {
 }
 
 const KEY_RE = /^[A-Za-z0-9_-]+$/;
-export const isFollowKey = (k: unknown): k is string => typeof k === 'string' && k.length === SHARE_KEY_CHARS && KEY_RE.test(k);
+const isFollowKey = (k: unknown): k is string => typeof k === 'string' && k.length === SHARE_KEY_CHARS && KEY_RE.test(k);
 const rowKey = (shareId: string): string => FOLLOW_PREFIX + shareId;
 
 function valid(x: unknown): x is FollowLocal {
@@ -113,7 +113,7 @@ export async function unfollowCase(shareId: string): Promise<void> {
 
 /* ------------------------------ the list ------------------------------ */
 
-export type FollowState = 'live' | 'gone' | 'unknown';
+type FollowState = 'live' | 'gone' | 'unknown';
 export interface FollowRow {
   shareId: string;
   /** What this device holds (null = followed on another device: the key is not here). */

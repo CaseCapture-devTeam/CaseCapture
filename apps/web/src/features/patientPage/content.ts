@@ -50,7 +50,7 @@ import { chipTwin, labelTwin, type PageWording } from './wording';
 export type PageLang = 'ar' | 'en';
 
 /** Where a line's words came from: the dentist's own edit, the plain-language twin, or the chip as typed (no twin: the dialog flags these). */
-export type LineSource = 'edited' | 'plain' | 'typed';
+type LineSource = 'edited' | 'plain' | 'typed';
 
 export interface PageLine {
   key: string;
@@ -82,7 +82,7 @@ export interface PageLinePhoto extends PagePhoto {
   sheet?: string;
 }
 
-export type PageStepStatus = 'done' | 'now' | 'next';
+type PageStepStatus = 'done' | 'now' | 'next';
 
 /** Where a tooth stands on the page: done (every step about it is done), now, or planned. A tooth with nothing to show is not listed at all. */
 export type PageToothState = 'done' | 'now' | 'planned';
@@ -742,7 +742,7 @@ export function withoutTeeth(content: PageContent): PageContent {
  * `teeth` counts what the chips of the section are: a tooth with something of its own is one, and a GROUP of teeth is one too (never the number of teeth in it).
  */
 export { teethSummary } from './teethSummary';
-export type { TeethSummary } from './teethSummary';
+;
 
 /** The diagnosis photos of every place of the page that holds some: under the lines of "What we found", in each tooth's sheet and in each group's sheet. */
 export function findingPhotosOf(content: PageContent): PagePhoto[] {

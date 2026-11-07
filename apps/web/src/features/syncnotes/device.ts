@@ -45,7 +45,7 @@ export interface NotesCounters {
   unchecked: number;
 }
 
-export const newCounters = (): NotesCounters => ({ made: 0, received: 0, applied: 0, duplicates: 0, gaps: 0, unknownCase: 0, quarantined: 0, checked: 0, mismatches: 0, unchecked: 0 });
+const newCounters = (): NotesCounters => ({ made: 0, received: 0, applied: 0, duplicates: 0, gaps: 0, unknownCase: 0, quarantined: 0, checked: 0, mismatches: 0, unchecked: 0 });
 
 export interface DeviceState {
   meta: DeviceMeta;

@@ -31,9 +31,9 @@ import {
   createTeamInviteBodySchema,
   patchTeamCaseBodySchema,
   patchTeamMemberBodySchema,
-  putTeamAccountBodySchema,
+  teamAccountLockSchema,
   putTeamBoxesBodySchema,
-  putTeamDeviceBodySchema,
+  teamDevicePublicSchema,
   teamCaseEndsAt,
   teamEmailInviteBodySchema,
   teamInviteEndsAt,
@@ -738,7 +738,7 @@ export class FakeTeamServer {
 
     putDevice: (u: string, raw: unknown) => {
       this.requireUser(u);
-      const parsed = putTeamDeviceBodySchema.safeParse(raw);
+      const parsed = teamDevicePublicSchema.safeParse(raw);
       if (!parsed.success) throw err(400, TEAM_ERROR.deviceInvalid);
       const { deviceId, publicKey } = parsed.data;
       // The reserved id belongs to the account lock alone.
@@ -939,7 +939,7 @@ export class FakeTeamServer {
       const puts = (this.accountPuts.get(u) ?? []).filter((t) => t > this.clock - 60 * 60_000);
       this.accountPuts.set(u, [...puts, this.clock]);
       if (puts.length >= ACCOUNT_PUTS_PER_HOUR) throw err(429, 'rate_limited');
-      const parsed = putTeamAccountBodySchema.safeParse(raw);
+      const parsed = teamAccountLockSchema.safeParse(raw);
       if (!parsed.success) throw err(422, 'validation_failed');
       const lock = parsed.data;
       const mirror = this.devices.find((d) => d.userId === u && d.deviceId === TEAM_ACCOUNT_DEVICE_ID);

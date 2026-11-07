@@ -25,13 +25,13 @@ import { usePortfolio } from './store';
  * which pictures, a short title, what the public will read (every line can be switched off or changed), and the patient's agreement. Nothing is sent before Publish.
  */
 
-export function Thumb({ id, className }: { id: string; className?: string }) {
+function Thumb({ id, className }: { id: string; className?: string }) {
   const photo = useLiveQuery(() => db.photos.get(id), [id]);
   const url = photo ? thumbUrl(photo) : undefined;
   return <span className={cx('block shrink-0 overflow-hidden bg-surface-3', className)}>{url ? <img src={url} alt="" draggable={false} className="size-full object-cover" /> : null}</span>;
 }
 
-export function reasonText(t: (k: string, o?: Record<string, unknown>) => string, r: NotReady): string {
+function reasonText(t: (k: string, o?: Record<string, unknown>) => string, r: NotReady): string {
   switch (r.kind) {
     case 'no_steps':
       return t('portfolio.reasonNoSteps');

@@ -14,7 +14,7 @@ export const LITTLE_1975 = 'Little 1975 (Am J Orthod 68:554): https://en.wikiped
 /* ---------------------------------------------------------------- Tanaka–Johnston */
 
 /** Half the four lower incisors plus this much = the width of canine + two premolars of one side (the published constants). */
-export const TJ_CONSTANT = { lower: 10.5, upper: 11.0 } as const;
+const TJ_CONSTANT = { lower: 10.5, upper: 11.0 } as const;
 
 const width = (key: string, abbr: string, tooth: string, en: string, ar: string): NumberField => ({
   kind: 'number',
@@ -27,13 +27,13 @@ const width = (key: string, abbr: string, tooth: string, en: string, ar: string)
   step: 0.1,
 });
 
-export const TJ_W42 = width('tjW42', 'W 42', '42', 'lower right lateral incisor', 'القاطع الجانبي السفلي الأيمن');
-export const TJ_W41 = width('tjW41', 'W 41', '41', 'lower right central incisor', 'القاطع المركزي السفلي الأيمن');
-export const TJ_W31 = width('tjW31', 'W 31', '31', 'lower left central incisor', 'القاطع المركزي السفلي الأيسر');
-export const TJ_W32 = width('tjW32', 'W 32', '32', 'lower left lateral incisor', 'القاطع الجانبي السفلي الأيسر');
+const TJ_W42 = width('tjW42', 'W 42', '42', 'lower right lateral incisor', 'القاطع الجانبي السفلي الأيمن');
+const TJ_W41 = width('tjW41', 'W 41', '41', 'lower right central incisor', 'القاطع المركزي السفلي الأيمن');
+const TJ_W31 = width('tjW31', 'W 31', '31', 'lower left central incisor', 'القاطع المركزي السفلي الأيسر');
+const TJ_W32 = width('tjW32', 'W 32', '32', 'lower left lateral incisor', 'القاطع الجانبي السفلي الأيسر');
 
 /** The four lower incisor widths added up (typed directly when the dentist already has the sum). */
-export const TJ_SUM: ComputedField = {
+const TJ_SUM: ComputedField = {
   kind: 'computed',
   key: 'tjSum',
   abbr: 'Σ 4 incisors',
@@ -67,17 +67,17 @@ const predicted = (key: string, arch: 'lower' | 'upper'): ComputedField => ({
   source: TANAKA_JOHNSTON,
   docRules: [`Half the sum of the four lower incisors plus ${TJ_CONSTANT[arch]} mm (the ${arch} arch). The same value is used for the right and the left side.`],
 });
-export const TJ_PRED_LOWER = predicted('tjPredLower', 'lower');
-export const TJ_PRED_UPPER = predicted('tjPredUpper', 'upper');
+const TJ_PRED_LOWER = predicted('tjPredLower', 'lower');
+const TJ_PRED_UPPER = predicted('tjPredUpper', 'upper');
 
-export const SIDES = [
+const SIDES = [
   { key: 'UR', arch: 'upper', en: 'upper right', ar: 'علوي أيمن' },
   { key: 'UL', arch: 'upper', en: 'upper left', ar: 'علوي أيسر' },
   { key: 'LR', arch: 'lower', en: 'lower right', ar: 'سفلي أيمن' },
   { key: 'LL', arch: 'lower', en: 'lower left', ar: 'سفلي أيسر' },
 ] as const;
 
-export const TJ_AVAIL: NumberField[] = SIDES.map((s) => ({
+const TJ_AVAIL: NumberField[] = SIDES.map((s) => ({
   kind: 'number',
   key: `tjAvail${s.key}`,
   abbr: `Space ${s.key}`,
@@ -94,7 +94,7 @@ const sideBands: readonly Band[] = [
   { when: { gte: 0 }, label: both('Enough predicted space on this side', 'مسافة متوقعة كافية في هذا الجانب'), tone: 'normal' },
 ];
 
-export const TJ_BALANCE: ComputedField[] = SIDES.map((s) => ({
+const TJ_BALANCE: ComputedField[] = SIDES.map((s) => ({
   kind: 'computed',
   key: `tjBal${s.key}`,
   abbr: `Balance ${s.key}`,
@@ -147,8 +147,8 @@ const archTotal = (arch: 'Upper' | 'Lower'): ComputedField => {
     bands: archBands(arch),
   };
 };
-export const TJ_ARCH_UPPER = archTotal('Upper');
-export const TJ_ARCH_LOWER = archTotal('Lower');
+const TJ_ARCH_UPPER = archTotal('Upper');
+const TJ_ARCH_LOWER = archTotal('Lower');
 
 export const TJ_FIELDS = [TJ_W42, TJ_W41, TJ_W31, TJ_W32, TJ_SUM, TJ_PRED_LOWER, TJ_PRED_UPPER, ...TJ_AVAIL, ...TJ_BALANCE, TJ_ARCH_UPPER, TJ_ARCH_LOWER] as const;
 
@@ -172,7 +172,7 @@ const contact = (arch: 'lower' | 'upper', i: number): NumberField => ({
   docRules: ['Horizontal distance between the contact points of neighbouring teeth, read from the model or scan (never negative).'],
 });
 
-export const LITTLE_CONTACTS: Record<'lower' | 'upper', NumberField[]> = {
+const LITTLE_CONTACTS: Record<'lower' | 'upper', NumberField[]> = {
   lower: [0, 1, 2, 3, 4].map((i) => contact('lower', i)),
   upper: [0, 1, 2, 3, 4].map((i) => contact('upper', i)),
 };
@@ -211,7 +211,7 @@ const littleTotal = (arch: 'lower' | 'upper'): ComputedField => {
     bands: littleBands(name),
   };
 };
-export const LITTLE_LOWER = littleTotal('lower');
-export const LITTLE_UPPER = littleTotal('upper');
+const LITTLE_LOWER = littleTotal('lower');
+const LITTLE_UPPER = littleTotal('upper');
 
 export const LITTLE_FIELDS = [...LITTLE_CONTACTS.lower, LITTLE_LOWER, ...LITTLE_CONTACTS.upper, LITTLE_UPPER] as const;

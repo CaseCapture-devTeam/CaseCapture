@@ -75,7 +75,7 @@ export interface JourneyPage {
 }
 
 /** The stages the journey slide shows: the ones with at least one step (an empty stage has nothing to say yet). Only a started journey has any. */
-export function journeyStages(ctx: Pick<DeckContext, 'journey' | 'phases'>): PhaseView[] {
+function journeyStages(ctx: Pick<DeckContext, 'journey' | 'phases'>): PhaseView[] {
   if (!ctx.journey?.started) return [];
   return ctx.phases.filter((p) => p.total > 0 && Array.isArray(p.steps));
 }

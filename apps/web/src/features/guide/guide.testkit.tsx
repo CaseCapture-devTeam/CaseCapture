@@ -12,7 +12,7 @@ import type { GuideId } from './guides';
 let root: Root | null = null;
 let host: HTMLElement | null = null;
 
-export const REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
+const REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
 const original = window.matchMedia;
 
 /** Make the browser say whether the phone asks for less motion (this alone only gives the GENTLE mode, which still moves). */

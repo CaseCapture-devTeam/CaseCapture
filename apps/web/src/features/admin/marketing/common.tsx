@@ -17,7 +17,7 @@ export const CHANNEL_COLOR: Record<MarketingChannel, string> = {
   direct: 'var(--text-3)',
 };
 
-export const CHANNELS = MARKETING_CHANNELS;
+const CHANNELS = MARKETING_CHANNELS;
 
 /** One decimal, in the language in use (4.7 / ٤٫٧). */
 export const formatOne = (v: number, lang: string): string => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 1 }).format(v);

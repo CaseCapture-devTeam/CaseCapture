@@ -23,11 +23,11 @@ import {
  */
 
 /** At least this many full months of data before a trend, a forecast or a stay is shown. */
-export const MIN_FULL_MONTHS = 3;
-export const FEES_CATEGORY_ID = 'fees';
-export const MARKETING_CATEGORY_ID = 'marketing';
+const MIN_FULL_MONTHS = 3;
+const FEES_CATEGORY_ID = 'fees';
+const MARKETING_CATEGORY_ID = 'marketing';
 /** An alert fires when a cost per dentist rises by more than this share. */
-export const ALERT_RISE = 0.15;
+const ALERT_RISE = 0.15;
 
 const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0);
 const mean = (xs: readonly number[]): number => (xs.length === 0 ? 0 : sum(xs) / xs.length);
@@ -36,7 +36,7 @@ const categoryOf = (m: FinanceMonthDto, id: string): number => m.expenses.find((
 const hasData = (m: FinanceMonthDto): boolean => m.available && (m.incomeTotal > 0 || m.expensesTotal > 0);
 
 /** `YYYY-MM` of a moment on Egypt's calendar (the owner's books: the server groups the months the same way, summer time included). */
-export const monthOfMs = (ms: number): string => localMonth(ms, DEFAULT_TIME_ZONE);
+const monthOfMs = (ms: number): string => localMonth(ms, DEFAULT_TIME_ZONE);
 
 /** The months that are over (the current month is still filling up, so its totals are not comparable). Oldest first; only months that can be shown and have something in them. */
 export function fullMonths(summary: FinanceSummaryResponse, nowMs: number): FinanceMonthDto[] {
@@ -65,7 +65,7 @@ export interface StayResult {
   stayMonths: number | null;
 }
 
-export const STAY_MIN_PAYER_MONTHS = 20;
+const STAY_MIN_PAYER_MONTHS = 20;
 
 /** A month is complete for this when the two months after it are over: payers who paid in it and not in the next two months have left. */
 export function stayFromRetention(retention: FinanceFactsResponse['retention'], nowMs: number): StayResult {
@@ -136,7 +136,7 @@ export interface SumLine {
   kind: 'money' | 'percent' | 'count' | 'times' | 'money2';
 }
 
-export interface DecisionBase {
+interface DecisionBase {
   effect: ProposalEffect | null;
   sums: SumLine[];
 }
@@ -179,19 +179,19 @@ export interface TrialDecision extends DecisionBase {
   othersPaidPer100: number | null;
 }
 
-export const TRIAL_MIN_ACCOUNTS = 100;
-export const TRIAL_MIN_GROUP = 20;
-export const TRIAL_STEP = 2;
-export const TRIAL_MAX = 10;
-export const PLAN_MIN_SUBSCRIBERS = 5;
+const TRIAL_MIN_ACCOUNTS = 100;
+const TRIAL_MIN_GROUP = 20;
+const TRIAL_STEP = 2;
+const TRIAL_MAX = 10;
+const PLAN_MIN_SUBSCRIBERS = 5;
 /** A plan should cost this share of the wallet price per case actually used. */
-export const PLAN_TARGET_SHARE = 0.9;
+const PLAN_TARGET_SHARE = 0.9;
 /** A price change smaller than this share of the price is not worth proposing. */
-export const MIN_STEP_SHARE = 0.05;
+const MIN_STEP_SHARE = 0.05;
 /** The largest rise the price card will suggest in one step. */
-export const MAX_PRICE_STEP = 1.5;
+const MAX_PRICE_STEP = 1.5;
 /** The "what if" the card shows: this share of wallet dentists stop buying after a rise. This is a what-if, not something measured. */
-export const WHAT_IF_LEAVE = 0.1;
+const WHAT_IF_LEAVE = 0.1;
 
 const ceilTo = (value: number, step: number): number => Math.ceil(value / step - 1e-9) * step;
 const roundTo = (value: number, step: number): number => Math.round(value / step) * step;
@@ -328,7 +328,7 @@ export interface ForecastRow {
   high: number;
 }
 
-export interface ForecastOk {
+interface ForecastOk {
   ok: true;
   rows: ForecastRow[];
   /** Index of the first month whose expected profit is above zero; `'already'` when the first month already is; null = not within the 12 months. */
@@ -336,7 +336,7 @@ export interface ForecastOk {
   totals: { paying: number; incomeMonthly: number; profitMonthly: number; profitTotal: number };
   assumptions: { newPerMonth: number; leavePer100: number; leaveSource: 'measured' | 'trend'; extraMonthly: number; incomePerPayer: number; basedOnMonths: number };
 }
-export interface ForecastNone {
+interface ForecastNone {
   ok: false;
   reason: 'few' | 'none';
   months: number;
@@ -353,7 +353,7 @@ export interface ForecastContext {
   egpPerUsd: number | null;
 }
 
-export const FORECAST_MONTHS = 12;
+const FORECAST_MONTHS = 12;
 
 const nextMonth = (month: string, by: number): string => {
   const d = new Date(`${month}-01T00:00:00Z`);
@@ -476,8 +476,8 @@ export function goalProgress(goal: FinanceGoalDto, summary: FinanceSummaryRespon
 
 // ---------------------------------------------------------------- alerts
 
-export type AlertId = 'cost_per_active' | 'cost_to_win' | 'income_falling' | 'rise_soon';
-export type AlertTarget = 'usage' | 'marketing' | 'income' | 'approvals';
+type AlertId = 'cost_per_active' | 'cost_to_win' | 'income_falling' | 'rise_soon';
+type AlertTarget = 'usage' | 'marketing' | 'income' | 'approvals';
 
 export interface FinanceAlert {
   id: AlertId;

@@ -18,8 +18,8 @@ import { isSample } from '@/features/sample/flag';
 import { madeWithHost } from '../madeWith';
 import { pageTitle, renderWidgetSlide, widgetPages } from '@/features/specialties/widgets/slides';
 
-export const HLY = 'FFE873';
-export const HLTX = '4A3B00';
+const HLY = 'FFE873';
+const HLTX = '4A3B00';
 /** Width ÷ height of the two-tone wordmark (viewBox 1216 × 338). */
 const LOGO_RATIO = 1216 / 338;
 const W = 13.333;
@@ -30,12 +30,12 @@ type Target = any;
 
 const dcol = (ctx: DeckContext, v: string) => ((ctx.C as any)[v] !== undefined ? (ctx.C as any)[v] : v);
 const slideBg = (ctx: DeckContext) => dcol(ctx, ctx.D.bg);
-export const thOpt = (ctx: DeckContext, extra?: object) =>
+const thOpt = (ctx: DeckContext, extra?: object) =>
   Object.assign({ fill: { color: dcol(ctx, ctx.D.thFill) }, color: dcol(ctx, ctx.D.thText), bold: true, valign: 'middle' }, extra || {});
-export const tblBorder = (ctx: DeckContext) => ({ type: 'solid', color: dcol(ctx, ctx.D.line), pt: ctx.D.lineW || 1 });
-export { tokens };
+const tblBorder = (ctx: DeckContext) => ({ type: 'solid', color: dcol(ctx, ctx.D.line), pt: ctx.D.lineW || 1 });
+;
 const tk = (ctx: DeckContext) => tokens(ctx.C);
-export const zfill = (ctx: DeckContext, r: number) => (ctx.D.zebra ? (r % 2 ? tk(ctx).page : dcol(ctx, ctx.D.soft)) : tk(ctx).page);
+const zfill = (ctx: DeckContext, r: number) => (ctx.D.zebra ? (r % 2 ? tk(ctx).page : dcol(ctx, ctx.D.soft)) : tk(ctx).page);
 const isRec = (t: Target) => !!t.__rec;
 const isAr = (ctx: DeckContext) => ctx.c.output.lang === 'ar';
 const rtl = (ctx: DeckContext) => (isAr(ctx) ? { rtlMode: true } : {});
@@ -143,7 +143,7 @@ function drawPills(s: Slide, T: ReturnType<typeof tokens>, items: { text: string
   return cy + h;
 }
 
-export function header(ctx: DeckContext, slide: Slide, rawTitle: string, right?: string) {
+function header(ctx: DeckContext, slide: Slide, rawTitle: string, right?: string) {
   const { C, D } = ctx;
   const title = SECTION_NO ? `${SECTION_NO}. ${rawTitle}` : rawTitle;
   const st = D.header || 'bar';
@@ -285,7 +285,7 @@ function drawObjs(s: Slide, objs: any[]) {
     else if (o.image) s.addImage(o.image);
   }
 }
-export function footerBar(ctx: DeckContext, s: Slide) {
+function footerBar(ctx: DeckContext, s: Slide) {
   if (s._ops) drawObjs(s, capObjs(ctx));
 }
 function baseSlide(ctx: DeckContext, t: Target) {

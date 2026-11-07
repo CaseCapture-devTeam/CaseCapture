@@ -5,7 +5,7 @@ import { Dialog } from '@/ui/overlays';
 import { fieldErrorText, fieldErrorsOf, saveErrorText } from '../errors';
 import { Callout } from './States';
 
-export const REASON_MAX = 500;
+const REASON_MAX = 500;
 
 export interface ConfirmContext {
   /** Per-field problems from the last refused attempt ({path: code}). */

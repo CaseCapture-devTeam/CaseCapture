@@ -57,7 +57,7 @@ type RuleRow = typeof automationRules.$inferSelect;
  * Each reader picks only its own keys, and each writer keeps the other group's keys as they are.
  */
 
-export { messagingRowObject, writeMessagingRow } from './messagingSettings.js';
+;
 
 /** messaging limits stored (falls back to defaults for anything missing or malformed). Pure: parses raw text already read. */
 export function parseMessagingSettings(raw: unknown): MessagingSettings {
@@ -84,7 +84,7 @@ export async function updateMessagingSettings(db: Db, ctx: AuditCtx, input: Mess
 // ---------------------------------------------------------------- creating the rules
 
 /** Make sure every template has its rule and hidden campaign. A re-run (or a race) changes nothing. */
-export async function ensureAutopilotRules(db: Db, now: number): Promise<void> {
+async function ensureAutopilotRules(db: Db, now: number): Promise<void> {
   const have = new Set((await queryRows<{ key: string }>(db, sql`select key from automation_rules`)).map((r) => r.key));
   const missing = AUTOPILOT_KEYS.filter((k) => !have.has(k));
   if (missing.length === 0) return;
@@ -115,7 +115,7 @@ function sameContent(a: CampaignContent, b: CampaignContent): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-export function toRuleDto(row: RuleRow, audienceCount: number, stats: CampaignStats): AutopilotRuleDto {
+function toRuleDto(row: RuleRow, audienceCount: number, stats: CampaignStats): AutopilotRuleDto {
   const key = row.key as AutopilotKey;
   const template = AUTOPILOT_TEMPLATES[key];
   const content = row.content as CampaignContent;

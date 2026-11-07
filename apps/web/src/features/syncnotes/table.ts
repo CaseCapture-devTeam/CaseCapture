@@ -151,4 +151,4 @@ export class RecTable {
   }
 }
 
-export { SEP };
+;

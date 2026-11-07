@@ -17,8 +17,8 @@ export interface CompareSliderProps {
   className?: string;
 }
 
-export const COMPARE_STEP = 5;
-export const clampPct = (n: number): number => Math.min(100, Math.max(0, Math.round(n)));
+const COMPARE_STEP = 5;
+const clampPct = (n: number): number => Math.min(100, Math.max(0, Math.round(n)));
 
 export function CompareSlider({ before, after, beforeLabel, afterLabel, label, start = 50, className }: CompareSliderProps) {
   const [pct, setPct] = useState(clampPct(start));

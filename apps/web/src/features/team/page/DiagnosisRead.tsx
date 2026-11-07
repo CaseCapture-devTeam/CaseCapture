@@ -16,7 +16,7 @@ import type { FindingPhotoLookup } from './findingLookup';
 import { useCaseTeeth } from './PlanSteps';
 
 /** How many rows show before "Show N more". */
-export const DIAGNOSIS_SHOWN = 8;
+const DIAGNOSIS_SHOWN = 8;
 
 type Filter = 'all' | 'key' | 'problem' | 'finding';
 

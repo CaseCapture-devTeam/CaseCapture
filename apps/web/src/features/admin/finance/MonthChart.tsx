@@ -12,7 +12,7 @@ const EXPENSES = 'var(--chart-3)';
 const PROFIT = 'var(--ok-fill)';
 
 /** The y axis: round steps that cover every value, going below zero when a month made a loss. */
-export function axisOf(months: readonly FinanceMonthDto[]): { bottom: number; top: number; step: number } {
+function axisOf(months: readonly FinanceMonthDto[]): { bottom: number; top: number; step: number } {
   const usable = months.filter((m) => m.available);
   const high = Math.max(0, ...usable.flatMap((m) => [m.incomeTotal, m.expensesTotal, m.profit]));
   const low = Math.min(0, ...usable.map((m) => m.profit));

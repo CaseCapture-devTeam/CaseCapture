@@ -100,7 +100,7 @@ export const csvFileName = (now = new Date()): string => `casecapture-usage-dent
 
 /* ---------------------------------------------------------------- the price dialog */
 
-export const PRICE_MAX = 1_000_000;
+const PRICE_MAX = 1_000_000;
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 
 /** What someone typed ("0.3", "٠٫٣", "1,000") -> a number from 0 to 1,000,000 with at most 4 decimals; null when it is not one. */

@@ -13,7 +13,7 @@ import { drName } from './names';
 const timeOf = (at: number, lang: string) => timeText(at, lang);
 
 /** A comment's words, with every "@Name" of a member of the case shown as a soft accent chip (nothing else is ever turned into a chip). */
-export function CommentText({ text, members }: { text: string; members: readonly Pick<TeamMember, 'userId' | 'name'>[] }) {
+function CommentText({ text, members }: { text: string; members: readonly Pick<TeamMember, 'userId' | 'name'>[] }) {
   const parts = useMemo(() => splitMentions(text, members), [text, members]);
   return (
     <>

@@ -19,7 +19,7 @@ const mutated = Dexie as unknown as { on: ((event: 'storagemutated', fn: Mutated
  * the database was still opening, or busy), it is tried again after a moment (1, 2, 4... seconds, at most every 8) instead of leaving the screen without data until something else changes.
  */
 export const FIRST_READ_RETRY_MS = 1000;
-export const FIRST_READ_RETRY_MAX_MS = 8000;
+const FIRST_READ_RETRY_MAX_MS = 8000;
 
 export function useDebouncedLiveQuery<T>(tables: readonly string[], querier: () => Promise<T> | T, initial?: T, waitMs: number = LIVE_DEBOUNCE_MS): T | undefined {
   const [value, setValue] = useState<T | undefined>(initial);

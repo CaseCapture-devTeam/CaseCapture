@@ -11,7 +11,7 @@ export interface ReceiptImage {
 }
 
 /** Which adapter produced a result. `none` = no reader is configured (the call never reached a provider). */
-export type ReaderId = 'workers_ai' | 'anthropic' | 'fake';
+type ReaderId = 'workers_ai' | 'anthropic' | 'fake';
 
 export type ReaderFailure =
   | 'no_key'

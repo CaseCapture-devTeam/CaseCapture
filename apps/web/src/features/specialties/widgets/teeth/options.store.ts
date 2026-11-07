@@ -25,7 +25,7 @@ import { wholeRootsOf } from './mouthItems';
 import { LEGACY_FIRST_BY_SPECIALTY } from './builtinLegacy';
 import { useToothOptions } from './mine.store';
 
-export { useToothOptions } from './mine.store';
+;
 
 /** The standard tree (built-in + published) with a dentist's changes on top. One result per (document, copy of the dentist's options). */
 const NO_DOC = {} as ContentDoc;

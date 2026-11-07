@@ -23,8 +23,8 @@ bindFramerMotion();
  */
 
 /** The size every scene is drawn at; the stage scales it to fit (phones to wide screens). */
-export const ART_W = 360;
-export const ART_H = 280;
+const ART_W = 360;
+const ART_H = 280;
 const EASE = [0.2, 0.8, 0.2, 1] as const;
 
 type From = { opacity?: number; x?: number; y?: number; scale?: number; rotate?: number };
@@ -39,7 +39,7 @@ export function enter(calm: boolean, from: From, delay: number, duration = 0.45)
 }
 
 /** Fit the fixed drawing into whatever space the stage has. */
-export function Artboard({ children }: { children: ReactNode }) {
+function Artboard({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   useLayoutEffect(() => {
@@ -86,7 +86,7 @@ export function Stage({ children, className }: { children: ReactNode; className?
 type PhotoKind = 'front' | 'right' | 'occlusal' | 'opg';
 
 /** A made-up case photo: an abstract mouth drawn from tokens (no stock images, no real patients). */
-export function Thumb({ kind, className }: { kind: PhotoKind; className?: string }) {
+function Thumb({ kind, className }: { kind: PhotoKind; className?: string }) {
   return (
     <svg viewBox="0 0 68 56" preserveAspectRatio="xMidYMid slice" className={cx('block overflow-hidden rounded-lg', className)} focusable="false">
       {kind === 'opg' ? (

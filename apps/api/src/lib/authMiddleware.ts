@@ -73,7 +73,7 @@ export function mfaSkipped(config: Config): boolean {
 }
 
 /** A staff account must have two-step login switched on (unless skipped for local testing). */
-export async function staffMfaSatisfied(config: Config, db: Db, userId: string): Promise<boolean> {
+async function staffMfaSatisfied(config: Config, db: Db, userId: string): Promise<boolean> {
   if (mfaSkipped(config)) return true;
   return isTotpEnabled(db, userId);
 }

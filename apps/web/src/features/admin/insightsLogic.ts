@@ -27,9 +27,9 @@ export {
   weekdayNames,
   type JourneyStep,
   type JourneyStepId,
-  type RevenueTrack,
-  type ScoreKind,
-  type ScoreStatus,
+  
+  
+  
 } from '@casecapture/shared';
 
 /**
@@ -121,7 +121,7 @@ export function per100(steps: Array<{ count: number }>): number[] {
 type CohortLike = { size: number; active: Array<number | null> };
 
 /** The weeks "Who comes back" draws. */
-export const RETENTION_WEEKS = [1, 2, 4, 8, 12] as const;
+const RETENTION_WEEKS = [1, 2, 4, 8, 12] as const;
 
 /** The weeks of RETENTION_WEEKS that have at least one old enough signup week, with their share 0..1. */
 export function retentionCurve(cohorts: CohortLike[]): Array<{ week: number; share: number }> {

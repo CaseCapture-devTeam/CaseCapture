@@ -11,7 +11,7 @@ export function formatUsd(value: number, lang: string): string {
   return new Intl.NumberFormat(locale(lang), { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
 }
 
-export function formatEur(value: number, lang: string): string {
+function formatEur(value: number, lang: string): string {
   const whole = Number.isInteger(value);
   return new Intl.NumberFormat(locale(lang), { style: 'currency', currency: 'EUR', minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 }).format(value);
 }
@@ -22,7 +22,7 @@ export const formatMoney = (value: number, currency: 'USD' | 'EUR', lang: string
 export const formatUsdPrice = (value: number, lang: string): string => new Intl.NumberFormat(locale(lang), { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(value);
 
 /** A price per unit as typed in the price list: no trailing zeros, up to 4 decimals ("0.001", "5", "0.3"). */
-export const formatPrice = (value: number, lang: string): string => new Intl.NumberFormat(locale(lang), { maximumFractionDigits: 4 }).format(value);
+const formatPrice = (value: number, lang: string): string => new Intl.NumberFormat(locale(lang), { maximumFractionDigits: 4 }).format(value);
 
 /** 1,234,567 -> "1.2M"; Arabic gets its own short form from the browser. */
 export const formatCompact = (value: number, lang: string): string => new Intl.NumberFormat(locale(lang), { notation: 'compact', maximumFractionDigits: 1 }).format(value);

@@ -760,7 +760,7 @@ function chipCls(v: ChipValue, flag: boolean, status?: ChipStatus, rows = false,
   );
 }
 
-export function highlight(text: string, q: string) {
+function highlight(text: string, q: string) {
   if (!q) return text;
   const i = text.toLowerCase().indexOf(q);
   if (i < 0) return text;

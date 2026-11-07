@@ -18,7 +18,7 @@ import { egpToPiasters, formatEgp, piastersToEgp } from './format';
 
 export const FINANCE_RANGES = [3, 6, 12] as const;
 export type FinanceRange = (typeof FINANCE_RANGES)[number];
-export const DEFAULT_FINANCE_RANGE: FinanceRange = 6;
+const DEFAULT_FINANCE_RANGE: FinanceRange = 6;
 
 export function parseFinanceRange(value: string | null | undefined): FinanceRange {
   const n = Number(value);
@@ -92,7 +92,7 @@ export function monthLabel(month: string, lang: string, style: 'short' | 'long' 
 
 /** Today as `YYYY-MM-DD` on the owner's own calendar (his time zone, summer time included), not the UTC date. */
 export const todayIso = (now = Date.now()): string => localDay(now, userTimeZone());
-export const monthOf = (isoDay: string): string => isoDay.slice(0, 7);
+const monthOf = (isoDay: string): string => isoDay.slice(0, 7);
 
 /* ------------------------------ what the tiles say ------------------------------ */
 

@@ -19,7 +19,7 @@ import { planKindSql } from './shareLimits.js';
 const lit = (n: number): SQL => sql.raw(String(Math.trunc(n)));
 
 /** The owner's number of free engine cases as a SQL value (the default when the row is missing or out of range). */
-export const engineFreeSql = (): SQL =>
+const engineFreeSql = (): SQL =>
   sql`coalesce((select case when value <> '' and value not glob '*[^0-9]*' and cast(value as integer) between ${lit(PATIENT_ENGINE_FREE_MIN)} and ${lit(PATIENT_ENGINE_FREE_MAX)} then cast(value as integer) end from app_settings where key = ${sql.raw(`'${PATIENT_ENGINE_FREE_KEY}'`)}), ${lit(PATIENT_ENGINE_FREE_DEFAULT)})`;
 
 /** How many pages of this dentist already used the engine. */

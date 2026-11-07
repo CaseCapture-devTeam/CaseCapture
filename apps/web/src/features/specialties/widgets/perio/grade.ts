@@ -13,7 +13,7 @@ import type { PerioChartData } from './model';
 import type { PerioSummary } from './summary';
 import { pct } from './summary';
 
-export type Grade = 'A' | 'B' | 'C';
+type Grade = 'A' | 'B' | 'C';
 
 /** What the chart asks of the Medical risk record of the same case. Both are optional: without them only the chart's own entries count. */
 export const PERIO_INPUTS: InputRefs = {
@@ -96,7 +96,7 @@ export function proposeGrade(data: Pick<PerioChartData, 'smoking' | 'diabetes' |
 
 /* ---------------------------------------------------------------- extent */
 
-export type ExtentPattern = (typeof EXTENT_OPTIONS)[number]['value'];
+type ExtentPattern = (typeof EXTENT_OPTIONS)[number]['value'];
 
 export interface ExtentReading {
   suggested?: { value: ExtentPattern; reason: L10n };

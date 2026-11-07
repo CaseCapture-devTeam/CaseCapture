@@ -11,7 +11,7 @@ import type { PageData } from './ctx';
 const DAY = 86_400_000;
 
 /** Steps done out of steps there are, as a ring with the numbers in the middle. The numbers are also said in words (`aria-label`). */
-export function ProgressRing({ done, total, size = 64 }: { done: number; total: number; size?: number }) {
+function ProgressRing({ done, total, size = 64 }: { done: number; total: number; size?: number }) {
   const { t } = useTranslation();
   const stroke = 6;
   const r = (size - stroke) / 2;

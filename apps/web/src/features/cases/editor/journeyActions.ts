@@ -55,7 +55,7 @@ const editor = () => useEditor.getState();
 const current = (): CaseRecord => editor().c!;
 
 /** The journey of the case, derived the way the screen shows it. */
-export const viewOf = (c: CaseRecord) => deriveJourney(c, getSpecialty(c.specialty));
+const viewOf = (c: CaseRecord) => deriveJourney(c, getSpecialty(c.specialty));
 
 /**
  * One tap on a step's status: not done -> done -> not done (a step an older version left as skipped goes back to not done). When this tap settles the LAST planned step, the dentist is asked whether the
@@ -357,7 +357,7 @@ export function addAllPlanSteps(ctx: PlanStepsContext = planStepsContext()): { c
  * The connected flow's Plan chapter: the suggestions with these ids become steps, in ONE editor update (so one Undo), each in its sure stage. Only the ones that are still open,
  * not dismissed, and whose stage is sure are added; anything else is left for the strip to ask about. Returns how many, and the stage of the first.
  */
-export function addPlanStepsById(ids: readonly string[], ctx: PlanStepsContext = planStepsContext()): { count: number; stageId: string | null } {
+function addPlanStepsById(ids: readonly string[], ctx: PlanStepsContext = planStepsContext()): { count: number; stageId: string | null } {
   const c = current();
   const sp = getSpecialty(c.specialty);
   const tree = treeFor(c);

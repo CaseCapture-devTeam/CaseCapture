@@ -258,7 +258,7 @@ export function showsChart(body: CaseRecord, side: ChartSide, team?: ChartsCtx):
  * waiting for the lead drawn and marked, or, for a colleague the lead allowed, to add to. The drawing loads when the tab opens (it is part of the tooth chart's own download).
  * Nothing when `showsChart` says there is nothing to draw.
  */
-export function ChartSection({ body, side, team, bare = false }: { body: CaseRecord; side: ChartSide; team?: ChartsCtx; bare?: boolean }) {
+function ChartSection({ body, side, team, bare = false }: { body: CaseRecord; side: ChartSide; team?: ChartsCtx; bare?: boolean }) {
   const { t } = useTranslation();
   if (!showsChart(body, side, team)) return null;
   const inner = (

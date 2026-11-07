@@ -120,7 +120,7 @@ const endNotice = (db: Db, campaignId: string | null, now: number): BatchItem<'s
 
 const effectOf = (raw: unknown): ProposalEffect | null => (raw && typeof raw === 'object' ? (raw as ProposalEffect) : null);
 
-export function toProposalDto(r: Row, now: number): FinanceProposalDto {
+function toProposalDto(r: Row, now: number): FinanceProposalDto {
   const step = (at: Date | null, by: string | null) => (at ? { at: at.toISOString(), by } : null);
   const direction = r.direction as ProposalDirection;
   const startsAt = r.startsAt ? r.startsAt.getTime() : null;
@@ -152,7 +152,7 @@ async function findRow(db: Db, id: string): Promise<Row> {
   return row;
 }
 
-export async function getProposal(db: Db, id: string, now: number): Promise<FinanceProposalDto> {
+async function getProposal(db: Db, id: string, now: number): Promise<FinanceProposalDto> {
   return toProposalDto(await findRow(db, id), now);
 }
 

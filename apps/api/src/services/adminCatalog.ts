@@ -29,7 +29,7 @@ export function toAdminPlanDto(p: PlanRow, activeSubscribers = 0): AdminPlanDto 
   };
 }
 
-export function toAdminPackDto(p: PackRow): AdminPackDto {
+function toAdminPackDto(p: PackRow): AdminPackDto {
   return { code: p.code, name: { en: p.nameEn, ar: p.nameAr }, cases: p.cases, price: p.price, sort: p.sort, active: p.active };
 }
 

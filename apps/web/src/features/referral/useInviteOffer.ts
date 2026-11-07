@@ -11,7 +11,7 @@ export interface InviteOffer {
 }
 
 /** The reward is not promised once this month's limit of rewarded invites is used up. */
-export const capReached = (d: Pick<ReferralDto, 'monthlyCap' | 'rewardedThisMonth'>): boolean => d.monthlyCap > 0 && d.rewardedThisMonth >= d.monthlyCap;
+const capReached = (d: Pick<ReferralDto, 'monthlyCap' | 'rewardedThisMonth'>): boolean => d.monthlyCap > 0 && d.rewardedThisMonth >= d.monthlyCap;
 
 /**
  * The invite offer for a spot that nudges the dentist to invite (the Home box, the line under an export, the level-up, the out-of-cases

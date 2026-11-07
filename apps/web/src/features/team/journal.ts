@@ -42,7 +42,7 @@ export interface TeamMember {
 export const ALL_STAGES = '*';
 
 /** Does this contributor own the stage? */
-export const ownsStage = (m: Pick<TeamMember, 'stageIds'>, stageId: string): boolean => !!m.stageIds && (m.stageIds.includes(stageId) || m.stageIds.includes(ALL_STAGES));
+const ownsStage = (m: Pick<TeamMember, 'stageIds'>, stageId: string): boolean => !!m.stageIds && (m.stageIds.includes(stageId) || m.stageIds.includes(ALL_STAGES));
 
 export interface Author {
   userId: string;
@@ -57,7 +57,7 @@ export const STEP_TEXT_MAX = 80;
 export const CHANGE_ITEMS_MAX = 20;
 const NAME_MAX = 80;
 
-export type ProposalTarget = { kind: 'stage_steps'; stageId: string } | { kind: 'plan_row'; rowId: string } | { kind: 'new_stage'; specialty: string; title: string };
+type ProposalTarget = { kind: 'stage_steps'; stageId: string } | { kind: 'plan_row'; rowId: string } | { kind: 'new_stage'; specialty: string; title: string };
 
 export interface ProposalChange {
   add?: string[];
@@ -80,7 +80,7 @@ export interface StepStatusEntry extends EntryBase {
   status: StepStatus;
   doneAt?: number;
 }
-export interface CommentEntry extends EntryBase {
+interface CommentEntry extends EntryBase {
   type: 'comment';
   stageId: string;
   text: string;
@@ -90,7 +90,7 @@ export interface CommentEntry extends EntryBase {
    */
   mentions?: string[];
 }
-export interface ProposalEntry extends EntryBase {
+interface ProposalEntry extends EntryBase {
   type: 'proposal';
   proposalId: string;
   target: ProposalTarget;
@@ -98,18 +98,18 @@ export interface ProposalEntry extends EntryBase {
   /** Why: always required. */
   reason: string;
 }
-export interface ProposalDecisionEntry extends EntryBase {
+interface ProposalDecisionEntry extends EntryBase {
   type: 'proposal_decision';
   /** The suggestion's id, or the `chartId` of a colleague's tooth-chart batch (an id that matches no suggestion is looked up among the batches). */
   proposalId: string;
   decision: 'accepted' | 'declined';
   note?: string;
 }
-export interface MemberJoinedEntry extends EntryBase {
+interface MemberJoinedEntry extends EntryBase {
   type: 'member_joined';
   member: TeamMember;
 }
-export interface MemberRemovedEntry extends EntryBase {
+interface MemberRemovedEntry extends EntryBase {
   type: 'member_removed';
   userId: string;
 }
@@ -136,7 +136,7 @@ export interface PhotoAddedEntry extends EntryBase {
  * A colleague who may edit the tooth charts chose something on one of them (everything of one pop-up session is one batch). It waits for the lead (kind `chart`
  * on the server): see `charts/types.ts`. `chartId` names the batch, so the lead's answer and a replay find it.
  */
-export interface ChartEditEntry extends EntryBase, ChartEditCore {
+interface ChartEditEntry extends EntryBase, ChartEditCore {
   type: 'chart_edit';
   chartId: string;
   side: ChartSide;
@@ -217,7 +217,7 @@ function parseTarget(raw: unknown): ProposalTarget | null {
   return null;
 }
 
-export function parseMember(raw: unknown): TeamMember | null {
+function parseMember(raw: unknown): TeamMember | null {
   if (!isObj(raw) || !isId(raw.userId)) return null;
   const name = nonEmpty(raw.name, NAME_MAX);
   if (!name || (raw.role !== 'lead' && raw.role !== 'contributor' && raw.role !== 'viewer') || !isTime(raw.joinedAt)) return null;
@@ -322,7 +322,7 @@ export function mergeJournals(journals: readonly (readonly JournalEntry[])[]): J
 
 /* ------------------------------ the team's view of the case ------------------------------ */
 
-export type ProposalState = 'open' | 'accepted' | 'declined';
+type ProposalState = 'open' | 'accepted' | 'declined';
 
 export interface ProposalView {
   proposalId: string;
@@ -353,7 +353,7 @@ export interface StageTeamInfo {
   lastActivity: number | null;
 }
 
-export type RejectReason =
+type RejectReason =
   | 'not_member'
   | 'read_only'
   | 'not_owner'
@@ -638,7 +638,7 @@ function foldChartBatches(
 const clean = (s: string): string => s.trim().slice(0, STEP_TEXT_MAX);
 
 /** The chips a stage holds in a case (a phase's are in `steps`, an added stage's in the journey). */
-export function chipsOf(c: Pick<CaseRecord, 'steps' | 'journey'>, stageId: string): Tag[] {
+function chipsOf(c: Pick<CaseRecord, 'steps' | 'journey'>, stageId: string): Tag[] {
   if (stageId.startsWith('x:')) return c.journey?.added?.find((a) => a.id === stageId)?.steps ?? [];
   return c.steps?.[stageId.slice(2)] ?? [];
 }

@@ -22,9 +22,9 @@ import { HeroAction } from './HeroAction';
 export const SHARE_MEDAL_SEEN_KEY = 'hero.shareMedalSeen';
 
 /** Where "Share a case" leads: the case library, with a small line saying what to do there. */
-export const SHARE_CASE_PATH = '/cases?hint=share';
+const SHARE_CASE_PATH = '/cases?hint=share';
 
-export const shareTierName = (t: TFunction, id: ShareMedalId): string => t(`rewards.shares.tier.${id}`);
+const shareTierName = (t: TFunction, id: ShareMedalId): string => t(`rewards.shares.tier.${id}`);
 
 /** The "Share a case" action: the case library with the hint line. */
 function useShareCase(): () => void {
@@ -106,7 +106,7 @@ export function ShareRow({ shares, bordered = true }: { shares: ShareStanding; b
 }
 
 /** The small sheet: the count, the tiers (the reached ones filled), one line of what counts, and "Share a case". */
-export function ShareMedalDialog({ open, onOpenChange, shares }: { open: boolean; onOpenChange: (open: boolean) => void; shares: ShareStanding }) {
+function ShareMedalDialog({ open, onOpenChange, shares }: { open: boolean; onOpenChange: (open: boolean) => void; shares: ShareStanding }) {
   const { t } = useTranslation();
   const share = useShareCase();
   const go = () => {
@@ -174,7 +174,7 @@ export interface ShareMedalUp {
 const QUIET_AFTER_TOUCH_MS = 1500;
 
 /** True while something else owns the screen: an open dialog or sheet, or a text field being typed in. The moment waits for a calm screen. */
-export function screenIsBusy(): boolean {
+function screenIsBusy(): boolean {
   if (typeof document === 'undefined') return false;
   if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return true;
   const el = document.activeElement as HTMLElement | null;
@@ -186,7 +186,7 @@ export function screenIsBusy(): boolean {
  * the account and not once per device). The first look on a device only notes where the dentist stands. Returns null when there is nothing new, while the
  * screen is busy (a dialog is open or a field is being typed in), and with celebrations off (`shares` is null then).
  */
-export function useShareMedalMoment(shares: ShareStanding | null | undefined): (ShareMedalUp & { dismiss: () => void }) | null {
+function useShareMedalMoment(shares: ShareStanding | null | undefined): (ShareMedalUp & { dismiss: () => void }) | null {
   const seen = useLiveQuery(() => kvGet<number | null>(SHARE_MEDAL_SEEN_KEY, null), [], undefined);
   const reached = shares?.reached ?? null;
   const up = reached !== null && seen !== undefined && seen !== null && reached > seen;

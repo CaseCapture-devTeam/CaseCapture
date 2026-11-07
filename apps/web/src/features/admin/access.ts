@@ -103,11 +103,11 @@ export function firstAllowedPath(permissions: readonly string[] | undefined): st
 }
 
 /** Settings groups are shown to anyone who can view settings; only `settings.edit` may change them. A role with only `settings.features` sees the feature switches, read-only. */
-export const canEditSettings = (permissions: readonly string[] | undefined) => can(permissions, 'settings.edit');
+const canEditSettings = (permissions: readonly string[] | undefined) => can(permissions, 'settings.edit');
 
 /* ------------------------------ who is signed in to the console ------------------------------ */
 
-export type AdminStatus = 'idle' | 'loading' | 'ready' | 'mfa_setup' | 'forbidden' | 'error';
+type AdminStatus = 'idle' | 'loading' | 'ready' | 'mfa_setup' | 'forbidden' | 'error';
 
 interface AdminState {
   status: AdminStatus;
@@ -156,4 +156,4 @@ export const useAdmin = create<AdminState>((set, get) => ({
 
 /** A 403 answer that means "you may not do this" (as opposed to "set up two-step login first"). */
 export const isPermissionError = (e: unknown): boolean => isApiError(e) && e.status === 403 && e.code !== 'mfa_setup_required';
-export const isMfaSetupRequired = (e: unknown): boolean => isApiError(e) && e.status === 403 && e.code === 'mfa_setup_required';
+const isMfaSetupRequired = (e: unknown): boolean => isApiError(e) && e.status === 403 && e.code === 'mfa_setup_required';

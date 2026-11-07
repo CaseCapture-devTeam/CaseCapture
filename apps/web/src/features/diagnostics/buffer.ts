@@ -38,7 +38,7 @@ export async function loadBuffer(): Promise<JourneyEvent[]> {
   return memory;
 }
 
-export async function readBuffer(): Promise<JourneyEvent[]> {
+async function readBuffer(): Promise<JourneyEvent[]> {
   return loadBuffer();
 }
 
@@ -86,7 +86,7 @@ async function schedulePersist(): Promise<void> {
 }
 
 /** Append one event to the local session buffer. The event is ignored if recording is disabled. */
-export function appendEvent(event: JourneyEvent | null): void {
+function appendEvent(event: JourneyEvent | null): void {
   if (!event) return;
   memory.push(event);
   void schedulePersist();

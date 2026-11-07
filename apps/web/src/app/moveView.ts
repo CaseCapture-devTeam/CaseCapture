@@ -50,7 +50,7 @@ const WORDS: Record<Lang, Record<string, string>> = {
 };
 
 /** The language the dentist chose in the app (`cc.lang`), else the device's. */
-export function moveLang(): Lang {
+function moveLang(): Lang {
   let lang: Lang = /^ar/i.test(typeof navigator === 'undefined' ? '' : navigator.language || '') ? 'ar' : 'en';
   try {
     const saved = localStorage.getItem('cc.lang');

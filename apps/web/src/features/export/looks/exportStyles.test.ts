@@ -17,7 +17,6 @@ import {
   PATIENT_THEME,
   PATIENT_WEB,
   STYLE_IDS,
-  STYLE_ORDER,
   brandTheme,
   brandWebStyle,
   isStyleId,
@@ -97,7 +96,7 @@ describe('style -> resolved output mapping', () => {
 
   it('knows exactly the styles the owner can lock (the shared catalogue has the same ids)', () => {
     expect([...STYLE_IDS]).toEqual(Object.keys(EXPORT_CATALOG.exportStyles));
-    expect([...STYLE_ORDER]).toEqual([...STYLE_IDS]);
+    expect([...STYLE_IDS]).toEqual([...STYLE_IDS]);
     expect(isStyleId('dark')).toBe(true);
     expect(isStyleId('custom')).toBe(false);
     expect(isStyleId(undefined)).toBe(false);

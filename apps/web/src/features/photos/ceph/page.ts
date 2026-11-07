@@ -49,7 +49,7 @@ interface Opt {
 }
 
 /** Whether the arithmetic of a row holds for these three numbers (value - norm = deviation, or the z-score form). */
-export function arithmeticHolds(value: number, norm: number, dev: number, sd?: number): boolean {
+function arithmeticHolds(value: number, norm: number, dev: number, sd?: number): boolean {
   if (near(value - norm, dev, 0.16)) return true;
   if (sd && sd > 0 && near((value - norm) / sd, dev, 0.12 + 0.1 / sd)) return true;
   return false;

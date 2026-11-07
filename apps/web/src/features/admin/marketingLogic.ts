@@ -21,35 +21,35 @@ const round1 = (n: number): number => Math.round(n * 10) / 10;
 /** Fewer new dentists than this in the range and no channel is read: the numbers are too few to mean anything. */
 export const MIN_SIGNUPS = 10;
 /** A channel with fewer paying dentists than this is called "thin": a hint, not a result. */
-export const MIN_PAYING_FOR_RESULT = 3;
+const MIN_PAYING_FOR_RESULT = 3;
 /** The biggest channel needs at least this share of the new dentists to be called "most". */
-export const TOP_SOURCE_SHARE = 0.4;
+const TOP_SOURCE_SHARE = 0.4;
 /** Of the new dentists, this share or more brought by other dentists is healthy; below LOW it needs work. */
-export const VIRAL_GOOD = 0.4;
-export const VIRAL_LOW = 0.2;
+const VIRAL_GOOD = 0.4;
+const VIRAL_LOW = 0.2;
 /** Share of new dentists who made a first case: below this is a leak. */
 export const FIRST_CASE_LOW = 0.5;
 /** Of the dentists who made a case, the share who exported one: below this is a leak. */
 export const EXPORT_LOW = 0.5;
 /** Of the new dentists, paying at all: below LOW needs work (when there are at least MIN_PAYING_SAMPLE of them), at or above GOOD is healthy. */
-export const PAID_LOW = 0.1;
-export const PAID_GOOD = 0.25;
-export const MIN_PAYING_SAMPLE = 20;
+const PAID_LOW = 0.1;
+const PAID_GOOD = 0.25;
+const MIN_PAYING_SAMPLE = 20;
 /** Share of the new dentists still active in the last 30 days: below this means many stopped. */
 export const ACTIVE_LOW = 0.4;
 /** A channel needs this many sign-ups to be compared for how often its dentists pay, and must beat the overall rate by this factor. */
 export const MIN_CHANNEL_SIGNUPS = 5;
-export const CHANNEL_PAYS_FACTOR = 2;
+const CHANNEL_PAYS_FACTOR = 2;
 /** The 90-day pace: this share of the pace line or more is "on track", 110% or more "ahead". */
-export const ON_TRACK = 0.8;
-export const AHEAD = 1.1;
+const ON_TRACK = 0.8;
+const AHEAD = 1.1;
 /** A week with this share of the weekly target or less is far below it; a drop of this share against the week before is a fall. */
-export const EXPORTS_FAR_BELOW = 0.5;
-export const EXPORTS_FALL = 0.2;
+const EXPORTS_FAR_BELOW = 0.5;
+const EXPORTS_FALL = 0.2;
 /** Money spent on Marketing without a channel is a problem above this share of all marketing money. */
-export const UNTAGGED_HIGH = 0.5;
+const UNTAGGED_HIGH = 0.5;
 /** The plan is behind when fewer than this share of the tasks that should have started are ticked. */
-export const PLAN_LAGGING = 0.5;
+const PLAN_LAGGING = 0.5;
 
 // ---------------------------------------------------------------- small rates
 
@@ -90,7 +90,7 @@ export function nextThousand(channels: readonly MarketingCostRow[]): NextThousan
 
 // ---------------------------------------------------------------- the 90 days
 
-export type BetaStatus = 'no_start' | 'not_started' | 'done' | 'ahead' | 'on_track' | 'behind' | 'ended';
+type BetaStatus = 'no_start' | 'not_started' | 'done' | 'ahead' | 'on_track' | 'behind' | 'ended';
 export interface BetaProgress {
   status: BetaStatus;
   target: number;
@@ -260,4 +260,4 @@ export function readGuide(data: AdminMarketingResponse, now: number): Reading[] 
 }
 
 /** The newest week of the series is still running: charts show it dimmed and the guide ignores it. */
-export const isRunningWeek = (index: number, length: number): boolean => index === length - 1;
+const isRunningWeek = (index: number, length: number): boolean => index === length - 1;

@@ -30,7 +30,7 @@ const BUILTIN_IDS: Record<OptionSide, ReadonlySet<string>> = {
   plan: new Set(walkOrder(BUILTIN_TREE.plan)),
 };
 /** Is this id part of the built-in tree (so it needs no label snapshot)? */
-export const isBuiltinId = (side: OptionSide, id: string): boolean => BUILTIN_IDS[side].has(id);
+const isBuiltinId = (side: OptionSide, id: string): boolean => BUILTIN_IDS[side].has(id);
 
 const indexCache = new WeakMap<readonly ToothOption[], Map<string, ToothOption>>();
 /** id → option, for one list of roots (cached per list, so drawing a chart does not walk the tree for every tooth). */
@@ -57,7 +57,7 @@ function rankMap(nodes: readonly ToothOption[]): Map<string, number> {
  * The rank of an id: its place in the tree walk. An id the tree does not know sorts right after its root (or, when even the root is
  * unknown, after every known option), then alphabetically, so the order is the same on every device.
  */
-export function makeRank(nodes: readonly ToothOption[]): (id: string) => number {
+function makeRank(nodes: readonly ToothOption[]): (id: string) => number {
   const m = rankMap(nodes);
   const rank = (id: string): number => {
     const known = m.get(id);
@@ -68,7 +68,7 @@ export function makeRank(nodes: readonly ToothOption[]): (id: string) => number 
   return rank;
 }
 
-export function sortIds(nodes: readonly ToothOption[], ids: readonly string[]): string[] {
+function sortIds(nodes: readonly ToothOption[], ids: readonly string[]): string[] {
   const rank = makeRank(nodes);
   return [...ids].sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0));
 }
@@ -93,10 +93,10 @@ export function withId(nodes: readonly ToothOption[], current: readonly string[]
 }
 
 /** Is `id` held, or one of its descendants? (A root "holds" its whole branch.) */
-export const holdsBranch = (current: readonly string[], id: string): boolean => current.some((x) => x === id || x.startsWith(`${id}.`));
+const holdsBranch = (current: readonly string[], id: string): boolean => current.some((x) => x === id || x.startsWith(`${id}.`));
 
 /** Does a tooth's list contain exactly this id? */
-export const holdsId = (current: readonly string[], id: string): boolean => current.includes(id);
+const holdsId = (current: readonly string[], id: string): boolean => current.includes(id);
 
 /** The snapshot to carry for `id` and every one of its ancestors that is outside the built-in tree and known to `nodes`. */
 export function snapshotFor(side: OptionSide, nodes: readonly ToothOption[], id: string): ToothOptionLabels {

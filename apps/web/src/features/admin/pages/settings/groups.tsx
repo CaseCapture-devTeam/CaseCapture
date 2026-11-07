@@ -615,7 +615,7 @@ function AmountChips({ amounts, onChange, canEdit, lang, error }: { amounts: num
 const REFERRAL_TRIGGER_OPTIONS = ['register', 'first_export', 'first_payment'] as const;
 
 /** When is the invite reward paid? One of three, each with a one-line explanation (the sign-up one carries a warning). */
-export function TriggerRadios({ value, onChange, disabled, dim }: { value: EngagementSettings['referrals']['trigger']; onChange: (v: EngagementSettings['referrals']['trigger']) => void; disabled?: boolean; dim?: boolean }) {
+function TriggerRadios({ value, onChange, disabled, dim }: { value: EngagementSettings['referrals']['trigger']; onChange: (v: EngagementSettings['referrals']['trigger']) => void; disabled?: boolean; dim?: boolean }) {
   const { t } = useTranslation();
   return (
     <fieldset className={cx('mt-4 rounded-xl border border-line p-3.5', dim && 'opacity-70')} disabled={disabled}>

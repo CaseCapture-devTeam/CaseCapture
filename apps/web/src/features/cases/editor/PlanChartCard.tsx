@@ -9,7 +9,7 @@ import { usePlanChartAsk } from '@/features/specialties/widgets/teeth/planChartA
 import { hasPlanData } from '@/features/specialties/widgets/teeth/planModel';
 import { SectionFold } from '@/ui/fold';
 
-export const PLAN_CHART_ID = 'teethPlan';
+const PLAN_CHART_ID = 'teethPlan';
 
 /**
  * Does the Treatment plan step show the planning chart for this case? When the specialty (after the dentist's template settings, the

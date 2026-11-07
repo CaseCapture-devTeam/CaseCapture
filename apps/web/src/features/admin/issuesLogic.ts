@@ -26,7 +26,7 @@ export const EXPLAIN_IDS = [
   'user_report',
   'unknown',
 ] as const;
-export type ExplainId = (typeof EXPLAIN_IDS)[number];
+type ExplainId = (typeof EXPLAIN_IDS)[number];
 
 export interface Explanation {
   id: ExplainId;
@@ -87,7 +87,7 @@ export function changePercent(now: number, before: number): number | null {
 }
 
 /** The dimension of a worst place, as the key of the sentence "on {{place}}". */
-export const WORST_DIM_KEY: Record<WorstPlace['dim'], string> = {
+const WORST_DIM_KEY: Record<WorstPlace['dim'], string> = {
   provider: 'provider',
   region: 'region',
   colo: 'colo',

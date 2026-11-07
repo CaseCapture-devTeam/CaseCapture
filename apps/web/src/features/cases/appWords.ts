@@ -28,7 +28,7 @@ import { carryRename, replaceForKeys } from './journey';
  */
 
 /** The same text in each language. */
-export interface AppWord {
+interface AppWord {
   en: string;
   ar: string;
 }

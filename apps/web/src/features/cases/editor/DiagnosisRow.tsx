@@ -10,7 +10,7 @@ import type { BadgeWords } from '../cycle/problemWords';
  */
 
 /** The teeth badge in front of a name ("Full mouth", "11, 21"). */
-export const diagnosisBadgeClass = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-2 py-0.5 text-[13px] font-semibold tabular-nums text-ink-2';
+const diagnosisBadgeClass = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-2 py-0.5 text-[13px] font-semibold tabular-nums text-ink-2';
 
 /** The frame of a row: `children` are the cells of its line (dot, name, camera, star ...), `below` goes under the line (the small pictures). */
 export function DiagnosisRowFrame({ pointKey, kind, isKey, below, children }: { pointKey: string; kind: string; isKey: boolean; below?: ReactNode; children: ReactNode }) {

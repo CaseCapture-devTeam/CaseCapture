@@ -10,7 +10,7 @@ import type { ChartEditCore, ChartSide } from './types';
  * chart's own option tree (and the names the batch carries for a dentist's own items), never from the batch's ids. Pure.
  */
 
-export interface BatchLine {
+interface BatchLine {
   /** The option's name with its path ("Crown · zirconia"), in the reader's language. */
   name: string;
   /** FDI numbers, in chart order. */

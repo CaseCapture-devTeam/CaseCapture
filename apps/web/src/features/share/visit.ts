@@ -124,7 +124,7 @@ export function injectScrollProbe(html: string): string {
 }
 
 /** The height of the share page's see-through top bar, in px: the case page's own top row starts below it. */
-export const SHARE_BAR_PX = 56;
+const SHARE_BAR_PX = 56;
 
 /**
  * A double tap on the shared case must not zoom the page (it jumps the case about and shows it off centre); a pinch still zooms. `manipulation` allows scrolling and pinch
@@ -143,7 +143,7 @@ const SHARE_TOUCH_STYLE = '.js .scroller{touch-action:manipulation}';
  * SHARE_BAR_PX, so every section leaves that much more room: without it "Presented by Dr ..." sat over the top of a cover photo. Same numbers as the page's own rules (56 px wide
  * screens, 76 px phones), plus the bar; screen only (print is untouched).
  */
-export const SHARE_SECTION_TOP_STYLE = `@media screen{.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${56 + SHARE_BAR_PX}px))!important}}@media screen and (max-width:820px){.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${76 + SHARE_BAR_PX}px))!important}}`;
+const SHARE_SECTION_TOP_STYLE = `@media screen{.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${56 + SHARE_BAR_PX}px))!important}}@media screen and (max-width:820px){.sec{padding-top:max(8vh,calc(env(safe-area-inset-top,0px) + ${76 + SHARE_BAR_PX}px))!important}}`;
 /**
  * The case page's fixed top row (or, on a Pro link, the viewer's card) names the dentist on every screen, so the closing page does not name them again: its signature line ("Presented by Dr ...") and the clinic's name under the logo are
  * hidden in a shared view; the logo stays. (The page itself, as a file, keeps both.)
@@ -177,7 +177,7 @@ export const LIGHTBOX_PROBE = `(function(){try{var lb=document.getElementById('l
  * anyway). It is read HERE, from the decrypted text, to greet the visitor ("Dr … shared this case with you") and to sign the end card. It is never put in a
  * request: the beacons hold only the fields of `beaconBody`.
  */
-export const DOCTOR_META = 'cc-doctor';
+const DOCTOR_META = 'cc-doctor';
 const DOCTOR_MAX = 80;
 
 const escAttr = (x: string): string => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -193,7 +193,7 @@ export function doctorMeta(name: string, lang?: 'ar'): string {
  * A short plain title for the case ("Orthodontics · Crowding": the specialty and the case type, never the patient), in a `<meta name="cc-title">`. A dentist who FOLLOWS the case keeps it on their own
  * device to name the case in their "Followed cases" list; it is read from the decrypted text, here in the browser, and never sent anywhere.
  */
-export const TITLE_META = 'cc-title';
+const TITLE_META = 'cc-title';
 const TITLE_MAX = 80;
 export function titleMeta(title: string, lang?: 'ar'): string {
   const n = title.replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX);

@@ -38,7 +38,7 @@ export interface SocialPictureOptions {
 }
 
 /** The case as the picture reads it: only the two chosen photos are the before and after (nothing else is turned into text, so it is quick on a phone). */
-export function pairCase(c: CaseRecord, beforeId: string, afterId: string): CaseRecord {
+function pairCase(c: CaseRecord, beforeId: string, afterId: string): CaseRecord {
   return { ...c, beforeIds: [beforeId], afterIds: [afterId], heroId: null };
 }
 

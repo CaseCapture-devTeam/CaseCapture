@@ -14,8 +14,8 @@ import {
 } from '@/features/specialties/widgets/clinicalConfig';
 import type { StaleEdit } from '@/features/specialties/widgets/customSchema';
 
-export { validateClinical, tidyLabel, type ClinicalIssue } from './clinicalCheck';
-export { staleEdits } from '@/features/specialties/widgets/customSchema';
+export { validateClinical,  type ClinicalIssue } from './clinicalCheck';
+;
 
 /**
  * Pure edits of a template's clinical section (the Settings tab calls these through the session's `edit`). Every function returns a new
@@ -48,7 +48,7 @@ function withTools(cfg: ClinicalConfig, tools: ToolSetting[]): ClinicalConfig {
 }
 
 /** Change one tool's setting (created when it is not listed yet). */
-export function patchTool(cfg: ClinicalConfig, id: string, fn: (t: ToolSetting) => ToolSetting): ClinicalConfig {
+function patchTool(cfg: ClinicalConfig, id: string, fn: (t: ToolSetting) => ToolSetting): ClinicalConfig {
   const found = cfg.tools.some((t) => t.id === id);
   const tools = found ? cfg.tools.map((t) => (t.id === id ? tidy(fn(t)) : t)) : [...cfg.tools, tidy(fn({ id, on: false }))];
   return withTools(cfg, tools);

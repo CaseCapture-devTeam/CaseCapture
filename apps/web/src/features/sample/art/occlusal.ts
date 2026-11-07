@@ -124,7 +124,7 @@ function fissures(f: Fdi): string[] {
   return out.map((pts) => smooth(pts as unknown as Pt[], false, 0.5));
 }
 
-export interface OccOpts {
+interface OccOpts {
   w: number;
   bl: number;
   whiteness: number;
@@ -491,5 +491,5 @@ function occAppliance(look: Look, arch: PlacedO[], upper: boolean, S: number, de
   return '';
 }
 
-export const occlusalParsed = parseFdi;
-export { isMolar };
+const occlusalParsed = parseFdi;
+;

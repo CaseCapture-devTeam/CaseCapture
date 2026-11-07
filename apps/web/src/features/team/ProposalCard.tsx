@@ -8,7 +8,7 @@ import { DECISION_NOTE_MAX, type ProposalView } from './journal';
 const quote = (items: readonly string[]) => items.map((x) => `“${x}”`).join(', ');
 
 /** "add “Crown 16” to Prosthodontics; remove “X” from Y": what the suggestion would do, in words. `where` is the stage's (or plan row's) name. */
-export function describeChange(t: TFunction, p: Pick<ProposalView, 'target' | 'change'>, where: string, say: (text: string) => string = (x) => x): string {
+function describeChange(t: TFunction, p: Pick<ProposalView, 'target' | 'change'>, where: string, say: (text: string) => string = (x) => x): string {
   const { add = [], note } = p.change;
   // the steps it would take out are steps of the case: printed in the language in use (the suggestion itself keeps the stored text)
   const remove = (p.change.remove ?? []).map(say);

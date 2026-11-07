@@ -13,7 +13,7 @@ import { metaStore, type MetaStore } from '@/storage/metaDb';
  */
 
 const CACHE_KEY = 'content.doc';
-export const CONTENT_REFRESH_MS = 6 * 60 * 60 * 1000;
+const CONTENT_REFRESH_MS = 6 * 60 * 60 * 1000;
 
 export interface ContentState {
   /** The published content, or null → use the built-in content. */

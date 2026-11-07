@@ -56,10 +56,10 @@ function widgetCards(ctx: DeckContext, keep: (id: string) => boolean) {
     });
 }
 
-export const clinicalSections = (ctx: DeckContext) => widgetCards(ctx, (id) => !isPlanStepWidget(id));
+const clinicalSections = (ctx: DeckContext) => widgetCards(ctx, (id) => !isPlanStepWidget(id));
 
 /** The charts of the Treatment plan step (the planning tooth chart): one block right after the plan section, not among the clinical records. */
-export const planChartSections = (ctx: DeckContext) => widgetCards(ctx, isPlanStepWidget);
+const planChartSections = (ctx: DeckContext) => widgetCards(ctx, isPlanStepWidget);
 
 const fontCache = new Map<string, string>();
 async function fontDataUrl(file: string): Promise<string> {
@@ -98,7 +98,7 @@ export interface HtmlOptions {
 }
 
 /** The longest side of the clinic logo in a compact page. */
-export const COMPACT_LOGO_MAX = 256;
+const COMPACT_LOGO_MAX = 256;
 
 /** Map a case to the interactive-page data model (ported from v1's caseHtmlData). */
 export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {

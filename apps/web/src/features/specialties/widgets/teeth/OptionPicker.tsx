@@ -45,7 +45,7 @@ import { buildSearchIndex, searchOptions } from './optionSearch';
 import { emptyDraft, draftOf, ownRootIds, retireOwnItem, saveOwnItem, type OwnDraft, type OwnProblem, type SaveResult } from './ownItems';
 import { topUsed, type UsageCounts } from './usage';
 
-export const optionButton = (on: boolean, disabled?: boolean) =>
+const optionButton = (on: boolean, disabled?: boolean) =>
   cx(
     'flex min-h-11 items-center gap-2 rounded-lg border px-2 py-1.5 text-start text-[13px] font-semibold outline-none transition-colors',
     'focus-visible:ring-[3px] focus-visible:ring-accent/50 disabled:opacity-45',

@@ -59,7 +59,7 @@ export async function invalidateActiveCampaigns(cache: JsonCache): Promise<void>
 
 const EMPTY_STATS: CampaignStats = { delivered: 0, seen: 0, clicked: 0, dismissed: 0, gifted: 0, giftTotal: 0 };
 
-export function toCampaignDto(
+function toCampaignDto(
   row: CampaignRow,
   segment: Pick<SegmentRow, 'id' | 'name' | 'builtinId'> | null,
   stats: CampaignStats = EMPTY_STATS,

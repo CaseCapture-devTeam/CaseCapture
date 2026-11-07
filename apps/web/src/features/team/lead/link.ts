@@ -27,7 +27,7 @@ function becomes(d: CaseRecord, next: CaseRecord): void {
 }
 
 /** The link's plan edits that nobody has answered yet. */
-export function openLinkProposals(c: CaseRecord, sp: Pick<Specialty, 'steps'>, rows: readonly StampedRow[], roster: Pick<RosterView, 'lead' | 'events'>): ProposalView[] {
+function openLinkProposals(c: CaseRecord, sp: Pick<Specialty, 'steps'>, rows: readonly StampedRow[], roster: Pick<RosterView, 'lead' | 'events'>): ProposalView[] {
   if (!rows.some((r) => r.authorId === TEAM_LINK_AUTHOR_ID && r.entry.type === 'proposal')) return [];
   const view = teamView(c, sp, [roster.lead], [...roster.events, ...rows.map((r) => r.entry)], roster.lead.userId);
   return view.proposals.filter((p) => p.by.userId === TEAM_LINK_AUTHOR_ID && p.state === 'open');
@@ -77,7 +77,7 @@ export async function absorbLinkProposals(
 /* ------------------------------ Undo ------------------------------ */
 
 /** Which kinds of link change can be taken back: a tick, a plan edit of a stage's steps or a plan row, a picture. (A comment and a new stage cannot.) */
-export function canUndoLinkEntry(e: JournalEntry): boolean {
+function canUndoLinkEntry(e: JournalEntry): boolean {
   return e.type === 'step_status' || e.type === 'photo_added' || (e.type === 'proposal' && e.target.kind !== 'new_stage');
 }
 

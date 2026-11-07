@@ -39,7 +39,7 @@ import { candidateBody, planPhotos, publishBody, realImageTools, type ImageTools
  * The engine never writes journal entries, so its own publish cannot start another round: the next pass finds the same revision and the same entries.
  */
 
-export type SyncState = 'idle' | 'syncing' | 'waiting' | 'error' | 'ahead-elsewhere';
+type SyncState = 'idle' | 'syncing' | 'waiting' | 'error' | 'ahead-elsewhere';
 export interface CaseSync {
   state: SyncState;
   /** ms epoch of the last change of `state`. */
@@ -385,18 +385,18 @@ export async function whenEngineIdle(): Promise<void> {
 export const syncNow = (caseId: string, deps?: EngineDeps): Promise<PassResult> => syncCase(caseId, deps);
 
 /** A pass for every case this device leads that has a team. */
-export async function syncAll(deps: EngineDeps = defaultDeps()): Promise<void> {
+async function syncAll(deps: EngineDeps = defaultDeps()): Promise<void> {
   const shared = await db.cases.filter((c) => !!c.team && !c.deletedAt).primaryKeys();
   for (const id of shared as string[]) await syncCase(id, deps);
 }
 
 /** The owner's switch for the whole feature (the licence card AND the public config must both say yes). */
-export const teamsEnabled = (): boolean => combineFeatures(useSession.getState().licence?.globalFeatures, useAppConfig.getState().config?.globalFeatures).teams;
+const teamsEnabled = (): boolean => combineFeatures(useSession.getState().licence?.globalFeatures, useAppConfig.getState().config?.globalFeatures).teams;
 
 /* ------------------------------ triggers ------------------------------ */
 
 /** After an edit of a shared case the engine waits this long (the dentist is probably still typing) before it publishes. */
-export const EDIT_DELAY_MS = 8_000;
+const EDIT_DELAY_MS = 8_000;
 
 let active: { deps: EngineDeps; userId: string } | null = null;
 

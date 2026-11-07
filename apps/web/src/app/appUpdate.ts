@@ -91,9 +91,9 @@ export const DOWNLOAD_TIMEOUT_MS = 20 * 1000;
 /** The server said we are behind but the new files are not live yet (the two halves of a deploy go live a minute apart): look again this many times, one gap apart. */
 export const BEHIND_RETRIES = 9;
 /** Anything typed or pasted this recently means the dentist is in the middle of something (only `isSafeToAutoUpdate` asks; the forced update does not). */
-export const TYPING_QUIET_MS = 5000;
+const TYPING_QUIET_MS = 5000;
 /** A pointer "down" for longer than this is taken as a missed release (a drag that ended outside the window). */
-export const POINTER_STALE_MS = 60 * 1000;
+const POINTER_STALE_MS = 60 * 1000;
 /** Tries for the same build are never closer than this (no reload loop, whatever happens)... */
 export const MIN_RETRY_GAP_MS = 30 * 1000;
 /** ...and each try waits twice as long as the one before, up to this. */
@@ -103,7 +103,7 @@ export const RELOAD_WATCHDOG_MS = 30 * 1000;
 /** localStorage key: the update that is under way on this device (see UpdateTarget). Kept in localStorage so it survives the reload, a closed app and a new tab. */
 export const TARGET_KEY = 'cc.updateTarget';
 /** A note older than this is forgotten (it belongs to some other time). */
-export const TARGET_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const TARGET_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** How long to wait before the try after try number `attempts` for the same build: 30 s, 1, 2, 4, 8, then every 10 minutes. */
 export function retryGap(attempts: number): number {
@@ -112,7 +112,7 @@ export function retryGap(attempts: number): number {
 /** sessionStorage key: where the dentist was when the page was reloaded for an update (page, scroll). Used once, then removed. */
 export const PLACE_KEY = 'cc.updatePlace';
 /** A remembered place older than this is ignored (it belongs to some other reload). */
-export const PLACE_MAX_AGE_MS = 2 * 60 * 1000;
+const PLACE_MAX_AGE_MS = 2 * 60 * 1000;
 
 /** Pages that are never reloaded by an update: a link page keeps its key only in the address (a reload could lose it) and a visitor is not a user. */
 const LINK_PAGE = /^\/(?:j|s|p|e|dr)(?:\/|$)/;

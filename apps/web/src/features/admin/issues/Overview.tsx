@@ -17,7 +17,7 @@ export function durationText(ms: number | null, lang: string): string {
 }
 
 /** What a cell of a breakdown is called on the screen. */
-export function useCellName() {
+function useCellName() {
   const { t } = useTranslation();
   return (dim: IssueBreakdownDim, c: Pick<BreakdownCell, 'value' | 'label'>): string => {
     if (c.value === '-') return t('console.issues.overview.unknown');
@@ -30,7 +30,7 @@ export function useCellName() {
 }
 
 /** The sentence that says where it is worst, in the language in use. */
-export function WorstSentence({ worst, lang }: { worst: WorstPlace; lang: string }) {
+function WorstSentence({ worst, lang }: { worst: WorstPlace; lang: string }) {
   const { t } = useTranslation();
   const name = useCellName();
   const place = name(worst.dim, worst);

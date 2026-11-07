@@ -11,7 +11,7 @@ import type { MusicMood } from './types';
 
 export const MUSIC_RATE = 44100;
 export const MOODS: readonly MusicMood[] = ['calm', 'uplifting', 'cinematic', 'energetic', 'none'];
-export const DEFAULT_MOOD: MusicMood = 'calm';
+const DEFAULT_MOOD: MusicMood = 'calm';
 export type RealMood = Exclude<MusicMood, 'none'>;
 
 export const isMood = (x: unknown): x is MusicMood => typeof x === 'string' && (MOODS as readonly string[]).includes(x);
@@ -29,7 +29,7 @@ export interface MusicPlan {
   cues: readonly MusicCue[];
 }
 
-export type Voice = 'pad' | 'strings' | 'pluck' | 'bell' | 'bass' | 'kick' | 'boom' | 'hat' | 'openhat' | 'clap' | 'riser' | 'crash' | 'stab' | 'drone';
+type Voice = 'pad' | 'strings' | 'pluck' | 'bell' | 'bass' | 'kick' | 'boom' | 'hat' | 'openhat' | 'clap' | 'riser' | 'crash' | 'stab' | 'drone';
 
 export interface NoteEvent {
   /** Seconds. */

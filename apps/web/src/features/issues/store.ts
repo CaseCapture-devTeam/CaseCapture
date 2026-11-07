@@ -13,7 +13,7 @@ const LIMITS_KEY = 'issues.limits';
 const LAST_KEY = 'issues.last';
 
 /** The most reports waiting on the device (the oldest go first). */
-export const QUEUE_MAX = 30;
+const QUEUE_MAX = 30;
 const DAY_MS = 86_400_000;
 
 export interface QueuedReport extends IssueReportItem {
@@ -23,7 +23,7 @@ export interface QueuedReport extends IssueReportItem {
 
 let chain: Promise<unknown> = Promise.resolve();
 /** Runs `fn` after everything queued before it. Never rejects the chain for the next one. */
-export function serial<T>(fn: () => Promise<T>): Promise<T> {
+function serial<T>(fn: () => Promise<T>): Promise<T> {
   const run = chain.then(fn, fn);
   chain = run.catch(() => undefined);
   return run;
@@ -103,7 +103,7 @@ export function changedTallies(t: TallyStore): { tallies: IssueTally[]; fingerpr
 
 /* ------------------------------ how many reports were made ------------------------------ */
 
-export interface Limits {
+interface Limits {
   /** UTC day of `perDay`. */
   day: string;
   /** Reports made today, by group: 'sync' (a slow or failed pass) and 'other'. */

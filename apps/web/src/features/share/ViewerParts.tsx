@@ -17,7 +17,7 @@ import { dockBtn } from './ActionDock';
  */
 
 /** Black or white, whichever reads on this background (a plain luminance test; the clinic's colours come from its logo). */
-export function readableOn(hex: string): string {
+function readableOn(hex: string): string {
   const m = /^#([0-9a-f]{6})$/i.exec(hex);
   if (!m) return '#ffffff';
   const n = parseInt(m[1]!, 16);

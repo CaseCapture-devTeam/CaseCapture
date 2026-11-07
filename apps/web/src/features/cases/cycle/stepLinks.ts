@@ -17,7 +17,7 @@ import { withRowLinks } from '../rowLinks';
 import type { CoverageRow } from './coverage';
 import { allPlanItems, findStep, holdsPhrase, tokensOf } from './otherPlan';
 
-export type StepLinkSource = 'stored' | 'plan' | 'chart';
+type StepLinkSource = 'stored' | 'plan' | 'chart';
 
 export interface StepLink {
   /** The problems (their point keys, as the coverage rows key them), in the problem list's order; `['*']` = the whole treatment. */
@@ -157,7 +157,7 @@ export function stepProblems(c: Pick<CaseRecord, 'problemPlans' | 'journey'>, vi
 }
 
 /** The step's key in the journey's maps. */
-export const stepMarkKey = (stageId: string, step: Pick<StepView, 'key'>): string => `${stageId}|${step.key}`;
+const stepMarkKey = (stageId: string, step: Pick<StepView, 'key'>): string => `${stageId}|${step.key}`;
 
 /* ------------------------------------------------------------------ the app's guess */
 

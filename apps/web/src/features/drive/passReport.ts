@@ -32,7 +32,7 @@ export type PassWhy =
   | 'other';
 
 /** The steps of a pass, in order. */
-export type StageName = 'token' | 'folder' | 'look' | 'early' | 'restore' | 'repair' | 'tidy' | 'send';
+type StageName = 'token' | 'folder' | 'look' | 'early' | 'restore' | 'repair' | 'tidy' | 'send';
 
 /** How a pass ended. 'busy' = another tab held the lock; 'cancelled' = the page was frozen / the lock was taken over / the engine stopped. */
 export type PassOutcome = 'running' | 'ok' | 'timeout' | 'offline' | 'busy' | 'cancelled' | 'auth' | 'full' | 'pictures' | 'some_failed' | 'error';
@@ -54,7 +54,7 @@ export interface StageReport {
 }
 
 /** Where the time of one step went: `internet` = inside requests (overlapping requests counted once); `storage` = inside this device's database; `waiting` = the rest. */
-export interface StageSplit {
+interface StageSplit {
   internet: number;
   /** Of the internet time: before the request was sent (queue, service worker, new connection); null when the browser did not say. */
   beforeSent: number | null;
@@ -79,14 +79,14 @@ export interface StageSplit {
 }
 
 /** The page was paused (its timers did not run) during a pass: how often and for how long. */
-export interface PauseSummary {
+interface PauseSummary {
   count: number;
   totalMs: number;
   longestMs: number;
 }
 
 /** Why the first pass of a session started when it did (the app's age is in `PassReport.appAgeMs`). */
-export interface StartNotes {
+interface StartNotes {
   /** Milliseconds since the page loaded when the dentist was signed in / the sync engine started; null if not marked. */
   signedInAt: number | null;
   engineAt: number | null;
@@ -101,7 +101,7 @@ export interface PassRequest extends RequestNote {
 }
 
 /** A request kind that had to be tried again, and why (how many times, and the waiting added up). */
-export interface PassRetry {
+interface PassRetry {
   kind: RequestNote['kind'];
   reason: NonNullable<RequestNote['reason']>;
   count: number;
@@ -109,7 +109,7 @@ export interface PassRetry {
 }
 
 /** The most requests one pass keeps in its list (failed and slow ones win over quick successful ones). */
-export const MAX_PASS_REQUESTS = 120;
+const MAX_PASS_REQUESTS = 120;
 
 export interface PassReport {
   id: number;
@@ -173,7 +173,7 @@ export function outcomeOf(e: unknown): { outcome: PassOutcome; errorKind: string
 /** The slower of two request notes (null counts as nothing). */
 const slower = (a: RequestNote | null, b: RequestNote): RequestNote => (a && a.ms >= b.ms ? a : b);
 
-export interface BeginInfo {
+interface BeginInfo {
   why: PassWhy;
   manual: boolean;
   quiet: boolean;

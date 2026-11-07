@@ -12,7 +12,7 @@ import { CUSTOM_STYLE, useStyleCovers, type StyleCover } from '@/features/export
 import { SLIDE_H, SLIDE_W, SlideSvg, renderSlideSvg } from '@/features/export/preview/renderSvg';
 import { getMeasure, useFontEpoch } from '@/features/export/preview/measure';
 import { STORY_H_IN, STORY_W_IN } from '@/features/export/stories/storySlides';
-import { STYLE_ORDER, isStyleId, styleSwatch, type StyleId } from '@/features/export/looks/exportStyles';
+import { STYLE_IDS, isStyleId, styleSwatch, type StyleId } from '@/features/export/looks/exportStyles';
 import type { BrandPalette } from '@/features/export/looks/brandPalette';
 import { Card, Field, SectionTitle, cx, inputCls } from '@/ui/primitives';
 
@@ -76,7 +76,7 @@ export function StylePicker({
   const access = useDesignAccess();
   const ref = useRef<HTMLDivElement>(null);
   const visible = useInView(ref, { rootMargin: '300px' });
-  const ids = useMemo(() => [CUSTOM_STYLE, ...STYLE_ORDER], []);
+  const ids = useMemo(() => [CUSTOM_STYLE, ...STYLE_IDS], []);
   const journey = useGlobalFeatures().journey;
   const { covers, loading } = useStyleCovers({ c, sp, photos, brand, ids, enabled: visible, journey });
   const current = isStyleId(c.output.style) ? c.output.style : CUSTOM_STYLE;
@@ -88,7 +88,7 @@ export function StylePicker({
     });
 
   const lockedLabel = t('exportPage.lockedDesign');
-  const cards = [CUSTOM_STYLE, ...STYLE_ORDER] as (typeof CUSTOM_STYLE | StyleId)[];
+  const cards = [CUSTOM_STYLE, ...STYLE_IDS] as (typeof CUSTOM_STYLE | StyleId)[];
 
   return (
     <Card className="p-4 sm:p-5" data-testid="style-picker">

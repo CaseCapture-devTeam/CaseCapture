@@ -20,7 +20,7 @@ function useKnownPrice(): number | null {
 const ICONS: Record<SourceId, typeof Ticket> = { trial: Gift, plan: CalendarClock, pack: Package, credits: Wallet };
 
 /** The sources the pop-up draws, in the order the app spends them. An extra-case pack that has been used up is not worth a card. */
-export const detailSources = (model: HeroModel): Source[] => model.sources.filter((s) => s.id !== 'pack' || (s.left ?? 0) > 0);
+const detailSources = (model: HeroModel): Source[] => model.sources.filter((s) => s.id !== 'pack' || (s.left ?? 0) > 0);
 
 function Card({
   source,

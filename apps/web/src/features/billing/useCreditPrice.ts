@@ -10,6 +10,6 @@ export function useCreditPrice(): number {
 }
 
 /** Same, for code outside React (for example the pop-up message when credits arrive). */
-export function creditPriceNow(): number {
+function creditPriceNow(): number {
   return useBilling.getState().wallet?.pricePerCase ?? useSession.getState().licence?.wallet?.pricePerCase ?? DEFAULT_CREDITS_SETTINGS.pricePerCase;
 }

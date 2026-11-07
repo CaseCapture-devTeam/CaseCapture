@@ -33,7 +33,7 @@ export interface TeamMailJob {
 }
 
 /** The UTC day an e-mail counts for (`YYYY-MM-DD`). */
-export const teamMailDay = (now: number): string => new Date(now).toISOString().slice(0, 10);
+const teamMailDay = (now: number): string => new Date(now).toISOString().slice(0, 10);
 
 /** The `team_mail_log` key of an address that has no account. */
 export const teamMailEmailKey = (email: string): string => `email:${email}`;

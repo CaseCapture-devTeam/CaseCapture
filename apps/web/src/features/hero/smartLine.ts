@@ -94,7 +94,7 @@ export const INVITE_QUIET_DAYS = 7;
  */
 export const MAX_PATIENT_NAME = 24;
 /** A streak is "in danger" in the last this many days of the week (Wednesday to Friday; the week starts on Saturday). */
-export const STREAK_DANGER_DAYS = 3;
+const STREAK_DANGER_DAYS = 3;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** The local calendar day of `ms`, "2026-10-02". */

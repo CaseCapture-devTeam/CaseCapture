@@ -8,7 +8,7 @@ export interface Box {
 }
 
 /** Is the element on screen at all (not display:none, not zero-sized)? */
-export function isShown(el: Element): boolean {
+function isShown(el: Element): boolean {
   const r = el.getBoundingClientRect();
   return r.width > 0 && r.height > 0;
 }

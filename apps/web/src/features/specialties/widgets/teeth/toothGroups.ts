@@ -77,7 +77,7 @@ export function teethListText(teeth: readonly string[], opts: { system: Numberin
 }
 
 /** Every wording the group could be written in (both languages, sentence case and inline). */
-export function groupWordings(group: ToothGroup): string[] {
+function groupWordings(group: ToothGroup): string[] {
   return (['en', 'ar'] as const).flatMap((lang) => [...new Set([groupWords(group, lang), groupWords(group, lang, true)])]);
 }
 

@@ -23,7 +23,7 @@ import { creditsOf, type LicenceRewards, type NotificationDto, type WalletLedger
  * it is what "Got it" remembers. `label` replaces the default reason text. Nothing else is needed: the box picks it up.
  */
 
-export type GiftReason = 'invite' | 'invited' | 'level' | 'campaign' | 'granted' | 'gift' | 'streak' | 'weekly';
+type GiftReason = 'invite' | 'invited' | 'level' | 'campaign' | 'granted' | 'gift' | 'streak' | 'weekly';
 
 export interface Gift {
   /** Every id this one gift is known by (its notification and its ledger row are one gift). */
@@ -76,7 +76,7 @@ export const MAX_GIFT_LINES = 3;
 /** A gift older than this is never announced, however long the dentist stayed away. */
 export const GIFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 /** A notification and a ledger row this close in time, for the same number of cases, are the same gift. */
-export const GIFT_MATCH_MS = 10 * 60 * 1000;
+const GIFT_MATCH_MS = 10 * 60 * 1000;
 /** The first time the box runs on a device, gifts from the last day still count as new (a welcome gift of a brand-new account). */
 export const FIRST_RUN_WINDOW_MS = 24 * 60 * 60 * 1000;
 const ACK_KEEP = 60;
@@ -124,7 +124,7 @@ export function giftsFromLicence(recent: LicenceRewards['recent']): Gift[] {
 }
 
 /** One gift that two sources both report becomes one: the notification (it knows the reason) and the ledger row (same cases, within minutes). */
-export function mergeGifts(primary: Gift[], secondary: Gift[]): Gift[] {
+function mergeGifts(primary: Gift[], secondary: Gift[]): Gift[] {
   const taken = new Set<number>();
   const merged = primary.map((p) => {
     const i = secondary.findIndex((s, idx) => !taken.has(idx) && s.cases === p.cases && Math.abs(s.at - p.at) <= GIFT_MATCH_MS);

@@ -129,7 +129,7 @@ function Figure({ label, value, sub }: { label: string; value: string; sub: stri
 
 type Badge = 'stay' | 'pay';
 /** Which channel's dentists pay most often, and which stay (active in the last 30 days) most often: only among channels with enough sign-ups to compare. */
-export function bestChannels(rows: readonly MarketingChannelRow[]): Map<MarketingChannel, Badge[]> {
+function bestChannels(rows: readonly MarketingChannelRow[]): Map<MarketingChannel, Badge[]> {
   const out = new Map<MarketingChannel, Badge[]>();
   const comparable = rows.filter((r) => r.signedUp >= MIN_CHANNEL_SIGNUPS);
   const pick = (value: (r: MarketingChannelRow) => number, badge: Badge) => {

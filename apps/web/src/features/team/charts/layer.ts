@@ -26,7 +26,7 @@ function editChart(c: CaseRecord, side: ChartSide, change: (raw: Record<string, 
 }
 
 /** Is this chart id waiting in the case (either chart)? */
-export const isPending = (c: Pick<CaseRecord, 'widgets'>, chartId: string): boolean => readChartLayer(c.widgets).pending.some((p) => p.chartId === chartId);
+const isPending = (c: Pick<CaseRecord, 'widgets'>, chartId: string): boolean => readChartLayer(c.widgets).pending.some((p) => p.chartId === chartId);
 
 /** What the case remembers about an answer to this batch ('a', 'r'), or undefined. */
 export const answerOf = (c: Pick<CaseRecord, 'widgets'>, chartId: string): ChartAnswer | undefined => readChartLayer(c.widgets).decided.get(chartId);

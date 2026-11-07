@@ -83,7 +83,7 @@ export function universalToFdi(u: string): string | null {
 }
 
 /** Palmer position character: 1..8 for permanent teeth, A..E for primary ones. */
-export const fdiToPalmerPosition = (fdi: string): string => (isPrimary(fdi) ? 'ABCDE'[positionOf(fdi) - 1] : String(positionOf(fdi)));
+const fdiToPalmerPosition = (fdi: string): string => (isPrimary(fdi) ? 'ABCDE'[positionOf(fdi) - 1] : String(positionOf(fdi)));
 
 /** Text form of a tooth number: "16" · "3" / "A" · "UR6" / "ULA". */
 export function toothText(fdi: string, system: NumberingSystem): string {
@@ -106,7 +106,7 @@ const QUADRANT_WORDS: Record<Quadrant, { en: string; ar: string }> = {
   LL: { en: 'lower left', ar: 'أسفل اليسار' },
   LR: { en: 'lower right', ar: 'أسفل اليمين' },
 };
-export const quadrantWords = (q: Quadrant, lang: 'en' | 'ar'): string => QUADRANT_WORDS[q][lang];
+const quadrantWords = (q: Quadrant, lang: 'en' | 'ar'): string => QUADRANT_WORDS[q][lang];
 
 /** Reverse of {@link toothText}: "UR6", "3", "A" or "16" → FDI, or null. Case-insensitive; `system` says how to read digits. */
 export function parseToothText(text: string, system: NumberingSystem): string | null {
