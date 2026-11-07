@@ -850,7 +850,9 @@ ${sections.join('\n')}
       var r=scroller.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2, best=cur;
       for(var i=0;i<secs.length;i++){ var b=secs[i].getBoundingClientRect();
         if(mode==='slides'?(b.left<=x&&b.right>x):(b.top<=y&&b.bottom>y)){ best=i; break; } }
-      if(best!==cur){ cur=best; setDots(cur); }
+      /* the section under the middle of the screen is the one the visitor reads: reveal it here as well (no
+         waiting for a postponed IntersectionObserver tick — on a busy phone a section could stay invisible) */
+      if(best!==cur){ cur=best; setDots(cur); reveal(best); }
       setProg();
     }
     if(mode!=='cinematic'){
