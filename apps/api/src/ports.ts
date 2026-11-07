@@ -5,6 +5,7 @@ import type { FileStorage } from './services/files.js';
 import type { JsonCache } from './services/cache.js';
 import type { UsageCollector } from './services/meter.js';
 import type { ReceiptReader, ReceiptReaderSource } from './services/receiptReader/types.js';
+import type { RateLimitNamespace } from './lib/rateLimit.js';
 
 /** The part of a Durable Object namespace the Worker uses. */
 export interface LineNamespaceLike {
@@ -27,4 +28,5 @@ export interface AppDeps {
   receiptReader?: ReceiptReader;
   receiptReaders?: ReceiptReaderSource;
   allowPrivatePushEndpoints?: boolean;
+  rateLimitNamespace?: RateLimitNamespace;
 }

@@ -15,9 +15,33 @@ import { runMaintenanceJob, type MaintenanceJobDeps } from './services/maintenan
 import { claimMaintenanceJob, completeMaintenanceJob, failMaintenanceJob } from './services/maintenanceJobs.js';
 import { createReaderSource } from './services/receiptReader/source.js';
 import { connectLine, type LineNamespaceLike } from './services/live.js';
+import { runWithRateLimitNamespace, type RateLimitNamespace } from './lib/rateLimit.js';
 
 // The live line's Durable Object class must be exported from the Worker's main file (wrangler.jsonc: durable_objects + migrations).
 export { AccountLine } from './live/accountLine.js';
+
+export class RateLimitWindow {
+  ctx: { storage: { get<T>(key: string): Promise<T | undefined>; put(key: string, value: unknown): Promise<void> } };
+
+  constructor(ctx: { storage: { get<T>(key: string): Promise<T | undefined>; put(key: string, value: unknown): Promise<void> } }) {
+    this.ctx = ctx;
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const body = (await request.json().catch(() => ({}))) as { windowMs?: number; max?: number; now?: number };
+    const windowMs = typeof body.windowMs === 'number' && body.windowMs > 0 ? body.windowMs : 60_000;
+    const max = typeof body.max === 'number' && body.max > 0 ? body.max : 1;
+    const now = typeof body.now === 'number' ? body.now : Date.now();
+    const hits = ((await this.ctx.storage.get<number[]>('hits')) ?? []).filter((t) => t > now - windowMs);
+    let allowed = false;
+    if (hits.length < max) {
+      hits.push(now);
+      allowed = true;
+    }
+    await this.ctx.storage.put('hits', hits);
+    return Response.json({ allowed });
+  }
+}
 
 setWASMModules({ argon2WASM, blake2bWASM });
 
@@ -79,7 +103,7 @@ function getApp(env: Env): ReturnType<typeof createApp> {
     const { config, db, meterDb, mailer, cache, storage } = getDeps(env);
     // The AI that reads payment screenshots: Cloudflare's (the `ai` binding) or Anthropic's (only with its key), by the owner's choice in Settings -> Payments.
     const receiptReaders = createReaderSource({ ai: env.AI, anthropicKey: config.ANTHROPIC_API_KEY });
-    cachedApp = createApp({ db, meterDb, mailer, config, storage, cache, now: () => Date.now(), line: env.ACCOUNT_LINE, receiptReaders });
+    cachedApp = createApp({ db, meterDb, mailer, config, storage, cache, now: () => Date.now(), line: env.ACCOUNT_LINE, receiptReaders, rateLimitNamespace: env.RATE_LIMIT as RateLimitNamespace | undefined });
   }
   return cachedApp;
 }
@@ -94,7 +118,10 @@ export default {
     if (isApiPath(url.pathname)) {
       const { config } = getDeps(env);
       const budget = new D1Budget(config.D1_QUERY_BUDGET ?? 45, config.D1_BUDGET_MODE ?? 'observe', Math.min(30, config.D1_QUERY_BUDGET ?? 45));
-      const response = await runWithD1Budget(budget, async () => getApp(env).fetch(request, env, ctx as never));
+      const run = async () => getApp(env).fetch(request, env, ctx as never);
+      const response = env.RATE_LIMIT
+        ? await runWithRateLimitNamespace(env.RATE_LIMIT as RateLimitNamespace, async () => runWithD1Budget(budget, run))
+        : await runWithD1Budget(budget, run);
       // Cloudflare's free plan allows 50 D1 calls per request: log the count when it gets close (or when asked).
       if (budget.calls >= 30 || env.LOG_DB_CALLS === '1') console.log(`[d1] ${request.method} ${url.pathname}: ${budget.calls} calls`);
       return response;

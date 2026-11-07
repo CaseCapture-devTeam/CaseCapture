@@ -30,8 +30,8 @@
   "ai": { "binding": "AI" },
   // The live line: one Durable Object per account holds the open WebSockets of that dentist's devices (src/live/accountLine.ts, hibernating: an idle line costs
   // nothing). "bindings" and "migrations" are not inherited by an environment, so the preview copy lists them again below. Never remove a migration once deployed.
-  "durable_objects": { "bindings": [{ "name": "ACCOUNT_LINE", "class_name": "AccountLine" }] },
-  "migrations": [{ "tag": "v1-account-line", "new_sqlite_classes": ["AccountLine"] }],
+  "durable_objects": { "bindings": [{ "name": "ACCOUNT_LINE", "class_name": "AccountLine" }, { "name": "RATE_LIMIT", "class_name": "RateLimitWindow" }] },
+  "migrations": [{ "tag": "v1-account-line", "new_sqlite_classes": ["AccountLine"] }, { "tag": "v2-rate-limit-window", "new_sqlite_classes": ["RateLimitWindow"] }],
   "queues": {
     "producers": [{ "binding": "MAINTENANCE_QUEUE", "queue": "casecapture-maintenance" }],
     "consumers": [{ "queue": "casecapture-maintenance", "dead_letter_queue": "casecapture-maintenance-dlq", "retry_delay": 60 }]
@@ -89,8 +89,8 @@
       ],
       "kv_namespaces": [{ "binding": "FILES", "id": "3e52301569964e33aed0f223ab2b6511" }],
       "ai": { "binding": "AI" },
-      "durable_objects": { "bindings": [{ "name": "ACCOUNT_LINE", "class_name": "AccountLine" }] },
-      "migrations": [{ "tag": "v1-account-line", "new_sqlite_classes": ["AccountLine"] }],
+      "durable_objects": { "bindings": [{ "name": "ACCOUNT_LINE", "class_name": "AccountLine" }, { "name": "RATE_LIMIT", "class_name": "RateLimitWindow" }] },
+      "migrations": [{ "tag": "v1-account-line", "new_sqlite_classes": ["AccountLine"] }, { "tag": "v2-rate-limit-window", "new_sqlite_classes": ["RateLimitWindow"] }],
       "queues": {
         "producers": [{ "binding": "MAINTENANCE_QUEUE", "queue": "casecapture-maintenance-staging" }],
         "consumers": [{ "queue": "casecapture-maintenance-staging", "dead_letter_queue": "casecapture-maintenance-staging-dlq", "retry_delay": 60 }]
