@@ -54,7 +54,7 @@ graph LR
 ## Notable constraints & risks
 
 - **Mirrored quota logic:** device (`packages/shared/src/licence.ts`) and server (`apps/api/src/services/quota.ts`) must stay aligned; any divergence breaks offline/online agreement.
-- **D1 limits:** no interactive transactions; multi-step writes use `db.batch` + atomic guard. Free plan 50 D1 calls/request; sync batch capped at 50 events.
-- **Single Worker:** heavy admin operations run inline; no queue offload.
-- **Rate limiting:** in-memory per Worker isolate, not a distributed security boundary.
+- **D1 limits:** no interactive transactions; multi-step writes use `db.batch` + atomic guard. Free plan 50 D1 calls/request; paid plan 1000. A per-invocation budget (default 45 free / 1000 paid) is observed or enforced through `D1_BUDGET_MODE`. Sync batch capped at 50 events.
+- **Background work:** scheduled maintenance runs through Cloudflare Queues when `MAINTENANCE_DELIVERY=queue`; otherwise it runs inline in the Worker. Queue consumers and DLQ recovery are part of the deployment.
+- **Rate limiting:** short 60-second limits may use Cloudflare's managed binding (per location); longer windows use a `RateLimitWindow` Durable Object for global consistency. In-memory limiting remains the Node/test fallback. Rate limiting is a throttle, not the sole security boundary.
 - **Prod not deployed:** only the preview Worker/D1/KV is live. Production GitHub Actions pipelines exist but are not used yet; prod Worker/D1 has not been created.
