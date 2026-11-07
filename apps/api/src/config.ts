@@ -50,6 +50,10 @@ const envSchema = z
       .string()
       .optional()
       .transform((value) => value === 'true' || value === '1'),
+    // Cloudflare D1 calls allowed per Worker invocation (free plan: 50; paid plan: 1000). Defaults leave headroom for meter/outbox work.
+    D1_QUERY_BUDGET: z.coerce.number().int().positive().optional(),
+    // off = never block; observe = record over-budget requests; enforce = reject with 503 capacity_exceeded.
+    D1_BUDGET_MODE: z.enum(['off', 'observe', 'enforce']).optional(),
   })
   .transform((env, ctx) => {
     const accessTokenSecret = env.ACCESS_TOKEN_SECRET;
@@ -74,11 +78,15 @@ const envSchema = z
       return z.NEVER;
     }
     const { API_PORT, ...rest } = env;
+    const d1QueryBudget = env.D1_QUERY_BUDGET ?? (env.NODE_ENV === 'production' ? 45 : 1000);
+    const d1BudgetMode = env.D1_BUDGET_MODE ?? 'observe';
     return {
       ...rest,
       PORT: API_PORT,
       ACCESS_TOKEN_SECRET: accessTokenSecret,
       DEV_SKIP_STAFF_MFA: env.NODE_ENV === 'production' ? false : env.DEV_SKIP_STAFF_MFA,
+      D1_QUERY_BUDGET: d1QueryBudget,
+      D1_BUDGET_MODE: d1BudgetMode,
     };
   });
 

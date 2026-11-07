@@ -1,6 +1,7 @@
 import { drizzle } from 'drizzle-orm/d1';
 import type { Db } from './client.js';
 import * as schema from './schema.js';
+import { currentD1Budget, D1Budget, D1BudgetExceededError } from '../lib/d1Budget.js';
 
 /** The part of a D1 database binding that we use (so no Workers types are needed). */
 interface D1Like {
@@ -77,10 +78,17 @@ function observed(stmt: unknown, sqlText: string, hook: D1UsageHook): unknown {
  * 50 D1 calls per request). `usage` (optional, the usage meter) hears about every statement and its row counts; without it nothing changes.
  */
 export function createD1Db(d1: D1Like, meter: D1Meter = { calls: 0 }, usage?: D1UsageHook): Db {
+  const budget = meter instanceof D1Budget ? meter : new D1Budget(meter.calls || 1000, 'off', 30);
   let batching = false;
   const counted: D1Like = {
     prepare(sqlText) {
-      if (!batching) meter.calls += 1;
+      if (!batching) {
+        meter.calls += 1;
+        const activeBudget = currentD1Budget() ?? budget;
+        if (activeBudget.mode === 'enforce' && meter.calls > activeBudget.limit) throw new D1BudgetExceededError(meter.calls, activeBudget.limit);
+        activeBudget.calls = meter.calls;
+        activeBudget.exceeded = activeBudget.exceeded || meter.calls > activeBudget.limit;
+      }
       const stmt = d1.prepare(sqlText);
       return usage ? (observed(stmt, sqlText, usage) as typeof stmt) : stmt;
     },
@@ -101,6 +109,10 @@ export function createD1Db(d1: D1Like, meter: D1Meter = { calls: 0 }, usage?: D1
       batching = false;
     }
     meter.calls += 1;
+    const activeBudget = currentD1Budget() ?? budget;
+    if (activeBudget.mode === 'enforce' && meter.calls > activeBudget.limit) throw new D1BudgetExceededError(meter.calls, activeBudget.limit);
+    activeBudget.calls = meter.calls;
+    activeBudget.exceeded = activeBudget.exceeded || meter.calls > activeBudget.limit;
     const results = await d1.batch(statements);
     if (usage) {
       results.forEach((result, i) => {

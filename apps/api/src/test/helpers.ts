@@ -79,6 +79,8 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
   const config: Config = {
     NODE_ENV: 'test',
     PORT: 8787,
+    D1_QUERY_BUDGET: 1000,
+    D1_BUDGET_MODE: 'off',
     DATABASE_URL: undefined,
     WEB_ORIGIN: 'http://localhost:5173',
     APP_URL: 'http://localhost:5173',

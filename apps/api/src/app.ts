@@ -5,6 +5,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { CHAT_PREVIEW_IMAGE_B64_MAX, LIBRARY_MAX_BYTES, PATIENT_PAGE_MAX_BYTES, SHARE_ASK_BOX_MAX, SHARE_MAX_BYTES, SHARE_PDF_MAX_BYTES, TEAM_BLOB_MAX_BYTES, TEAM_BODY_MAX_BYTES } from '@casecapture/shared';
 import { MemoryCache } from './services/cache.js';
+import { D1Budget, D1BudgetExceededError, runWithD1Budget } from './lib/d1Budget.js';
 import { ApiError, sendError } from './lib/errors.js';
 import { createAuthRoutes } from './routes/auth.js';
 import { createBillingRoutes } from './routes/billing.js';
@@ -65,6 +66,16 @@ export function createApp(given: import('./ports.js').AppDeps): Hono {
     const cf = (c.req.raw as unknown as { cf?: unknown }).cf;
     if (cf && typeof cf === 'object') (c.set as (key: string, value: unknown) => void)('cf', cf);
     await next();
+  });
+
+  // A per-invocation D1 budget keeps one request from exhausting Cloudflare's per-invocation query limit. It is set in AsyncLocalStorage so nested database calls see it.
+  app.use('*', async (c, next) => {
+    const limit = deps.config.D1_QUERY_BUDGET ?? 1000;
+    const budget = new D1Budget(limit, (deps.config.D1_BUDGET_MODE as 'off' | 'observe' | 'enforce') ?? 'observe', Math.min(30, limit));
+    await runWithD1Budget(budget, async () => {
+      await next();
+    });
+    if (budget.exceeded || budget.calls >= budget.warnAt) console.warn(`[d1-budget] ${c.req.method} ${c.req.path}: ${budget.calls}/${budget.limit} exceeded=${budget.exceeded}`);
   });
 
   // The usage meter comes FIRST so it sees the whole request (and its answer) and every database and file-store operation after it. Off in the tests unless a test switches it on.
@@ -232,6 +243,12 @@ export function createApp(given: import('./ports.js').AppDeps): Hono {
   app.use('*', nudgeOutboxMiddleware(createNudgeDispatcher(deps)));
 
   app.onError((err, c) => {
+    if (err instanceof D1BudgetExceededError) {
+      c.set('errorCode', 'capacity_exceeded');
+      c.set('errorName', err.constructor.name);
+      c.set('errorMessage', 'The request exceeded its database budget.');
+      return sendError(c, 503, 'capacity_exceeded', 'The server is busy. Please try again.');
+    }
     if (err instanceof ApiError) {
       c.set('errorCode', err.code);
       c.set('errorName', err.constructor.name);
