@@ -32,6 +32,10 @@
   // nothing). "bindings" and "migrations" are not inherited by an environment, so the preview copy lists them again below. Never remove a migration once deployed.
   "durable_objects": { "bindings": [{ "name": "ACCOUNT_LINE", "class_name": "AccountLine" }] },
   "migrations": [{ "tag": "v1-account-line", "new_sqlite_classes": ["AccountLine"] }],
+  "queues": {
+    "producers": [{ "binding": "MAINTENANCE_QUEUE", "queue": "casecapture-maintenance" }],
+    "consumers": [{ "queue": "casecapture-maintenance", "dead_letter_queue": "casecapture-maintenance-dlq", "retry_delay": 60 }]
+  },
   // The weekly Insights e-mail (Sundays 8:00 Cairo time). Cloudflare crons run on UTC, and Egypt moves between UTC+2 (winter) and UTC+3 (summer
   // time), so the Worker is woken at BOTH 05:00 and 06:00 UTC on Sundays; the code sends only in the one that is 08:00 in Cairo and only once
   // a week (see services/insightsDigest.ts). The THIRD firing is the daily one (07:00 UTC = 09:00/10:00 in Cairo): "your plan ends soon" notices and their phone
@@ -87,6 +91,10 @@
       "ai": { "binding": "AI" },
       "durable_objects": { "bindings": [{ "name": "ACCOUNT_LINE", "class_name": "AccountLine" }] },
       "migrations": [{ "tag": "v1-account-line", "new_sqlite_classes": ["AccountLine"] }],
+      "queues": {
+        "producers": [{ "binding": "MAINTENANCE_QUEUE", "queue": "casecapture-maintenance-staging" }],
+        "consumers": [{ "queue": "casecapture-maintenance-staging", "dead_letter_queue": "casecapture-maintenance-staging-dlq", "retry_delay": 60 }]
+      },
       // Same three firings as production, so the staging copy sends too.
       "triggers": { "crons": ["0 5 * * SUN", "0 6 * * SUN", "0 7 * * *"] },
       // The preview is a test copy: staff may skip two-step login (DEV_SKIP_STAFF_MFA is ignored in production mode).
