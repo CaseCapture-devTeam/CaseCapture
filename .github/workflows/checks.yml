@@ -14,6 +14,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  osv:
+    name: OSV-Scanner PR
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@v2.7.0
+    permissions:
+      actions: read
+      security-events: write
+      contents: read
+
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
