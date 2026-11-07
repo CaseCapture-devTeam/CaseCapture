@@ -9,7 +9,7 @@ import { yearlyPoolCases, type AdminPlanDto } from '@casecapture/shared';
  * the year, so its monthly share is the year's price / 12 and its monthly allowance is the pool / 12.
  */
 
-export interface PlanTerms {
+interface PlanTerms {
   code: string;
   name: { en: string; ar: string };
   /** Piasters a month. */

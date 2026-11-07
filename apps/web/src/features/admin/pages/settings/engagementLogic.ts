@@ -3,7 +3,7 @@ import { LEVEL_IDS, type EngagementSettings, type LevelId } from '@casecapture/s
 type Tier = EngagementSettings['levels']['tiers'][number];
 
 /** Starting names for a level the owner adds (they can rename it). */
-export const DEFAULT_LEVEL_NAMES: Record<LevelId, { en: string; ar: string }> = {
+const DEFAULT_LEVEL_NAMES: Record<LevelId, { en: string; ar: string }> = {
   bronze: { en: 'Bronze', ar: 'برونزي' },
   silver: { en: 'Silver', ar: 'فضي' },
   gold: { en: 'Gold', ar: 'ذهبي' },

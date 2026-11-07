@@ -17,13 +17,13 @@ import { submitUserReport } from './reporting';
  */
 
 /** "Chrome 141 on Android 12, tablet, installed app". */
-export function deviceLine(d: IssueDevice, t: (key: string) => string): string {
+function deviceLine(d: IssueDevice, t: (key: string) => string): string {
   const parts = [`${d.browser} · ${d.os}`, t(`issues.formFactor.${d.formFactor}`)];
   if (d.installed !== null) parts.push(t(d.installed ? 'issues.installed.yes' : 'issues.installed.no'));
   return parts.join(', ');
 }
 
-export function ReportProblemDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+function ReportProblemDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const { t } = useTranslation();
   const passes = useDrive((s) => s.passes);
   const lastPass = useMemo(() => passes.find((p) => p.outcome !== 'running') ?? null, [passes]);

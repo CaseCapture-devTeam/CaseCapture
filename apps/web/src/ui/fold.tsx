@@ -23,7 +23,7 @@ export type DataAttrs = Record<`data-${string}`, string | number | boolean | und
 export type FoldState = 'todo' | 'partly' | 'done';
 
 /** How the body of a fold lives: `lazy` (built when first opened, then only hidden), `always` (built at once, only hidden), `false` (taken out of the page when closed). */
-export type KeepMounted = 'lazy' | 'always' | false;
+type KeepMounted = 'lazy' | 'always' | false;
 
 type HeadingLevel = 2 | 3 | 4 | 5 | 6;
 

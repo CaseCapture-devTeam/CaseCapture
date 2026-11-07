@@ -4,11 +4,9 @@ import { secureHeaders } from 'hono/secure-headers';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { CHAT_PREVIEW_IMAGE_B64_MAX, LIBRARY_MAX_BYTES, PATIENT_PAGE_MAX_BYTES, SHARE_ASK_BOX_MAX, SHARE_MAX_BYTES, SHARE_PDF_MAX_BYTES, TEAM_BLOB_MAX_BYTES, TEAM_BODY_MAX_BYTES } from '@casecapture/shared';
-import type { Config } from './config.js';
-import type { Db } from './db/client.js';
-import type { Mailer } from './services/mailer.js';
-import type { FileStorage } from './services/files.js';
-import { MemoryCache, type JsonCache } from './services/cache.js';
+import { MemoryCache } from './services/cache.js';
+import { D1Budget, D1BudgetExceededError, runWithD1Budget } from './lib/d1Budget.js';
+import { runWithRateLimitNamespace } from './lib/rateLimit.js';
 import { ApiError, sendError } from './lib/errors.js';
 import { createAuthRoutes } from './routes/auth.js';
 import { createBillingRoutes } from './routes/billing.js';
@@ -34,48 +32,13 @@ import { createSupportRoutes } from './routes/support.js';
 import { createAnnouncementRoutes } from './routes/announcements.js';
 import { createPushDispatcher } from './services/pushNotify.js';
 import { pushOutboxMiddleware } from './services/pushOutbox.js';
-import { createNudgeDispatcher, nudgeOutboxMiddleware, type LineNamespaceLike } from './services/live.js';
+import { createNudgeDispatcher, nudgeOutboxMiddleware } from './services/live.js';
 import { UsageCollector, meterMiddleware } from './services/meter.js';
-import type { ReceiptReader, ReceiptReaderSource } from './services/receiptReader/types.js';
 import { setTraceContext } from './lib/tracing.js';
 import { routePattern } from './lib/routePattern.js';
+import { getAuth } from './lib/authMiddleware.js';
 
-export interface AppDeps {
-  db: Db;
-  mailer: Mailer;
-  config: Config;
-  /** Where receipt uploads are kept (local folder now, Cloudflare R2 later). */
-  storage: FileStorage;
-  /** Short-lived cache for computed answers (Cloudflare KV on Workers). Optional: each app falls back to its own memory cache. */
-  cache?: JsonCache;
-  /** Injected clock (ms epoch), so tests can control time. Defaults to Date.now. */
-  now: () => number;
-  /** Outgoing HTTP calls to other services (Google's token endpoint). Defaults to the global fetch; tests replace it. */
-  fetch?: typeof fetch;
-  /**
-   * Hand a task that must finish AFTER the answer was sent (the phone notifications) to the runtime. The Worker normally leaves this unset: routes then use the request's
-   * own `ctx.waitUntil`; on Node (no execution context) the task just runs on in the background. Tests set it to wait for the task. The task never rejects.
-   */
-  defer?: (task: Promise<unknown>) => void;
-  /**
-   * The live line: the Durable Object namespace that holds each account's open WebSockets (Cloudflare binding ACCOUNT_LINE). Missing on Node and in most tests:
-   * then nudges are not sent and the line cannot be opened. Tests give a fake one (services/live.ts).
-   */
-  line?: LineNamespaceLike;
-  /**
-   * The database the usage meter writes its flushes with: the same database but WITHOUT the usage hook (the Worker passes one), so the flush does not meter itself.
-   * Defaults to `db`. Only used when `config.METER_ENABLED` is on.
-   */
-  meterDb?: Db;
-  /** Tests only: the meter's tally, so a test can flush it by hand. Without it the app makes its own when the meter is switched on. */
-  meter?: UsageCollector;
-  /** Tests only: ONE reader that answers for every choice but "off" (a fake; the tests never call a real AI provider). */
-  receiptReader?: ReceiptReader;
-  /** The readers the Worker can build (Cloudflare AI, Anthropic), by the owner's choice in Settings -> Payments. undefined = none. */
-  receiptReaders?: ReceiptReaderSource;
-  /** Tests only: let a fake push service live on a private name (a real push endpoint must be a public https address). */
-  allowPrivatePushEndpoints?: boolean;
-}
+;
 
 /** `PUT /v1/patient-pages/<id>`. */
 const PATIENT_PAGE_PATH_RE = /^\/v1\/patient-pages\/[^/]+$/;
@@ -94,9 +57,9 @@ const TEAM_BLOB_PATH_RE = /^\/v1\/(?:team-cases|team-link)\/[^/]+\/blobs$/;
 /** `/v1/public/share/<id>/visit` and `/v1/public/share/<id>/beacon`. */
 const SHARE_VISIT_PATH_RE = /^\/v1\/public\/share\/[^/]+\/(visit|beacon)$/;
 
-export function createApp(given: AppDeps): Hono {
+export function createApp(given: import('./ports.js').AppDeps): Hono {
   // One cache for the whole app (the live-campaign list written by the console and read by sync must be the same object).
-  const deps: AppDeps = { ...given, cache: given.cache ?? new MemoryCache(given.now) };
+  const deps: import('./ports.js').AppDeps = { ...given, cache: given.cache ?? new MemoryCache(given.now) };
   const app = new Hono();
 
   // Cloudflare's own facts about the request (`request.cf`: country, internet provider, data center) are kept aside at once, before any middleware (the body limit) may rebuild the request.
@@ -106,6 +69,24 @@ export function createApp(given: AppDeps): Hono {
     await next();
   });
 
+  if (deps.rateLimitNamespace) {
+    app.use('*', async (_c, next) => {
+      await runWithRateLimitNamespace(deps.rateLimitNamespace!, async () => {
+        await next();
+      });
+    });
+  }
+
+  // A per-invocation D1 budget keeps one request from exhausting Cloudflare's per-invocation query limit. It is set in AsyncLocalStorage so nested database calls see it.
+  app.use('*', async (c, next) => {
+    const limit = deps.config.D1_QUERY_BUDGET ?? 1000;
+    const budget = new D1Budget(limit, (deps.config.D1_BUDGET_MODE as 'off' | 'observe' | 'enforce') ?? 'observe', Math.min(30, limit));
+    await runWithD1Budget(budget, async () => {
+      await next();
+    });
+    if (budget.exceeded || budget.calls >= budget.warnAt) console.warn(`[d1-budget] ${c.req.method} ${c.req.path}: ${budget.calls}/${budget.limit} exceeded=${budget.exceeded}`);
+  });
+
   // The usage meter comes FIRST so it sees the whole request (and its answer) and every database and file-store operation after it. Off in the tests unless a test switches it on.
   if (deps.config.METER_ENABLED || deps.meter) {
     const collector = deps.meter ?? new UsageCollector({ db: deps.meterDb ?? deps.db, now: deps.now });
@@ -113,8 +94,23 @@ export function createApp(given: AppDeps): Hono {
   }
 
   // Public images (the payment QR) are shown by the web app from another origin, so they may be embedded cross-origin.
-  const secure = secureHeaders();
-  const securePublicAsset = secureHeaders({ crossOriginResourcePolicy: 'cross-origin' });
+  const contentSecurityPolicy = {
+    defaultSrc: ["'self'"],
+    baseUri: ["'self'"],
+    objectSrc: ["'none'"],
+    scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
+    styleSrc: ["'self'", "'unsafe-inline'"],
+    imgSrc: ["'self'", 'data:', 'blob:'],
+    fontSrc: ["'self'", 'data:'],
+    connectSrc: ["'self'"],
+    mediaSrc: ["'self'", 'blob:'],
+    workerSrc: ["'self'", 'blob:'],
+    frameAncestors: ["'none'"],
+    formAction: ["'self'"],
+    upgradeInsecureRequests: [],
+  };
+  const secure = secureHeaders({ contentSecurityPolicy });
+  const securePublicAsset = secureHeaders({ crossOriginResourcePolicy: 'cross-origin', contentSecurityPolicy });
   app.use('*', (c, next) => (c.req.path.startsWith('/v1/public/files/') || (c.req.path.startsWith('/v1/public/portfolio/') && c.req.path.includes('/pic/')) || (c.req.path.startsWith('/v1/public/') && c.req.path.endsWith('/preview.jpg')) ? securePublicAsset(c, next) : secure(c, next)));
   app.use(
     '*',
@@ -192,6 +188,18 @@ export function createApp(given: AppDeps): Hono {
     return defaultBodyLimit(c, next);
   });
 
+  function operationForPath(path: string): string | undefined {
+    if (path.startsWith('/v1/sync')) return 'sync';
+    if (path.startsWith('/v1/issues')) return 'issues';
+    if (path.startsWith('/v1/drive')) return 'drive';
+    if (path.startsWith('/v1/charges')) return 'charges';
+    return undefined;
+  }
+
+  function redactedErrorMessage(message: string): string {
+    return message.length > 120 ? `${message.slice(0, 120)}…` : message;
+  }
+
   app.use('*', async (c, next) => {
     const start = deps.now();
     const sessionId = c.req.header('X-Session-Id') ?? undefined;
@@ -202,17 +210,37 @@ export function createApp(given: AppDeps): Hono {
       await next();
     } finally {
       const ms = deps.now() - start;
-      console.log(
-        JSON.stringify({
-          method: c.req.method,
-          path: routePattern(c.req.path),
-          status: c.res?.status ?? 500,
-          ms,
-          traceId,
-          sessionId,
-          clientTraceId,
-        }),
-      );
+      const path = routePattern(c.req.path);
+      const auth = getAuth(c);
+      const log: Record<string, unknown> = {
+        message: `${c.req.method} ${path}`,
+        method: c.req.method,
+        path,
+        status: c.res?.status ?? 500,
+        ms,
+        traceId,
+        sessionId,
+        clientTraceId,
+      };
+      if (auth.userId) log.userId = auth.userId;
+      if (auth.userName) log.userName = auth.userName;
+      const operation = operationForPath(c.req.path);
+      if (operation) log.operation = operation;
+      const errorCode = c.get('errorCode');
+      const errorName = c.get('errorName');
+      const errorMessage = c.get('errorMessage');
+      if (errorCode) log.errorCode = errorCode;
+      if (errorName) log.errorName = errorName;
+      if (errorMessage) log.errorMessage = errorMessage;
+      const reportsCount = c.get('reportsCount');
+      const accepted = c.get('accepted');
+      const dropped = c.get('dropped');
+      const failureReason = c.get('failureReason');
+      if (reportsCount !== undefined) log.reportsCount = reportsCount;
+      if (accepted !== undefined) log.accepted = accepted;
+      if (dropped !== undefined) log.dropped = dropped;
+      if (failureReason) log.failureReason = failureReason;
+      console.log(JSON.stringify(log));
     }
   });
 
@@ -224,13 +252,28 @@ export function createApp(given: AppDeps): Hono {
   app.use('*', nudgeOutboxMiddleware(createNudgeDispatcher(deps)));
 
   app.onError((err, c) => {
+    if (err instanceof D1BudgetExceededError) {
+      c.set('errorCode', 'capacity_exceeded');
+      c.set('errorName', err.constructor.name);
+      c.set('errorMessage', 'The request exceeded its database budget.');
+      return sendError(c, 503, 'capacity_exceeded', 'The server is busy. Please try again.');
+    }
     if (err instanceof ApiError) {
+      c.set('errorCode', err.code);
+      c.set('errorName', err.constructor.name);
+      c.set('errorMessage', redactedErrorMessage(err.message));
       return sendError(c, err.status, err.code, err.message, err.fields, err.extra);
     }
     if (err instanceof HTTPException && err.status === 413) {
+      c.set('errorCode', 'payload_too_large');
+      c.set('errorName', err.constructor.name);
+      c.set('errorMessage', 'The request body is too large.');
       return sendError(c, 413, 'payload_too_large', 'The request body is too large.');
     }
     console.error(err);
+    c.set('errorCode', 'internal_error');
+    c.set('errorName', err.constructor.name);
+    c.set('errorMessage', 'Something went wrong.');
     return sendError(c, 500, 'internal_error', 'Something went wrong.');
   });
 

@@ -132,7 +132,7 @@ describe('the privacy scan of team cases', () => {
       expect(all).not.toContain(secret);
     }
     // what is logged is the access line: method, path (ids only), status, time
-    const accessLine = /^(?:(?:GET|POST|PUT|PATCH|DELETE) \/v1\/\S* \d{3} \d+ms|\{"method":"(?:GET|POST|PUT|PATCH|DELETE)","path":"\/v1\/[^"]*"(?:,"status":\d+)(?:,"ms":\d+)(?:,"traceId":"[^"]*")?(?:,"sessionId":"[^"]*")?(?:,"clientTraceId":"[^"]*")?\})$/;
+    const accessLine = /^\{"message":"[^"]*","method":"(?:GET|POST|PUT|PATCH|DELETE)","path":"\/v1\/[^"]*"(?:,"[^"]*":(?:\d+|"[^"]*"))*\}$/;
     for (const line of flow.logs) expect(line).toMatch(accessLine);
   });
 

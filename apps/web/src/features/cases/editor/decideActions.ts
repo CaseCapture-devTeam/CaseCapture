@@ -18,7 +18,7 @@ import { offeredWay, type StepWay } from '../stepWay';
  */
 
 /** The screens' wording options with the way teeth chosen together become steps: what the dentist last chose for the treatment, else the smart one (see stepWay.ts). */
-export const withWay = (ctx: DecideOptions): DecideOptions => ({ ...ctx, way: (item) => offeredWay(item, getWayTaught()) });
+const withWay = (ctx: DecideOptions): DecideOptions => ({ ...ctx, way: (item) => offeredWay(item, getWayTaught()) });
 
 /** Write a case computed from the draft back into the draft (steps, chart, journey, plan lines and reasons), so the whole change is one editor update. */
 function writeAll(d: CaseRecord, next: CaseRecord): void {

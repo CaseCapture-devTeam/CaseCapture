@@ -67,7 +67,7 @@ export const PERIO_NORMS = {
 } as const;
 
 /** Teeth that can show a furcation on a periodontal chart: molars and upper premolars (the brief of this chart). */
-export const FURCATION_NOTE = 'Molars and upper premolars.';
+const FURCATION_NOTE = 'Molars and upper premolars.';
 
 /* ============================================================ wording the chart and the slides use */
 

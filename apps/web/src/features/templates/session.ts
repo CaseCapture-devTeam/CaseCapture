@@ -20,11 +20,11 @@ const schemaOf = (id: string) => toolOf(id)?.schema;
  *  - Undo / redo work for this session (typing is merged into one step).
  */
 
-export const TEMPLATE_AUTOSAVE_MS = 600;
+const TEMPLATE_AUTOSAVE_MS = 600;
 const HISTORY = 60;
 const MERGE_WINDOW_MS = 900;
 
-export type TemplateSaveState = 'idle' | 'saving' | 'saved' | 'error' | 'invalid';
+type TemplateSaveState = 'idle' | 'saving' | 'saved' | 'error' | 'invalid';
 
 export interface SessionState {
   status: 'idle' | 'loading' | 'ready' | 'missing';
@@ -66,7 +66,7 @@ export interface SessionDeps {
   trackEdit?: (specialty: string) => void;
 }
 
-export const EDIT_COUNT_EVERY_MS = 60_000;
+const EDIT_COUNT_EVERY_MS = 60_000;
 
 /** What counts as "the same kind of edit": the length of every list. Typing inside an item keeps it; adding or removing does not. */
 function shapeOf(d: DraftSpecialty): string {

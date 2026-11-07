@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono';
 import { PAGE_REV_HEADER, PATIENT_PAGE_ID_RE, PORTFOLIO_HANDLE_RE, portfolioReportBodySchema, SHARE_ID_HEADER, SHARE_ID_RE, SHARE_PDF_HEADER, SHARE_PW_HEADER, SHARE_SLUG_RE, shareAskBodySchema, type PublicPageMetaResponse, type ShareAskKeyResponse, TEAM_CASE_ID_RE, TEAM_ERROR, type PublicTeamInviteResponse, shareBeaconBodySchema, shareVisitBodySchema, type LegalDocResponse, type ShareVisitResponse } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { UUID_RE } from '../lib/cursor.js';
 import { ApiError, sendError } from '../lib/errors.js';
 import { clientIp, createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';

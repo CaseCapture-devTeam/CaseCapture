@@ -28,7 +28,7 @@ const isRow = (v: unknown): v is Row =>
   !!v && typeof v === 'object' && typeof (v as Row).linkId === 'string' && typeof (v as Row).caseKey === 'string';
 
 /** What this device keeps for the case's link, or null. */
-export async function readLocalSecrets(teamCaseId: string): Promise<LinkSecrets | null> {
+async function readLocalSecrets(teamCaseId: string): Promise<LinkSecrets | null> {
   try {
     const row = (await db.kv.get(teamLinkRow(teamCaseId)))?.value;
     return isRow(row) ? { linkId: row.linkId, caseKey: row.caseKey } : null;

@@ -67,7 +67,7 @@ const rootPath = (rs: RootSpec, w: number, L: number): string => {
   return smooth(pts, true, 0.5);
 };
 
-export interface XOpts {
+interface XOpts {
   w: number;
   crownH: number;
   rootL: number;
@@ -85,7 +85,7 @@ const G = (v: number): string => {
 };
 
 /** A tooth for the X-ray, local frame: neck centre at 0,0; the crown towards -y, the root towards +y. */
-export function xrayTooth(t: ToothState, o: XOpts): string {
+function xrayTooth(t: ToothState, o: XOpts): string {
   const f = t.fdi;
   const { w, crownH, rootL, defs } = o;
   const out: string[] = [];
@@ -544,4 +544,4 @@ export function bitewingDrawing(res: Resolved, focusTooth: string | undefined, l
   return { svg: wrap({ w: W, h: H, defs, body: body.join(''), lang, bg: '#0a0a0a', dark: true, title: lang === 'ar' ? alt.ar : alt.en }), w: W, h: H, alt };
 }
 
-export { G as grey };
+;

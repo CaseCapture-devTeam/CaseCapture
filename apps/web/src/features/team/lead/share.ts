@@ -16,7 +16,7 @@ import { commitTeam, commitTeamCharge, currentCase } from './commit';
 import { defaultDeps, resetTeamSync, syncCase, type EngineDeps } from './engine';
 import { realImageTools, type ImageTools } from './publish';
 
-export { commitTeam } from './commit';
+;
 
 /**
  * The lead shares a case, stops sharing it, or changes what colleagues may do. All of it goes through the lead's REAL case (`c.team`, `c.teamCharge`) and
@@ -24,7 +24,7 @@ export { commitTeam } from './commit';
  */
 
 /** The answer of the charge step (the shape of `ensureTeamCharged` in `features/sync/onlineCharge.ts`). */
-export type TeamChargeAttempt =
+type TeamChargeAttempt =
   | { ok: true; syncId: string; charge: { chargedAt: number; alreadyCharged: boolean; source?: string; freeTeamCasesLeft?: number } | null }
   | { ok: false; why: 'offline' }
   | { ok: false; why: 'no_allowance'; reason: 'trial_exhausted' | 'limit_reached' }
@@ -78,7 +78,7 @@ async function payForTeam(c: CaseRecord, deps: ShareDeps, opts: { force?: boolea
  * What the invitation page may show before the visitor signs up: the specialty, how many pictures there are and up to three tiny previews of pictures that
  * are not of a face. Sealed with the case key, so only somebody who holds the invite link can read it.
  */
-export async function buildTeaser(c: CaseRecord, sp: Specialty, photos: Awaited<ReturnType<typeof listPhotos>>, key: CryptoKey, images: ImageTools = realImageTools): Promise<string> {
+async function buildTeaser(c: CaseRecord, sp: Specialty, photos: Awaited<ReturnType<typeof listPhotos>>, key: CryptoKey, images: ImageTools = realImageTools): Promise<string> {
   const offered = selectablePhotos(c, photos);
   const face = new Set(photoCategoriesFor(sp).filter((x) => x.kind === 'face' || x.kind === 'profile').map((x) => x.id));
   const candidates = offered.filter((p) => !face.has(p.category)).slice(0, 3);

@@ -7,7 +7,7 @@ import { OutOfCasesCard } from '@/features/cases/editor/ExportCharge';
 import type { CleanCostPlan, VideoCostPlan } from './cost';
 
 /** The one clear sentence about what the video costs ("Your first video is free", "Uses 1 case from your plan (4 left)", "1 credit (EGP 5)"). */
-export function videoCostText(plan: Extract<VideoCostPlan, { kind: 'free' | 'charge' }>, t: TFunction, lang: string): string {
+function videoCostText(plan: Extract<VideoCostPlan, { kind: 'free' | 'charge' }>, t: TFunction, lang: string): string {
   if (plan.kind === 'free') {
     if (plan.total <= 1) return t('caseVideo.freeOne');
     return plan.leftAfter > 0 ? t('caseVideo.freeMore', { total: plan.total, count: plan.leftAfter }) : t('caseVideo.freeLast', { total: plan.total });
@@ -27,7 +27,7 @@ export function videoCostText(plan: Extract<VideoCostPlan, { kind: 'free' | 'cha
 }
 
 /** The sentence about removing the CaseCapture line ("Without the CaseCapture line: +1 credit (EGP 5)"). */
-export function cleanCostText(plan: Extract<CleanCostPlan, { kind: 'charge' }>, t: TFunction, lang: string): string {
+function cleanCostText(plan: Extract<CleanCostPlan, { kind: 'charge' }>, t: TFunction, lang: string): string {
   const last = plan.leftAfter === 0;
   switch (plan.source) {
     case 'wallet':

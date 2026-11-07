@@ -8,8 +8,8 @@ import type { Draw, DrawKit } from './kit';
  * second like every other scene.
  */
 
-export type Mood = 'smile' | 'worried' | 'happy';
-export type Arm = 'rest' | 'wave' | 'point' | 'cheer';
+type Mood = 'smile' | 'worried' | 'happy';
+type Arm = 'rest' | 'wave' | 'point' | 'cheer';
 
 export interface Pose {
   mood: Mood;
@@ -239,7 +239,7 @@ export function drawPerson(g: CanvasRenderingContext2D, look: Look, pose: Pose, 
   g.restore();
 }
 
-export interface Bubble {
+interface Bubble {
   text: string;
   /** Where the tail points to (the speaker's head), in film pixels. */
   tailX: number;

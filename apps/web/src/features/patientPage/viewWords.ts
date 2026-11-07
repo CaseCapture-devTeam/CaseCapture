@@ -4,7 +4,7 @@
  * translations: the patient is not using the app, and the app's language is the dentist's.
  */
 
-export interface ViewState {
+interface ViewState {
   ar: { title: string; body?: string };
   en: { title: string; body?: string };
 }

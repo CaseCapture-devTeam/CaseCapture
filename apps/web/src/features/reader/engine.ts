@@ -96,7 +96,7 @@ export interface EngineEnv {
 }
 
 /** Browser: everything from the app's own /ocr/ folder, the exact core file for this device, no blob worker, no second cache. */
-export const browserEnv: EngineEnv = {
+const browserEnv: EngineEnv = {
   async loadTesseract() {
     const m = (await import('tesseract.js')) as unknown as TesseractLike & { default?: TesseractLike };
     return typeof m.createWorker === 'function' ? m : (m.default as TesseractLike);

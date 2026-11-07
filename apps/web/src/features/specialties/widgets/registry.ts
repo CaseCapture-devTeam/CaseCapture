@@ -13,8 +13,8 @@ import type { ClinicalTool, StaleProposal, WidgetDef } from './tool';
 
 // One module per tool, found by file name and loaded ON DEMAND: a case only pays for its own specialty's tools (see `ensureTools`).
 // A tool's id is its file name (a test checks this).
-const loaders = import.meta.glob<ClinicalTool>('./tools/*.tool.ts', { import: 'tool' });
-const idOfPath = (path: string): string => path.replace(/^.*\/([^/]+)\.tool\.ts$/, '$1');
+const loaders = import.meta.glob<ClinicalTool>('./tools/*.tool.{ts,tsx}', { import: 'tool' });
+const idOfPath = (path: string): string => path.replace(/^.*\/([^/]+)\.tool\.tsx?$/, '$1');
 const LOADER_BY_ID = new Map(Object.entries(loaders).map(([path, load]) => [idOfPath(path), load] as const));
 const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -155,7 +155,7 @@ export function readContextFor(
  * The graded reading of a number field: its value, which side of its norm it falls on, and the wording of its band. `undefined` when it is
  * not a number, has no value, or has no norm for this patient (an adult-only value of a child): then it is not graded and nothing is said.
  */
-export function bandOf(r: FieldResult | undefined): BandReading | undefined {
+function bandOf(r: FieldResult | undefined): BandReading | undefined {
   if (!r?.filled || typeof r.value !== 'number' || !r.normText) return undefined;
   return { value: r.value, at: r.direction ?? 'normal', label: r.interpretation, abbr: r.abbr, display: r.display };
 }

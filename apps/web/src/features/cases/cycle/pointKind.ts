@@ -50,7 +50,7 @@ export function defaultKind(point: Pick<DiagnosisPoint, 'key' | 'text' | 'column
 }
 
 /** What a screen needs to know to decide a point's kind. */
-export interface KindPoint {
+interface KindPoint {
   key: string;
   text: string;
   /** The problem-list column (its label) the point's chip sits in. */

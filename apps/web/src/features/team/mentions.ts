@@ -10,7 +10,7 @@ import type { TeamMember } from './journal';
  */
 
 /** The longest text after an "@" that still counts as a search for a name. */
-export const MENTION_QUERY_MAX = 30;
+const MENTION_QUERY_MAX = 30;
 
 /** "@Dr Sara Adel": what the picker writes into the text for a colleague. */
 export const mentionToken = (name: string, lang: string): string => `@${drName(name, lang)}`;

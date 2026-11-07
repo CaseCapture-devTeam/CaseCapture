@@ -66,6 +66,6 @@ export function photoEmbedder(): PhotoEmbedder {
   return shared;
 }
 /** For tests: forget the page's embedder. */
-export function resetPhotoEmbedder(): void {
+function resetPhotoEmbedder(): void {
   shared = null;
 }

@@ -29,7 +29,7 @@ export interface TeamTourProps {
 }
 
 /** How long a step waits for its anchor to show up (after asking the page to switch tab) before it is skipped. */
-export const ANCHOR_WAIT_MS = 1000;
+const ANCHOR_WAIT_MS = 1000;
 const POLL_MS = 50;
 /** Space between the spotlighted element and the edge of its cut-out. */
 const PAD = 6;

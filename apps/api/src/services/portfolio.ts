@@ -54,12 +54,12 @@ export interface PortfolioDeps {
 
 /** When the address may be changed again: 30 CALENDAR days after the last change, at the same clock time in Egypt (a change at 00:35 on 20 Oct is possible again at 00:35 on 19 Nov, not at 23:35 on 18 Nov). */
 const handleWaitEnd = (changedAt: number): number => addCalendarDays(changedAt, PORTFOLIO_HANDLE_CHANGE_DAYS, DEFAULT_TIME_ZONE);
-export const PORTFOLIO_UNLOCK_KEY = 'portfolio_unlock_cases';
+const PORTFOLIO_UNLOCK_KEY = 'portfolio_unlock_cases';
 
 // ---------------------------------------------------------------- the rules as SQL
 
 /** The unlock threshold the owner set (an own app_settings row), else the constant. */
-export function unlockNeedSql(): SQL {
+function unlockNeedSql(): SQL {
   return sql`coalesce((select case when value <> '' and value not glob '*[^0-9]*' and cast(value as integer) between ${PORTFOLIO_UNLOCK_MIN} and ${PORTFOLIO_UNLOCK_MAX} then cast(value as integer) end from app_settings where key = ${PORTFOLIO_UNLOCK_KEY}), ${PORTFOLIO_UNLOCK_CASES})`;
 }
 /** Cases this dentist has finished: the number the loyalty level counts. */
@@ -116,7 +116,7 @@ function picturesByCase(rows: Record<string, unknown>[]): Map<string, PortfolioP
   return out;
 }
 
-export function toPageDto(row: PageRow, cases: PortfolioCaseDto[], now: number, testimonials: PortfolioTestimonialDto[] = []): PortfolioPageDto {
+function toPageDto(row: PageRow, cases: PortfolioCaseDto[], now: number, testimonials: PortfolioTestimonialDto[] = []): PortfolioPageDto {
   const changedAt = row.handle_changed_at === null || row.handle_changed_at === undefined ? null : num(row.handle_changed_at);
   const until = changedAt === null ? null : handleWaitEnd(changedAt);
   return {
@@ -275,7 +275,7 @@ export interface UploadedPicture {
 }
 
 /** What is wrong with a set of pictures (shape only), or null. The device already re-encodes them; the server still refuses anything that is not a small real picture. */
-export function checkPictures(pictures: readonly UploadedPicture[], expected: number): string | null {
+function checkPictures(pictures: readonly UploadedPicture[], expected: number): string | null {
   if (pictures.length !== expected) return 'picture_count_mismatch';
   if (pictures.length > PORTFOLIO_MAX_PICTURES) return 'too_many_pictures';
   for (const p of pictures) {
@@ -422,7 +422,7 @@ export async function deletePortfolioPage(deps: PortfolioDeps, userId: string, n
 
 // ---------------------------------------------------------------- what anyone sees
 
-export interface PublicPortfolio {
+interface PublicPortfolio {
   body: PublicPortfolioResponse;
 }
 
@@ -493,7 +493,7 @@ export async function openPublicPicture(deps: PortfolioDeps, handle: string, key
 }
 
 /** Whether the owner lets search engines list portfolios (the robots header of the public answers). One small read. */
-export async function portfolioIndexable(db: Db): Promise<boolean> {
+async function portfolioIndexable(db: Db): Promise<boolean> {
   const [rows] = await selectBatch(db, [sql`select ${indexableSql} as v`]);
   return num(rows?.[0]?.v) === 1;
 }

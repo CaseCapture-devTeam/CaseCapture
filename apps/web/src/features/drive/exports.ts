@@ -33,13 +33,13 @@ export function setExportSource(next: ExportSource | null): void {
   source = next;
   looked.clear();
 }
-export const hasExportSource = (): boolean => source !== null;
+const hasExportSource = (): boolean => source !== null;
 /** Connected and online right now: an automatic save can start. */
 export const exportsReadyNow = (): boolean => source !== null && source.isOnline();
 
 /* ------------------------------ what is remembered ------------------------------ */
 
-export interface SavedExportFile {
+interface SavedExportFile {
   fileId: string;
   /** The name it had when saved. */
   name: string;
@@ -135,7 +135,7 @@ function failureOf(e: unknown): DriveSaveFailure {
   return 'failed';
 }
 
-export interface DriveSaveProgress {
+interface DriveSaveProgress {
   /** 1-based number of the file being uploaded, of `total` files. */
   index: number;
   total: number;

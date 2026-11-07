@@ -9,7 +9,7 @@ import { photoEmbedder } from './embedPhoto';
 import { enqueueExample } from './share';
 
 /** The corrections kept per specialty (the newest). */
-export const CORRECTIONS_PER_SPECIALTY = 300;
+const CORRECTIONS_PER_SPECIALTY = 300;
 
 /**
  * EVERY choice of a category teaches the sorter: a photo dragged, moved from the menu, moved with "Move all to...", or chosen in "Not sorted yet" (a photo put back where it

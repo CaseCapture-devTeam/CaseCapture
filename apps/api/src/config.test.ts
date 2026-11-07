@@ -73,7 +73,7 @@ describe('wrangler.jsonc observability', () => {
     const preview = config.env.preview;
     expect(preview.observability?.enabled).toBe(true);
     expect(preview.observability?.logs?.enabled).toBe(true);
-    expect(preview.observability?.logs?.invocation_logs).toBe(true);
+    expect(preview.observability?.logs?.invocation_logs).toBe(false);
     expect(preview.observability?.logs?.head_sampling_rate).toBe(1);
     expect(preview.observability?.traces?.enabled).toBe(true);
     expect(preview.observability?.traces?.head_sampling_rate).toBe(1);
@@ -83,25 +83,16 @@ describe('wrangler.jsonc observability', () => {
   });
 });
 
-describe('ACCESS_TOKEN_SECRET fallback', () => {
-  it('rejects the insecure default in non-production unless explicitly allowed', () => {
+describe('ACCESS_TOKEN_SECRET', () => {
+  it('is required in every environment', () => {
     try {
       resetConfigCache();
       expect(() => loadConfig({ NODE_ENV: 'development' })).toThrow(/ACCESS_TOKEN_SECRET is required/);
       resetConfigCache();
-      expect(loadConfig({ NODE_ENV: 'development', ALLOW_DEV_ACCESS_TOKEN_SECRET: 'true' }).ACCESS_TOKEN_SECRET).toBe(
-        'dev-only-access-token-secret-change-me',
-      );
-    } finally {
+      expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/ACCESS_TOKEN_SECRET is required/);
       resetConfigCache();
-    }
-  });
-
-  it('always requires a real secret in production', () => {
-    try {
-      resetConfigCache();
-      expect(() => loadConfig({ NODE_ENV: 'production', ALLOW_DEV_ACCESS_TOKEN_SECRET: 'true' })).toThrow(
-        /ACCESS_TOKEN_SECRET is required in production/,
+      expect(() => loadConfig({ NODE_ENV: 'development', ACCESS_TOKEN_SECRET: '' })).toThrow(
+        /ACCESS_TOKEN_SECRET is required/,
       );
     } finally {
       resetConfigCache();

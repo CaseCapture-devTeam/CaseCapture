@@ -11,7 +11,7 @@ const TONE_ICON: Record<Tone, typeof TriangleAlert> = { fix: TriangleAlert, keep
 const TONE_CLASS: Record<Tone, string> = { fix: 'bg-danger-soft text-danger', keep: 'bg-ok-soft text-ok', grow: 'bg-accent-soft text-accent-text' };
 
 /** The numbers a reading quotes, written for the language in use: `...Pct` is a percent (0..100), `...Money` piasters, `ratio` one decimal, `channel` a channel's name. */
-export function readingParams(r: Reading, lang: string, channelName: (c: never) => string): Record<string, string> {
+function readingParams(r: Reading, lang: string, channelName: (c: never) => string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(r.params)) {
     if (key === 'channel') out[key] = channelName(value as never);

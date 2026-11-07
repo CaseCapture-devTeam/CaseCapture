@@ -38,7 +38,7 @@ export async function loadBuffer(): Promise<JourneyEvent[]> {
   return memory;
 }
 
-export async function readBuffer(): Promise<JourneyEvent[]> {
+async function readBuffer(): Promise<JourneyEvent[]> {
   return loadBuffer();
 }
 
@@ -86,7 +86,7 @@ async function schedulePersist(): Promise<void> {
 }
 
 /** Append one event to the local session buffer. The event is ignored if recording is disabled. */
-export function appendEvent(event: JourneyEvent | null): void {
+function appendEvent(event: JourneyEvent | null): void {
   if (!event) return;
   memory.push(event);
   void schedulePersist();
@@ -119,7 +119,8 @@ export function resetBufferForTests(): void {
 
 export interface DiagnosticContext {
   sessionId?: string;
-  traceId?: string;
+  clientTraceId?: string;
+  serverTraceId?: string;
   journey?: JourneyEvent[];
 }
 
@@ -127,9 +128,11 @@ export interface DiagnosticContext {
 export async function flushSessionToReport(): Promise<DiagnosticContext> {
   const events = await loadBuffer();
   if (events.length === 0) return {};
+  const serverTraceId = [...events].reverse().find((e) => e?.serverTraceId)?.serverTraceId;
   return {
     sessionId: currentSessionId(),
-    traceId: currentTraceId() ?? undefined,
+    clientTraceId: currentTraceId() ?? undefined,
+    serverTraceId,
     journey: events.slice(-MAX_EVENTS),
   };
 }

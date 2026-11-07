@@ -1,6 +1,6 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { whatsappContactSchema, whatsappListQuerySchema, whatsappTemplateSchema } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
 import { sendError } from '../lib/errors.js';
 import { parseJsonBody } from '../lib/validate.js';

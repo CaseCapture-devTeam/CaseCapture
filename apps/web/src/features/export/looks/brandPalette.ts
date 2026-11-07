@@ -126,11 +126,11 @@ export function paletteForLogo(dataUrl: string | null | undefined): Promise<Bran
 }
 
 /** The cached palette, if this logo was already read (no work). */
-export function cachedPalette(dataUrl: string | null | undefined): BrandPalette | null | undefined {
+function cachedPalette(dataUrl: string | null | undefined): BrandPalette | null | undefined {
   return dataUrl ? cache.get(logoKey(dataUrl)) : null;
 }
 
-export function clearPaletteCache() {
+function clearPaletteCache() {
   cache.clear();
   pending.clear();
 }

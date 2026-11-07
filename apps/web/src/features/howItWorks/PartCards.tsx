@@ -7,7 +7,7 @@ import { useMediaQuery } from '@/lib/hooks';
 import { PART_IDS, partScenes, partSeconds, type PartId } from './logic';
 
 /** Below Tailwind's `sm`: the three parts are one compact row of segments instead of three cards. */
-export const COMPACT_PARTS_QUERY = '(max-width: 39.999rem)';
+const COMPACT_PARTS_QUERY = '(max-width: 39.999rem)';
 
 /** The tick on a card whose part was played to its end. It pops in when it is earned just now, and is simply there when the dentist comes back. */
 function WatchedTick({ calm, earnedNow }: { calm: boolean; earnedNow: boolean }) {

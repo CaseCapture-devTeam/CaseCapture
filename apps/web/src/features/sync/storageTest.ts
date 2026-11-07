@@ -49,9 +49,9 @@ export interface StorageTestResult {
 }
 
 /** How many items are timed in each of the "10 of them" steps. */
-export const SAMPLE = 10;
+const SAMPLE = 10;
 /** A step that has not answered after this long is given up (the device is not answering). */
-export const STEP_TIMEOUT_MS = 15_000;
+const STEP_TIMEOUT_MS = 15_000;
 /** Per item: a read of a stored picture file, a photo row or a thumbnail copy at or above this is slow. */
 export const SLOW_PICTURE_MS = 300;
 /** Per item: a case record at or above this is slow; reading all case keys, or the small write, at or above their own limits is slow too. */
@@ -195,7 +195,7 @@ export async function runStorageTest(deps: StorageTestDeps): Promise<StorageTest
 }
 
 /** Keeps the last result on this device. Never throws. */
-export async function keepStorageTest(db: CaseCaptureDB, result: StorageTestResult): Promise<void> {
+async function keepStorageTest(db: CaseCaptureDB, result: StorageTestResult): Promise<void> {
   try {
     await db.kv.put({ key: STORAGE_TEST_KEY, value: result });
   } catch {

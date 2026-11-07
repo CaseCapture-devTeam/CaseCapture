@@ -38,7 +38,7 @@ export async function enqueue(entry: QueuedEntry): Promise<void> {
   });
 }
 
-export async function removeQueued(id: string): Promise<void> {
+async function removeQueued(id: string): Promise<void> {
   await db.teamOutbox.delete(id);
 }
 

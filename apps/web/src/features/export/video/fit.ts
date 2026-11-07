@@ -22,8 +22,8 @@ export interface Size {
 /** The most a picture is magnified by the slow camera move. */
 export const MAX_ZOOM = 1.06;
 /** A frame is never narrower or wider than this (width over height): a very wide panorama still gets a frame with some height, with the soft fill above and below it. */
-export const MIN_FRAME_ASPECT = 0.62;
-export const MAX_FRAME_ASPECT = 1.85;
+const MIN_FRAME_ASPECT = 0.62;
+const MAX_FRAME_ASPECT = 1.85;
 /** What a picture without known size is taken to be (a camera photo, 4:3). */
 export const DEFAULT_ASPECT = 4 / 3;
 

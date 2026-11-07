@@ -7,7 +7,7 @@ import {
   paymentRequestFieldsSchema,
   type PaymentRequestFields,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { ApiError, sendError } from '../lib/errors.js';
 import { getAuth, loadStaffAccess, requireAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
@@ -21,7 +21,7 @@ import { getWallet, getWalletGifts } from '../services/wallet.js';
 import { getReferral } from '../services/referrals.js';
 import { findUserById } from '../services/users.js';
 
-export const PAYMENT_REQUESTS_PER_HOUR = 10;
+const PAYMENT_REQUESTS_PER_HOUR = 10;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

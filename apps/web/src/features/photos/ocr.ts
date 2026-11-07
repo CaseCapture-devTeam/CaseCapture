@@ -43,10 +43,10 @@ export type { PatientField } from './ocrParse';
 
 // ---- shapes -----------------------------------------------------------------------------------------------------------------
 
-export type PatientSourceKind = 'dicom' | 'pdf' | 'text' | 'picture';
-export type PatientFlag = 'ambiguous-date' | 'derived' | 'unlabelled' | 'conflict' | 'two-digit-year';
+type PatientSourceKind = 'dicom' | 'pdf' | 'text' | 'picture';
+type PatientFlag = 'ambiguous-date' | 'derived' | 'unlabelled' | 'conflict' | 'two-digit-year';
 
-export interface FieldAlternative {
+interface FieldAlternative {
   value: string;
   confidence: number;
 }
@@ -66,7 +66,7 @@ export interface FieldReading {
   where?: { index: number; rect: Rect; strip?: Blob };
 }
 
-export interface PatientReadStats {
+interface PatientReadStats {
   passes: number;
   ms: number;
   perPicture: { index: number; passes: number; ms: number }[];
@@ -90,7 +90,7 @@ export type ReadSource =
 /** A case photo as a source: the picture as it was before any editing (a crop could have cut the header off). */
 export const photoSource = (p: Pick<PhotoRecord, 'id' | 'name' | 'blob' | 'orig'>): ReadSource => ({ kind: 'photo', blob: p.orig ?? p.blob, id: p.id, name: p.name });
 
-export type PatientReadStep = 'opening' | 'loading' | 'reading' | 'arabic' | 'finishing';
+type PatientReadStep = 'opening' | 'loading' | 'reading' | 'arabic' | 'finishing';
 export interface PatientReadStatus {
   step: PatientReadStep;
   /** reading: which picture (1-based) of how many. */
@@ -140,9 +140,9 @@ export interface ReadPatientOptions {
 export const LIMITS = { perPicture: 5, overall: 14, timeoutMs: 40_000 } as const;
 
 /** From this confidence a labelled, unflagged value may be filled with one tap; below it the dentist has to tick it. */
-export const CONFIDENT = 72;
+const CONFIDENT = 72;
 /** Enough to stop reading: a name and a date of birth or an age that were read at least this well. */
-export const GOOD_ENOUGH = 62;
+const GOOD_ENOUGH = 62;
 /** A reading from a picture below this is noise, not a candidate: it is not offered at all. */
 const MIN_SHOWN = 30;
 
@@ -723,7 +723,7 @@ export interface RegionRenderer {
 }
 
 /** Decode a photo once and crop/prepare regions of it on demand. */
-export async function openImage(blob: Blob): Promise<RegionRenderer> {
+async function openImage(blob: Blob): Promise<RegionRenderer> {
   const img = await loadImage(blob);
   return {
     async render(region, opts) {

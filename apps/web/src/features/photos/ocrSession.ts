@@ -5,7 +5,7 @@
  */
 import { getEngine, type Engine, type EngineResult } from '../reader/engine';
 
-export interface OcrWord {
+interface OcrWord {
   text: string;
   /** 0-100 */
   confidence: number;
@@ -28,7 +28,7 @@ export interface OcrPage {
 }
 
 /** How the reader should expect the text to be laid out. */
-export type OcrLayout = 'sparse' | 'block' | 'auto';
+type OcrLayout = 'sparse' | 'block' | 'auto';
 
 export interface OcrSession {
   recognize(image: Blob, layout?: OcrLayout): Promise<OcrPage>;
@@ -38,7 +38,7 @@ export interface OcrSession {
 }
 
 /** Plain text split into lines with an unknown (neutral) confidence. */
-export function pageFromText(text: string, confidence = 70): OcrPage {
+function pageFromText(text: string, confidence = 70): OcrPage {
   const lines = (text || '')
     .split(/\r?\n/)
     .filter((l) => l.trim())
@@ -82,7 +82,7 @@ export function pageFromTesseract(data: TPage): OcrPage {
  * table cell can come out as a line of its own, which separates a label from its numbers. Rows rebuilt from positions do not.
  * Returns the page unchanged when words have no positions.
  */
-export function regroupIntoRows(page: OcrPage): OcrPage {
+function regroupIntoRows(page: OcrPage): OcrPage {
   const words = page.lines.flatMap((l) => l.words ?? []).filter((w) => w.bbox);
   if (!words.length || page.lines.some((l) => !l.words?.length)) return page;
   const heights = words.map((w) => w.bbox!.y1 - w.bbox!.y0).sort((a, b) => a - b);
@@ -138,7 +138,7 @@ export function ocrSessionOn(engine: Engine, langs: string): OcrSession {
 }
 
 /** Start a reader (loads the engine and the language data the first time; they are served by the app itself and cached). */
-export async function createOcrSession(langs = 'eng'): Promise<OcrSession> {
+async function createOcrSession(langs = 'eng'): Promise<OcrSession> {
   const engine = getEngine();
   await engine.warm(langs);
   return ocrSessionOn(engine, langs);

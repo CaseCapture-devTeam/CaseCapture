@@ -147,8 +147,9 @@ const en = {
     journeyHint: 'What happened on this device before the report. Ordered by step, not by clock.',
     journey: {
       session: 'Session',
-      trace: 'Trace',
+      clientTrace: 'Client trace',
       serverTrace: 'Server trace',
+      userName: 'User',
       screen: 'Screen',
       duration: 'Duration',
       detail: 'Detail',
@@ -394,8 +395,9 @@ const ar = {
     journeyHint: 'ما حدث على هذا الجهاز قبل البلاغ. مرتّب حسب الخطوة لا حسب الوقت.',
     journey: {
       session: 'الجلسة',
-      trace: 'التتبع',
-      serverTrace: 'تتبع الخادم',
+      clientTrace: 'تتبّع الجهاز',
+      serverTrace: 'تتبّع الخادم',
+      userName: 'المستخدم',
       screen: 'الشاشة',
       duration: 'المدة',
       detail: 'التفصيل',

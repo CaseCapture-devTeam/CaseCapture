@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import type { LicenceClaims } from './licence.js';
+import type { ChargeSource } from './chargeOrder.js';
+import { selectCharge } from './chargeOrder.js';
 import type { CreditsTier, LevelId } from './settings.js';
+import type { LevelInfo } from './levels.js';
 import type { RewardKind } from './rewards.js';
 
 /**
@@ -52,15 +55,7 @@ export interface WalletLedgerEntryDto {
   createdAt: string;
 }
 
-/** The dentist's loyalty level (only present when the owner switched levels on). */
-export interface LevelInfo {
-  id: LevelId;
-  name: { en: string; ar: string };
-  /** Charged cases so far (all sources). */
-  cases: number;
-  /** The next level, or null at the top. */
-  next: { id: LevelId; name: { en: string; ar: string }; minCases: number; giftCredits: number } | null;
-}
+export type { LevelInfo } from './levels.js';
 
 export interface WalletTierDto {
   pay: number;
@@ -230,8 +225,6 @@ export function ledgerBalance(entries: readonly { amount: number }[]): number {
 
 // ---------------------------------------------------------------- charge order (device side)
 
-export type ChargeSource = 'trial' | 'plan' | 'bonus' | 'wallet';
-
 export interface NextCharge {
   /** Where the next case would be paid from, or null when nothing covers it (the app must block or ask for a top-up). */
   source: ChargeSource | null;
@@ -249,35 +242,21 @@ export interface NextCharge {
  */
 export function nextChargeSource(claims: Pick<LicenceClaims, 'quota' | 'wallet'>, pendingLocal: number, now: number): NextCharge {
   const q = claims.quota;
-  const price = claims.wallet?.pricePerCase ?? 0;
-  let wallet = claims.wallet?.balance ?? 0;
-  let trial = q.isTrial ? Math.max(0, q.trialLimit - q.trialUsed) : 0;
-  let plan = q.isTrial ? 0 : q.monthlyLimit === null ? Number.POSITIVE_INFINITY : Math.max(0, q.monthlyLimit - (now > q.periodEnd ? 0 : q.usedThisPeriod));
-  let bonus = q.isTrial ? 0 : q.bonusRemaining;
-
-  const step = (): ChargeSource | null => {
-    if (trial > 0) {
-      trial -= 1;
-      return 'trial';
-    }
-    if (plan > 0) {
-      plan -= 1;
-      return 'plan';
-    }
-    if (bonus > 0) {
-      bonus -= 1;
-      return 'bonus';
-    }
-    if (price > 0 && wallet >= price) {
-      wallet -= price;
-      return 'wallet';
-    }
-    return null;
-  };
-
-  // Legacy charges queued by an old app version. A pending case nothing covers is only flagged by the server (the wallet never goes below zero).
-  for (let i = 0; i < Math.max(0, pendingLocal); i++) step();
-  const source = step();
-  if (source) return { source, price: source === 'wallet' ? price : 0 };
-  return { source: null, price: 0, reason: q.isTrial ? 'trial_exhausted' : 'limit_reached' };
+  const result = selectCharge({
+    isTrial: q.isTrial,
+    trialLimit: q.trialLimit,
+    trialUsed: q.trialUsed,
+    monthlyLimit: q.monthlyLimit,
+    usedThisPeriod: q.usedThisPeriod,
+    periodEnd: q.periodEnd,
+    bonusRemaining: q.bonusRemaining,
+    walletBalance: claims.wallet?.balance ?? 0,
+    pricePerCase: claims.wallet?.pricePerCase ?? 0,
+    pendingLocal,
+    now,
+  });
+  if (result.source) {
+    return { source: result.source, price: result.source === 'wallet' ? (claims.wallet?.pricePerCase ?? 0) : 0 };
+  }
+  return { source: null, price: 0, reason: result.reason ?? (q.isTrial ? 'trial_exhausted' : 'limit_reached') };
 }

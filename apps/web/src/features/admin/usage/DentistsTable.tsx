@@ -12,7 +12,7 @@ import { Section } from '../ui/Section';
 import { formatBytes, formatCompact, formatUsd } from './usageFormat';
 import { csvFileName, dentistsCsv, type DentistView } from './usageLogic';
 
-export const TOP_N = 10;
+const TOP_N = 10;
 export type DentistFocus = 'top-cost' | 'heavy';
 
 const valueOf = (v: DentistView, id: string): string | number | null => {
@@ -37,7 +37,7 @@ const valueOf = (v: DentistView, id: string): string | number | null => {
 };
 
 /** A UTC day ("2026-10-12") written as a short date; noon keeps it on the same day in every time zone. */
-export const dayText = (day: string, lang: string): string => formatShortDay(`${day}T12:00:00Z`, lang);
+const dayText = (day: string, lang: string): string => formatShortDay(`${day}T12:00:00Z`, lang);
 
 /**
  * "Heaviest dentists": the top 10 by cost, sortable; "Show all" opens the whole list with a CSV download (opens in Excel). A row opens that dentist's details.

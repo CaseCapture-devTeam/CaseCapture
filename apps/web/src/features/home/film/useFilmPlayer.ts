@@ -126,4 +126,4 @@ export function useFilmPlayer({ still, holdAtStart }: FilmPlayerOptions) {
   };
 }
 
-export type FilmPlayer = ReturnType<typeof useFilmPlayer>;
+type FilmPlayer = ReturnType<typeof useFilmPlayer>;

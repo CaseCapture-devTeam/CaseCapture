@@ -27,7 +27,7 @@ const FORMAT_ICON: Record<OutputFormat | 'image', typeof Presentation> = { pptx:
 export type ResultFile = Omit<GeneratedFile, 'format'> & { format: OutputFormat | 'image' };
 const isExportFile = (f: ResultFile): f is GeneratedFile => f.format !== 'image';
 
-export function formatSize(bytes: number): string {
+function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

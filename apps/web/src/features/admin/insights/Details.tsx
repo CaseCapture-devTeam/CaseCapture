@@ -15,7 +15,7 @@ import { SectionFold, SectionFoldGroup } from '@/ui/fold';
 import { FOLD_IDS, FOLDS_KEY, usePersistedList, type FoldId } from './storage';
 
 /** One line per fold, written from the data, so the owner can often read the answer without opening it. */
-export function foldSummaries(data: RangeSec['data'], t: TFunction, lang: string): Record<FoldId, string> {
+function foldSummaries(data: RangeSec['data'], t: TFunction, lang: string): Record<FoldId, string> {
   const f = (key: string, options?: Record<string, unknown>) => t(`console.insights.fold.${key}`, options);
   const pct = (share: number) => formatPercent(share * 100, lang);
 

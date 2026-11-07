@@ -4,7 +4,7 @@ import type { Db } from '../db/client.js';
 import { appSettings } from '../db/schema.js';
 
 /** Public path of a stored QR image (served without a login by GET /v1/public/files/:id). */
-export const QR_PUBLIC_PATH = '/v1/public/files';
+const QR_PUBLIC_PATH = '/v1/public/files';
 export const qrUrlFor = (qrFileId: string | null): string | null => (qrFileId ? `${QR_PUBLIC_PATH}/${qrFileId}` : null);
 
 export interface AppSettings {
@@ -84,4 +84,12 @@ export async function getPaymentInstructions(db: Db): Promise<PaymentInstruction
     note_en: str(v.note_en),
     note_ar: str(v.note_ar),
   };
+}
+
+/** The batch statement that saves one setting (insert or replace). */
+export function setSettingStmt(db: Db, key: string, value: unknown, now: number) {
+  return db
+    .insert(appSettings)
+    .values({ key, value, updatedAt: new Date(now) })
+    .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedAt: new Date(now) } });
 }

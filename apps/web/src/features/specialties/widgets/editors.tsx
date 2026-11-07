@@ -51,4 +51,4 @@ export async function preloadEditors(ids: readonly string[] = TOOL_IDS): Promise
 }
 
 /** Does the app have a form for this tool id? */
-export const hasWidgetEditor = (id: string): boolean => TOOL_IDS.includes(id);
+const hasWidgetEditor = (id: string): boolean => TOOL_IDS.includes(id);

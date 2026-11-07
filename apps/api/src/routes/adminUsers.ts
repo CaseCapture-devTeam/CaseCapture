@@ -17,7 +17,7 @@ import {
   trialLimitSchema,
   walletAdjustSchema,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
 import { capsOf, scrubUserDetail, scrubUserRow } from '../lib/staffView.js';
 import { csvResponse, toCsv } from '../lib/csv.js';

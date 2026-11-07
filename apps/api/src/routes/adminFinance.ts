@@ -18,7 +18,7 @@ import {
   type FinanceCategoriesResponse,
   type FinanceExpensesResponse,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
 import { csvResponse } from '../lib/csv.js';
 import { ApiError, sendError } from '../lib/errors.js';

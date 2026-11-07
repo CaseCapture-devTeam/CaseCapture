@@ -12,7 +12,7 @@ export const RESEARCH_RATE = { egpPerUsd: 52.4, source: 'https://banker.news/155
 /** `everyday` = subscriptions and visits that fit one scale; `professional` = business tools and services (a much bigger scale). */
 export type ResearchGroup = 'everyday' | 'professional';
 /** What the price is for. */
-export type ResearchUnit = 'month' | 'visit' | 'report' | 'case';
+type ResearchUnit = 'month' | 'visit' | 'report' | 'case';
 
 export interface ResearchItem {
   id: string;
@@ -30,7 +30,7 @@ export interface ResearchItem {
   source: { url: string; name: string };
 }
 
-export const RESEARCH: readonly ResearchItem[] = [
+const RESEARCH: readonly ResearchItem[] = [
   {
     id: 'canva',
     group: 'everyday',
@@ -132,4 +132,4 @@ export const RESEARCH: readonly ResearchItem[] = [
 export const researchOf = (group: ResearchGroup): ResearchItem[] => RESEARCH.filter((r) => r.group === group);
 
 /** What most dentists still do not tell us: asked of the first 10 to 20 beta dentists. */
-export const RESEARCH_UNKNOWNS = ['income', 'diploma', 'cases'] as const;
+const RESEARCH_UNKNOWNS = ['income', 'diploma', 'cases'] as const;

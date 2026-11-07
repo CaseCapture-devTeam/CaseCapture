@@ -109,7 +109,7 @@ export const planStepSuggestionId = (optionId: string, teeth: readonly string[])
 
 /* ------------------------------ small helpers ------------------------------ */
 
-export const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** A step that is ticked or skipped is closed: history, not part of what is still to be done. */
 export const isClosed = (step: Pick<StepView, 'status'>): boolean => step.status !== 'planned';
@@ -117,7 +117,7 @@ export const isClosed = (step: Pick<StepView, 'status'>): boolean => step.status
 /** Every step of the journey with the plan options its words name (computed once; see `planOptionsNamed`). */
 export const namedSteps = (view: Pick<JourneyView, 'stages'>, plan: ToothPlanData, tree: ToothOptionTree) =>
   view.stages.flatMap((stage) => stage.steps.map((step) => ({ stage, step, named: new Set(planOptionsNamed(step.text, plan, tree)) })));
-export type NamedStep = ReturnType<typeof namedSteps>[number];
+type NamedStep = ReturnType<typeof namedSteps>[number];
 
 /** The wording of a step made from the plan: "Extraction: 16", "Extraction: 44, 45", "Crown: full mouth". */
 export const stepWording = (name: string, teethText: string): string => `${name}: ${teethText}`;
@@ -143,10 +143,10 @@ export function planStepTeethText(c: Pick<CaseRecord, 'widgets' | 'specialty'>, 
 }
 
 /** The records with one added (a record with the same key is replaced in place; a new one goes last). */
-export const withRecord = (steps: ToothPlanData['_steps'], key: string, rec: NonNullable<ToothPlanData['_steps']>[string]): NonNullable<ToothPlanData['_steps']> => ({ ...(steps ?? {}), [key]: rec });
+const withRecord = (steps: ToothPlanData['_steps'], key: string, rec: NonNullable<ToothPlanData['_steps']>[string]): NonNullable<ToothPlanData['_steps']> => ({ ...(steps ?? {}), [key]: rec });
 
 /** The teeth of an option that no step covers: a tooth is covered when a step that names the option has it linked (any status). */
-export const uncoveredOf = (steps: readonly NamedStep[], optionId: string, teeth: readonly string[]): string[] =>
+const uncoveredOf = (steps: readonly NamedStep[], optionId: string, teeth: readonly string[]): string[] =>
   teeth.filter((t) => !steps.some((x) => x.named.has(optionId) && x.step.teeth.includes(t)));
 
 /** The steps a stage holds: a phase's chips are in `steps`, an added stage's in the journey. */
@@ -457,7 +457,7 @@ export function withoutStep(c: CaseRecord, sp: Pick<Specialty, 'steps'>, stageId
 }
 
 /** Is the step still exactly as the plan made it: same wording, same teeth, open, no photo? Only such a step is taken out again. */
-export const untouched = (step: StepView, rec: { text: string; teeth: readonly string[] }): boolean => step.text === rec.text && step.status === 'planned' && !step.photos.length && sameList(step.teeth, rec.teeth);
+const untouched = (step: StepView, rec: { text: string; teeth: readonly string[] }): boolean => step.text === rec.text && step.status === 'planned' && !step.photos.length && sameList(step.teeth, rec.teeth);
 
 /**
  * The opposite of `applyPlanStep`: the step comes out again, but only when it is still exactly the one that was added (same wording, same teeth, no tick,

@@ -25,7 +25,7 @@ export interface ToolSummary {
  * The words that sum a tool up on its closed row: its headline when it has one ("Skeletal Class II"), else how much of it is filled, else "Not filled yet". A tool that holds nothing of the
  * dentist's own but already has values taken from another tool says so ("6 from ceph"). Never throws (a row must always draw): an unreadable record just says it holds data.
  */
-export function toolSummary(
+function toolSummary(
   sp: Specialty,
   c: Pick<CaseRecord, 'patient' | 'widgets'>,
   id: string,
@@ -51,7 +51,7 @@ export function toolSummary(
 }
 
 /** The one-line result of a tool (see {@link toolSummary}). */
-export const toolResult = (sp: Specialty, c: Pick<CaseRecord, 'patient' | 'widgets'>, id: string, lang: Lang, words: Parameters<typeof toolSummary>[4]): string => toolSummary(sp, c, id, lang, words).result;
+const toolResult = (sp: Specialty, c: Pick<CaseRecord, 'patient' | 'widgets'>, id: string, lang: Lang, words: Parameters<typeof toolSummary>[4]): string => toolSummary(sp, c, id, lang, words).result;
 
 /**
  * "Records", the left half of the Diagnose chapter: the specialty's clinical tools as numbered steps, in the order to work through them. Step 1 is the tooth chart (always open); every other tool is
@@ -61,7 +61,7 @@ export const toolResult = (sp: Specialty, c: Pick<CaseRecord, 'patient' | 'widge
  * template dropped but the case still holds data in keeps its notice.
  */
 /** The name without its explanation in brackets, for a button that must fit on one line: "Case complexity (based on the ABO Discrepancy Index)" becomes "Case complexity". */
-export const shortName = (name: string): string => name.replace(/\s*[(（][^)）]*[)）]\s*$/, '').trim() || name;
+const shortName = (name: string): string => name.replace(/\s*[(（][^)）]*[)）]\s*$/, '').trim() || name;
 
 export function RecordsPanel() {
   const { t, c, sp, ids, removed, form, name, lang, editing, toggleEditing } = useClinicalTools();

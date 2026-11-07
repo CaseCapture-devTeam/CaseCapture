@@ -30,7 +30,7 @@ import { ApiError } from '../lib/errors.js';
 import { readInsightSettings } from './adminInsights.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 import { getSetting } from './settings.js';
-import { messagingRowObject, writeMessagingRow } from './autopilot.js';
+import { messagingRowObject, writeMessagingRow } from './messagingSettings.js';
 import { dentistRowsSql, type OpportunityContext } from './insightOpportunities.js';
 import { buildMarketingMessage } from './marketingEmail.js';
 import type { Mailer } from './mailer.js';
@@ -59,7 +59,7 @@ const ELIGIBLE = (alias: string): SQL =>
 // ---------------------------------------------------------------- settings
 
 /** The email settings as stored (anything missing or malformed falls back to the defaults, which are SWITCHED OFF). */
-export function parseEmailSettings(raw: unknown): EmailSettings {
+function parseEmailSettings(raw: unknown): EmailSettings {
   const row = messagingRowObject(raw);
   const picked = Object.fromEntries(EMAIL_SETTINGS_KEYS.filter((k) => k in row).map((k) => [k, row[k]]));
   const parsed = emailSettingsSchema.safeParse({ ...DEFAULT_EMAIL_SETTINGS, ...picked });
@@ -93,13 +93,13 @@ export async function getEmailStatus(db: Db, deps: { mailer: Mailer }, actor: { 
 
 // ---------------------------------------------------------------- who can receive
 
-export interface EmailAudience {
+interface EmailAudience {
   builtinId: string | null;
   rule: SegmentRule | null;
 }
 
 /** The segment a campaign points at (null = every dentist). 409 when it was deleted. */
-export async function audienceOfSegment(db: Db, segmentId: string | null): Promise<EmailAudience | null> {
+async function audienceOfSegment(db: Db, segmentId: string | null): Promise<EmailAudience | null> {
   if (segmentId === null) return null;
   const segment = await getLiveSegment(db, segmentId).catch(() => null);
   if (!segment) throw new ApiError(409, 'segment_changed', 'The group of dentists for this campaign was deleted. Pick another one.');

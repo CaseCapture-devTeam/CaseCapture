@@ -44,7 +44,7 @@ export interface DecideInput {
   cats: PhotoCategory[];
 }
 
-export type DecisionSource = 'name' | 'face' | 'xray' | 'personal' | 'shared' | 'colour' | 'none';
+type DecisionSource = 'name' | 'face' | 'xray' | 'personal' | 'shared' | 'colour' | 'none';
 
 export interface Decision {
   /** Where the photo is filed (always one of the specialty's categories). */
@@ -118,4 +118,4 @@ export function decide(input: DecideInput): Decision {
 /** A kind a photo can be filed under for learning (not the cover, a step photo, a diagnosis photo or "Don't use": those say nothing about what the picture shows). */
 export const isLearnableKind = (kind: string | null | undefined): kind is string => !!kind && ['face', 'intra', 'opg', 'ceph', 'rad', 'during', 'final', 'profile'].includes(kind);
 
-export { classifyByName };
+;

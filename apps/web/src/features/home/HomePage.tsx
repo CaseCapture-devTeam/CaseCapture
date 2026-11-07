@@ -71,7 +71,7 @@ function usePageHead(title: string, description: string) {
 }
 
 /** The sign-up address of the page's buttons: where the visitor came from, and the specialty they picked under the film (if they did). */
-export function registerAddress(specialty: string | null): string {
+function registerAddress(specialty: string | null): string {
   return specialty ? `/register?src=home&sp=${encodeURIComponent(specialty)}` : '/register?src=home';
 }
 

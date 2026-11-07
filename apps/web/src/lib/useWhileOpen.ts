@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 /** How often a dialog that shows live numbers (how often a link was opened) asks again while it stays open and on screen. */
-export const WHILE_OPEN_EVERY_MS = 30_000;
+const WHILE_OPEN_EVERY_MS = 30_000;
 
 /**
  * Runs `tick` every 30 seconds while `active` (a dialog is open) AND the tab is on screen, and again whenever the window gets back the focus or the tab becomes visible.

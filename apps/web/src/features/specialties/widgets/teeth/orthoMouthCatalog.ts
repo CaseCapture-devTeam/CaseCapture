@@ -9,9 +9,9 @@
  */
 import type { MarkColorId, MarkShape } from '@casecapture/shared';
 
-export type PlanRowName = 'Appliance' | 'Extractions' | 'Anchorage' | 'Special procedure' | 'Additional dental TTT' | 'Retention';
+type PlanRowName = 'Appliance' | 'Extractions' | 'Anchorage' | 'Special procedure' | 'Additional dental TTT' | 'Retention';
 
-export interface OrthoItem {
+interface OrthoItem {
   /** One word, unique in the whole catalogue (the rules name items by it). */
   id: string;
   en: string;
@@ -233,7 +233,7 @@ export const ORTHO_GROUPS: readonly OrthoGroup[] = [
 
 /** Where the clear-aligner specialty puts things first: its own group, then the appliance group (clear aligners first), then space gaining (IPR first), then the rest. */
 export const ALIGNER_FIRST_GROUPS: readonly string[] = ['mAligner', 'mAppliance', 'mSpace'];
-export const ALIGNER_FIRST_ITEMS: Readonly<Record<string, readonly string[]>> = { mAppliance: ['aligners'], mSpace: ['ipr'] };
+const ALIGNER_FIRST_ITEMS: Readonly<Record<string, readonly string[]>> = { mAppliance: ['aligners'], mSpace: ['ipr'] };
 
 /** An item found by its short id: the group it sits in and the plan-row words it writes. */
 export interface OrthoTarget {

@@ -4,7 +4,7 @@ import { useSession } from '@/features/auth/session';
 import { searchDentists } from './api';
 
 /** How long the typing has to pause before the colleagues are looked up. */
-export const SEARCH_DEBOUNCE_MS = 300;
+const SEARCH_DEBOUNCE_MS = 300;
 
 /**
  * - `off`: nothing to look up (fewer than 2 characters, or not signed in).
@@ -12,7 +12,7 @@ export const SEARCH_DEBOUNCE_MS = 300;
  * - `waiting`: typing, the pause is not over yet.
  * - `loading` / `ready` / `error`: the lookup is running / answered (possibly with nobody) / failed.
  */
-export type DentistSearchStatus = 'off' | 'offline' | 'waiting' | 'loading' | 'ready' | 'error';
+type DentistSearchStatus = 'off' | 'offline' | 'waiting' | 'loading' | 'ready' | 'error';
 
 export interface DentistSearch {
   status: DentistSearchStatus;

@@ -14,7 +14,7 @@ export async function putPreview(kind: ChatPreviewKind, id: string, body: ChatPr
 }
 
 /** Take the whole record (words and picture) away. False when the link is gone. */
-export async function deletePreview(kind: ChatPreviewKind, id: string): Promise<boolean> {
+async function deletePreview(kind: ChatPreviewKind, id: string): Promise<boolean> {
   try {
     await authedCall<unknown>('DELETE', base(kind, id));
     return true;

@@ -17,7 +17,7 @@ let quiet = 0;
 export const isQuiet = (): boolean => quiet > 0;
 
 /** Run `work` as "the engine's own change": saves it makes do not count as the dentist's edits. */
-export async function runQuietly<T>(work: () => Promise<T>): Promise<T> {
+async function runQuietly<T>(work: () => Promise<T>): Promise<T> {
   quiet++;
   try {
     return await work();

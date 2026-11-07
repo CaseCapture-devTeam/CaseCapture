@@ -16,7 +16,7 @@ import type {
   PaymentStatus,
   ReceiptMime,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import type { Db } from '../db/client.js';
 import { guard, guardExists, guardMissing, isGuardFailure, isUniqueViolation, optimistic, queryRows, RETRY, selectBatch, type BatchItem } from '../db/atomic.js';
 import { likeCi, likePattern } from '../db/sql.js';
@@ -277,7 +277,7 @@ function selectRequests(conn: Db) {
  * What the dentist may be told about the automatic decision: whether the system REALLY approved the request (never in dry run or off), when, and - for a request
  * still waiting - at most one plain notice chosen from what the server read. Never the checks, the mode or the outcome (see `dentistAutoSchema`).
  */
-export function dentistAutoOf(r: RequestRow): DentistAutoDecision | undefined {
+function dentistAutoOf(r: RequestRow): DentistAutoDecision | undefined {
   const a = autoOf(r.autoJson);
   if (!a) return undefined;
   const approved = r.status === 'approved' && r.autoApprovedAt != null;
@@ -317,7 +317,7 @@ function requestDtoBase({ r, plan, pack, file }: RequestJoin): Omit<PaymentReque
 }
 
 /** The dentist's own answer: no checks, no notes, no mode, no outcome and nothing the reader read (a note like "this picture was sent before" would teach a cheater what to change). */
-export function toPaymentRequestDto(row: RequestJoin): PaymentRequestDto {
+function toPaymentRequestDto(row: RequestJoin): PaymentRequestDto {
   const auto = dentistAutoOf(row.r);
   return { ...requestDtoBase(row), ...(auto ? { auto } : {}) };
 }
@@ -780,7 +780,7 @@ interface Decided {
   email: { to: string; body: ReturnType<typeof userApprovedEmail> };
 }
 
-export async function loadPendingRequest(db: Db, requestId: string): Promise<RequestRow> {
+async function loadPendingRequest(db: Db, requestId: string): Promise<RequestRow> {
   const [row] = await db.select().from(paymentRequests).where(eq(paymentRequests.id, requestId)).limit(1);
   if (!row) throw new ApiError(404, 'not_found', 'Payment request not found.');
   if (row.status !== 'pending') throw new ApiError(409, 'request_not_pending', 'This request has already been decided.');
@@ -823,7 +823,7 @@ type MailExtra = {
   topup: { amount: number; bonus: number } | null;
 };
 
-export interface ApprovalOptions {
+interface ApprovalOptions {
   /** The audit action: `payment_request.approve` for a person, `payment.auto_approved` for the system. */
   auditAction: 'payment_request.approve' | 'payment.auto_approved';
   meta: Record<string, unknown>;
@@ -831,7 +831,7 @@ export interface ApprovalOptions {
   extraSet?: Partial<typeof paymentRequests.$inferInsert>;
 }
 
-export interface BuiltApproval {
+interface BuiltApproval {
   /** Starts with the guard "the request is still pending", ends with the notification to the dentist. The request row must exist (or be inserted just before these in the same batch). */
   items: BatchItem<'sqlite'>[];
   /** The moment the approval is stamped with (can be later than asked: a plan payment starts after the newest subscription). */

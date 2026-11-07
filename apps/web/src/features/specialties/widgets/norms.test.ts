@@ -8,7 +8,8 @@ import { CEPH_SECTIONS } from './tools/ceph.tool';
 import { ORTHO_SECTIONS, crossbiteReading } from './tools/orthoAnalysis.tool';
 import { renderNormsMarkdown } from './normsDoc';
 import { interpret, suggestions, type Field, type FieldStatus } from './schema';
-import { CEPH_SCHEMA, ORTHO_SCHEMA } from './schemas';
+import { CEPH_SCHEMA } from './tools/ceph.tool';
+import { ORTHO_SCHEMA } from './schemas';
 import { placementOf } from './suggest';
 
 const SCHEMAS = { ceph: CEPH_SCHEMA, orthoAnalysis: ORTHO_SCHEMA };

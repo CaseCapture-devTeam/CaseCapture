@@ -10,7 +10,7 @@ import { usePushCardDismissed } from './PushCard';
 import { usePush } from './store';
 
 /** How long the first look at this phone (a phone that already allowed notifications turns them on by itself) may take before the offer decides without it. */
-export const LOOK_WAIT_MS = 3000;
+const LOOK_WAIT_MS = 3000;
 
 /**
  * The first-run offer of phone notifications: the LAST step of the welcome questions ("Tell us about your practice"). The parent mounts it only after those

@@ -2,13 +2,13 @@
 import type { Word } from '@/features/reader/types';
 
 export const TEXT_H = 20;
-export const ROW_STEP = 40;
+const ROW_STEP = 40;
 const CHAR_W = 11;
 
 export const w = (text: string, x: number, y: number, conf = 92, width = text.length * CHAR_W): Word => ({ text, conf, x0: x, y0: y, x1: x + width, y1: y + TEXT_H });
 
 /** The words of a phrase starting at x, one box per word. */
-export function phrase(text: string, x: number, y: number, conf = 92): Word[] {
+function phrase(text: string, x: number, y: number, conf = 92): Word[] {
   const out: Word[] = [];
   let cx = x;
   for (const part of text.split(' ')) {

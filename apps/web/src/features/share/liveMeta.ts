@@ -8,14 +8,14 @@ import { PAGE_REV_HEADER } from '@casecapture/shared';
  * the page again and swaps it in place (the key stays in the address after the `#`; the page is never reloaded).
  */
 
-export const META_EVERY_MS = 30_000;
+const META_EVERY_MS = 30_000;
 /** Looks that come closer together than this are one (focus, visibility and online often arrive together). */
-export const META_MIN_GAP_MS = 2_000;
+const META_MIN_GAP_MS = 2_000;
 
-export type MetaAnswer = { kind: 'rev'; rev: number } | { kind: 'gone' } | { kind: 'unknown' };
+type MetaAnswer = { kind: 'rev'; rev: number } | { kind: 'gone' } | { kind: 'unknown' };
 
 /** Ask for the version of a page. A dead page answers `gone`; anything else that goes wrong (offline, busy, a server that has no such route) is `unknown` and changes nothing. Never throws. */
-export async function fetchPageMeta(url: string): Promise<MetaAnswer> {
+async function fetchPageMeta(url: string): Promise<MetaAnswer> {
   try {
     const res = await fetch(url, { method: 'GET', cache: 'no-store', credentials: 'omit', headers: { Accept: 'application/json' } });
     if (res.status === 404) return { kind: 'gone' };
@@ -35,7 +35,7 @@ export function revFromHeaders(headers: { get?: (name: string) => string | null 
 }
 
 /** A `postMessage` from the service worker that says "this patient's page has news" (`public/push-sw.js`); the page id it names, or null for anything else. */
-export function patientNewsFromMessage(data: unknown): string | null {
+function patientNewsFromMessage(data: unknown): string | null {
   if (!data || typeof data !== 'object') return null;
   const d = data as { type?: unknown; page?: unknown };
   return d.type === 'cc-patient-news' && typeof d.page === 'string' ? d.page : null;

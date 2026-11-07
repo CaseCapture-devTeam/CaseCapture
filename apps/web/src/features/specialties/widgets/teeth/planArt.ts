@@ -30,7 +30,7 @@ const GREY_PRINT = '#64748B';
 const GREY_SCREEN = 'var(--text-3)';
 
 /** The findings palette with every status in one neutral grey (the faded layer carries no colour of its own). */
-export function fadedPalette(base: Palette): Palette {
+function fadedPalette(base: Palette): Palette {
   const grey = base === PRINT_PALETTE ? GREY_PRINT : base === SCREEN_PALETTE ? GREY_SCREEN : base.line;
   return { ...base, status: Object.fromEntries(Object.keys(base.status).map((k) => [k, grey])), mark: Object.fromEntries(Object.keys(base.mark).map((k) => [k, grey])) };
 }

@@ -42,15 +42,15 @@ export const ROOT_FOLDER_NAME = 'CaseCapture';
 /** The names the first versions used (found by their tags and renamed by the tidy-up; never searched by name). */
 export const LEGACY_ROOT_NAME = 'CaseCapture backup';
 export const EXPORTS_FOLDER_NAME = 'CaseCapture exports';
-export const APPDATA_FOLDER_NAME = 'App data (do not edit)';
-export const BACKUP_FOLDER_NAME = 'App backup (do not edit)';
+const APPDATA_FOLDER_NAME = 'App data (do not edit)';
+const BACKUP_FOLDER_NAME = 'App backup (do not edit)';
 export const PHOTOS_FOLDER_NAME = 'Photos';
 /** Written on the root once the Drive is in the readable layout, and on every case folder that is. */
 export const LAYOUT = '2';
 /** How long a folder id that was checked stays trusted (a folder binned by hand or by another device is noticed within this). */
 export const ALIVE_MS = 3 * 60 * 1000;
 export const FOLDER_MIME = 'application/vnd.google-apps.folder';
-export const MAX_ATTEMPTS = 5;
+const MAX_ATTEMPTS = 5;
 const PAGE_SIZE = 1000;
 
 /** Where this device remembers Drive ids it has seen (so most writes need no search). Losing it only costs a search. */
@@ -158,7 +158,7 @@ export const CASE_SUBDIRS = ['photosdir', 'backupdir', 'thumbsdir', 'originalsdi
 
 export const quote = (v: string) => `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 /** `appProperties has { key='cc' and value='case' } and ... and trashed = false` */
-export const query = (props: Props) =>
+const query = (props: Props) =>
   [...Object.entries(props).map(([k, v]) => `appProperties has { key=${quote(k)} and value=${quote(v)} }`), 'trashed = false'].join(' and ');
 
 /** `Retry-After` is a number of seconds or a date. */
@@ -224,7 +224,7 @@ export async function timedFetch(env: CoreEnv, url: string, init: RequestInit, s
 }
 
 /** A Google Drive error in short words (what the "Sync details" table and the problem reports say). */
-export function reasonOfDriveError(e: unknown, status: number | null = null): RequestReason {
+function reasonOfDriveError(e: unknown, status: number | null = null): RequestReason {
   if (e instanceof AuthExpired) return 'sign_in_expired';
   if (e instanceof NotFound) return 'not_found';
   if (e instanceof RateLimited) return 'rate_limited';
@@ -282,7 +282,7 @@ export function mergeSignals(a: AbortSignal | undefined, b: AbortSignal | undefi
 /* ------------------------------ shared state of one provider ------------------------------ */
 
 /** Words the app writes into the dentist's Drive (in the app's language at that moment). */
-export interface DriveLabels {
+interface DriveLabels {
   /** Added to the name of a twin folder that is being merged into the real one: "Ali (duplicate - being merged)". */
   mergingSuffix: string;
   /** Replaces it once nothing the app made is left in the twin: "Ali (duplicate - you can delete it)". */
@@ -294,7 +294,7 @@ export interface DriveLabels {
   /** The specialty folder of a case whose specialty is not known on this device. */
   other: string;
 }
-export const ENGLISH_LABELS: DriveLabels = {
+const ENGLISH_LABELS: DriveLabels = {
   mergingSuffix: ' (duplicate - being merged)',
   duplicateSuffix: ' (duplicate - you can delete it)',
   oldExports: 'CaseCapture exports (old - you can delete it)',
@@ -377,7 +377,7 @@ export function waitFor(env: CoreEnv, ms: number, signal?: AbortSignal): Promise
 }
 
 /** `p`, but rejecting with `Cancelled` as soon as `signal` fires (the work itself carries on for whoever else shares it). */
-export function raceAbort<T>(p: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+function raceAbort<T>(p: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
   if (!signal) return p;
   if (signal.aborted) return Promise.reject(new Cancelled('Cancelled.'));
   return new Promise<T>((resolve, reject) => {
@@ -397,7 +397,7 @@ export function raceAbort<T>(p: Promise<T>, signal: AbortSignal | undefined): Pr
 }
 
 /** The folder a case lives in when nothing better is known (its pictures were sent before its details). Put right by the next real `prepareCase`. */
-export const fallbackDisplay = (caseId: string, other = 'Other'): CaseDisplay => ({ folderName: `Unnamed case ${caseId.slice(0, 6)}`, specialtyId: 'unsorted', specialtyName: other });
+const fallbackDisplay = (caseId: string, other = 'Other'): CaseDisplay => ({ folderName: `Unnamed case ${caseId.slice(0, 6)}`, specialtyId: 'unsorted', specialtyName: other });
 
 /* ------------------------------ ordering ------------------------------ */
 
@@ -424,7 +424,7 @@ const INTERNAL_KINDS = ['backupdir', 'thumbsdir', 'originalsdir', 'appdatadir', 
  * A folder the app made for itself and nobody browses, by kind. The machine-named folders of the first versions ("cases/<id>", "photos")
  * are NOT in it: a dentist may have put something there, so they are only ever merged, renamed or left.
  */
-export function isInternalFolder(item: DriveItem): boolean {
+function isInternalFolder(item: DriveItem): boolean {
   const p = item.appProperties ?? {};
   if (INTERNAL_KINDS.includes(p.cc ?? '')) return true;
   return false;

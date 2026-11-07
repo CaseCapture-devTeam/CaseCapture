@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { syncRequestSchema, type SyncResponse } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { ApiError, sendError } from '../lib/errors.js';
 import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { issueLicence } from '../lib/licence.js';
@@ -14,9 +14,9 @@ import { deliverAnnouncements } from '../services/announcements.js';
 import { MemoryCache, type JsonCache } from '../services/cache.js';
 import { traceOp } from '../lib/tracing.js';
 
-export const SYNC_RATE_LIMIT_PER_MINUTE = 120;
+const SYNC_RATE_LIMIT_PER_MINUTE = 120;
 /** Unread notifications returned with each sync. */
-export const SYNC_NOTIFICATION_LIMIT = 20;
+const SYNC_NOTIFICATION_LIMIT = 20;
 
 export function createSyncRoutes(deps: AppDeps): Hono {
   const app = new Hono();

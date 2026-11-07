@@ -2,6 +2,21 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { every } from 'hono/combine';
 import { eq } from 'drizzle-orm';
 import { isStaffRole, type Permission, type Role, type StaffRole } from '@casecapture/shared';
+
+declare module 'hono' {
+  interface ContextVariableMap {
+    userId: string;
+    role: Role;
+    userName?: string;
+    errorCode?: string;
+    errorName?: string;
+    errorMessage?: string;
+    reportsCount?: number;
+    accepted?: number;
+    dropped?: number;
+    failureReason?: string;
+  }
+}
 import type { Config } from '../config.js';
 import type { Db } from '../db/client.js';
 import { staffRoleMarks, users } from '../db/schema.js';
@@ -14,6 +29,7 @@ import { sendError } from './errors.js';
 export interface AuthVariables {
   userId: string;
   role: Role;
+  userName?: string;
 }
 
 /** What a request from a staff member is allowed to do, loaded from the database on every request. */
@@ -35,6 +51,7 @@ export function requireAuth(config: Config): MiddlewareHandler {
       const claims = await verifyAccessToken(config, token);
       c.set('userId', claims.sub);
       c.set('role', claims.role);
+      if (claims.name) c.set('userName', claims.name);
     } catch {
       return sendError(c, 401, 'unauthorized', 'Invalid or expired access token.');
     }
@@ -43,7 +60,7 @@ export function requireAuth(config: Config): MiddlewareHandler {
 }
 
 export function getAuth(c: Context): AuthVariables {
-  return { userId: c.get('userId'), role: c.get('role') };
+  return { userId: c.get('userId'), role: c.get('role'), userName: c.get('userName') };
 }
 
 export function getStaff(c: Context): StaffAccess {
@@ -56,7 +73,7 @@ export function mfaSkipped(config: Config): boolean {
 }
 
 /** A staff account must have two-step login switched on (unless skipped for local testing). */
-export async function staffMfaSatisfied(config: Config, db: Db, userId: string): Promise<boolean> {
+async function staffMfaSatisfied(config: Config, db: Db, userId: string): Promise<boolean> {
   if (mfaSkipped(config)) return true;
   return isTotpEnabled(db, userId);
 }

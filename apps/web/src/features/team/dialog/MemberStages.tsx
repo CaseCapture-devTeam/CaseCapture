@@ -4,7 +4,7 @@ import { cx } from '@/ui/primitives';
 import type { TeamMember } from '../journal';
 
 /** How long the lead can keep ticking before the change is sent: one save for a burst of taps. */
-export const STAGE_SAVE_DELAY_MS = 400;
+const STAGE_SAVE_DELAY_MS = 400;
 
 const quickLink = 'inline-flex min-h-11 items-center rounded-lg px-1 text-[13px] font-semibold text-accent-text underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-50';
 

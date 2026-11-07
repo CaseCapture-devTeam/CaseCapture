@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { SORTER_MODEL_CACHE_SECONDS, postSorterExamplesSchema, type PostSorterExamplesAnswer } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { errorText } from '../db/atomic.js';
 import { ApiError } from '../lib/errors.js';
 import { getAuth, requireAuth } from '../lib/authMiddleware.js';

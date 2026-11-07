@@ -17,7 +17,7 @@ import type { WidgetEditorProps } from './tool';
 import { activeKeys, activeSetIds, parseWidgetData } from './schema';
 import { effectiveSchema } from './effective';
 import { schemaEditor } from './SchemaWidgetEditor';
-import { CEPH_SCHEMA, setsToShow } from './tools/ceph.tool';
+import { CEPH_SCHEMA, setsToShow } from './tools/cephSchema';
 
 const CephForm = schemaEditor(CEPH_SCHEMA);
 

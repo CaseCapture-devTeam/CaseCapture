@@ -54,7 +54,7 @@ export function parseProblemPlans(raw: unknown): ProblemPlans | undefined {
 export const isEmptyProblemPlans = (pp: ProblemPlans | undefined | null): boolean => !pp || Object.keys(pp).length === 0;
 
 /** Does any problem hold a treatment right now? (What the files and the fingerprint care about; an emptied note does not.) */
-export const hasProblemPlans = (c: Pick<CaseRecord, 'problemPlans'>): boolean => Object.values(parseProblemPlans(c.problemPlans) ?? {}).some((p) => p.items.length > 0);
+const hasProblemPlans = (c: Pick<CaseRecord, 'problemPlans'>): boolean => Object.values(parseProblemPlans(c.problemPlans) ?? {}).some((p) => p.items.length > 0);
 
 /**
  * Only the problems that hold a treatment now, in a fresh value (undefined when none). `marks`: the problems the dentist marked ("Not treating this", a reading removed from the list) stay too,

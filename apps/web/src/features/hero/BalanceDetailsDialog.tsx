@@ -7,7 +7,7 @@ import { Button, cx } from '@/ui/primitives';
 import { useSession } from '@/features/auth/session';
 import { useBilling } from '@/features/billing/store';
 import { formatDate, formatMoneyExact } from '@/features/billing/logic';
-import { shortDate, useBalanceValue } from './BalanceRow';
+import { shortDate, useBalanceValue } from './balanceValue';
 import type { HeroModel, Notice, Source, SourceId } from './heroModel';
 
 /** The price of one case as the wallet or the licence card says it (null when neither does: then the price line is simply not drawn). */
@@ -20,7 +20,7 @@ function useKnownPrice(): number | null {
 const ICONS: Record<SourceId, typeof Ticket> = { trial: Gift, plan: CalendarClock, pack: Package, credits: Wallet };
 
 /** The sources the pop-up draws, in the order the app spends them. An extra-case pack that has been used up is not worth a card. */
-export const detailSources = (model: HeroModel): Source[] => model.sources.filter((s) => s.id !== 'pack' || (s.left ?? 0) > 0);
+const detailSources = (model: HeroModel): Source[] => model.sources.filter((s) => s.id !== 'pack' || (s.left ?? 0) > 0);
 
 function Card({
   source,

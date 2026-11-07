@@ -72,7 +72,7 @@ async function defaultLoadFont(file: ArabicFontFile): Promise<Uint8Array> {
 }
 
 /** Which Arabic weights does this deck need? Only slides with right-to-left letters make the fonts load at all. */
-export function arabicWeightsNeeded(rec: Pick<Recorder, 'slides'>): { regular: boolean; bold: boolean } {
+function arabicWeightsNeeded(rec: Pick<Recorder, 'slides'>): { regular: boolean; bold: boolean } {
   const need = { regular: false, bold: false };
   const mark = (text: unknown, bold: unknown) => {
     if (typeof text === 'string' && hasRtlLetters(text)) need[bold ? 'bold' : 'regular'] = true;

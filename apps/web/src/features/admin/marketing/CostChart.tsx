@@ -5,7 +5,7 @@ import { costsAt, crossovers, monthlyCost, monthlyWays, waysOf, type PriceBook, 
 
 /** Colour and dash of each way's line: never colour alone (the legend names every line and a table gives the numbers). */
 const PLAN_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--ok-fill)', 'var(--reward)'];
-export function lineStyle(book: PriceBook, way: Way): { color: string; dash: string | undefined } {
+function lineStyle(book: PriceBook, way: Way): { color: string; dash: string | undefined } {
   if (way.kind === 'wallet') return { color: 'var(--chart-3)', dash: undefined };
   const i = Math.max(0, book.plans.findIndex((p) => p.code === way.planCode));
   return { color: PLAN_COLORS[i % PLAN_COLORS.length]!, dash: way.kind === 'year' ? '7 4' : undefined };

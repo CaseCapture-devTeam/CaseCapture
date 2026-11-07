@@ -10,7 +10,7 @@ import type { RetentionFacts } from './types';
  * work only then) and what notifications can do on this phone. All of it is bounded: a slow server or a phone that will not say never holds the page back more than {@link WAIT_MS}.
  */
 
-export const WAIT_MS = 2500;
+const WAIT_MS = 2500;
 
 export interface Retention {
   facts: RetentionFacts;

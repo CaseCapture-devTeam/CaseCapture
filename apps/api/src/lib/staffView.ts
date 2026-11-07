@@ -24,7 +24,7 @@ export const capsOf = (permissions: readonly Permission[]): ViewCaps => ({
 });
 
 /** "dr.ahmed@gmail.com" -> "d***@gmail.com" (enough to tell two accounts apart, not enough to write to someone). */
-export function maskEmail(email: string): string {
+function maskEmail(email: string): string {
   const at = email.lastIndexOf('@');
   if (at < 1) return email ? '***' : '';
   return `${email.slice(0, 1)}***${email.slice(at)}`;
@@ -34,7 +34,7 @@ export function maskEmail(email: string): string {
 const CONTACT_KEY = /e-?mail|phone/i;
 
 /** Copy of `value` where every field named like an e-mail or phone (at any depth) is masked (e-mail) or emptied (phone). */
-export function redactContact<T>(value: T): T {
+function redactContact<T>(value: T): T {
   if (Array.isArray(value)) return value.map((v) => redactContact(v)) as T;
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};

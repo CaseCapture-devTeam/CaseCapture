@@ -1,6 +1,6 @@
 import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import { isStaff, yearlyPoolCases, type AdminNoteDto, type BillingCycle } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import type { Db } from '../db/client.js';
 import { guard, guardExists, isUniqueViolation, optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
 import { adminNotes, bonusCredits, files, plans, subscriptions, users } from '../db/schema.js';
@@ -260,7 +260,7 @@ const summary = (s: { id: string; startsAt: Date; endsAt: Date; status: string }
  * existed: a shorter "yearly" grant is not a year, and a longer one (a two-year gift, 400 days) would get fewer cases from one year's pool than from monthly
  * resets over the same time.
  */
-export const GRANTED_YEAR_DAYS = 365;
+const GRANTED_YEAR_DAYS = 365;
 
 /**
  * Give a dentist a plan for `days` days at no charge (source 'admin', price 0).

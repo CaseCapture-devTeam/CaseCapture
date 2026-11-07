@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { maskEmail } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import type { Db } from '../db/client.js';
 import { guardExists, guardMissing, isUniqueViolation, optimistic, RETRY, runAtomic, selectBatch, type BatchItem } from '../db/atomic.js';
 import { emailChanges, emailVerifications, passwordResets, users } from '../db/schema.js';
@@ -12,7 +12,7 @@ import { linkEmail } from './mailer.js';
 import { shareJoinedNoticeStmt } from './shareSignups.js';
 
 /** How long the link in the confirmation mail works. */
-export const EMAIL_CHANGE_TTL_MS = 24 * 60 * 60 * 1000;
+const EMAIL_CHANGE_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** Batch guard: no other account uses this address. Compared in lower case, like the unique index on e-mail. */
 export const emailIsFree = (db: Db, email: string, exceptUserId: string) =>

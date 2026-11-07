@@ -28,7 +28,7 @@ const formOf = (s: FinanceScenarioDto): Form => ({
 });
 
 /** The form as the request body; a box left empty means "as today" (null). A box with something the app cannot read is an error on that box. */
-export function buildScenario(f: Form): { ok: true; input: ScenarioInput } | { ok: false; errors: Record<string, string> } {
+function buildScenario(f: Form): { ok: true; input: ScenarioInput } | { ok: false; errors: Record<string, string> } {
   const errors: Record<string, string> = {};
   const money = (key: string, text: string): number | null => {
     if (text.trim() === '') return null;

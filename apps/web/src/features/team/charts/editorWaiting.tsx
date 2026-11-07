@@ -18,7 +18,7 @@ import type { ChartBatch, ChartSide } from './types';
  */
 
 /** The edits of the open case that wait for the lead (its `_pending` layer), oldest first; the same list for every call until the case changes. */
-export function useEditorBatches(side: ChartSide): ChartBatch[] {
+function useEditorBatches(side: ChartSide): ChartBatch[] {
   const widgets = useEditor((s) => s.c?.widgets);
   return useMemo(() => pendingBatches(widgets).filter((b) => b.side === side), [widgets, side]);
 }

@@ -37,7 +37,7 @@ export async function makeUser(ctx: TestContext, role: Role = 'user', overrides:
     .returning();
   if (role === 'developer') await ctx.db.insert(staffRoleMarks).values({ userId: row!.id, role: 'developer' });
   // The token is checked against the REAL clock (see createTestContext), so it is signed at the real time even when a test has moved the fake one to a fixed date.
-  return { id: row!.id, email, phone, token: await signAccessToken(ctx.config, { sub: row!.id, role: row!.role as Role }, Date.now()) };
+  return { id: row!.id, email, phone, token: await signAccessToken(ctx.config, { sub: row!.id, role: row!.role as Role, name: row!.name }, Date.now()) };
 }
 
 export function api(ctx: TestContext, token: string | null, path: string, init: { method?: string; body?: unknown } = {}) {

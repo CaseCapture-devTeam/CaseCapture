@@ -80,12 +80,12 @@ export const dimOf = (f: Fdi): Dim => (f.upper ? UP : LO)[f.cls];
 export const isAnterior = (c: ToothClass): boolean => c === 'I1' || c === 'I2' || c === 'C' || c === 'pI1' || c === 'pI2' || c === 'pC';
 export const isIncisor = (c: ToothClass): boolean => c === 'I1' || c === 'I2' || c === 'pI1' || c === 'pI2';
 export const isMolar = (c: ToothClass): boolean => c === 'M1' || c === 'M2' || c === 'M3' || c === 'pM1' || c === 'pM2';
-export const isPremolar = (c: ToothClass): boolean => c === 'P1' || c === 'P2';
+const isPremolar = (c: ToothClass): boolean => c === 'P1' || c === 'P2';
 
 // ---------------------------------------------------------------- which teeth a mouth has
 
 /** All FDI numbers of one quadrant in a dentition, from the midline backwards. */
-export function quadTeeth(quad: number, dentition: Dentition, withThird: boolean): string[] {
+function quadTeeth(quad: number, dentition: Dentition, withThird: boolean): string[] {
   const out: string[] = [];
   const addPerm = (q: number, upTo: number) => {
     for (let i = 1; i <= upTo; i++) out.push(`${q}${i}`);

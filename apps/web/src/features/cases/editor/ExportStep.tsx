@@ -81,7 +81,7 @@ import { ShareUpdateBar } from '@/features/share/ShareUpdateBar';
 import { armShareUpdate } from '@/features/share/updatePrompt';
 import { InAppGuard } from './InAppGuard';
 import { useBrandPalette } from '@/features/export/looks/brandPalette';
-import { STYLE_ORDER } from '@/features/export/looks/exportStyles';
+import { STYLE_IDS } from '@/features/export/looks/exportStyles';
 import type { StoryFile } from '@/features/export/stories/makeStories';
 import { stepFor, type StepId } from './steps';
 import { staleConfirmations } from '@/features/specialties/widgets/registry';
@@ -90,7 +90,7 @@ import { pick } from '@/features/specialties/widgets/schema';
 
 /** The design lists per output setting (id → { name } or a plain name). */
 const designOptions: Record<DesignKey, Record<string, unknown>> = {
-  style: Object.fromEntries(STYLE_ORDER.map((id) => [id, id])),
+  style: Object.fromEntries(STYLE_IDS.map((id) => [id, id])),
   theme: THEMES,
   design: DESIGNS,
   istyle: ISTYLES,

@@ -10,11 +10,24 @@ import { z } from 'zod';
  * Every position is NORMALISED (0..1) to the cropped picture, so the same recipe draws the same result at any size.
  */
 
-import type { CropRect, EditRecipe } from './photoEditCore.js';
-import { ADJUST_MAX, MAX_ANNOTATIONS, MAX_PEN_POINTS, MAX_TEXT_LENGTH, RECIPE_VERSION, STRAIGHTEN_MAX, FULL_CROP, defaultBeforeAfterLayout } from './photoEditCore.js';
+import type { CropRect } from './photoEditCore.js';
+import { ADJUST_MAX, MAX_ANNOTATIONS, MAX_PEN_POINTS, MAX_TEXT_LENGTH, RECIPE_VERSION, STRAIGHTEN_MAX, FULL_CROP } from './photoEditCore.js';
 export * from './photoEditCore.js';
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+
+export interface EditRecipe {
+  v: 1;
+  rotate90: 0 | 1 | 2 | 3;
+  flipH: boolean;
+  straighten: number;
+  crop: CropRect;
+  brightness: number;
+  contrast: number;
+  annotations: Annotation[];
+}
+
+export const identityRecipe = (): EditRecipe => ({ v: 1, rotate90: 0, flipH: false, straighten: 0, crop: { ...FULL_CROP }, brightness: 0, contrast: 0, annotations: [] });
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
 /** A coordinate may sit a little outside the picture (a mark that was moved off the edge), but never anywhere absurd. */
@@ -134,6 +147,16 @@ export const beforeAfterLayoutSchema = z.object({
   right: beforeAfterSideSchema.catch({ zoom: 1, panX: 0, panY: 0 }),
 });
 export type BeforeAfterLayout = z.infer<typeof beforeAfterLayoutSchema>;
+
+export const defaultBeforeAfterLayout = (beforeLabel = 'Before', afterLabel = 'After'): BeforeAfterLayout => ({
+  orientation: 'side',
+  divider: true,
+  showLabels: true,
+  beforeLabel,
+  afterLabel,
+  left: { zoom: 1, panX: 0, panY: 0 },
+  right: { zoom: 1, panX: 0, panY: 0 },
+});
 
 export interface CompositeInfo {
   kind: 'beforeAfter';

@@ -3,7 +3,7 @@ import { cardToJpeg, decodeImage, loadCardFonts, renderCardCanvas, type CardSpec
 
 /** The logo the card carries: the mark with the name on a dark background. Fetched once from the app's own files; offline or missing, the card writes the name in letters instead. */
 let logoPromise: Promise<ImageBitmap | null> | null = null;
-export function loadLogo(): Promise<ImageBitmap | null> {
+function loadLogo(): Promise<ImageBitmap | null> {
   logoPromise ??= (async () => {
     try {
       const res = await fetch('/brand/wordmark-color-dark.png');
@@ -29,7 +29,7 @@ export interface RenderInput {
 }
 
 /** The drawing's instructions for a card. */
-export function specOf(i: Pick<RenderInput, 'words' | 'kind' | 'lang' | 'card'>, withPhoto: boolean): CardSpec {
+function specOf(i: Pick<RenderInput, 'words' | 'kind' | 'lang' | 'card'>, withPhoto: boolean): CardSpec {
   return { mode: withPhoto ? 'photo' : 'branded', kind: i.kind, lang: i.lang, ribbon: i.words.ribbon, big: i.words.card.big, sub: i.words.card.sub, bottom: i.words.card.bottom, card: i.card };
 }
 

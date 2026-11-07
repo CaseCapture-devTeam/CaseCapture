@@ -94,7 +94,7 @@ export interface PendingBatch extends ChartEditCore {
 }
 
 export type ChartAnswer = 'a' | 'r';
-export type ChartBatchState = 'waiting' | 'approved' | 'refused';
+type ChartBatchState = 'waiting' | 'approved' | 'refused';
 
 /** One batch as the team's view reports it. */
 export interface ChartBatch extends ChartEditCore {

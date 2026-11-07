@@ -48,7 +48,7 @@ export const campaign = (over: Partial<CampaignDto> = {}): CampaignDto => ({
 
 export const LIVE = campaign({ id: '11111111-0000-4000-8000-000000000002', name: 'Live banner', status: 'active', stats: stats({ delivered: 40, seen: 31, clicked: 9, dismissed: 5 }) });
 export const DRAFT = campaign({ id: '11111111-0000-4000-8000-000000000003', name: 'Draft announcement', status: 'draft' });
-export const GIFT_DRAFT = campaign({ id: '11111111-0000-4000-8000-000000000004', name: 'Gift draft', kind: 'gift', status: 'draft', giftCredits: 2, maxRecipients: 10, segment: { id: builtinId(1), name: 'x', builtinId: 'trial_used_up_unpaid' } });
+const GIFT_DRAFT = campaign({ id: '11111111-0000-4000-8000-000000000004', name: 'Gift draft', kind: 'gift', status: 'draft', giftCredits: 2, maxRecipients: 10, segment: { id: builtinId(1), name: 'x', builtinId: 'trial_used_up_unpaid' } });
 export const PAUSED = campaign({ id: '11111111-0000-4000-8000-000000000005', name: 'Paused one', status: 'paused', segment: { id: CUSTOM_ID, name: 'Cairo orthodontists', builtinId: null }, endsAt: '2026-12-31T00:00:00.000Z' });
 export const GIFT_ENDED = campaign({
   id: '11111111-0000-4000-8000-000000000006',
@@ -59,7 +59,7 @@ export const GIFT_ENDED = campaign({
   maxRecipients: 10,
   stats: stats({ delivered: 7, seen: 7, clicked: 2, dismissed: 1, gifted: 7, giftTotal: 7000 }),
 });
-export const GIFT_LIVE = campaign({ id: '11111111-0000-4000-8000-000000000007', name: 'Gift live', kind: 'gift', status: 'active', giftCredits: 1, maxRecipients: 10, stats: stats({ delivered: 1, gifted: 1, giftTotal: 1000 }) });
+const GIFT_LIVE = campaign({ id: '11111111-0000-4000-8000-000000000007', name: 'Gift live', kind: 'gift', status: 'active', giftCredits: 1, maxRecipients: 10, stats: stats({ delivered: 1, gifted: 1, giftTotal: 1000 }) });
 
 export const CAMPAIGNS: CampaignsResponse = { items: [LIVE, DRAFT, GIFT_DRAFT, PAUSED, GIFT_ENDED, GIFT_LIVE], pricePerCase: 1000 };
 
@@ -80,7 +80,7 @@ export const emailCampaign = (over: Partial<CampaignDto> = {}): CampaignDto =>
 export const EMAIL_DRAFT = emailCampaign();
 export const EMAIL_LIVE = emailCampaign({ id: '22222222-0000-4000-8000-000000000002', name: 'Live email', status: 'active', email: emailNumbers({ sent: 40, failed: 2 }) });
 
-export const EMAIL_SETTINGS_OFF = { emailEnabled: false, emailBatchSize: 20, emailDailyCeiling: 90, emailPostalLine: 'CaseCapture, 1 Nile Street, Cairo', emailReplyTo: '' };
+const EMAIL_SETTINGS_OFF = { emailEnabled: false, emailBatchSize: 20, emailDailyCeiling: 90, emailPostalLine: 'CaseCapture, 1 Nile Street, Cairo', emailReplyTo: '' };
 export const EMAIL_STATUS_OFF: EmailStatusResponse = { settings: EMAIL_SETTINGS_OFF, mailReady: false, sentLast24h: 0, canEdit: true };
 export const EMAIL_STATUS_ON: EmailStatusResponse = { settings: { ...EMAIL_SETTINGS_OFF, emailEnabled: true }, mailReady: true, sentLast24h: 12, canEdit: true };
 

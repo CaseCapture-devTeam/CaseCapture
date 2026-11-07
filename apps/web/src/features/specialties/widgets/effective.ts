@@ -16,7 +16,8 @@ import type { CaseRecord } from '@/domain/types';
 import { readContextFor, toolOf } from './registry';
 import type { ReadContext } from './context';
 import { activeSetIds, interpret, isFilled, parseWidgetData, pick, readingTable, type Lang, type WidgetCell, type WidgetData, type WidgetSchema } from './schema';
-import { langOf, type ClinicalTool, type WidgetDef, type WidgetPage, type WidgetTable } from './tool';
+import { langOf } from './widgetTypes';
+import type { ClinicalTool, WidgetDef, WidgetPage, WidgetTable } from './widgetTypes';
 
 type WithClinical = Pick<Specialty, 'widgets'> & { clinical?: ClinicalConfig };
 

@@ -232,17 +232,17 @@ describe('the responses', () => {
 describe('the device locks', () => {
   it('a device is a 12-character id and a 380..420 character base64url public key; nothing else rides along', () => {
     expect(T.teamDevicePublicSchema.safeParse({ deviceId: DEVICE, publicKey: KEY }).success).toBe(true);
-    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: DEVICE, publicKey: b64(380) }).success).toBe(true);
-    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: DEVICE, publicKey: b64(420) }).success).toBe(true);
-    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: DEVICE, publicKey: b64(379) }).success).toBe(false);
-    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: DEVICE, publicKey: b64(421) }).success).toBe(false);
-    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: DEVICE, publicKey: b64(391) + '+' }).success).toBe(false);
-    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: DEVICE, publicKey: b64(391) + '=' }).success).toBe(false);
-    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: 'short', publicKey: KEY }).success).toBe(false);
-    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: DEVICE + 'x', publicKey: KEY }).success).toBe(false);
-    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: 'has space!!!', publicKey: KEY }).success).toBe(false);
-    expect(T.putTeamDeviceBodySchema.safeParse({ publicKey: KEY }).success).toBe(false);
-    expect(T.putTeamDeviceBodySchema.safeParse({ deviceId: DEVICE, publicKey: KEY, userId: UUID }).success).toBe(false);
+    expect(T.teamDevicePublicSchema.safeParse({ deviceId: DEVICE, publicKey: b64(380) }).success).toBe(true);
+    expect(T.teamDevicePublicSchema.safeParse({ deviceId: DEVICE, publicKey: b64(420) }).success).toBe(true);
+    expect(T.teamDevicePublicSchema.safeParse({ deviceId: DEVICE, publicKey: b64(379) }).success).toBe(false);
+    expect(T.teamDevicePublicSchema.safeParse({ deviceId: DEVICE, publicKey: b64(421) }).success).toBe(false);
+    expect(T.teamDevicePublicSchema.safeParse({ deviceId: DEVICE, publicKey: b64(391) + '+' }).success).toBe(false);
+    expect(T.teamDevicePublicSchema.safeParse({ deviceId: DEVICE, publicKey: b64(391) + '=' }).success).toBe(false);
+    expect(T.teamDevicePublicSchema.safeParse({ deviceId: 'short', publicKey: KEY }).success).toBe(false);
+    expect(T.teamDevicePublicSchema.safeParse({ deviceId: DEVICE + 'x', publicKey: KEY }).success).toBe(false);
+    expect(T.teamDevicePublicSchema.safeParse({ deviceId: 'has space!!!', publicKey: KEY }).success).toBe(false);
+    expect(T.teamDevicePublicSchema.safeParse({ publicKey: KEY }).success).toBe(false);
+    expect(T.teamDevicePublicSchema.safeParse({ deviceId: DEVICE, publicKey: KEY, userId: UUID }).success).toBe(false);
     expect(T.putTeamDeviceResponseSchema.safeParse({ deviceId: DEVICE }).success).toBe(true);
     expect(T.putTeamDeviceResponseSchema.safeParse({ deviceId: DEVICE, ok: true }).success).toBe(false);
   });

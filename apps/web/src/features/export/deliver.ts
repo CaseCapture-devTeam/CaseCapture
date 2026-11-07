@@ -16,9 +16,9 @@ export interface DeliverFile {
   data: Blob;
 }
 
-export type OsName = 'ios' | 'android' | 'desktop';
+type OsName = 'ios' | 'android' | 'desktop';
 export type InAppName = 'facebook' | 'instagram' | 'tiktok' | 'line' | 'wechat' | 'snapchat' | 'webview';
-export type BrowserKind = 'chromium' | 'safari' | 'firefox' | 'other';
+type BrowserKind = 'chromium' | 'safari' | 'firefox' | 'other';
 
 export interface Platform {
   os: OsName;
@@ -50,7 +50,7 @@ export interface DeliverEnv {
 const defaultEnv = (): DeliverEnv => window as unknown as DeliverEnv;
 
 /** The words that give away "this page is inside another app". Data, so a new app is one more line. */
-export const IN_APP_TOKENS: readonly { name: InAppName; test: RegExp }[] = [
+const IN_APP_TOKENS: readonly { name: InAppName; test: RegExp }[] = [
   { name: 'instagram', test: /Instagram/i },
   { name: 'facebook', test: /FBAN|FBAV|FB_IAB|FBIOS|FB4A/ },
   { name: 'tiktok', test: /musical_ly|BytedanceWebview|TikTok|trill_/i },
@@ -60,7 +60,7 @@ export const IN_APP_TOKENS: readonly { name: InAppName; test: RegExp }[] = [
   { name: 'webview', test: /WhatsApp|Telegram|\bGSA\/|; wv\)/ },
 ];
 
-export function detectInApp(ua: string, os: OsName, standalone: boolean): InAppName | null {
+function detectInApp(ua: string, os: OsName, standalone: boolean): InAppName | null {
   for (const t of IN_APP_TOKENS) if (t.test.test(ua)) return t.name;
   // An Android WebView says "Version/4.0" next to Chrome; a normal Chrome never does.
   if (os === 'android' && /Version\/\d+\.\d+/.test(ua) && /Chrome\/\d+/.test(ua)) return 'webview';
@@ -170,7 +170,7 @@ export function openMode(p: Platform): 'tab' | 'viewer' {
 
 /* ------------------------------ results ------------------------------ */
 
-export type DeliverHow = 'saved' | 'shared' | 'downloaded' | 'opened' | 'cancelled' | 'failed';
+type DeliverHow = 'saved' | 'shared' | 'downloaded' | 'opened' | 'cancelled' | 'failed';
 export interface DeliverResult {
   how: DeliverHow;
   /** An extra sentence for the screen, as an i18n key (`exportDelivery.hint.*`). */

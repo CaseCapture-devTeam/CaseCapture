@@ -15,9 +15,9 @@ import { emitNudge, type NudgeDetail } from './live.js';
  */
 
 /** The server-internal key that holds the clinic logo's metadata. It is NOT on the client-writable allow-list. */
-export const LOGO_KEY = 'logo';
+const LOGO_KEY = 'logo';
 /** Same for the synced library file (templates + learned vocabulary): server-internal, written only by PUT /v1/me/library. */
-export const LIBRARY_KEY = 'library';
+const LIBRARY_KEY = 'library';
 
 /**
  * Server-internal too: "this account's Google Drive changed at <time>" (POST /v1/me/drive-beat). The row's TIME is the whole message; its value is a fixed
@@ -25,7 +25,7 @@ export const LIBRARY_KEY = 'library';
  */
 export const DRIVE_BEAT_KEY = 'drive_beat';
 
-export const clampAgo = (agoMs: number | undefined): number => Math.min(Math.max(agoMs ?? 0, 0), PREF_CHANGE_AGE_MAX_MS);
+const clampAgo = (agoMs: number | undefined): number => Math.min(Math.max(agoMs ?? 0, 0), PREF_CHANGE_AGE_MAX_MS);
 
 interface PrefRow {
   key: string;
@@ -111,8 +111,8 @@ export async function writePrefs(db: Db, userId: string, changes: PrefsChange[],
 
 // ---------------------------------------------------------------- clinic logo
 
-export const LOGO_MAX_BYTES = 256 * 1024;
-export const LOGO_MAX_SIDE = 512;
+const LOGO_MAX_BYTES = 256 * 1024;
+const LOGO_MAX_SIDE = 512;
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 /** Check the uploaded bytes: a real PNG (first bytes, not the name), at most 256 KB, at most 512 px on a side. Throws a 422. */

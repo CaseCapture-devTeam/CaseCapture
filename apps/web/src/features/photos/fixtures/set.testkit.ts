@@ -10,7 +10,7 @@ import type { DrawingKind } from '@/features/sample/art/types';
 import { CAST, SKIN, faceSvg, filmSvg, mirrorSvg, objectSvg, rasterise, retractorSvg, type RGB, type Raster } from './draw.testkit';
 import { oldAnalyzePixels, oldClassify, type OldStats } from './oldSorter.testkit';
 
-export type Truth = 'face' | 'intra' | 'opg' | 'ceph' | 'rad' | 'other';
+type Truth = 'face' | 'intra' | 'opg' | 'ceph' | 'rad' | 'other';
 
 export interface Fixture {
   id: string;

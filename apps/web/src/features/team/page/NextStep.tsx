@@ -9,7 +9,7 @@ import { Rich, bold } from './rich';
 import { TeethBadge, stepNameOnly, useCaseTeeth } from './PlanSteps';
 
 /** The first step still to do in the stages this colleague may tick (journey order), with the stage it belongs to. A skipped step is not "to do". */
-export function nextStepOf(stages: readonly StageView[]): { stage: StageView; step: StageView['steps'][number] } | null {
+function nextStepOf(stages: readonly StageView[]): { stage: StageView; step: StageView['steps'][number] } | null {
   for (const stage of stages) {
     const step = stage.steps.find((s) => s.status === 'planned');
     if (step) return { stage, step };

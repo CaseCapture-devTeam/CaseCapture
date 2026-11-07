@@ -30,7 +30,7 @@ function chunk(type: string, data: Uint8Array): Buffer {
 }
 
 /** A solid-colour PNG of the given size as a data URL (a real, decodable picture). */
-export function pngDataUrl(w: number, h: number, rgb: [number, number, number] = [60, 120, 180]): string {
+function pngDataUrl(w: number, h: number, rgb: [number, number, number] = [60, 120, 180]): string {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(w, 0);
   ihdr.writeUInt32BE(h, 4);

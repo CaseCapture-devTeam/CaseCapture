@@ -26,7 +26,7 @@ export const REPORT_REQUESTS_MAX = 40;
 const num = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n) : 0);
 
 /** One request as a report holds it: its kind, status, answer in short words, time, size, our own error code and whether it was tried again. */
-export function requestFact(r: PassRequest | RequestNote): Record<string, unknown> {
+function requestFact(r: PassRequest | RequestNote): Record<string, unknown> {
   const stage = (r as PassRequest).stage;
   const at = (r as PassRequest).at;
   return {

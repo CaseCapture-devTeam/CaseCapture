@@ -33,7 +33,7 @@ import { readAuto } from './sync';
 import { withRowLinks } from '../rowLinks';
 
 /** `planned`: every tooth has a planned treatment. `partly`: some do. `none`: none does. */
-export type CoverageStatus = 'planned' | 'partly' | 'none';
+type CoverageStatus = 'planned' | 'partly' | 'none';
 
 export interface CoverageRow {
   /** `<tool>|<item id>` for a tooth item, `chip|<slot>|<text>` for a problem that is not tied to teeth (`chip||<text>` when it sits in no problem column). */

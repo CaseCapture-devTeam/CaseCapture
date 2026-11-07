@@ -38,16 +38,16 @@ export interface KvValidated {
 /** Does this text (starting at its first character) begin with a value of the field? null when it does not. */
 export type KvValidator = (text: string) => KvValidated | null;
 
-export type KvRelation = 'row' | 'column' | 'header' | 'below' | 'far';
+type KvRelation = 'row' | 'column' | 'header' | 'below' | 'far';
 
-export interface Box {
+interface Box {
   x0: number;
   y0: number;
   x1: number;
   y1: number;
 }
 
-export interface KvCandidate {
+interface KvCandidate {
   field: string;
   value: string;
   /** The characters as read, before the validator cleaned them. */
@@ -65,7 +65,7 @@ export interface KvCandidate {
   labelBox: Box;
 }
 
-export interface KvLabelHit {
+interface KvLabelHit {
   field: string;
   text: string;
   /** 0-1: 1 for an exact match. */

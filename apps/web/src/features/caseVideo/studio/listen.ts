@@ -6,7 +6,7 @@ import type { MusicMood } from '@/features/export/video/types';
  * (or another mood) stops it. The sound is calculated once per mood and kept for the visit. The audio context is made inside the tap (a phone only lets sound start from a tap).
  */
 
-export const SAMPLE_SECONDS = 5;
+const SAMPLE_SECONDS = 5;
 
 export type ListenState = { mood: MusicMood | null; preparing: boolean; failed: boolean };
 

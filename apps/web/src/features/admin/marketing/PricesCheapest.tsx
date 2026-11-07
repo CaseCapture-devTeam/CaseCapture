@@ -7,9 +7,9 @@ import { CostChart } from './CostChart';
 import { Meaning, NotEnough, egp } from './common';
 import { cheapestAt, costsAt, crossovers, monthlyWays, yearlyWays, type PriceBook, type Way } from './pricingMath';
 
-export const MIN_CASES = 1;
-export const MAX_CASES = 40;
-export const DEFAULT_CASES = 12;
+const MIN_CASES = 1;
+const MAX_CASES = 40;
+const DEFAULT_CASES = 12;
 
 /** A range slider with a thumb big enough for a finger (44 px) and a clear keyboard focus. */
 const SLIDER = [
@@ -23,7 +23,7 @@ const SLIDER = [
 const capitalize = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
 /** The words for a way: "the wallet", the plan's own name, or the plan name for a yearly month. */
-export function useWayName(book: PriceBook, lang: string): (w: Way, forYear?: 'plain' | 'long') => string {
+function useWayName(book: PriceBook, lang: string): (w: Way, forYear?: 'plain' | 'long') => string {
   const { t } = useTranslation();
   return (w, forYear = 'long') => {
     if (w.kind === 'wallet') return t('console.marketing.prices.way.wallet');

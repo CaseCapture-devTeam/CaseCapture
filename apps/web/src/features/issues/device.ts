@@ -10,7 +10,7 @@ import { describeBrowser, runsInstalled, storageFacts } from '@/features/drive/d
  */
 
 /** "Chrome 141 on Android 12" -> { browser: "Chrome 141", os: "Android 12" }. */
-export function splitBrowser(described: string): { browser: string; os: string } {
+function splitBrowser(described: string): { browser: string; os: string } {
   const i = described.indexOf(' on ');
   const browser = (i === -1 ? described : described.slice(0, i)).slice(0, 40) || 'unknown browser';
   const os = (i === -1 ? 'unknown system' : described.slice(i + 4)).slice(0, 40) || 'unknown system';
@@ -18,7 +18,7 @@ export function splitBrowser(described: string): { browser: string; os: string }
 }
 
 /** Phone, tablet or computer from the browser string and the screen: a touch screen under 600 CSS pixels (its short side) is a phone, a bigger touch screen a tablet. */
-export function formFactorOf(ua: string, coarse: boolean, shortSidePx: number): IssueFormFactor {
+function formFactorOf(ua: string, coarse: boolean, shortSidePx: number): IssueFormFactor {
   if (/iPad|Tablet/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua))) return 'tablet';
   if (/iPhone|iPod|Android.*Mobile|Mobile.*Android/i.test(ua)) return 'phone';
   if (coarse && shortSidePx > 0) return shortSidePx < 600 ? 'phone' : 'tablet';
@@ -27,7 +27,7 @@ export function formFactorOf(ua: string, coarse: boolean, shortSidePx: number): 
 }
 
 /** The connection type the browser tells ("4g"), or null. */
-export function netTypeNow(): string | null {
+function netTypeNow(): string | null {
   try {
     const t = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection?.effectiveType;
     return typeof t === 'string' && /^[a-z0-9-]{2,8}$/.test(t) ? t : null;

@@ -47,7 +47,7 @@ export function baseCapSql(userId: UserRef, now: number): SQL {
 }
 
 /** How many paid extras are alive now (each adds one to the cap). */
-export function extrasAliveSql(userId: UserRef, now: number): SQL {
+function extrasAliveSql(userId: UserRef, now: number): SQL {
   return sql`(select count(*) from share_extras where user_id = ${u(userId)} and starts_at <= ${now} and ends_at > ${now})`;
 }
 
@@ -74,4 +74,4 @@ export function toLimits(row: Record<string, unknown> | undefined): ShareLimitRo
 }
 
 /** The Pro-only things (readable address, no expiry, password, insights, questions, PDF included). */
-export const isProKind = (kind: SharePlanKind): boolean => kind === 'pro';
+const isProKind = (kind: SharePlanKind): boolean => kind === 'pro';

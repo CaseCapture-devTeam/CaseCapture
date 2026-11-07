@@ -249,7 +249,7 @@ export async function buildContext(
  * The problem list for the files: the columns with the problems only, and the chips that are findings apart (`noted`). A chip is a finding by the dentist's flip, else by the app's
  * guess (see cycle/pointKind.ts). Nothing at all is separated for a case with no finding, so its files are what they always were.
  */
-export function problemFields(c: CaseRecord, sp: Specialty): { problemCols: DeckContext['problemCols']; noted?: Tag[] } {
+function problemFields(c: CaseRecord, sp: Specialty): { problemCols: DeckContext['problemCols']; noted?: Tag[] } {
   const named = sp.problem.map((col, i) => ({ name: col.label, items: c.problem?.[slotKey(col, i)] ?? [] })).filter((x) => x.name);
   const lang = c.output.lang === 'ar' ? 'ar' : 'en';
   // the kind of each chip's words; the same words said by a problem point and a finding point are a problem
@@ -275,7 +275,7 @@ export function problemFields(c: CaseRecord, sp: Specialty): { problemCols: Deck
 }
 
 /** The credit rows of a shared case: the roster's people with the titles of the stages the deck prints. No roster = no rows. */
-export function creditFor(team: readonly CreditMember[] | null | undefined, phases: readonly PhaseView[], lang: 'en' | 'ar'): CreditRow[] {
+function creditFor(team: readonly CreditMember[] | null | undefined, phases: readonly PhaseView[], lang: 'en' | 'ar'): CreditRow[] {
   return team?.length ? teamCredit(team, phases.map((p) => ({ id: p.id, title: p.label })), lang) : [];
 }
 
@@ -283,14 +283,14 @@ export function creditFor(team: readonly CreditMember[] | null | undefined, phas
  * The journey of a case for the exports. Switched off, it is derived from the case WITHOUT its journey: nothing marked, no added stage, so
  * `started` is false and every exporter behaves as it did before the journey existed.
  */
-export function journeyFor(c: CaseRecord, sp: Specialty, L: Pick<DeckLabels, 'stage'>, on: boolean, photos?: readonly Pick<DeckPhoto, 'id' | 'category'>[]): JourneyView {
+function journeyFor(c: CaseRecord, sp: Specialty, L: Pick<DeckLabels, 'stage'>, on: boolean, photos?: readonly Pick<DeckPhoto, 'id' | 'category'>[]): JourneyView {
   // A step shows only photos that are in the file: a deleted one, or one in "Don't use", is skipped.
   const photoIds = photos ? new Set(photos.filter((p) => p.category !== 'unused').map((p) => p.id)) : undefined;
   return deriveJourney(on || !c.journey ? c : { ...c, journey: undefined }, sp, { untitled: (n) => `${L.stage} ${n}`, photoIds });
 }
 
 /** The "Treatment-step photos" no printed step holds, in gallery order (nothing is dropped: a photo whose step is gone is still shown). */
-export function stepBucketOf(phases: readonly PhaseView[], photos: readonly DeckPhoto[]): DeckPhoto[] {
+function stepBucketOf(phases: readonly PhaseView[], photos: readonly DeckPhoto[]): DeckPhoto[] {
   const claimed = new Set(phases.flatMap((p) => p.steps.flatMap((s) => s.photos.map((x) => x.id))));
   return photos.filter((p) => p.category === 'steps' && !claimed.has(p.id));
 }
@@ -301,7 +301,7 @@ export function stepBucketOf(phases: readonly PhaseView[], photos: readonly Deck
  * diagnosis's own, in the deck's language; the teeth are numbered in the system of the case's tooth chart (FDI when it has none), a group by its name.
  * A case that links no photo to a finding gets `[]` without the diagnosis being worked out at all.
  */
-export function findingsFor(c: CaseRecord, sp: Specialty, photos: readonly Pick<DeckPhoto, 'id' | 'category'>[]): FindingView[] {
+function findingsFor(c: CaseRecord, sp: Specialty, photos: readonly Pick<DeckPhoto, 'id' | 'category'>[]): FindingView[] {
   if (!hasPointPhotos(c)) return [];
   const lang = c.output.lang === 'ar' ? 'ar' : 'en';
   const tree = treeFor(c);
@@ -386,8 +386,8 @@ export function phasesFor(c: CaseRecord, sp: Specialty, journey: JourneyView, fo
 export const catPhotos = (ctx: DeckContext, catId: string) => ctx.photos.filter((p) => p.category === catId);
 
 /** Where the two-tone CaseCapture wordmark lives (the real export reads the same files). */
-export const WORDMARK_URL = '/brand/wordmark-color.png';
-export const WORDMARK_DARK_URL = '/brand/wordmark-color-dark.png';
+const WORDMARK_URL = '/brand/wordmark-color.png';
+const WORDMARK_DARK_URL = '/brand/wordmark-color-dark.png';
 
 /**
  * Preview context with real pictures, for the on-screen slide preview: like {@link buildContext} but synchronous,

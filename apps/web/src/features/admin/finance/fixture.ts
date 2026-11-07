@@ -6,9 +6,9 @@ import type { FinanceCategoryDto, FinanceCurrency, FinanceExpenseDto, FinanceMon
  * Amounts are in minor units.
  */
 
-export const RATE_EGP_PER_USD = 4850;
+const RATE_EGP_PER_USD = 4850;
 
-export const CATEGORIES: FinanceCategoryDto[] = [
+const CATEGORIES: FinanceCategoryDto[] = [
   { id: 'server', nameEn: 'Server', nameAr: 'الخادم', sort: 1, builtin: true },
   { id: 'marketing', nameEn: 'Marketing', nameAr: 'التسويق', sort: 2, builtin: true },
   { id: 'people', nameEn: 'People', nameAr: 'الفريق', sort: 3, builtin: true },

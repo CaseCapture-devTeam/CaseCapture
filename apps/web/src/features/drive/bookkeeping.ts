@@ -34,7 +34,7 @@ export const KV = {
   /** Where the tidy-up of an older Drive folder stands on this device: { done, total, finished, at }. */
   tidy: 'drive.tidy',
 } as const;
-export const ID_PREFIX = 'drive.id.';
+const ID_PREFIX = 'drive.id.';
 /** What this device remembers about the files it saved to Drive for one case: `drive.export.<caseId>` (see `exports.ts`). */
 export const EXPORT_PREFIX = 'drive.export.';
 export const exportKey = (caseId: string): string => EXPORT_PREFIX + caseId;

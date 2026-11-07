@@ -21,8 +21,8 @@ import { MODEL_KINDS, buildModel, type ModelStats } from './sorterModel.js';
  * schema is strict) and docs/privacy-photo-sorter-paragraph.md. Every function here costs ONE database call.
  */
 
-export const MODEL_KEY = 'sorter.model';
-export const STATS_KEY = 'sorter.stats';
+const MODEL_KEY = 'sorter.model';
+const STATS_KEY = 'sorter.stats';
 
 /**
  * Stores a batch of examples in ONE batch: each insert is guarded by the account's daily cap and stored cap (the guards see the rows the earlier statements of the same batch inserted), so a
@@ -67,7 +67,7 @@ export async function readSorterModel(db: Db): Promise<SorterModel> {
   return ok.success ? ok.data : { version: 0, ev: SORTER_EMBED_VERSION, builtAt: 0, kinds: {} };
 }
 
-export type SorterStats = ModelStats & { builtAt: number };
+type SorterStats = ModelStats & { builtAt: number };
 
 /** The Console's small "Photo sorter" card: ONE call (counts, the model and its statistics). */
 export async function sorterOverview(db: Db, now: number): Promise<SorterOverview> {
@@ -103,7 +103,7 @@ export async function sorterOverview(db: Db, now: number): Promise<SorterOvervie
 }
 
 /** The most examples read per kind when the model is built (the newest). */
-export const MODEL_READ_PER_KIND = 4_000;
+const MODEL_READ_PER_KIND = 4_000;
 
 /**
  * The daily job: removes examples older than 365 days, builds the model from the examples left, and saves it (with its statistics) under `app_settings`. The reads are ONE call (the

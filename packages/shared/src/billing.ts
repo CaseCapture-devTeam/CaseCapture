@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { normalizePhone } from './phone.js';
-import type { LicenceFormat } from './licence.js';
+import type { LicenceFormat } from './formats.js';
 import type { GlobalFeatures } from './settings.js';
 import type { AiReadInfo, AutoDecision, DentistAutoDecision, ReceiptRead } from './recharge.js';
 

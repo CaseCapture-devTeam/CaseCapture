@@ -7,10 +7,10 @@ import { Badge, cx, inputCls } from '@/ui/primitives';
 import { PhotoGrid } from './PhotoGrid';
 
 /** The id this group's grid goes by (a real category never has it): the other grids of the page are told apart by their id. */
-export const UNSORTED_ID = '__unsorted';
+const UNSORTED_ID = '__unsorted';
 
 /** Categories a photo can be chosen into here: the specialty's own picture categories (not the cover, step or diagnosis photos or "Don't use", which say nothing about what a picture shows). */
-export const sortableCats = (cats: PhotoCategory[]): PhotoCategory[] => cats.filter((c) => !['profile', 'steps', 'diagnosis', 'unused'].includes(c.id));
+const sortableCats = (cats: PhotoCategory[]): PhotoCategory[] => cats.filter((c) => !['profile', 'steps', 'diagnosis', 'unused'].includes(c.id));
 
 /**
  * "Not sorted yet": the photos the sorter was NOT sure about wait here, at the top of the Photos step, instead of being filed in a wrong category. Each photo is the same tile as everywhere

@@ -8,7 +8,7 @@
  */
 import type { PageLang } from './viewLang';
 
-export type Availability = 'unavailable' | 'downloadable' | 'downloading' | 'available';
+type Availability = 'unavailable' | 'downloadable' | 'downloading' | 'available';
 
 export interface TranslatorLike {
   translate(text: string): Promise<string>;

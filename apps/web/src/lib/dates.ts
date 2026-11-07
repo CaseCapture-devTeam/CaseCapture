@@ -48,4 +48,4 @@ export function dateTimeText(
 }
 
 /** Is this moment safe to print? (Re-exported so a component needs one import.) */
-export { isRealTime };
+;

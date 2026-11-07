@@ -10,7 +10,7 @@
  */
 import type { Field, WidgetSchema } from './schema';
 
-export interface FieldShape {
+interface FieldShape {
   kind: Field['kind'];
   /** Option values of a choice or proposal. */
   options?: string[];

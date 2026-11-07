@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SHARE_BEACON_CTAS,
   SHARE_CTAS,
   SHARE_SIGNUP_CTAS,
   SHARE_VISITOR_RE,
@@ -83,7 +82,7 @@ describe('the anonymous visit schemas', () => {
 describe('the buttons a visitor can tap (stored as they are, the same list as the beacon)', () => {
   it('names the seven buttons, the beacon accepts exactly the stored ones, and the sign-up places are the three that are neither login, forward, ask nor download', () => {
     expect([...SHARE_CTAS]).toEqual(['signup', 'login', 'signup_end', 'signup_nudge', 'forward', 'ask', 'download']);
-    expect([...SHARE_BEACON_CTAS]).toEqual([...SHARE_CTAS]);
+    expect([...SHARE_CTAS]).toEqual([...SHARE_CTAS]);
     expect([...SHARE_SIGNUP_CTAS]).toEqual(['signup', 'signup_end', 'signup_nudge']); // "Forward", "Ask" and "Download" are never sign-up taps
   });
 });

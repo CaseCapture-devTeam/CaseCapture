@@ -27,7 +27,7 @@ export const fakeImages: ImageTools = {
 };
 
 /** What `ensureTeamCharged` does on the real server, without a server: the case's `team_case` charge row is recorded (once) and the proof handle is returned. */
-export function fakeCharge(server: FakeTeamServer, userId: string, calls: Array<{ id: string; force?: boolean }> = []): TeamChargeFn {
+function fakeCharge(server: FakeTeamServer, userId: string, calls: Array<{ id: string; force?: boolean }> = []): TeamChargeFn {
   return async (c, opts) => {
     calls.push({ id: c.id, ...(opts?.force ? { force: true } : {}) });
     const syncId = c.syncId ?? crypto.randomUUID();

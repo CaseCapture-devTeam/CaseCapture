@@ -1,45 +1,16 @@
 import { Suspense, lazy, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { Users } from 'lucide-react';
 import type { CaseRecord } from '@/domain/types';
 import { useGlobalFeatures } from '@/features/appconfig/store';
-import { useSession } from '@/features/auth/session';
-import { db } from '@/storage/db';
 import { cx } from '@/ui/primitives';
 
 // The sharing dialog is its own chunk, fetched when the chip is first tapped.
 const InviteDialog = lazy(() => import('./InviteDialog').then((m) => ({ default: m.InviteDialog })));
+import { useTeamChipData } from './teamChipData';
+;
+export { useTeamChipData } from './teamChipData';
 
-export interface TeamChipData {
-  /** Colleagues on the case now (the lead is not counted); null when this device has not read the roster yet. */
-  count: number | null;
-  /** Comments, suggestions and pictures by colleagues since the lead last opened the team page. */
-  unread: number;
-}
-
-const WATCHED = new Set(['comment', 'proposal', 'photo_added']);
-
-/** What the chip says about a shared case, from what this device already holds (live: no request, so a list of cards stays cheap). */
-export function useTeamChipData(teamId: string | undefined): TeamChipData | null {
-  const me = useSession((s) => s.user?.id);
-  return (
-    useLiveQuery(
-      async (): Promise<TeamChipData | null> => {
-        if (!teamId) return null;
-        const row = await db.teamCases.get(teamId);
-        const roster = Array.isArray(row?.roster) ? (row!.roster as Array<{ role?: string; removedAt?: number | null }>) : null;
-        const count = roster ? roster.filter((m) => m && m.role !== 'lead' && (m.removedAt ?? null) === null).length : null;
-        const entries = Array.isArray(row?.entries) ? (row!.entries as Array<{ authorId?: string; entry?: { type?: string; at?: number } }>) : [];
-        const seen = row?.seenAt ?? 0;
-        const unread = entries.filter((r) => r.authorId !== me && WATCHED.has(r.entry?.type ?? '') && (r.entry?.at ?? 0) > seen).length;
-        return { count, unread };
-      },
-      [teamId, me],
-      null,
-    ) ?? null
-  );
-}
 
 /**
  * "Shared · 2": the case is shared with colleagues. A button that opens the sharing dialog; a badge says how much colleagues did since the lead looked.

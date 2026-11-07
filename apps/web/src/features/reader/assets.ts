@@ -18,7 +18,7 @@ export const ocrLangFile = (lang: string) => `${lang}.traineddata.gz`;
 let simdCache: Promise<boolean> | null = null;
 
 /** Whether this browser runs WebAssembly SIMD. */
-export function supportsSimd(): Promise<boolean> {
+function supportsSimd(): Promise<boolean> {
   simdCache ??= import('wasm-feature-detect').then((m) => m.simd()).catch(() => false);
   return simdCache;
 }

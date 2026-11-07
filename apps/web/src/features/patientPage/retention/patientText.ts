@@ -9,12 +9,12 @@ import type { StepKind } from './stepKinds';
 
 export type CardLang = 'en' | 'ar';
 
-export interface StepWords {
+interface StepWords {
   why: string;
   what: string;
 }
 
-export interface AftercareWords {
+interface AftercareWords {
   /** "tooth removal" in "Care after your tooth removal". */
   name: string;
   /** What to do today / on day 3 / on day 7: short lines. */
@@ -26,7 +26,7 @@ export interface AftercareWords {
 }
 
 /** The "Share your experience" block of the finished-treatment card: the two public review buttons (a Pro dentist's), starter phrases the patient edits, and the way to tell the doctor privately first. */
-export interface ShareWords {
+interface ShareWords {
   title: string;
   body: string;
   google: string;

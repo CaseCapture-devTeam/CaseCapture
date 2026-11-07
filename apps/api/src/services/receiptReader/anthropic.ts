@@ -90,7 +90,7 @@ export function createAnthropicReader(opts: AnthropicReaderOptions): ReceiptRead
 }
 
 /** Typed SDK errors -> our failure reasons (most specific first: a timeout is also a connection error). */
-export function failureFromAnthropicError(e: unknown, aborted: boolean): { reason: ReaderFailure; detail: string } {
+function failureFromAnthropicError(e: unknown, aborted: boolean): { reason: ReaderFailure; detail: string } {
   if (aborted || e instanceof Anthropic.APIUserAbortError || e instanceof Anthropic.APIConnectionTimeoutError) return { reason: 'timeout', detail: 'no answer in time' };
   if (e instanceof Anthropic.RateLimitError) return { reason: 'rate_limited', detail: 'HTTP 429' };
   if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return { reason: 'provider_error', detail: `the key was not accepted (HTTP ${e.status})` };

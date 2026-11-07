@@ -14,7 +14,7 @@ import { StopRemoteButton } from './StopRemoteButton';
 import { useSharedList } from './useTeam';
 
 /** "2 comments · 1 proposal waiting", or the words for "nothing". */
-export function waitingLine(t: (k: string, o?: Record<string, unknown>) => string, s: Pick<SharedCaseSummary, 'commentCount' | 'openProposals'>): string {
+function waitingLine(t: (k: string, o?: Record<string, unknown>) => string, s: Pick<SharedCaseSummary, 'commentCount' | 'openProposals'>): string {
   const parts: string[] = [];
   if (s.commentCount > 0) parts.push(t('team.card.comments', { count: s.commentCount }));
   if (s.openProposals > 0) parts.push(t('team.card.proposals', { count: s.openProposals }));

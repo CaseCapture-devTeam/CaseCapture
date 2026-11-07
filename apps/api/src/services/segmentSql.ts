@@ -38,7 +38,7 @@ import { OPPORTUNITIES, dentistRowsSql, type OpportunityContext } from './insigh
 const DAY = String(DAY_MS);
 
 /** Field -> SQL expression over `d` (see `dentistRowsSql` with `segmentFacts`). Exhaustive: adding a field id without a row here is a type error. */
-export const FIELD_SQL: Record<SegmentFieldId, (ctx: OpportunityContext) => SQL> = {
+const FIELD_SQL: Record<SegmentFieldId, (ctx: OpportunityContext) => SQL> = {
   // Plan = a subscription is running; trial = no plan and free cases left; none = no plan and none left.
   planState: () => sql.raw(`case when d.has_plan = 1 then 'plan' when d.trial_used < d.trial_limit then 'trial' else 'none' end`),
   trialUsedUp: () => sql.raw('(d.trial_used >= d.trial_limit)'),

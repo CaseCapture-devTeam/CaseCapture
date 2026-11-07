@@ -47,7 +47,7 @@ import type { Db } from '../db/client.js';
 import { guard, type BatchItem } from '../db/atomic.js';
 import { appSettings, files } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
-import { getAppSettings, getPaymentInstructions, getSetting, qrUrlFor } from './settings.js';
+import { getAppSettings, getPaymentInstructions, getSetting, qrUrlFor, setSettingStmt } from './settings.js';
 import { parsePaymentsAuto } from './rechargeAuto.js';
 
 /**
@@ -57,10 +57,10 @@ import { parsePaymentsAuto } from './rechargeAuto.js';
 
 type Conn = Db;
 
-export const DEFAULT_REGISTRATION: RegistrationSettings = { open: true, emailVerificationRequired: false };
-export const DEFAULT_SUPPORT: SupportSettings = { whatsapp: '', email: '', helpEn: '', helpAr: '', chat: DEFAULT_SUPPORT_CHAT };
-export const DEFAULT_MAINTENANCE: MaintenanceSettings = { active: false, messageEn: '', messageAr: '' };
-export const DEFAULT_LEGAL: LegalSettings = { termsEn: '', termsAr: '', privacyEn: '', privacyAr: '', version: 1 };
+const DEFAULT_REGISTRATION: RegistrationSettings = { open: true, emailVerificationRequired: false };
+const DEFAULT_SUPPORT: SupportSettings = { whatsapp: '', email: '', helpEn: '', helpAr: '', chat: DEFAULT_SUPPORT_CHAT };
+const DEFAULT_MAINTENANCE: MaintenanceSettings = { active: false, messageEn: '', messageAr: '' };
+const DEFAULT_LEGAL: LegalSettings = { termsEn: '', termsAr: '', privacyEn: '', privacyAr: '', version: 1 };
 
 /** Stored value merged over the defaults and validated; anything malformed falls back to the defaults. */
 async function readMerged<T extends object>(conn: Conn, key: string, defaults: T, schema: { safeParse: (v: unknown) => { success: boolean; data?: unknown } }): Promise<T> {
@@ -74,7 +74,7 @@ async function readMerged<T extends object>(conn: Conn, key: string, defaults: T
  * How often an open app asks the pulse (ms). Its own app_settings row, read on its own on purpose: adding it to `getAppSettings` would add a
  * database call to every licence, charge and sync. A missing or out-of-range stored value means the default.
  */
-export async function getPulseEveryMs(conn: Conn): Promise<number> {
+async function getPulseEveryMs(conn: Conn): Promise<number> {
   const raw = await getSetting(conn, 'pulse_every_ms');
   return rulesSettingsSchema.shape.pulseEveryMs.safeParse(raw).success ? (raw as number) : DEFAULT_PULSE_EVERY_MS;
 }
@@ -91,7 +91,7 @@ export function parsePatientPagesMax(raw: unknown): number {
  * How many live patient pages one dentist may have. Its own app_settings row, like the pulse, so it adds no database call anywhere else.
  * (The patient-page routes do not call this: they read the row inside their own single batch, see services/patientPages.ts.)
  */
-export async function getPatientPagesMax(conn: Conn): Promise<number> {
+async function getPatientPagesMax(conn: Conn): Promise<number> {
   return parsePatientPagesMax(await getSetting(conn, PATIENT_PAGES_MAX_KEY));
 }
 
@@ -99,7 +99,7 @@ export async function getPatientPagesMax(conn: Conn): Promise<number> {
 export const PATIENT_PAGE_FREE_KEY = 'patient_page_free';
 
 /** The stored value (already read from app_settings, possibly undefined) as the number of free first pages: a missing or out-of-range value means the default. Pure. */
-export function parsePatientPageFree(raw: unknown): number {
+function parsePatientPageFree(raw: unknown): number {
   return rulesSettingsSchema.shape.patientPageFree.safeParse(raw).success ? (raw as number) : DEFAULT_PATIENT_PAGE_FREE;
 }
 
@@ -122,12 +122,12 @@ export async function getPatientPageFree(conn: Conn): Promise<number> {
 export const PATIENT_ENGINE_FREE_KEY = 'patient_engine_free';
 
 /** The stored value as the number of free engine cases: a missing or out-of-range value means the default. Pure. */
-export function parsePatientEngineFree(raw: unknown): number {
+function parsePatientEngineFree(raw: unknown): number {
   return rulesSettingsSchema.shape.patientEngineFree.safeParse(raw).success ? (raw as number) : DEFAULT_PATIENT_ENGINE_FREE;
 }
 
 /** How many cases a dentist without Pro may use the patient engine on. Its own app_settings row, so it adds no database call to any other route. */
-export async function getPatientEngineFree(conn: Conn): Promise<number> {
+async function getPatientEngineFree(conn: Conn): Promise<number> {
   return parsePatientEngineFree(await getSetting(conn, PATIENT_ENGINE_FREE_KEY));
 }
 
@@ -135,7 +135,7 @@ export async function getPatientEngineFree(conn: Conn): Promise<number> {
 export const TEAM_CASE_FREE_KEY = 'team_case_free';
 
 /** The stored value (already read from app_settings, possibly undefined) as the number of free first team cases: a missing or out-of-range value means the default. Pure. */
-export function parseTeamCaseFree(raw: unknown): number {
+function parseTeamCaseFree(raw: unknown): number {
   return rulesSettingsSchema.shape.teamCaseFree.safeParse(raw).success ? (raw as number) : DEFAULT_TEAM_CASE_FREE;
 }
 
@@ -158,7 +158,7 @@ export async function getTeamCaseFree(conn: Conn): Promise<number> {
 export const VIDEO_FREE_KEY = 'video_free';
 
 /** The stored value (already read from app_settings, possibly undefined) as the number of free first case videos: a missing or out-of-range value means the default. Pure. */
-export function parseVideoFree(raw: unknown): number {
+function parseVideoFree(raw: unknown): number {
   return rulesSettingsSchema.shape.videoFree.safeParse(raw).success ? (raw as number) : DEFAULT_VIDEO_FREE;
 }
 
@@ -178,13 +178,13 @@ export async function getVideoFree(conn: Conn): Promise<number> {
 }
 
 /** The trial's and the wallet-only dentist's number of live share links: their own app_settings rows (the SQL that enforces the number reads the same rows, see shareLimits.ts). A missing or out-of-range value means the default. */
-export function parseShareLinks(raw: unknown, fallback: number): number {
+function parseShareLinks(raw: unknown, fallback: number): number {
   return typeof raw === 'number' && Number.isInteger(raw) && raw >= SHARE_LINKS_MIN && raw <= SHARE_LINKS_MAX ? raw : fallback;
 }
-export async function getShareLinksTrial(conn: Conn): Promise<number> {
+async function getShareLinksTrial(conn: Conn): Promise<number> {
   return parseShareLinks(await getSetting(conn, SHARE_LINKS_TRIAL_KEY), DEFAULT_SHARE_LINKS_TRIAL);
 }
-export async function getShareLinksWallet(conn: Conn): Promise<number> {
+async function getShareLinksWallet(conn: Conn): Promise<number> {
   return parseShareLinks(await getSetting(conn, SHARE_LINKS_WALLET_KEY), DEFAULT_SHARE_LINKS_WALLET);
 }
 
@@ -201,7 +201,7 @@ export const getSupportSettings = async (conn: Conn): Promise<SupportSettings> =
 export const getCreditsSettings = (conn: Conn) => readMerged<CreditsSettings>(conn, 'credits', DEFAULT_CREDITS_SETTINGS, creditsSettingsSchema);
 /** Celebrations switch and loyalty levels. Falls back to the defaults. */
 export const getEngagementSettings = (conn: Conn) => readMerged<EngagementSettings>(conn, 'engagement', DEFAULT_ENGAGEMENT_SETTINGS, engagementSettingsSchema);
-export const getMaintenanceSettings = (conn: Conn) => readMerged<MaintenanceSettings>(conn, 'maintenance', DEFAULT_MAINTENANCE, maintenanceSettingsSchema);
+const getMaintenanceSettings = (conn: Conn) => readMerged<MaintenanceSettings>(conn, 'maintenance', DEFAULT_MAINTENANCE, maintenanceSettingsSchema);
 
 export async function getLegalSettings(conn: Conn): Promise<LegalSettings> {
   const raw = await getSetting(conn, 'legal');
@@ -295,13 +295,7 @@ const GROUP_KEYS: Record<SettingsGroup, string[]> = {
   engagement: ['engagement'],
 };
 
-/** The batch statement that saves one setting (insert or replace). */
-export function setSettingStmt(db: Db, key: string, value: unknown, now: number) {
-  return db
-    .insert(appSettings)
-    .values({ key, value, updatedAt: new Date(now) })
-    .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedAt: new Date(now) } });
-}
+;
 
 /** Batch guards: every stored value of the group is exactly as it is now (nobody saved the group in between). */
 export async function groupGuards(db: Db, group: SettingsGroup): Promise<BatchItem<'sqlite'>[]> {

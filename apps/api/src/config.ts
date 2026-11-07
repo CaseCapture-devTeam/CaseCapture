@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-const DEV_ACCESS_TOKEN_SECRET = 'dev-only-access-token-secret-change-me';
-
 const jsonJwk = () =>
   z
     .string()
@@ -27,8 +25,6 @@ const envSchema = z
     WEB_ORIGIN: z.string().default('http://localhost:5173'),
     APP_URL: z.string().default('http://localhost:5173'),
     ACCESS_TOKEN_SECRET: z.string().optional(),
-    // Development/test only: allow the insecure default access-token secret. Never set this in staging/production.
-    ALLOW_DEV_ACCESS_TOKEN_SECRET: z.string().optional(),
     LICENCE_PRIVATE_JWK: jsonJwk(),
     LICENCE_PUBLIC_JWK: jsonJwk(),
     ADMIN_EMAIL: z.string().optional(),
@@ -54,28 +50,43 @@ const envSchema = z
       .string()
       .optional()
       .transform((value) => value === 'true' || value === '1'),
+    // Cloudflare D1 calls allowed per Worker invocation (free plan: 50; paid plan: 1000). Defaults leave headroom for meter/outbox work.
+    D1_QUERY_BUDGET: z.coerce.number().int().positive().optional(),
+    // off = never block; observe = record over-budget requests; enforce = reject with 503 capacity_exceeded.
+    D1_BUDGET_MODE: z.enum(['off', 'observe', 'enforce']).optional(),
   })
   .transform((env, ctx) => {
-    let accessTokenSecret = env.ACCESS_TOKEN_SECRET;
-    if (!accessTokenSecret) {
-      if (env.NODE_ENV === 'production' || env.ALLOW_DEV_ACCESS_TOKEN_SECRET !== 'true') {
-        ctx.addIssue({
-          code: 'custom',
-          message:
-            env.NODE_ENV === 'production'
-              ? 'ACCESS_TOKEN_SECRET is required in production'
-              : 'ACCESS_TOKEN_SECRET is required unless ALLOW_DEV_ACCESS_TOKEN_SECRET=true',
-        });
-        return z.NEVER;
-      }
-      accessTokenSecret = DEV_ACCESS_TOKEN_SECRET;
+    const accessTokenSecret = env.ACCESS_TOKEN_SECRET;
+    const knownWeakSecrets = [
+      'dev-only-access-token-secret-change-me',
+      'replace-with-a-random-secret-of-at-least-32-characters',
+      'test-access-token-secret',
+      'beta-dev-access-token-secret',
+      'access-token-secret',
+    ];
+    const isWeakSecret =
+      !accessTokenSecret ||
+      accessTokenSecret.length < 32 ||
+      knownWeakSecrets.some((weak) => accessTokenSecret.includes(weak)) ||
+      new Set(accessTokenSecret).size < 12;
+    if (isWeakSecret) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'ACCESS_TOKEN_SECRET is required in all environments, must be at least 32 characters, cannot be a known placeholder, and must have sufficient entropy',
+      });
+      return z.NEVER;
     }
     const { API_PORT, ...rest } = env;
+    const d1QueryBudget = env.D1_QUERY_BUDGET ?? (env.NODE_ENV === 'production' ? 45 : 1000);
+    const d1BudgetMode = env.D1_BUDGET_MODE ?? 'observe';
     return {
       ...rest,
       PORT: API_PORT,
       ACCESS_TOKEN_SECRET: accessTokenSecret,
       DEV_SKIP_STAFF_MFA: env.NODE_ENV === 'production' ? false : env.DEV_SKIP_STAFF_MFA,
+      D1_QUERY_BUDGET: d1QueryBudget,
+      D1_BUDGET_MODE: d1BudgetMode,
     };
   });
 

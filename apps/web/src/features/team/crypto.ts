@@ -41,7 +41,7 @@ export function blobBytes(blob: Blob): Promise<Uint8Array> {
   });
 }
 
-export { toBase64Url, fromBase64Url };
+;
 
 /**
  * The anonymous reference a member's paid EXPORT of a shared case is charged under (`caseRef` of the normal export charge): a stable, valid UUID made from

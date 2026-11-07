@@ -25,4 +25,4 @@ export interface TextEdit {
   size: number;
 }
 
-export type { Annotation };
+;

@@ -6,7 +6,7 @@ import { PORTFOLIO_PICTURE_LONG_SIDE, PORTFOLIO_PICTURE_MAX_BYTES, PORTFOLIO_PIC
  * saved again smaller (lower quality, then fewer pixels) until it fits. `hasMetadata` looks for the markers in the result as a second check.
  */
 
-export interface Drawn {
+interface Drawn {
   width: number;
   height: number;
   /** Encode what is drawn as a JPEG at this quality (0 to 1); null when the browser cannot. */
@@ -105,7 +105,7 @@ export async function reencode(source: Blob, paint: Painter, measure: Measurer):
 }
 
 /** The browser's own painter and measurer. */
-export const browserPainter: Painter = async (source, width, height) => {
+const browserPainter: Painter = async (source, width, height) => {
   const bitmap = await createImageBitmap(source);
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -119,7 +119,7 @@ export const browserPainter: Painter = async (source, width, height) => {
   return { width, height, toJpeg: (quality) => new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/jpeg', quality)) };
 };
 
-export const browserMeasurer: Measurer = async (source) => {
+const browserMeasurer: Measurer = async (source) => {
   const bitmap = await createImageBitmap(source);
   const out = { width: bitmap.width, height: bitmap.height };
   bitmap.close?.();

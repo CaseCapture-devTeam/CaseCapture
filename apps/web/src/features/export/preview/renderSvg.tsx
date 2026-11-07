@@ -17,7 +17,7 @@ import type { PreviewOp, PreviewSlide } from './types';
 export const SLIDE_W = 13.333;
 export const SLIDE_H = 7.5;
 /** The journal style's serif text (a slide names the PowerPoint face; the preview draws it with the closest serif it has). */
-export const SERIF_STACK = "'Times New Roman', Tinos, 'Liberation Serif', Georgia, serif";
+const SERIF_STACK = "'Times New Roman', Tinos, 'Liberation Serif', Georgia, serif";
 const familyOf = (face: unknown): string | undefined => (isSerifFace(face) ? SERIF_STACK : undefined);
 const PT = 72;
 

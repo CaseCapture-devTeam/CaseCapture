@@ -4,10 +4,10 @@
  */
 import { WIDGET_DEFS } from './registry';
 
-export type { WidgetCell, WidgetDef, WidgetPage, WidgetTable } from './tool';
+export type {   WidgetPage, WidgetTable } from './tool';
 
 /** Widget definitions by tool id (no prototype: an unknown or odd id is simply missing). */
 export { WIDGET_DEFS };
 
 /** Does this widget have data worth saving / putting on a slide? Unknown ids and old cases never throw. */
-export const widgetHasData = (id: string, data: unknown): boolean => !!WIDGET_DEFS[id]?.isFilled(data);
+const widgetHasData = (id: string, data: unknown): boolean => !!WIDGET_DEFS[id]?.isFilled(data);

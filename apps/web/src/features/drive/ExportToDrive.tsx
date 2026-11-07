@@ -11,7 +11,7 @@ import { Button, IconButton, cx } from '@/ui/primitives';
 import { Menu, confirmDialog, toast } from '@/ui/overlays';
 import { useDriveAvailable } from './available';
 import { DriveSaveError, discardStash, saveExportsToDrive, stashExports, useExportRecords, type DriveSaveFailure } from './exports';
-import { recordDismissal, shouldShowExportOffer, useOfferState } from './offer';
+import { recordDismissal, canOffer, useOfferState } from './offer';
 import { isConnectedStatus, useDrive } from './store';
 
 /**
@@ -141,7 +141,7 @@ export function DriveSaveSection({ c, files, drive, onSaved, restored }: { c: Ca
   if (mode === 'hidden') return null;
   // ONE offer covers both "back up my cases" and "save these files": a small card, as long as the shared offer rules allow it
   // (see offer.ts). Otherwise it is just the button, so these files can still be saved to Drive.
-  const showOffer = mode === 'connect' && !!offer && shouldShowExportOffer({ available: true, ready: true, status: 'disconnected', state: offer, now: Date.now() });
+  const showOffer = mode === 'connect' && !!offer && canOffer({ available: true, ready: true, status: 'disconnected', state: offer, now: Date.now() });
 
   const existing = files.filter((f) => record?.files[f.format]).map((f) => f.format);
   const savedAll = files.length > 0 && files.every((f) => drive.files[f.format]?.status === 'saved');
@@ -285,7 +285,7 @@ function SavingBlock({ run, onCancel }: { run: DriveSaveRun; onCancel: () => voi
 }
 
 /** "CaseCapture › Orthodontics › Ahmed Mohamed Ali": where the files are, from the top (an isolated run, so a mixed-direction name reads in order). */
-export const pathLabel = (path: readonly string[]): string => path.join(' › ');
+const pathLabel = (path: readonly string[]): string => path.join(' › ');
 
 /** The names of the export kinds, as one phrase in the app's language ("PowerPoint and PDF"). */
 function kindsPhrase(kinds: readonly OutputFormat[], t: TFunction, lang: string): string {

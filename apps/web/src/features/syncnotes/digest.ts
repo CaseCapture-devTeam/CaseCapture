@@ -40,7 +40,7 @@ export function canonicalCase(doc: unknown): string {
 }
 
 /** FNV-1a over the UTF-16 units of a text: 32 bits, fast, no dependency. */
-export function hash32(text: string): number {
+function hash32(text: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);

@@ -27,11 +27,11 @@ export const problem = (hint: string | readonly string[], text: string): Sug => 
 export const finding = (text: string, flag = false): Sug => ({ target: 'findings', text, flag });
 export const plan = (hint: string, text: string): Sug => ({ target: 'plan', hint, text });
 
-export const num = (n: number) => String(Math.round(n * 1000) / 1000);
+const num = (n: number) => String(Math.round(n * 1000) / 1000);
 
 const valueText = (n: NormValue) => ('mean' in n ? `${num(n.mean)} ± ${num(n.sd)}` : `${num(n.low)} to ${num(n.high)}`);
 
-export function condText(c: Band['when'], at: Band['at'], norm: NumberField['norm']): string {
+function condText(c: Band['when'], at: Band['at'], norm: NumberField['norm']): string {
   if (at) {
     if (!norm) return at;
     const n = isNormTable(norm) ? norm.general : norm;
@@ -46,14 +46,14 @@ export function condText(c: Band['when'], at: Band['at'], norm: NumberField['nor
   return parts.join(' and ');
 }
 
-export const chipText = (s: Sug) =>
+const chipText = (s: Sug) =>
   `${s.target === 'findings' ? 'Findings' : s.target === 'plan' ? `Plan · ${[s.hint].flat().join('/')}` : `Problem · ${[s.hint].flat().join('/')}`}: ${s.text}`;
 
 /**
  * One field as review rows. A repeat gives the rows of the fields inside it (so the owner sees every threshold once), a score gives
  * its bands, a text or tooth picker gives a row only when it has a note to show. `prefix` names the group a row sits in.
  */
-export function describeField(widget: NormWidget, f: Field, prefix = ''): NormRow[] {
+function describeField(widget: NormWidget, f: Field, prefix = ''): NormRow[] {
   const notes: string[] = [...(f.docRules ?? [])];
   const base = { widget, key: f.key, measure: prefix + f.label.en, source: f.source ?? '' };
   switch (f.kind) {

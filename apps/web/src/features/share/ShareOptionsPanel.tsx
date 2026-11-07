@@ -29,7 +29,7 @@ function ProBadge() {
 }
 
 /** Choose the public address a readable link starts with (a Pro dentist without a portfolio address). Makes the portfolio page unpublished: nothing becomes public by choosing it. */
-export function HandlePicker({ onChosen }: { onChosen: (handle: string) => void }) {
+function HandlePicker({ onChosen }: { onChosen: (handle: string) => void }) {
   const { t } = useTranslation();
   const settings = useSettings((s) => s);
   const [value, setValue] = useState(() => suggestPortfolioHandle(settings.doctor || ''));

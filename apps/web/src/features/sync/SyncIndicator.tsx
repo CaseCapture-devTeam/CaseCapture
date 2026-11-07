@@ -70,7 +70,7 @@ const KIND_STATE: Record<Headline['kind'], State> = {
 };
 
 /** Where the "Sync details" screen is (see SyncDetailsPage). */
-export const SYNC_DETAILS_PATH = '/settings/sync';
+const SYNC_DETAILS_PATH = '/settings/sync';
 
 /** Is this tab on screen? (A hidden tab is not expected to look at Google Drive, so an old look is no problem there.) */
 function useTabVisible(): boolean {

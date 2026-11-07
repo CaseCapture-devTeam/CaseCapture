@@ -105,15 +105,15 @@ const ARCH_GAP = 20;
 /** Room above the front teeth of the upper arch (and below the lower): their numbers and touch areas live there. */
 const MARGIN = 34;
 /** How far the number of a tooth sits outside the arch, and how far the inner ring of primary teeth sits inside it. */
-export const NUMBER_OFF = 23;
-export const INNER_OFF = -30;
+const NUMBER_OFF = 23;
+const INNER_OFF = -30;
 /** The touch area: how far it reaches outward and inward of the curve of the tooth centres. */
 const HIT = { permanent: { out: 30, in: 18 }, primary: { out: 24, in: 22 }, inner: { from: -66, to: -20 } } as const;
 /** A listed tooth next to a free side grows its touch area to about this length along the arch; at the open end of an arch it grows at most `END_GROW`. */
 const HIT_ALONG = 46;
 const END_GROW = 9.5;
 /** Primary teeth are drawn smaller than permanent ones. */
-export const PRIMARY_SCALE = 0.85;
+const PRIMARY_SCALE = 0.85;
 
 interface CurveSpec {
   a: number;
@@ -175,7 +175,7 @@ const curves: Record<'permanent' | 'primary', Curve> = { permanent: new Curve(CU
 // The teeth of a dentition
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
 
-export interface Slot {
+interface Slot {
   fdi: string;
   arch: 'upper' | 'lower';
   ring: 0 | 1;
@@ -260,7 +260,7 @@ function planOf(d: Dentition): Plan {
 }
 
 /** Where the point (arc length `s`, offset `o`) of a slot lies on the page: the offset is measured outward of the curve. */
-export function place(sl: Slot, s: number, o: number): { x: number; y: number; angle: number } {
+function place(sl: Slot, s: number, o: number): { x: number; y: number; angle: number } {
   const p = sl.curve.at(s);
   // Outward is a quarter turn from the tangent; the upper arch is the lower one mirrored top to bottom.
   const nx = -p.ty;
@@ -271,7 +271,7 @@ export function place(sl: Slot, s: number, o: number): { x: number; y: number; a
   return { x: W / 2 + px, y: MARGIN + sl.b - py, angle: (Math.atan2(-p.ty, p.tx) * 180) / Math.PI };
 }
 
-export const slotOf = (d: Dentition, fdi: string): Slot => {
+const slotOf = (d: Dentition, fdi: string): Slot => {
   const sl = planOf(d).slots.get(fdi);
   if (!sl) throw new Error(`Tooth ${fdi} is not on a ${d} chart`);
   return sl;
@@ -418,7 +418,7 @@ export function groupRuns(d: Dentition, teeth: readonly string[]): GroupRun[] {
  * (the number sits at `NUMBER_OFF`), IN towards the middle of the mouth. The inward reach of the outer ring ends just inside the crown of
  * the biggest tooth (15), so it never reaches the inner ring of a mixed dentition, which owns everything from `inner.to` inwards.
  */
-export const EDITOR_REACH = { out: 33, in: 16, inner: { from: -66, to: -17 } } as const;
+const EDITOR_REACH = { out: 33, in: 16, inner: { from: -66, to: -17 } } as const;
 const EDITOR_STEPS = 4;
 
 export interface EditorHitArea extends MouthHitArea {

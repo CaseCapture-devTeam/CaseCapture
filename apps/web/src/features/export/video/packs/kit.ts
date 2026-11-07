@@ -15,9 +15,9 @@ import type { Assets, Bitmap } from '../draw';
 
 export type SceneKind = Scene['kind'];
 export type Draw<K extends SceneKind> = (s: Extract<Scene, { kind: K }>, u: number, d: number) => void;
-export type Reveal = 'words' | 'pop' | 'fade' | 'plain';
+type Reveal = 'words' | 'pop' | 'fade' | 'plain';
 
-export interface WordsOptions {
+interface WordsOptions {
   x: number;
   y: number;
   w: number;
@@ -35,7 +35,7 @@ export interface WordsOptions {
   mode?: Reveal;
 }
 
-export interface FrameOpts {
+interface FrameOpts {
   a?: number;
   s?: number;
   r?: number;
@@ -46,7 +46,7 @@ export interface FrameOpts {
   caption?: string;
 }
 
-export interface FitResult {
+interface FitResult {
   size: number;
   lh: number;
   font: string;

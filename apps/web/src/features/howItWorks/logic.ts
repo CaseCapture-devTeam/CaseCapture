@@ -59,7 +59,7 @@ export interface StoryFlags {
   teams: boolean;
 }
 
-export const isTeamOnlyScene = (scene: number): boolean => TEAM_ONLY_SCENES.includes(scene);
+const isTeamOnlyScene = (scene: number): boolean => TEAM_ONLY_SCENES.includes(scene);
 
 /** The scenes this dentist has, ascending: all of them with Team cases on, otherwise without the team-only ones. */
 export function scenesFor(flags: StoryFlags): number[] {
@@ -330,7 +330,7 @@ export function stepForKey(key: string, dir: Dir): Step | null {
 }
 
 /** A swipe has to be clearly sideways and long enough; dragging toward the start of the line goes forward. */
-export const SWIPE_MIN_PX = 48;
+const SWIPE_MIN_PX = 48;
 export function stepForSwipe(dx: number, dy: number, dir: Dir): Step | null {
   if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return null;
   const towardStart = dir === 'rtl' ? dx > 0 : dx < 0;

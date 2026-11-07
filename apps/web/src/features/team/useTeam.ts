@@ -23,7 +23,7 @@ const stores = new Map<string, ServerTeamStore>();
  * Inside another company's system (the link for another app, route `/e/:id`) the screens below this provider talk to the link's own store and speak as the link's pseudo colleague - also when a
  * dentist happens to be signed in in the same browser (the link is still just the link there).
  */
-export const TeamFrameContext = createContext<{ store: TeamStore; viewer: Author } | null>(null);
+const TeamFrameContext = createContext<{ store: TeamStore; viewer: Author } | null>(null);
 
 /** The signed-in dentist, as the team sees them. */
 export function useViewer(): Author {
@@ -107,7 +107,7 @@ export function useSharedList(enabled = true): { state: Loaded<SharedCaseSummary
   return { state, reload: () => setAttempt((n) => n + 1) };
 }
 
-export type CaseState = { kind: 'loading' } | { kind: 'error' } | { kind: 'missing' } | { kind: 'ready'; data: SharedCase };
+type CaseState = { kind: 'loading' } | { kind: 'error' } | { kind: 'missing' } | { kind: 'ready'; data: SharedCase };
 
 export interface SharedCaseApi {
   state: CaseState;

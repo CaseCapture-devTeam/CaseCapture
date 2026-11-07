@@ -5,7 +5,7 @@ import { drizzle } from 'drizzle-orm/libsql';
 import type { DbHandle } from './client.js';
 import * as schema from './schema.js';
 
-export const DEFAULT_DATABASE_URL = 'file:./.data/dev.db';
+const DEFAULT_DATABASE_URL = 'file:./.data/dev.db';
 
 /** `file:x.db`, a bare path, `:memory:` and `libsql:`/`http(s):` URLs are all accepted. */
 function toLibsqlUrl(databaseUrl: string): { url: string; file: string | null } {

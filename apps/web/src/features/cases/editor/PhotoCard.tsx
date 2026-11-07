@@ -15,7 +15,7 @@ import { PhotoLinkButton } from './PointLinkDialog';
  * A round toggle on top of a photo. Icon only on a narrow tile (hover shows its name as a tooltip, a long press does on touch);
  * on a wide tile (a phone showing one tile per row) its short name is written beside the icon.
  */
-export function RoleToggle({ on, label, text, icon, onClick }: { on: boolean; label: string; text: string; icon: ReactNode; onClick: () => void }) {
+function RoleToggle({ on, label, text, icon, onClick }: { on: boolean; label: string; text: string; icon: ReactNode; onClick: () => void }) {
   const [tip, setTip] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const suppress = useRef(false);

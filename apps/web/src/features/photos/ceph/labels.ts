@@ -13,7 +13,7 @@ import { fuzzyLabel } from './fuzzy';
 const SEP = '\\s*[-/.]?\\s*';
 
 // A tooth-to-line measurement is printed twice by most programs, once as an angle and once as a distance: the hint after the name says which.
-export const MM_HINT = '[\\s(]*(?:mm|dist(?:ance)?|lin(?:ear)?)';
+const MM_HINT = '[\\s(]*(?:mm|dist(?:ance)?|lin(?:ear)?)';
 const toLine = (tooth: string, line: string) => `(?:${tooth})\\s*(?:to|[-/])\\s*${line}`;
 const U1 = 'u\\s*1|ui|(?:upper|max(?:illary)?\\.?)\\s*incisor';
 const L1 = 'l\\s*1|li|md\\s*1|(?:lower|mand(?:ibular)?\\.?)\\s*incisor';
@@ -24,7 +24,7 @@ const MP = '(?:mp|mand(?:ibular)?\\.?\\s*plane|go\\s*-?\\s*(?:me|gn)|ml)';
 const E_PLANE = '(?:e[-\\s]*(?:line|plane|linie|ebene)|esthetic\\s*(?:plane|line)|aesthetic\\s*(?:plane|line)|ricketts)';
 
 /** Aliases as regex sources, matched on lower-case text without accents. */
-export const LABELS: Record<CephKey, string[]> = {
+const LABELS: Record<CephKey, string[]> = {
   sna: [`s${SEP}n${SEP}a`, 'sella[-\\s]*nasion[-\\s]*a'],
   snb: [`s${SEP}n${SEP}b`, 'sella[-\\s]*nasion[-\\s]*b'],
   anb: [`a${SEP}n${SEP}b`],
@@ -104,7 +104,7 @@ export const LABELS: Record<CephKey, string[]> = {
   jarabakRatio: ['s\\s*-?\\s*go\\s*/\\s*n\\s*-?\\s*me', 'pfh\\s*/\\s*afh', 'posterior\\s*/\\s*anterior(?:\\s*(?:face|facial))?(?:\\s*height)?(?:\\s*ratio)?', 'jarabak\\s*ratio', '(?:face|facial)\\s*height\\s*ratio'],
 };
 
-export const LABEL_KEYS = Object.keys(LABELS) as CephKey[];
+const LABEL_KEYS = Object.keys(LABELS) as CephKey[];
 
 /** Measurements printed as an angle and a distance under one name. */
 export const DISTANCE_MATE: Partial<Record<CephKey, CephKey>> = { u1na: 'u1naMm', l1nb: 'l1nbMm' };
@@ -114,7 +114,7 @@ export const UNIT_MATES: Partial<Record<CephKey, CephKey>> = { u1na: 'u1naMm', u
 export const LABEL_RES = Object.fromEntries(LABEL_KEYS.map((k) => [k, new RegExp(`(?<![a-z0-9])(?:${LABELS[k].join('|')})(?![a-z])`, 'gi')])) as Record<CephKey, RegExp>;
 
 /** Lower-case, accents removed, typographic dashes and quotes made plain. */
-export function normaliseLabel(text: string): string {
+function normaliseLabel(text: string): string {
   return text
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -145,7 +145,7 @@ interface Hit {
 }
 
 /** Every alias hit of every measurement inside a normalised text (longest first; overlapping weaker hits dropped). */
-export function labelHitsIn(norm: string): Hit[] {
+function labelHitsIn(norm: string): Hit[] {
   const hits: Hit[] = [];
   for (const key of LABEL_KEYS) {
     const re = LABEL_RES[key];

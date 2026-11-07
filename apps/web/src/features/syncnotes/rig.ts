@@ -45,7 +45,7 @@ const WORDS = ['Review visit', 'Impression', 'Scaling', 'Fluoride', 'Check bite'
 const FDI = ['11', '12', '13', '14', '15', '16', '17', '21', '22', '23', '24', '25', '26', '27', '31', '32', '33', '34', '35', '36', '37', '41', '42', '43', '44', '45', '46', '47'];
 const STATUS = ['caries.deep', 'missing.extracted', 'malposition.rotated', 'periodontal.pocket45', 'crown.metal'];
 
-export interface EditContext {
+interface EditContext {
   /** The device's wall clock in ms (for the times written into a tick). */
   at: number;
   /** More of the removing edits (a step, a stage, a plan row, a tooth): 1 = the usual mix. */
@@ -55,7 +55,7 @@ export interface EditContext {
 }
 
 /** One random edit of the dentist, done to `d` in place. Returns what kind it was ('noop' when nothing could be done). */
-export function randomEdit(d: Doc, r: () => number, ctx: EditContext): string {
+function randomEdit(d: Doc, r: () => number, ctx: EditContext): string {
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
   const slots = Object.keys(d.steps);
   const slot = pick(slots);

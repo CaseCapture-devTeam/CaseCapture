@@ -67,7 +67,7 @@ export function estimateCostUsd(modelId: string, usage: { inputTokens?: number; 
 }
 
 /** The request body for `env.AI.run(model, body)` (and for the REST chat endpoint, which adds `model`). */
-export function buildWorkersAiInput(model: WorkersAiModel, image: ReceiptImage, hints: ReaderHints): Record<string, unknown> {
+function buildWorkersAiInput(model: WorkersAiModel, image: ReceiptImage, hints: ReaderHints): Record<string, unknown> {
   return {
     messages: [
       { role: 'system', content: SYSTEM_PROMPT },

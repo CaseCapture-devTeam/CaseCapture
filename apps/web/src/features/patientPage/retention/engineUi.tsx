@@ -55,7 +55,7 @@ export function EngineMeter({ className, testId = 'engine-meter' }: { className?
 }
 
 /** What the engine would have done for the dentist's cases that have no free place (their own data, on this device). Null until the cases are read. */
-export function useMissed(): MissedByLock | null {
+function useMissed(): MissedByLock | null {
   const e = useEngine();
   const cases = useLiveQuery(() => db.cases.filter((c) => !!c.patientPage && !c.deletedAt).toArray(), [], null);
   const prefsRaw = useSettings((s) => s.patientReminders);
@@ -64,7 +64,7 @@ export function useMissed(): MissedByLock | null {
 }
 
 /** The dentist has no free case left (and is not on Pro): the engine's extras are Pro for every case that has not used it yet. */
-export const engineLocked = (e: ReturnType<typeof useEngine>): boolean => !e.pro && e.used >= e.free;
+const engineLocked = (e: ReturnType<typeof useEngine>): boolean => !e.pro && e.used >= e.free;
 
 /** The class of the "Upgrade to Pro" button (a link to the Plans page). */
 export const upgradeButtonCls = 'inline-flex h-10 w-fit items-center justify-center gap-2 rounded-[10px] bg-accent px-4 text-sm font-semibold text-on-accent shadow-sm transition-colors duration-150 hover:bg-accent-hover pointer-coarse:h-11';

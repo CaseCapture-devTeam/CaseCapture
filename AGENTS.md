@@ -20,23 +20,23 @@ Read `docs/discovery/README.md` first. It links to the current source-of-truth d
 
 ## Discovery docs (source of truth)
 
-| Topic | File |
-|---|---|
-| Business requirements | `docs/discovery/business/business-requirements.md` |
-| User personas | `docs/discovery/business/user-personas.md` |
-| Domain glossary | `docs/discovery/domain/domain-glossary.md` |
-| Domain model | `docs/discovery/domain/domain-model.md` |
-| Current architecture | `docs/discovery/tech/current-architecture.md` |
-| Integrations | `docs/discovery/tech/integrations.md` |
-| Auth & identity rules | `docs/discovery/areas/identity-auth/rules-auth.md` |
-| Sign-in workflow | `docs/discovery/areas/identity-auth/workflow-sign-in.md` |
-| Quota & billing rules | `docs/discovery/areas/billing-subscriptions/rules-quota.md` |
-| Payment request workflow | `docs/discovery/areas/billing-subscriptions/workflow-payment-request.md` |
-| Sync & offline rules | `docs/discovery/areas/sync-usage/rules-sync.md` |
-| Admin console rules | `docs/discovery/areas/admin-console/rules-admin.md` |
-| Cases & export rules | `docs/discovery/areas/cases-export/rules-export.md` |
-| Open/resolved assumptions | `docs/discovery/_discovery/assumptions-register.md` |
-| Claim → evidence traceability | `docs/discovery/_discovery/traceability-index.md` |
+| Topic                         | File                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------ |
+| Business requirements         | `docs/discovery/business/business-requirements.md`                       |
+| User personas                 | `docs/discovery/business/user-personas.md`                               |
+| Domain glossary               | `docs/discovery/domain/domain-glossary.md`                               |
+| Domain model                  | `docs/discovery/domain/domain-model.md`                                  |
+| Current architecture          | `docs/discovery/tech/current-architecture.md`                            |
+| Integrations                  | `docs/discovery/tech/integrations.md`                                    |
+| Auth & identity rules         | `docs/discovery/areas/identity-auth/rules-auth.md`                       |
+| Sign-in workflow              | `docs/discovery/areas/identity-auth/workflow-sign-in.md`                 |
+| Quota & billing rules         | `docs/discovery/areas/billing-subscriptions/rules-quota.md`              |
+| Payment request workflow      | `docs/discovery/areas/billing-subscriptions/workflow-payment-request.md` |
+| Sync & offline rules          | `docs/discovery/areas/sync-usage/rules-sync.md`                          |
+| Admin console rules           | `docs/discovery/areas/admin-console/rules-admin.md`                      |
+| Cases & export rules          | `docs/discovery/areas/cases-export/rules-export.md`                      |
+| Open/resolved assumptions     | `docs/discovery/_discovery/assumptions-register.md`                      |
+| Claim → evidence traceability | `docs/discovery/_discovery/traceability-index.md`                        |
 
 ## Key code areas
 
@@ -64,6 +64,45 @@ API-only:
 ```bash
 npm run dev:api
 ```
+
+## Quality and security checks
+
+Install Gitleaks once (Windows):
+
+```powershell
+winget install --id Gitleaks.Gitleaks --exact --accept-package-agreements --accept-source-agreements
+```
+
+After cloning or after `npm install`, install the Git hooks:
+
+```bash
+npx lefthook install
+```
+
+Manual checks:
+
+```bash
+npm run check:secrets         # gitleaks — scans git history for secrets
+npm run check:unused          # knip — unused dependencies, exports, files
+npm run check:duplicates      # jscpd — copy/paste detection
+npm run check:architecture    # dependency-cruiser — enforces monorepo boundaries and detects circular imports
+```
+
+Report commands (outputs are gitignored):
+
+```bash
+npm run check:architecture:report  # err-html report of all violations
+npm run check:architecture:graph   # archi/dot high-level dependency graph
+```
+
+Local hooks:
+
+- `pre-commit`: runs Gitleaks on staged changes.
+- `pre-push`: runs Knip and jscpd in parallel.
+
+CI runs all five checks (Gitleaks, Knip, jscpd, OSV-Scanner, dependency-cruiser) on every pull request. OSV-Scanner also runs weekly and on pushes to `main`.
+
+> Current status: Gitleaks, Knip, jscpd, and dependency-cruiser report existing findings in the branch that are intentionally left for the repo review/cleanup phase. jscpd threshold is set to 0% so every clone fails the check.
 
 ## Coding conventions
 

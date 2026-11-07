@@ -155,7 +155,7 @@ export interface Standing {
 }
 
 /** "N days left": whole days on the dentist's own wall clock, rounded up (a clock change in between does not add a day). null when there is no (real) end. */
-export const daysLeftUntil = (endIso: string | null, now: number): number | null => {
+const daysLeftUntil = (endIso: string | null, now: number): number | null => {
   const end = endIso ? Date.parse(endIso) : Number.NaN;
   return isRealTime(end) ? Math.max(0, wallDaysUntil(now, end, userTimeZone())) : null;
 };
@@ -256,14 +256,14 @@ export function startsWhenUsedUp(s: Standing): boolean {
 /* ------------------------------ checkout ------------------------------ */
 
 /** A plan with its billing cycle already chosen (the plan cards): the checkout goes straight to the summary. */
-export type PlanTarget = { kind: 'plan'; planCode: string; billing: BillingCycle; choose?: undefined; heading?: undefined };
+type PlanTarget = { kind: 'plan'; planCode: string; billing: BillingCycle; choose?: undefined; heading?: undefined };
 
 /**
  * "Renew" / "Choose your plan": the checkout opens on a "How long?" step. `planCode` null = the plan the dentist is on (or the only
  * paid plan, for a free trial), worked out inside the pop-up once the prices are loaded. `billing` is only the starting choice; without it
  * the dentist's current cycle is used. `heading` 'choose' titles the pop-up "Choose your plan" instead of "Renew {name}".
  */
-export type ChooseTarget = { kind: 'plan'; choose: true; planCode: string | null; billing?: BillingCycle; heading?: 'renew' | 'choose' };
+type ChooseTarget = { kind: 'plan'; choose: true; planCode: string | null; billing?: BillingCycle; heading?: 'renew' | 'choose' };
 
 export type CheckoutTarget = PlanTarget | ChooseTarget | { kind: 'pack'; packCode: string } | { kind: 'topup'; topupAmount: number };
 

@@ -145,7 +145,7 @@ export interface EncryptOverrides {
 
 /** One record of 4096 bytes holds up to 4096 - 16 (tag) - 1 (delimiter) bytes of message; a push this library sends is a few hundred. */
 const RECORD_SIZE = 4096;
-export const PUSH_MAX_PLAINTEXT = RECORD_SIZE - 16 - 1;
+const PUSH_MAX_PLAINTEXT = RECORD_SIZE - 16 - 1;
 
 async function hkdf(secret: Uint8Array, salt: Uint8Array, info: Uint8Array, bits: number): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey('raw', buf(secret), 'HKDF', false, ['deriveBits']);

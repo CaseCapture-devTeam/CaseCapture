@@ -10,7 +10,7 @@ import { getMine } from './api';
  * device's own database too, so the screens can show the last known state offline (reading works, changes need the internet).
  */
 
-export const PORTFOLIO_CACHE_KEY = 'portfolio.mine';
+const PORTFOLIO_CACHE_KEY = 'portfolio.mine';
 /** How long a read stays fresh before a screen that mounts asks again. */
 const FRESH_MS = 60_000;
 

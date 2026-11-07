@@ -50,7 +50,7 @@ export function drawnTexts(ops: readonly PreviewOp[]): string[] {
 }
 
 /** The "Before" / "After" label: a small pill in the case's accent colour (smaller than the story pictures' own, so the photo stays the picture). */
-export function pillSize(text: string, story: boolean): { w: number; h: number; pt: number } {
+function pillSize(text: string, story: boolean): { w: number; h: number; pt: number } {
   const pt = story ? 18 : 15;
   return { w: Math.max(1, [...text].length * (pt / 72) * 0.8 + 0.5), h: story ? 0.5 : 0.42, pt };
 }

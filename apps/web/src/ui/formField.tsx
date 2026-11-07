@@ -84,7 +84,7 @@ export function Cell({ children, className, ...rest }: { children: ReactNode; cl
 }
 
 /** A line kept free for a chip that may appear, so nothing moves when it does. */
-export function StatusLine({ children, reserve = true }: { children?: ReactNode; reserve?: boolean }) {
+function StatusLine({ children, reserve = true }: { children?: ReactNode; reserve?: boolean }) {
   return (
     <div data-slot="status" className={cx('flex min-w-0 items-center gap-x-2', reserve && 'min-h-6')}>
       {children}

@@ -18,7 +18,7 @@ const dateTime = (lang: string, ms: number): string => dateTimeText(ms, lang);
 const dateOnly = (lang: string, ms: number): string => dateText(ms, lang, { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** The two halves of a page's status: the open count as the chip's words (null while the page is switched off or the server could not be asked), and the quieter rest. */
-export interface PageStatusParts {
+interface PageStatusParts {
   chip: string | null;
   opened: boolean;
   rest: string;
@@ -28,7 +28,7 @@ export interface PageStatusParts {
  * "Opened 3 times" as the chip, then "Updated 3 Oct, 10:30 · works until 1 Jan 2027". The server's list gives the open count and the exact end; without it (offline) the end
  * is worked out from the last update on this device and there is no chip.
  */
-export function usePageStatusParts() {
+function usePageStatusParts() {
   const { t, i18n } = useTranslation();
   return (page: Pick<CasePatientPage, 'updatedAt' | 'stoppedAt'>, dto: PatientPageDto | null): PageStatusParts => {
     const lang = i18n.language;

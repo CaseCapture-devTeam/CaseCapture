@@ -49,7 +49,7 @@ export function takeSaveStamp(caseId: string): number | null {
   return at;
 }
 
-export function forgetStamps(): void {
+function forgetStamps(): void {
   stamps.clear();
 }
 

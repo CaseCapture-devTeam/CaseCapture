@@ -3,7 +3,7 @@ import { decode, dims } from '../process';
 import type { Size } from './recipe';
 
 /** The longest side of the picture the live preview is drawn from (small enough to repaint at 60 frames a second on a phone). */
-export const PREVIEW_MAX = 1600;
+const PREVIEW_MAX = 1600;
 
 export interface SourceImage {
   status: 'loading' | 'ready' | 'error';

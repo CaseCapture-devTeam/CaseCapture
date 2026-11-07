@@ -127,6 +127,9 @@ export default function SyncDetailsPage() {
     };
   }, []);
 
+  const lastPassId = drive.passes[0]?.id;
+  const lastPassOutcome = drive.passes[0]?.outcome;
+
   // The last problem report that reached our server (kept on this device); looked at again when a pass ended.
   useEffect(() => {
     let live = true;
@@ -134,8 +137,7 @@ export default function SyncDetailsPage() {
     return () => {
       live = false;
     };
-  }, [drive.passes[0]?.id, drive.passes[0]?.outcome]);
-
+  }, [lastPassId, lastPassOutcome]);
   // Read now, again when a pass ended (the log changed) and every few seconds while the page is open.
   const lastPass = drive.passes[0]?.id ?? 0;
   const lastPassEnded = drive.passes[0]?.outcome !== 'running';

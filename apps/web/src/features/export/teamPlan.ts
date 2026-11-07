@@ -16,11 +16,11 @@ import { fillLabel, type DeckLabels } from './labels';
 export const TEAM_MAX_ROWS = 8;
 /** The area of the slide the rows use (inches): below the title bar, above the footer. */
 export const TEAM_TOP = 1.3;
-export const TEAM_BOTTOM = 6.7;
+const TEAM_BOTTOM = 6.7;
 /** The tallest a row gets (a team of two should not stretch over the slide). */
 const ROW_MAX_H = 1.15;
 /** Space between two rows' cards, and the margin of the card from the slide's edge. */
-export const TEAM_GAP = 0.1;
+const TEAM_GAP = 0.1;
 export const TEAM_MARGIN = 0.4;
 /** Columns of a row, in inches, in left-to-right terms (a right-to-left deck mirrors them): the avatar's centre, the name block, the stage chips. */
 export const TEAM_COLS = { avatarCx: 1.0, textX: 1.5, textW: 3.7, chipsX: 5.4, chipsW: 7.3 } as const;
@@ -30,7 +30,7 @@ const CHIP_PAD = 0.26;
 const CHIP_GAP = 0.08;
 const LINE_GAP = 0.07;
 
-export interface TeamChip {
+interface TeamChip {
   text: string;
   /** Distance from the chips box's starting edge (its left edge in English, its right edge in Arabic) and from its top. */
   dx: number;
@@ -40,7 +40,7 @@ export interface TeamChip {
   more: boolean;
 }
 
-export interface TeamPlanRow {
+interface TeamPlanRow {
   row: CreditRow;
   initials: string;
   /** The name (clipped to its line) and the line under it: "Orthodontics · Lead dentist". */
@@ -68,10 +68,10 @@ export interface TeamPage {
 export const hasTeamSlide = (ctx: Pick<DeckContext, 'team' | 'look'>): boolean => !ctx.look?.patient && hasColleague(ctx.team);
 
 /** The words after a name: "Lead dentist", "Colleague", nothing for a viewer (a viewer is named, no more). */
-export const roleWord = (L: Pick<DeckLabels, 'teamLead' | 'teamColleague'>, role: CreditRow['role']): string => (role === 'lead' ? L.teamLead : role === 'contributor' ? L.teamColleague : '');
+const roleWord = (L: Pick<DeckLabels, 'teamLead' | 'teamColleague'>, role: CreditRow['role']): string => (role === 'lead' ? L.teamLead : role === 'contributor' ? L.teamColleague : '');
 
 /** "Orthodontics · Lead dentist" (either part may be missing). */
-export const roleLine = (L: Pick<DeckLabels, 'teamLead' | 'teamColleague'>, r: CreditRow): string => [r.specialty, roleWord(L, r.role)].filter(Boolean).join(' · ');
+const roleLine = (L: Pick<DeckLabels, 'teamLead' | 'teamColleague'>, r: CreditRow): string => [r.specialty, roleWord(L, r.role)].filter(Boolean).join(' · ');
 
 interface Flow {
   chips: TeamChip[];

@@ -4,7 +4,7 @@ import { cx } from '@/ui/primitives';
 import { niceMax } from '../ui/TrendChart';
 import { formatNumber } from '../format';
 
-export interface ColumnSegment {
+interface ColumnSegment {
   id: string;
   label: string;
   value: number;

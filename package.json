@@ -17,6 +17,12 @@
     "test:api": "npm run test -w @casecapture/api -w @casecapture/shared",
     "test:e2e:beta": "npm run test:e2e:beta -w @casecapture/web",
     "test:e2e:update": "npm run test:e2e:update -w @casecapture/web",
+    "check:secrets": "gitleaks git --redact .",
+    "check:unused": "knip",
+    "check:duplicates": "jscpd .",
+    "check:architecture": "depcruise --config .dependency-cruiser.cjs apps/web/src apps/api/src packages/shared/src",
+    "check:architecture:report": "depcruise --config .dependency-cruiser.cjs --output-type err-html apps/web/src apps/api/src packages/shared/src > .dependency-cruiser-report.html",
+    "check:architecture:graph": "depcruise --config .dependency-cruiser.cjs --output-type archi apps/web/src apps/api/src packages/shared/src > .dependency-cruiser-archi.dot",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -29,13 +35,27 @@
   "engines": {
     "node": ">=22"
   },
+  "overrides": {
+    "pptxgenjs": {
+      "image-size": false
+    },
+    "undici": ">=8.12.4",
+    "@types/node": "22.20.4",
+    "typescript": "^6.0.3"
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "esbuild": "^0.28.2",
+    "@playwright/test": "^1.63.0",
+    "playwright": "^1.63.0",
     "concurrently": "^9.2.1",
-    "drizzle-orm": "^0.45.3",
+    "dependency-cruiser": "^18.7.2",
     "eslint": "^10.11.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.12.0",
+    "jscpd": "^5.4.2",
+    "knip": "^6.44.1",
+    "lefthook": "^2.2.2",
     "prettier": "^3.9.9",
     "typescript-eslint": "^8.71.0"
   }

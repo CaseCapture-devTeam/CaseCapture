@@ -11,7 +11,7 @@ export interface Period {
  * The instant `k` calendar months after `start`, at the same clock time on Egypt's calendar (summer time included), clamping the day to the target month's length
  * (Jan 31 + 1 month = Feb 28/29). A subscription bought at 00:35 on the 20th renews at 00:35 on the 20th, also when the clocks changed in between.
  */
-export function addMonthsClamped(start: number, k: number, tz: string = DEFAULT_TIME_ZONE): number {
+function addMonthsClamped(start: number, k: number, tz: string = DEFAULT_TIME_ZONE): number {
   return addCalendarMonths(start, k, tz);
 }
 

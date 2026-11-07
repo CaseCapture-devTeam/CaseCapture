@@ -2,7 +2,7 @@
 export const TEMPLATES_ROUTE = '/cases/templates';
 
 /** The old address (it was a Settings section). It redirects to TEMPLATES_ROUTE and keeps the query string, so saved links still work. */
-export const LEGACY_TEMPLATES_ROUTE = '/settings/templates';
+const LEGACY_TEMPLATES_ROUTE = '/settings/templates';
 
 /**
  * `/cases/templates?specialty=ortho&tab=plan` opens that specialty's template editor ("Customise this specialty" links).

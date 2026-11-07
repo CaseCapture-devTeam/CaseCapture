@@ -24,7 +24,7 @@ const errorText = (e: unknown): string => {
  * that the cases are safe, and offers the two ways out. `inline` is for a single page inside the app shell (the side
  * menu stays), otherwise the whole window is used.
  */
-export function ErrorScreen({ error, inline = false }: { error?: unknown; inline?: boolean }) {
+function ErrorScreen({ error, inline = false }: { error?: unknown; inline?: boolean }) {
   // A part of the app that is gone from the server (this page is older than the newest version) is not an error the dentist caused or should see.
   if (error !== undefined && isChunkLoadError(error)) return <UpdatingScreen error={error} inline={inline} />;
   return <ErrorScreenBody error={error} inline={inline} />;
@@ -37,7 +37,7 @@ export const UPDATING_GIVE_UP_MS = 20 * 1000;
  * "Getting the latest version…": what the dentist sees instead of an error when this page is older than the server and a screen could not be
  * loaded. It switches the new version on at the first safe moment and the page comes back at the same address (see app/chunkRecovery.ts).
  */
-export function UpdatingScreen({ error, inline = false }: { error?: unknown; inline?: boolean }) {
+function UpdatingScreen({ error, inline = false }: { error?: unknown; inline?: boolean }) {
   const { t } = useTranslation();
   const problem = useAppUpdate((s) => s.problem);
   const [gaveUp, setGaveUp] = useState(false);

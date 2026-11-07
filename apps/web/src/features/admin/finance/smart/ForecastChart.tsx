@@ -6,7 +6,7 @@ import type { ForecastRow } from '../../financeSmart';
 import { formatCompact, monthLabel } from '../../financeLogic';
 
 /** A friendly step for the money axis (1, 2, 2.5, 5 times a power of ten) that gives at most about six gridlines. */
-export function niceStep(span: number): number {
+function niceStep(span: number): number {
   const raw = Math.max(1, span) / 5;
   const pow = 10 ** Math.floor(Math.log10(raw));
   for (const m of [1, 2, 2.5, 5, 10]) if (m * pow >= raw) return m * pow;

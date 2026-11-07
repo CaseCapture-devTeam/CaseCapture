@@ -13,7 +13,7 @@ export const HEAVY_CACHE = 'heavy-engines';
 export const HEAVY_LIST_URL = '/heavy-files.json';
 const HEAVY_PREFIX = '/assets/heavy/';
 /** Wait this long after the app starts before looking (never competes with what the dentist is opening). */
-export const WARM_DELAY_MS = 8000;
+const WARM_DELAY_MS = 8000;
 
 /** `assets/heavy/generate-Kpinclb7.js` -> `generate.js` (the engine's name without the content hash); null when the name has no hash part. */
 export function engineOf(path: string): string | null {

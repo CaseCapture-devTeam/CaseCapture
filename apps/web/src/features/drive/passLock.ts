@@ -15,9 +15,9 @@
 
 export type LockState = 'free' | 'this_tab' | 'other_tab';
 
-export const HEARTBEAT_EVERY_MS = 5_000;
-export const HEARTBEAT_STALE_MS = 45_000;
-export const WAIT_FOR_LOCK_MS = 20_000;
+const HEARTBEAT_EVERY_MS = 5_000;
+const HEARTBEAT_STALE_MS = 45_000;
+const WAIT_FOR_LOCK_MS = 20_000;
 
 export const heartbeatKey = (userId: string): string => `cc.drive.lock.${userId}`;
 export const lockName = (userId: string): string => `cc-drive-${userId}`;

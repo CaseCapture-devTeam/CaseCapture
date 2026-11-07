@@ -7,7 +7,7 @@
 
 export type PageLang = 'en' | 'ar';
 
-export const isPageLang = (v: unknown): v is PageLang => v === 'en' || v === 'ar';
+const isPageLang = (v: unknown): v is PageLang => v === 'en' || v === 'ar';
 
 /** The part after the `#`, split into the key and the language the dentist sent it in (null when the link says none, or says something we do not know). */
 export function parseViewHash(hash: string): { key: string; lang: PageLang | null } {

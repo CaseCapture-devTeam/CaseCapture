@@ -6,7 +6,7 @@ import { cephDrawing, profileDrawing } from './skeletal';
 import { resolve } from './state';
 import type { ArtInput, ArtLang, Drawing, DrawingKind, Phase } from './types';
 
-export type { ArtInput, ArtLang, Drawing, DrawingKind, Dentition, MouthLook, Phase } from './types';
+export type { ArtInput, ArtLang, Drawing, DrawingKind,   Phase } from './types';
 
 export function drawing(kind: DrawingKind, phase: Phase, input: ArtInput, lang: ArtLang): Drawing {
   const res = resolve(input, phase);

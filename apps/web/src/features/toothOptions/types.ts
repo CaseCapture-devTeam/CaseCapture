@@ -13,7 +13,7 @@ export type EditorSide = ToothOptionSide;
  *  - owner screen: `builtin` (shipped with the app), `published` (already in the owner's published tree), `new` (added in this draft);
  *  - dentist screen: `standard` (built-in or published by the owner: read-only for the dentist), `own` (made by this dentist).
  */
-export type NodeOrigin = 'builtin' | 'published' | 'new' | 'standard' | 'own';
+type NodeOrigin = 'builtin' | 'published' | 'new' | 'standard' | 'own';
 
 export interface EditorNode {
   id: string;

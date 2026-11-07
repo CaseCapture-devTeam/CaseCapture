@@ -67,7 +67,7 @@ export function cardList() {
 
 const dataUrl = (file, mime) => `data:${mime};base64,${readFileSync(file).toString('base64')}`;
 
-export async function drawAll(outDir = OUT) {
+async function drawAll(outDir = OUT) {
   mkdirSync(outDir, { recursive: true });
   const bundle = await build({
     stdin: { contents: "import { drawCard } from './apps/web/src/features/chatPreview/drawCard.ts'; window.__drawCard = drawCard;", resolveDir: ROOT, loader: 'ts' },

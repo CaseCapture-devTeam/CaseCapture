@@ -1,7 +1,8 @@
 import type { Context } from 'hono';
 import { sql, type SQL } from 'drizzle-orm';
 import { PUSH_NOTICE_TYPES, isPushTeamType, pushPayloadSchema, type PushPayload } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
+import type { PushRow } from './pushTypes.js';
 import type { BatchItem } from '../db/atomic.js';
 import { isGuardFailure, isUniqueViolation, rowsOfBatchEntry, sqlValues } from '../db/atomic.js';
 import type { Db } from '../db/client.js';
@@ -24,7 +25,7 @@ import { ensureVapid, sendPush, vapidSubject } from './webPush.js';
  * probe SELECTS only those columns: the note of a rejected payment, a stage title, an amount, a plan name never leave the notice row. It is encrypted to the device.
  */
 
-export type PushRow = Record<string, unknown>;
+export type { PushRow } from './pushTypes.js';
 
 /** A subscription whose sends have been failing for this long is left alone until the device checks in again (the PUT refreshes it). */
 export const PUSH_FAILED_KEEP_MS = 14 * 86_400_000;
@@ -140,7 +141,7 @@ export function emitProbe(entry: unknown): void {
 
 // ---------------------------------------------------------------- rows -> sends
 
-export interface PushJob {
+interface PushJob {
   subscriptionId: string;
   endpoint: string;
   p256dh: string;
@@ -155,7 +156,7 @@ const textOrUndefined = (v: unknown): string | undefined => (typeof v === 'strin
  * Rows -> validated jobs. A row that does not fit the contract is dropped; the same subscription gets one push per (type, case) for a team notice and one per
  * type for an account notice. The payload is BUILT here from named columns, never copied from the row, so whatever else a probe returned cannot reach a push.
  */
-export function jobsFromRows(rows: readonly PushRow[]): PushJob[] {
+function jobsFromRows(rows: readonly PushRow[]): PushJob[] {
   const seen = new Set<string>();
   const jobs: PushJob[] = [];
   for (const row of rows) {

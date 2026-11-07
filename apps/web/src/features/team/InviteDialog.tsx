@@ -27,7 +27,7 @@ import { planTeamCost } from './lead/cost';
 import { useUploadProgress } from './lead/progress';
 import { TeamShareError } from './lead/share';
 import { sharedCaseRoute } from './links';
-import { useTeamChipData } from './TeamChip';
+import { useTeamChipData } from './teamChipData';
 import { TeamCostLine, teamCostText } from './TeamCostLine';
 import type { Invite, ShareOptions } from './store';
 import { useViewer, useTeamStore } from './useTeam';

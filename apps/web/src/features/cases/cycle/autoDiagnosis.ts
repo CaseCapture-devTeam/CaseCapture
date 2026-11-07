@@ -176,4 +176,4 @@ export const diagnosisLang = caseLang;
 export const isToothItem = (x: DiagnosisItem): x is DiagnosisItem & { option: string; root: string; teeth: string[] } => x.kind === 'tooth' && !!x.option && !!x.teeth;
 
 /** The root of a tooth item's option (for a quick "is this caries" check by the screens). */
-export const rootOfItem = (x: DiagnosisItem): string | undefined => (x.option ? rootOf(x.option) : undefined);
+const rootOfItem = (x: DiagnosisItem): string | undefined => (x.option ? rootOf(x.option) : undefined);

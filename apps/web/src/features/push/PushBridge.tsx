@@ -30,7 +30,7 @@ const quiet = (work: () => Promise<unknown> | unknown): void => {
  *  - payment rejected, plan ending      : the billing data (requests, subscription) is loaded again;
  *  - a staff role given                 : the session is refreshed so the console door opens.
  */
-export function refreshForPush(type: PushNoticeType): void {
+function refreshForPush(type: PushNoticeType): void {
   if (isPushTeamType(type)) {
     quiet(onTeamPulse);
     return;

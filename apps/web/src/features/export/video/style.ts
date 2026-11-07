@@ -18,12 +18,12 @@ export const FONT_SANS = '"Inter Variable", Inter, "Segoe UI", system-ui, -apple
 export const FONT_AR = '"IBM Plex Sans Arabic", "Noto Naskh Arabic", "Segoe UI", Tahoma, sans-serif';
 
 /** How a scene's title is dressed. */
-export type TitleTreatment = 'underline' | 'band' | 'rule' | 'pill' | 'none';
+type TitleTreatment = 'underline' | 'band' | 'rule' | 'pill' | 'none';
 /** How a title and its words come in. */
-export type TitleReveal = 'words' | 'pop' | 'fade';
+type TitleReveal = 'words' | 'pop' | 'fade';
 /** How one scene gives way to the next. */
-export type TransitionKind = 'fade' | 'slide' | 'zoom' | 'rise' | 'dip';
-export type BackgroundKind = 'glow' | 'flat' | 'bands';
+type TransitionKind = 'fade' | 'slide' | 'zoom' | 'rise' | 'dip';
+type BackgroundKind = 'glow' | 'flat' | 'bands';
 
 export interface VideoStyle {
   id: VideoStyleId;
@@ -287,7 +287,7 @@ const hex = (c: string): string => c.replace('#', '').toUpperCase();
 const css = (c: string): string => `#${hex(c).toLowerCase()}`;
 
 /** A colour string in `#rrggbb` form, or null. */
-export const asHex = (x: unknown): string | null => (typeof x === 'string' && /^#[0-9a-fA-F]{6}$/.test(x) ? x.toLowerCase() : null);
+const asHex = (x: unknown): string | null => (typeof x === 'string' && /^#[0-9a-fA-F]{6}$/.test(x) ? x.toLowerCase() : null);
 
 /**
  * The style with the clinic's brand colours put in, every pair that carries text checked:

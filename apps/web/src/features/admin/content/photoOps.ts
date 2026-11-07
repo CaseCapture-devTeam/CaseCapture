@@ -4,7 +4,7 @@ import { lc } from './chips';
 /** Pure edits for a specialty's photo categories, shot checklist and widget list. */
 
 /** Same rule as the shared checker for a photo category id. */
-export const PHOTO_CAT_ID_RE = /^[a-z][a-z0-9_-]{0,30}$/;
+const PHOTO_CAT_ID_RE = /^[a-z][a-z0-9_-]{0,30}$/;
 
 export type CategoryIdProblem = 'invalid' | 'reserved' | 'duplicate' | null;
 

@@ -14,7 +14,7 @@ import { finishedThisMonth } from './finishedCount';
  * Collecting a patient's private rating is never part of it.
  */
 
-export type EngineLoad = 'idle' | 'loading' | 'ready' | 'error';
+type EngineLoad = 'idle' | 'loading' | 'ready' | 'error';
 
 /** What the screens need, worked out from what the server last said and from the licence (Pro). */
 export interface EngineView {
@@ -115,7 +115,7 @@ export const usePatientEngine = create<EngineState>((set, get) => ({
 }));
 
 /** Is the licence a Pro plan (the same test as everywhere else)? */
-export const licenceIsPro = (): boolean => /^pro/i.test(useSession.getState().licence?.plan?.id ?? '');
+const licenceIsPro = (): boolean => /^pro/i.test(useSession.getState().licence?.plan?.id ?? '');
 
 /** The engine as it stands now, for code outside a component. */
 export const engineNow = (): EngineView => engineView(usePatientEngine.getState(), licenceIsPro());

@@ -19,7 +19,7 @@ import {
   type MfaRequiredResponse,
   type MfaSetupResponse,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { ApiError, sendError } from '../lib/errors.js';
 import { createRateLimiter, rateLimitMiddleware, clientIp } from '../lib/rateLimit.js';
@@ -93,7 +93,7 @@ export function createAuthRoutes(deps: AppDeps): Hono {
 
   async function issueAuthPayload(user: UserRow) {
     const setupRequired = await needsMfaSetup(user);
-    const accessToken = await signAccessToken(config, { sub: user.id, role: user.role as never, ...(setupRequired ? { mfa: 'setup_required' as const } : {}) }, now());
+    const accessToken = await signAccessToken(config, { sub: user.id, role: user.role as never, name: user.name, ...(setupRequired ? { mfa: 'setup_required' as const } : {}) }, now());
     const licence = await issueLicence(config, db, { id: user.id, name: user.name }, now());
     return { user: toUserDto(user), accessToken, licence, ...(setupRequired ? { mfaSetupRequired: true as const } : {}) };
   }
@@ -152,7 +152,7 @@ export function createAuthRoutes(deps: AppDeps): Hono {
   app.post('/login', async (c) => {
     const input = await parseJsonBody(c, loginSchema);
     const ip = clientIp(c);
-    if (!loginLimiter.consume(`${ip}:${input.identifier}`, now())) {
+    if (!(await loginLimiter.consume(`${ip}:${input.identifier}`, now()))) {
       return sendError(c, 429, 'rate_limited', 'Too many attempts. Please try again later.');
     }
 
@@ -196,7 +196,7 @@ export function createAuthRoutes(deps: AppDeps): Hono {
     } catch {
       throw new ApiError(401, 'invalid_mfa_token', 'This sign-in step has expired. Please enter your password again.');
     }
-    if (!mfaLimiter.consume(`mfa:${userId}`, now())) {
+    if (!(await mfaLimiter.consume(`mfa:${userId}`, now()))) {
       return sendError(c, 429, 'rate_limited', 'Too many attempts. Please try again later.');
     }
     const user = await findUserById(db, userId);
@@ -233,7 +233,7 @@ export function createAuthRoutes(deps: AppDeps): Hono {
   app.post('/mfa/enable', requireAuth(config), async (c) => {
     const user = await requireStaffUser(c);
     const { code } = await parseJsonBody(c, mfaEnableSchema);
-    if (!mfaLimiter.consume(`mfa-enable:${user.id}`, now())) {
+    if (!(await mfaLimiter.consume(`mfa-enable:${user.id}`, now()))) {
       return sendError(c, 429, 'rate_limited', 'Too many attempts. Please try again later.');
     }
     let recoveryCodes: string[];

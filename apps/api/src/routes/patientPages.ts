@@ -9,7 +9,7 @@ import {
   chatPreviewBodySchema,
   type CreatePatientPageResponse, type ListPatientPagesResponse, type PatientEngineClaimResponse, type PatientNotifyResponse, patientNotifyBodySchema, type UpdatePatientPageResponse,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { ApiError, sendError } from '../lib/errors.js';
 import { requireAuth, getAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';

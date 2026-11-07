@@ -315,11 +315,11 @@ const NEW_SPECIALTIES: Record<string, Omit<Specialty, 'id' | 'nameAr' | 'descAr'
   },
 };
 
-export const CAT_PROFILE: PhotoCategory = { id: 'profile', label: 'Cover / profile photo', kind: 'profile' };
-export const CAT_STEPS: PhotoCategory = { id: 'steps', label: 'Treatment-step photos', kind: 'steps' };
+const CAT_PROFILE: PhotoCategory = { id: 'profile', label: 'Cover / profile photo', kind: 'profile' };
+const CAT_STEPS: PhotoCategory = { id: 'steps', label: 'Treatment-step photos', kind: 'steps' };
 /** The photos taken for a diagnosis point (Camera or files, from the Diagnose chapter or the tooth pop-up); a photo only picked from the case stays in its own category. */
-export const CAT_DIAGNOSIS: PhotoCategory = { id: 'diagnosis', label: 'Diagnosis photos', kind: 'diagnosis' };
-export const CAT_UNUSED: PhotoCategory = { id: 'unused', label: "Don't use", kind: 'unused' };
+const CAT_DIAGNOSIS: PhotoCategory = { id: 'diagnosis', label: 'Diagnosis photos', kind: 'diagnosis' };
+const CAT_UNUSED: PhotoCategory = { id: 'unused', label: "Don't use", kind: 'unused' };
 
 function build(id: string): Specialty {
   const legacy = LEGACY_SPECIALTIES[id];

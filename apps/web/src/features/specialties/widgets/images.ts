@@ -18,7 +18,7 @@ export interface WidgetImage {
   h: number;
 }
 
-export const svgDataUrl = (svg: string): string => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+const svgDataUrl = (svg: string): string => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
 /** The widgets of this case that have a picture, drawn as print-safe SVG. Old cases without `widgets` give nothing. */
 export function widgetCharts(c: CaseRecord, sp: Specialty): Record<string, PrintedChart> {
@@ -41,8 +41,17 @@ export function widgetImagesSync(c: CaseRecord, sp: Specialty): Record<string, W
 }
 
 /** Draw an SVG onto a white canvas and return it as a PNG data URL; null when the browser cannot (or takes too long). */
-export async function rasterizeSvg(chart: PrintedChart, scale = 2, timeoutMs = 8000): Promise<string | null> {
+async function rasterizeSvg(chart: PrintedChart, scale = 2, timeoutMs = 8000): Promise<string | null> {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
+  // jsdom has a canvas element but no working 2d context; a real browser can rasterize. Bail out fast where drawing cannot work at all.
+  const canDraw = (() => {
+    try {
+      return !!document.createElement('canvas').getContext('2d');
+    } catch {
+      return false;
+    }
+  })();
+  if (!canDraw) return null;
   let url = '';
   try {
     url = URL.createObjectURL(new Blob([chart.svg], { type: 'image/svg+xml;charset=utf-8' }));

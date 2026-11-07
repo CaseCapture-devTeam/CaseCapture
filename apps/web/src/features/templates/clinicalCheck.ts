@@ -215,4 +215,4 @@ export function validateClinical(cfg: ClinicalConfig | undefined, schemaOf?: (to
 }
 
 /** The labels a dentist typed, tidied the way they are stored and shown (spaces collapsed). */
-export const tidyLabel = tidy1;
+const tidyLabel = tidy1;

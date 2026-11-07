@@ -36,7 +36,7 @@ export function markOf(side: OptionSide, id: string, ctx?: MarkContext): Resolve
 }
 
 /** The theme token / print colour of a palette colour name. */
-export const colorEntry = (id: string | undefined) => MARK_COLORS.find((c) => c.id === id);
+const colorEntry = (id: string | undefined) => MARK_COLORS.find((c) => c.id === id);
 
 /** Is this option's drawing a built-in shape or a plain generic one? (A badge has no shape.) */
-export const shapeName = (m: ResolvedMark): MarkShape | undefined => ('shape' in m ? m.shape : undefined);
+const shapeName = (m: ResolvedMark): MarkShape | undefined => ('shape' in m ? m.shape : undefined);

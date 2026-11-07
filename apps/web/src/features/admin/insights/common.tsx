@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next';
 import type { AdminInsightsResponse } from '@casecapture/shared';
 import { Badge } from '@/ui/primitives';
 
-export type Insights = AdminInsightsResponse;
+type Insights = AdminInsightsResponse;
 /** What every section of the page gets: the answer, the language, and (for sections that name the range) the range as words. */
 export type Sec = { data: Insights; lang: string };
 export type RangeSec = Sec & { rangeText: (r: number) => string };

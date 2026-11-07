@@ -16,9 +16,9 @@ import {
   openTeamCaseQuerySchema,
   patchTeamCaseBodySchema,
   patchTeamMemberBodySchema,
-  putTeamAccountBodySchema,
+  teamAccountLockSchema,
   putTeamBoxesBodySchema,
-  putTeamDeviceBodySchema,
+  teamDevicePublicSchema,
   teamEmailInviteBodySchema,
   teamSuggestionBodySchema,
   teamTurnBodySchema,
@@ -46,7 +46,7 @@ import {
   type TeamTurnResponse,
   type RevokeTeamInviteResponse,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { getAuth, requireAuth } from '../lib/authMiddleware.js';
 import { UUID_RE } from '../lib/cursor.js';
 import { ApiError, sendError } from '../lib/errors.js';
@@ -352,7 +352,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
 
   // 19. register (or refresh) one of MY devices: its id and its public key. A ninth device replaces the one unused the longest.
   app.put('/me/team-device', writes, async (c) => {
-    const body = await parseTeamJson(c, putTeamDeviceBodySchema);
+    const body = await parseTeamJson(c, teamDevicePublicSchema);
     if (body.deviceId === TEAM_ACCOUNT_DEVICE_ID) throw reservedDevice();
     const out: PutTeamDeviceResponse = await putTeamDevice(db, getAuth(c).userId, body, now());
     return c.json(out);
@@ -374,7 +374,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
 
   // 22. store or replace my account lock. A different public key drops the account's old boxes and tells the others' devices (see putTeamAccount). 10 an hour.
   app.put('/me/team-account', writes, accountWrites, async (c) => {
-    const body = await parseTeamJson(c, putTeamAccountBodySchema);
+    const body = await parseTeamJson(c, teamAccountLockSchema);
     const out: TeamAccountResponse = { lock: await putTeamAccount(db, getAuth(c).userId, body, now()) };
     return c.json(out);
   });

@@ -2,7 +2,7 @@ import { startOfLocalDay } from '@casecapture/shared';
 import { REPORT_TIME_ZONE } from '../lib/localTime.js';
 import { sql } from 'drizzle-orm';
 import type { AiReadInfo, PaymentsAutoSettings, ReaderHealthResponse, ReceiptRead } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import type { Db } from '../db/client.js';
 import { selectBatch, type BatchItem } from '../db/atomic.js';
 import { num } from '../db/sql.js';

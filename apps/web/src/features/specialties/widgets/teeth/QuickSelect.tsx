@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { cx } from '@/ui/primitives';
 import { QUICK_SCOPES, scopeOf, scopeTeeth, type QuickScope } from './toothGroups';
 
-export { scopeOf, scopeTeeth, type QuickScope };
+export { scopeOf,   };
 
 const pill = (on: boolean) =>
   cx(

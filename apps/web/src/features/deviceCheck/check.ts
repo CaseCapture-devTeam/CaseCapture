@@ -7,8 +7,8 @@ import type { StorageTestResult } from '@/features/sync/storageTest';
  * `evaluate` is pure (facts in, lines out) so every rule is tested without a browser; `readFacts` asks the browser (cheap questions at start, the two network timings only on demand).
  */
 
-export type LineId = 'persistent' | 'space' | 'notifications' | 'installed' | 'network' | 'storageSpeed' | 'huawei';
-export type LineStatus = 'ok' | 'warn' | 'info';
+type LineId = 'persistent' | 'space' | 'notifications' | 'installed' | 'network' | 'storageSpeed' | 'huawei';
+type LineStatus = 'ok' | 'warn' | 'info';
 
 export interface DeviceLine {
   id: LineId;
@@ -53,7 +53,7 @@ export const HIGH_USED_SHARE = 0.9;
 /** A request to our server or to Google slower than this (ms) is called slow. */
 export const SLOW_NETWORK_MS = 3_000;
 
-export const isIos = (ua: string): boolean => /iPhone|iPad|iPod/.test(ua);
+const isIos = (ua: string): boolean => /iPhone|iPad|iPod/.test(ua);
 
 /** Huawei / Honor / HarmonyOS: from the user agent or the model the client hints give. A tablet that asks for desktop sites hides it; then the network line carries the same help. */
 export function isHuaweiLike(ua: string, model = ''): boolean {
@@ -149,7 +149,7 @@ const markPersistAsked = (): void => {
 };
 
 /** Never waits longer than `ms`; a question the browser does not answer is `null`. */
-export function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
+function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
   return Promise.race([p, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]).catch(() => null);
 }
 
@@ -182,7 +182,7 @@ export async function timeRequest(url: string, limitMs = 8_000, fetcher: typeof 
   }
 }
 
-export const OUR_HEALTH_URL = '/health';
+const OUR_HEALTH_URL = '/health';
 /** A small public file of Google Drive's own address (no sign-in needed): if this is slow or fails, the backup will be too. */
 export const GOOGLE_PROBE_URL = 'https://www.googleapis.com/discovery/v1/apis/drive/v3/rest?fields=id';
 

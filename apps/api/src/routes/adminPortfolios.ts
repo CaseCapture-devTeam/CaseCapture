@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { AdminPortfoliosResponse } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
 import { auditCtx } from '../services/audit.js';
 import { allowPortfolio, dismissPortfolioReports, listAdminPortfolios, takeDownPortfolio } from '../services/adminPortfolios.js';

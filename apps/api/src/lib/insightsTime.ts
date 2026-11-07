@@ -6,9 +6,9 @@ import { DEFAULT_TIME_ZONE, dateOnlyFromNumber, wallToUtc } from '@casecapture/s
  */
 
 export const HOUR_MS = 3_600_000;
-export const WEEK_MS = 7 * 24 * HOUR_MS;
+const WEEK_MS = 7 * 24 * HOUR_MS;
 /** 1970-01-05, the first Monday after the epoch, as a day number (days since 1970-01-01): the zero point of the week numbers. */
-export const WEEK_ORIGIN_DAY = 4;
+const WEEK_ORIGIN_DAY = 4;
 
 /** Whole weeks (Monday-first, on `timeZone`'s calendar) between the first Monday of 1970 and the day `ms` falls on there. */
 export const weekIndex = (ms: number, timeZone: string = DEFAULT_TIMEZONE): number => Math.floor((localDayNumber(ms, timeZone) - WEEK_ORIGIN_DAY) / 7);
@@ -64,7 +64,7 @@ export function buildActivityGrid(buckets: readonly { hour: number; n: number }[
 const dayFormatters = new Map<string, Intl.DateTimeFormat>();
 
 /** Whole days since 1970-01-01 of the calendar DATE that the instant `ms` shows on a wall clock in `timeZone` (the date itself, not the instant). */
-export function localDayNumber(ms: number, timeZone: string = DEFAULT_TIMEZONE): number {
+function localDayNumber(ms: number, timeZone: string = DEFAULT_TIMEZONE): number {
   let f = dayFormatters.get(timeZone);
   if (!f) {
     f = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric' });

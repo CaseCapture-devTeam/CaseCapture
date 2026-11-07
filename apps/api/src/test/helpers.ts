@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { generateKeyPair, exportJWK } from 'jose';
 import { onTestFinished } from 'vitest';
 import type { Config } from '../config.js';
@@ -14,7 +15,7 @@ import { MeteredFileStorage, UsageCollector, d1UsageHook } from '../services/met
 import { MemoryCache } from '../services/cache.js';
 import { seedLegacyTestCatalog } from './legacyCatalog.js';
 import { seedSimpleTestCatalog } from './simpleCatalog.js';
-import type { LineNamespaceLike } from '../services/live.js';
+import type { LineNamespaceLike } from '../ports.js';
 import type { ReceiptReader } from '../services/receiptReader/types.js';
 
 export const ADMIN_EMAIL = 'admin@casecapture.test';
@@ -78,10 +79,12 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
   const config: Config = {
     NODE_ENV: 'test',
     PORT: 8787,
+    D1_QUERY_BUDGET: 1000,
+    D1_BUDGET_MODE: 'off',
     DATABASE_URL: undefined,
     WEB_ORIGIN: 'http://localhost:5173',
     APP_URL: 'http://localhost:5173',
-    ACCESS_TOKEN_SECRET: 'test-access-token-secret',
+    ACCESS_TOKEN_SECRET: randomUUID().replace(/-/g, '') + randomUUID().replace(/-/g, ''),
     LICENCE_PRIVATE_JWK,
     LICENCE_PUBLIC_JWK,
     ADMIN_EMAIL,

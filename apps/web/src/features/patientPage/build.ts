@@ -94,7 +94,7 @@ const wordingCache = new Map<string, Promise<SpecialtyWords>>();
  * The plain words of ONE specialty: its chips and its labels (stage names, plan row titles), from one small file, loaded once. A failed load is NOT
  * remembered, and it throws: a page must never be made from unexplained chips because a download hiccuped.
  */
-export function wordingFor(specialtyId: string): Promise<SpecialtyWords> {
+function wordingFor(specialtyId: string): Promise<SpecialtyWords> {
   let p = wordingCache.get(specialtyId);
   if (!p) {
     p = Promise.all([loadPatientWording(specialtyId), loadPatientLabels(specialtyId)]).then(([chips, labels]) => ({ chips, labels }));

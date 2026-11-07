@@ -10,7 +10,7 @@
 import type { CephKey } from './model';
 
 /** Compact spellings (lower case, letters and digits only) of the names worth matching by resemblance. */
-export const FUZZY_FORMS: Partial<Record<CephKey, string[]>> = {
+const FUZZY_FORMS: Partial<Record<CephKey, string[]>> = {
   sna: ['sna', 'snaangle'],
   snb: ['snb', 'snbangle'],
   anb: ['anb', 'anbangle'],
@@ -30,7 +30,7 @@ export const FUZZY_FORMS: Partial<Record<CephKey, string[]>> = {
 };
 
 /** Look-alikes of the tracked names that are NOT tracked (a close match to one of these is not a match). */
-export const DECOY_FORMS: string[] = [
+const DECOY_FORMS: string[] = [
   'nlnsl', 'nlml', 'nlsn', 'zangle', 'pogtonb', 'pogoniontonb', 'convexity', 'ba', 'sgn', 'nsba', 'nsar', 'ngn', 'goangle', 'angleofconvexity',
   'upperlip', 'lowerlip', 'ulel', 'sn', 'mp', 'fh', 'nsl', 'ans', 'pns', 'nlnsl', 'u1na', 'l1nb', 'u1nb', 'l1na', 'uina', 'linb', 'u1pp', 'l1ml',
 ];
@@ -56,7 +56,7 @@ export function weightedDistance(a: string, b: string): number {
 }
 
 /** Letters and digits only, lower case (the characters a swap table works on). */
-export const compact = (s: string): string => s.toLowerCase().replace(/[^a-z0-9|]/g, '');
+const compact = (s: string): string => s.toLowerCase().replace(/[^a-z0-9|]/g, '');
 
 /** How far a spelling of this length may be from a known one. */
 const allowed = (len: number) => (len <= 4 ? 0.7 : len <= 8 ? 1.0 : 1.3);

@@ -4,7 +4,7 @@
  * provider can cache it; change it only together with `PROMPT_VERSION`.)
  */
 
-export const PROMPT_VERSION = '2026-10-13.1';
+const PROMPT_VERSION = '2026-10-13.1';
 
 export const SYSTEM_PROMPT = `You read screenshots of mobile money transfer receipts from Egypt (InstaPay and Vodafone Cash; English or Arabic) and return what is PRINTED on them as JSON.
 

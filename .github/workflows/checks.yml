@@ -6,12 +6,29 @@ on:
 permissions:
   contents: read
 
+env:
+  NODE_OPTIONS: '--max-old-space-size=4096'
+
 concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  osv-scan:
+    name: vulnerabilities
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google/osv-scanner-action/osv-scanner-action@v2.7.0
+        with:
+          scan-args: |-
+            --recursive
+            ./
+
   lint:
+    name: lint
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -24,6 +41,7 @@ jobs:
       - run: npm run lint
 
   typecheck:
+    name: typecheck
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -36,8 +54,13 @@ jobs:
       - run: npm run typecheck
 
   test-web:
+    name: test-web
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,9 +69,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build -w @casecapture/web
-      - run: npm run test -w @casecapture/web
+      - run: npm run test -w @casecapture/web -- --shard=${{ matrix.shard }}/3
 
   test-api:
+    name: test-api
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -61,6 +85,7 @@ jobs:
       - run: npm run test -w @casecapture/api
 
   test-shared:
+    name: test-shared
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -73,6 +98,7 @@ jobs:
       - run: npm run test -w @casecapture/shared
 
   test-scripts:
+    name: test-scripts
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -85,6 +111,7 @@ jobs:
       - run: npm run test:scripts
 
   build:
+    name: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -96,9 +123,81 @@ jobs:
       - run: npm ci
       - run: npm run build
 
-  e2e:
+  gitleaks:
+    name: secret-leaks
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest git --redact /repo
+
+  knip:
+    name: dead-code
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check:unused
+
+  jscpd:
+    name: duplicates
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check:duplicates
+
+  architecture:
+    name: architecture
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check:architecture:graph
+        continue-on-error: true
+      - run: npm run check:architecture:report
+        continue-on-error: true
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y graphviz
+          dot -T svg .dependency-cruiser-archi.dot > .dependency-cruiser-archi.svg
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-cruiser-report
+          path: |
+            .dependency-cruiser-report.html
+            .dependency-cruiser-archi.dot
+            .dependency-cruiser-archi.svg
+          if-no-files-found: ignore
+      - run: npm run check:architecture
+
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -107,17 +206,18 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps
-      - run: npm run test:e2e -w @casecapture/web
+      - run: npm run test:e2e -w @casecapture/web -- --shard=${{ matrix.shard }}/3
         env:
           E2E_STRICT: 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: apps/web/playwright-report
           retention-days: 7
 
   update:
+    name: snapshots
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -135,3 +235,6 @@ jobs:
           name: playwright-report-update
           path: apps/web/playwright-report-update
           retention-days: 7
+
+
+

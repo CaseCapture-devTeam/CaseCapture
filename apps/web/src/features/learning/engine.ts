@@ -207,7 +207,7 @@ export function caseValues(c: CaseRecord): string[] {
 
 export const planField = (sp: string, label: string) => `${sp}|plan.${label.trim().toLowerCase()}`;
 /** Where the treatments chosen for a problem that is not tied to a tooth are counted: a field of its own, so the whole-case pairs of `learnCase` never mix in. */
-export const problemPickField = (sp: string, slot: string) => `${sp}|problem.pt${slot.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 30) || '0'}`;
+const problemPickField = (sp: string, slot: string) => `${sp}|problem.pt${slot.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 30) || '0'}`;
 /** A problem's words as a pair side keeps them (the separator of a pair cannot be part of them). */
 const pairWord = (text: string) => text.replace(/\|\|+/g, '|').replace(/=/g, ' ');
 

@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Context, MiddlewareHandler } from 'hono';
 import { LIVE_TICKET_TTL_S, liveDeviceId, type CaseSignal, type DriveBeatBody, type LiveCaseSignal, type LiveNudge, type LiveTicketResponse, type PulsePartName } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import type { JsonCache } from './cache.js';
 
 /**
@@ -18,11 +18,8 @@ import type { JsonCache } from './cache.js';
  * PRIVACY: what leaves for the object is `{ part, at }` and nothing else (checked by the object's schema as well).
  */
 
-/** The part of a Durable Object namespace the Worker uses (so this file needs no Workers types). */
-export interface LineNamespaceLike {
-  idFromName(name: string): unknown;
-  get(id: unknown): { fetch(input: string | Request, init?: RequestInit): Promise<Response> };
-}
+import type { LineNamespaceLike } from '../ports.js';
+export type { LineNamespaceLike } from '../ports.js';
 
 /** What a `drive` nudge may name besides the part (case codes, times, whether the library changed, and the sending device's id: nothing else). */
 export type NudgeDetail = Pick<DriveBeatBody, 'cases' | 'library' | 'from'>;
@@ -41,7 +38,7 @@ export function emitNudge(userId: string, part: PulsePartName, detail?: NudgeDet
 }
 
 /** Tell one account's line that a part changed. Never throws, never waits longer than the call itself. */
-export async function nudge(line: LineNamespaceLike | undefined, userId: string, part: PulsePartName, at: number, detail?: NudgeDetail): Promise<void> {
+async function nudge(line: LineNamespaceLike | undefined, userId: string, part: PulsePartName, at: number, detail?: NudgeDetail): Promise<void> {
   if (!line) return;
   try {
     const body: LiveNudge = { part, at, ...(detail?.cases ? { cases: detail.cases } : {}), ...(detail?.library !== undefined ? { library: detail.library } : {}), ...(detail?.from ? { from: detail.from } : {}) };
@@ -130,7 +127,7 @@ export async function issueLiveTicket(cache: JsonCache, userId: string, now: num
 }
 
 /** The user a ticket was issued to, or null (unknown, used, expired, malformed). The ticket is deleted when found: it works once. One read and one delete. */
-export async function redeemLiveTicket(cache: JsonCache, ticket: string | null | undefined): Promise<string | null> {
+async function redeemLiveTicket(cache: JsonCache, ticket: string | null | undefined): Promise<string | null> {
   if (!ticket || !TICKET_RE.test(ticket)) return null;
   const stored = await cache.get(ticketKey(ticket));
   if (stored === null) return null;

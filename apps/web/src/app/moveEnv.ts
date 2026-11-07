@@ -2,7 +2,7 @@ import { createMoveView } from './moveView';
 import { leaveThisAddress, runMove, scanLocal, type MoveDeps } from './moveToMain';
 
 /** The real parts of the move: this browser's storage, service workers and address bar. */
-export function realMoveDeps(): MoveDeps {
+function realMoveDeps(): MoveDeps {
   return {
     loc: location,
     online: () => navigator.onLine !== false,

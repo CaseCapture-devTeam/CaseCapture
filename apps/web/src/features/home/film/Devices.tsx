@@ -18,7 +18,7 @@ export interface ActorState {
   opacity: number;
 }
 
-export const AT_HOME: ActorState = { dx: 0, dy: 0, scale: 1, rotate: 0, opacity: 1 };
+const AT_HOME: ActorState = { dx: 0, dy: 0, scale: 1, rotate: 0, opacity: 1 };
 
 export interface DevicesState {
   laptop: ActorState;
@@ -128,7 +128,7 @@ export function Devices({ pictures, state, words, rtl, still, gentle }: DevicesP
 }
 
 /** The poster: all three in their places, the phone at the top of the page. */
-export function posterState(): DevicesState {
+function posterState(): DevicesState {
   return ALL_HOME;
 }
 
@@ -136,7 +136,7 @@ export function posterState(): DevicesState {
  * The "files" beat: the slide first, then the PDF page, then the web page, each one coming to the middle for about two seconds, and at the end all three in
  * their places (the poster). `t` is the time since the beat began.
  */
-export const FILES_PHASES = { slide: 0, pdf: 2000, web: 4000, all: 5800 } as const;
+const FILES_PHASES = { slide: 0, pdf: 2000, web: 4000, all: 5800 } as const;
 
 const CENTRE = { x: ART_W / 2, y: 178 };
 const centreOf = (h: { x: number; y: number; w: number }, hh: number) => ({ x: h.x + h.w / 2, y: h.y + hh / 2 });

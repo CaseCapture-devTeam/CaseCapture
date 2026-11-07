@@ -27,7 +27,7 @@ export const samePick = (a: OtherPick, b: OtherPick): boolean => sameChip(a.row,
 /* ------------------------------ where the step is ------------------------------ */
 
 /** The step a treatment made, wherever it sits now (a step moved to another stage with a counter in its words is still found). */
-export function locateStep(stages: readonly StageView[], item: Pick<ProblemPlanItem, 'step'>): { stage: StageView; step: StepView } | undefined {
+function locateStep(stages: readonly StageView[], item: Pick<ProblemPlanItem, 'step'>): { stage: StageView; step: StepView } | undefined {
   if (!item.step) return undefined;
   const key = chipKey(item.step);
   for (const stage of stages) {

@@ -23,7 +23,7 @@ export interface Example {
 /** How many of the most alike photos vote, and how alike a photo must be to vote at all / to be trusted alone. */
 export const K = 5;
 export const SIM_MIN = 0.8;
-export const SIM_SURE = 0.9;
+const SIM_SURE = 0.9;
 /** The winning kind needs this share of the vote. */
 export const MIN_SHARE = 0.6;
 /** A photo from the same specialty counts a little more than one from another. */
@@ -77,7 +77,7 @@ export interface Prototypes {
 }
 
 /** A prototype must be at least this alike, and beat the best of any other kind by this much. */
-export const PROTO_MIN = 0.72;
+const PROTO_MIN = 0.72;
 export const PROTO_MARGIN = 0.05;
 
 export function sharedVote(e: Int8Array, protos: Prototypes): { kind: string; sim: number; margin: number } | null {

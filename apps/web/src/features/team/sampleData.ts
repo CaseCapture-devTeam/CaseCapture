@@ -11,7 +11,7 @@ import type { SharedCaseSeed } from './store';
 
 export const SARA: Author = { userId: 'sample-sara', name: 'Dr. Sara Adel' };
 export const OMAR: Author = { userId: 'sample-omar', name: 'Dr. Omar Nabil' };
-export const SAMPLE_IDS = ['sample-1', 'sample-2'] as const;
+const SAMPLE_IDS = ['sample-1', 'sample-2'] as const;
 export const SAMPLE_INVITE_ID = 'sample';
 
 const HOUR = 3_600_000;

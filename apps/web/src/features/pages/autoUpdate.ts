@@ -44,19 +44,19 @@ export const MAX_WAIT_MS = 45_000;
 /** At most one upload per page per this long. */
 export const MIN_GAP_MS = 30_000;
 export const BACKOFF_BASE_MS = 60_000;
-export const BACKOFF_MAX_MS = 30 * 60_000;
+const BACKOFF_MAX_MS = 30 * 60_000;
 /** After this many failures in a row the dentist is told (the bar shows), and the tries go on slowly. */
 const TROUBLE_AFTER = 3;
 /** The first look after the app opens waits this long (the first backup pass goes first), and the cases follow each other this far apart. */
 export const START_DELAY_MS = 20_000;
-export const START_STAGGER_MS = 4_000;
+const START_STAGGER_MS = 4_000;
 /** The patient reminders are looked at this often while the app is open. */
 export const REMIND_EVERY_MS = 30 * 60_000;
 /** A page that was busy (another tab is sending it) is looked at again after this. */
 const BUSY_RETRY_MS = 15_000;
 
-export type AutoKind = 'patient' | 'share';
-export type AutoResult = 'updated' | 'in_step' | 'skipped';
+type AutoKind = 'patient' | 'share';
+type AutoResult = 'updated' | 'in_step' | 'skipped';
 
 /** Everything the updater touches outside itself, so the tests can stand in for the app. */
 export interface AutoDeps {
@@ -197,7 +197,7 @@ export async function caseWasWritten(caseId: string): Promise<void> {
 }
 
 /** Look at this case now (the tests, and the "come online" trigger). */
-export async function runNow(caseId: string): Promise<void> {
+async function runNow(caseId: string): Promise<void> {
   const t = timers.get(caseId);
   if (t) clearTimeout(t);
   timers.delete(caseId);
@@ -613,7 +613,7 @@ export function startAutoUpdate(toastFor: (what: 'patient' | 'share') => void, o
   return stop;
 }
 
-export function stopAutoUpdate(): void {
+function stopAutoUpdate(): void {
   stopRef?.();
 }
 

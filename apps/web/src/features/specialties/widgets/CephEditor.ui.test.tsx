@@ -10,7 +10,7 @@ import type { CephParse } from '@/features/photos/cephParse';
 import type { CephReadOptions, CephReader } from '@/features/photos/ceph/types';
 import { CephEditor } from './CephEditor';
 import { parseWidgetData, type WidgetData } from './schema';
-import { CEPH_SCHEMA } from './schemas';
+import { CEPH_SCHEMA } from './tools/ceph.tool';
 import { fakeDoc, fakeReader, parseOf, reading } from './cephRead/testkit';
 import { $, $$, button, click, flush, mount, setupDom, typeInto, unmount } from './ui.testkit';
 

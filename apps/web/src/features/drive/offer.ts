@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/storage/db';
 import { KV } from './bookkeeping';
-import type { DriveStatus } from './store';
+import type { DriveStatus } from './driveStatus';
 
 /**
  * When CaseCapture may OFFER to connect Google Drive. One shared policy for the three gentle offers:
@@ -70,7 +70,6 @@ export function canOffer(i: OfferContext): boolean {
 }
 
 /** The export-results card: the shared rules, nothing more (the dentist has just exported). */
-export const shouldShowExportOffer = canOffer;
 
 /**
  * The Home card: the shared rules, and the dentist has something worth protecting (3 cases, or an exported one). An account that already backs up

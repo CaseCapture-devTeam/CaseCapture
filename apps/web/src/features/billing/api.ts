@@ -36,4 +36,4 @@ export const billingApi = {
   markAllRead: (upTo: string) => authedCall<{ marked: number }>('POST', '/notifications/read', { all: true, upTo }),
 };
 
-export type BillingApi = typeof billingApi;
+type BillingApi = typeof billingApi;

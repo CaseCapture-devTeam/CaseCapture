@@ -25,7 +25,7 @@ export function phasesOfShot(shot: Pick<ShotSpec, 'cat'>, cats: readonly Pick<Ph
 }
 
 /** One shot of the list and whether it is taken in this phase (or visit). */
-export interface ShotRow {
+interface ShotRow {
   shot: ShotSpec;
   done: boolean;
 }
@@ -53,7 +53,7 @@ function listOf(shots: readonly ShotSpec[], photos: readonly PhotoRecord[], keep
   return { rows, done: rows.filter((r) => r.done).length, total: rows.length, missing: rows.filter((r) => !r.done), taken: rows.filter((r) => r.done) };
 }
 
-export interface VisitList extends ShotList {
+interface VisitList extends ShotList {
   visit: VisitInfo;
 }
 

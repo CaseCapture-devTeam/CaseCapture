@@ -184,11 +184,11 @@ export async function buildSampleCase(recipe: SampleRecipe, o: BuildOptions): Pr
 }
 
 /** The slot of a phase label: used by tests to read what a recipe step says. */
-export const phaseSlot = (sp: Specialty, label: string): string | undefined => {
+const phaseSlot = (sp: Specialty, label: string): string | undefined => {
   const at = sp.steps.findIndex((col) => eqi(col.label, label));
   return at < 0 ? undefined : slotOf(sp.steps[at]!, at);
 };
-export { phaseId };
+;
 
 /** What the installer made for each picture of the recipe, in the recipe's order. */
 export interface MadePhoto {
@@ -216,6 +216,6 @@ export function linkSamplePhotos(c: CaseRecord, made: readonly MadePhoto[]): Cas
 }
 
 /** Re-exported for the tests: which teeth each treatment of a built case has. */
-export const plannedOf = (c: CaseRecord) => summarizePlan(parseToothPlan(c.widgets?.teethPlan, BUILTIN_TREE), BUILTIN_TREE).map((s) => ({ item: s.item, root: rootOf(s.item), teeth: s.teeth }));
-export const chartOf = (c: CaseRecord): ToothChartData => parseToothChart(c.widgets?.teeth, BUILTIN_TREE);
-export const systemOf = (c: CaseRecord) => storedSystem(c.widgets?.teeth) ?? 'FDI';
+const plannedOf = (c: CaseRecord) => summarizePlan(parseToothPlan(c.widgets?.teethPlan, BUILTIN_TREE), BUILTIN_TREE).map((s) => ({ item: s.item, root: rootOf(s.item), teeth: s.teeth }));
+const chartOf = (c: CaseRecord): ToothChartData => parseToothChart(c.widgets?.teeth, BUILTIN_TREE);
+const systemOf = (c: CaseRecord) => storedSystem(c.widgets?.teeth) ?? 'FDI';

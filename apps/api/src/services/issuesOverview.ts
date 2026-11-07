@@ -22,9 +22,9 @@ type StatDim = Exclude<IssueBreakdownDim, 'kind' | 'status'>;
 
 const dayString = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 /** A place needs at least this many requests, failures and devices before it can be called "the worst" (a handful of requests proves nothing). */
-export const WORST_MIN_REQUESTS = 40;
-export const WORST_MIN_FAILED = 4;
-export const WORST_MIN_DEVICES = 2;
+const WORST_MIN_REQUESTS = 40;
+const WORST_MIN_FAILED = 4;
+const WORST_MIN_DEVICES = 2;
 /** How many cells of each breakdown the Console shows. */
 const SHOWN = 8;
 
@@ -160,7 +160,7 @@ interface Pick {
 }
 
 /** The cell whose failure rate is the most times higher than everywhere else (enough requests, failures and devices to mean something, at least twice as high). */
-export function pickWorst(cells: Record<StatDim, { value: string; label: string; requests: number; failed: number; devicesAll: number }[]>, totals: { requests: number; failed: number }): Pick | null {
+function pickWorst(cells: Record<StatDim, { value: string; label: string; requests: number; failed: number; devicesAll: number }[]>, totals: { requests: number; failed: number }): Pick | null {
   let best: Pick | null = null;
   for (const dim of STAT_DIMS) {
     for (const c of cells[dim] ?? []) {

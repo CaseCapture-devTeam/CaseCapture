@@ -14,7 +14,7 @@ export function hasFindingsChart(widgets: Record<string, unknown> | undefined): 
 }
 
 /** Does the shared case hold a tooth chart worth drawing, of either side? */
-export function hasToothCharts(widgets: Record<string, unknown> | undefined): boolean {
+function hasToothCharts(widgets: Record<string, unknown> | undefined): boolean {
   return hasFindingsChart(widgets) || hasPlanChart(widgets);
 }
 

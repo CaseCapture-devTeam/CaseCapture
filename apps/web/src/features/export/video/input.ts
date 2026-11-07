@@ -28,7 +28,7 @@ import type { PicKind, StoryChapter, StoryFinding, StoryInput, StoryPic } from '
  */
 
 /** The clinic as the film shows it (the dentist's settings; a plan without branding passes empty strings and no logo). */
-export interface VideoBrand {
+interface VideoBrand {
   clinic: string;
   doctor: string;
   /** The clinic's own WhatsApp number as typed in Settings (cleaned here), or ''. */
@@ -52,7 +52,7 @@ function brandColors(p: BrandPalette | null): StoryInput['clinic']['colors'] {
 }
 
 /** A photo as the film knows it: the record's id, its category and order, and (when known) its size in pixels. */
-export type VideoPhotoMeta = PhotoMeta & { w?: number; h?: number; /** When the picture was added to the case (ms). */ createdAt?: number };
+type VideoPhotoMeta = PhotoMeta & { w?: number; h?: number; /** When the picture was added to the case (ms). */ createdAt?: number };
 
 export interface StoryInputOptions {
   lang: 'en' | 'ar';

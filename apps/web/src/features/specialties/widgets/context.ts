@@ -21,7 +21,7 @@ export interface PatientInfo {
 export type InputType = 'number' | 'choice' | 'multi' | 'text' | 'teeth' | 'toothChart' | 'band';
 
 /** A value another tool hands over, or `undefined` when it is missing (not entered, not there, or of the wrong type). */
-export type ExternalReader = (tool: string, key: string) => unknown;
+type ExternalReader = (tool: string, key: string) => unknown;
 
 /**
  * A graded number of another tool, with the side of its norm it falls on (an input of type `band`). The norm and its limits belong to the
@@ -39,7 +39,7 @@ export interface BandReading {
 }
 
 /** Reads a graded number of another tool. Missing, or not graded (no norm for this patient) = `undefined`. */
-export type ExternalBandReader = (tool: string, key: string) => BandReading | undefined;
+type ExternalBandReader = (tool: string, key: string) => BandReading | undefined;
 
 export interface ReadContext {
   patient?: PatientInfo;

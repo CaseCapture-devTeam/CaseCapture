@@ -4,7 +4,7 @@ import { RefreshCw } from 'lucide-react';
 import { useMotionMode } from '@/features/motion/motion';
 
 /** How long the quiet "Updated just now" stays on screen. */
-export const UPDATED_NOTE_MS = 4_000;
+const UPDATED_NOTE_MS = 4_000;
 
 /**
  * The quiet note an open page shows after it swapped in a newer copy: "Updated just now". A small pill at the bottom corner, never a dialog, never in the way of a tap; it fades in

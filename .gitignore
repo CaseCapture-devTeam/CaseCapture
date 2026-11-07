@@ -12,6 +12,11 @@ dist
 coverage
 playwright-report
 test-results
+.jscpd-report
+.gitleaks-report.json
+.dependency-cruiser-report.html
+.dependency-cruiser-archi.dot
+.dependency-cruiser-archi.svg
 
 # Original prototype (a reference copy lives in legacy/)
 /CaseCapture Premium.html

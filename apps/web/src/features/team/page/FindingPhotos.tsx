@@ -5,7 +5,7 @@ import type { SharedPhoto } from '../store';
 import type { StageActions } from './ctx';
 
 /** How many pictures show beside a finding before "+n". */
-export const FINDING_PHOTOS_SHOWN = 3;
+const FINDING_PHOTOS_SHOWN = 3;
 
 const TILE = 'relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-line bg-surface-2 text-ink-3 outline-none transition-transform duration-150 hover:scale-105 focus-visible:ring-[3px] focus-visible:ring-accent/50 motion-reduce:transition-none';
 

@@ -72,4 +72,4 @@ export function currentGlobalFeatures(): GlobalFeatures {
   return combineFeatures(useSession.getState().licence?.globalFeatures, useAppConfig.getState().config?.globalFeatures);
 }
 
-export { combineFeatures, localized } from './features';
+export {  localized } from './features';

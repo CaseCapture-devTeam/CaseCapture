@@ -35,7 +35,7 @@ function drawPrim(p: Prim, i: number): ReactElement {
 }
 
 /** A second layer drawn over the statuses (the planned-treatment marks): the ids it holds on this tooth and how to draw them. */
-export interface ToothOverlay {
+interface ToothOverlay {
   ids: readonly string[];
   /** Must be a stable function (a module-level one), so a tooth only redraws when its own marks change. */
   prims: (fdi: string, ids: readonly string[], marks?: MarkContext) => Prim[];
@@ -87,7 +87,7 @@ export const ToothSvg = memo(function ToothSvg({
 }, sameTooth);
 
 /** The mark of one status on a plain tooth, for legends and pickers. */
-export function StatusSwatch({ status, className, marks }: { status: string; className?: string; marks?: MarkContext }) {
+function StatusSwatch({ status, className, marks }: { status: string; className?: string; marks?: MarkContext }) {
   const baseKey = marksKey(marks);
   const prims = useMemo(() => legendPrims(status, SCREEN_PALETTE, marks), [status, marks?.tree, baseKey]); // eslint-disable-line react-hooks/exhaustive-deps -- `baseKey` stands for the label snapshot
   return (
