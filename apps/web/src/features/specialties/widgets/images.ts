@@ -44,12 +44,13 @@ export function widgetImagesSync(c: CaseRecord, sp: Specialty): Record<string, W
 async function rasterizeSvg(chart: PrintedChart, scale = 2, timeoutMs = 8000): Promise<string | null> {
   if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
   // jsdom has a canvas element but no working 2d context; a real browser can rasterize. Bail out fast where drawing cannot work at all.
-  let canDraw = false;
-  try {
-    canDraw = !!document.createElement('canvas').getContext('2d');
-  } catch {
-    canDraw = false;
-  }
+  const canDraw = (() => {
+    try {
+      return !!document.createElement('canvas').getContext('2d');
+    } catch {
+      return false;
+    }
+  })();
   if (!canDraw) return null;
   let url = '';
   try {
