@@ -19,7 +19,7 @@ export interface RateLimitNamespace {
 
 const rateLimitNamespaceStore = new AsyncLocalStorage<RateLimitNamespace>();
 
-export function currentRateLimitNamespace(): RateLimitNamespace | undefined {
+function currentRateLimitNamespace(): RateLimitNamespace | undefined {
   return rateLimitNamespaceStore.getStore();
 }
 

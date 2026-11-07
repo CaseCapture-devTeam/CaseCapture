@@ -33,7 +33,7 @@ export interface MaintenanceJobDeps {
   fetch?: typeof fetch;
 }
 
-export async function enqueueMaintenanceJob(db: Db, kind: MaintenanceJobKind, dedupeKey: string, scheduledAt: number, now: number): Promise<string> {
+async function enqueueMaintenanceJob(db: Db, kind: MaintenanceJobKind, dedupeKey: string, scheduledAt: number, now: number): Promise<string> {
   const id = randomUUID();
   await db
     .insert(maintenanceJobs)

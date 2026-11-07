@@ -28,7 +28,7 @@ export class D1Budget {
   }
 }
 
-export const d1BudgetStore = new AsyncLocalStorage<D1Budget>();
+const d1BudgetStore = new AsyncLocalStorage<D1Budget>();
 
 export function currentD1Budget(): D1Budget | undefined {
   return d1BudgetStore.getStore();
