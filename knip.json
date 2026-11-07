@@ -8,7 +8,7 @@
     "apps/web": {
       "entry": ["e2e/**/*.spec.ts", "src/**/*.test.{ts,tsx}", "scripts/**/*.{mjs,ts}"],
       "project": ["src/**/*.{ts,tsx}", "scripts/**/*.{mjs,ts}", "**/*.css"],
-      "ignoreDependencies": ["@fontsource-variable/inter", "tailwindcss"]
+      "ignoreDependencies": ["tailwindcss", "@tesseract.js-data/ara", "@tesseract.js-data/eng"]
     },
     "packages/shared": {
       "entry": ["src/**/*.test.ts"],
