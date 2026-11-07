@@ -50,9 +50,9 @@ export function planDeploy(mode, id, workerOnly = false) {
     },
     {
       label: 'Deploy the Pages project',
-      cwd: path.join(ROOT, 'apps', 'pages'),
+      cwd: ROOT,
       env: {},
-      command: ['npx', 'wrangler', 'pages', 'deploy', '--branch', preview ? 'staging' : 'main', ...(preview ? ['--commit-dirty=true'] : [])],
+      command: ['npm', 'run', preview ? 'deploy:pages:preview' : 'deploy:pages:prod', '-w', '@casecapture/api'],
     },
   ];
   return workerOnly ? steps.slice(0, 2) : steps;

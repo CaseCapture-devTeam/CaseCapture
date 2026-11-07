@@ -20,9 +20,9 @@ test('preview runs the same three steps as before, with the id in the web build 
   assert.deepEqual(steps.map(commandLine), [
     'VITE_BUILD_ID=abc1234-xyz npm run build -w @casecapture/web -- --mode preview',
     'npx wrangler deploy --env preview --var BUILD_ID:abc1234-xyz',
-    'npx wrangler pages deploy --branch staging --commit-dirty=true',
+    'npm run deploy:pages:preview -w @casecapture/api',
   ]);
-  assert.deepEqual(steps.map((s) => path.basename(s.cwd)), [path.basename(path.resolve(here, '..')), 'api', 'pages']);
+  assert.deepEqual(steps.map((s) => path.basename(s.cwd)), [path.basename(path.resolve(here, '..')), 'api', path.basename(path.resolve(here, '..'))]);
 });
 
 test('the API-only deploy shares its build id with the web build and Worker', () => {
@@ -37,7 +37,7 @@ test('prod builds in production mode and does not use the preview environment or
   assert.deepEqual(planDeploy('prod', 'abc1234-xyz').map(commandLine), [
     'VITE_BUILD_ID=abc1234-xyz npm run build -w @casecapture/web -- --mode production',
     'npx wrangler deploy --var BUILD_ID:abc1234-xyz',
-    'npx wrangler pages deploy --branch main',
+    'npm run deploy:pages:prod -w @casecapture/api',
   ]);
 });
 

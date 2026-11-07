@@ -16,6 +16,8 @@
     "deploy:prod": "node ../../scripts/deploy.mjs prod --worker-only",
     "db:migrate:preview": "wrangler d1 migrations apply casecapture-db-staging --remote --env preview",
     "db:migrate:prod": "wrangler d1 migrations apply casecapture-db --remote",
+    "deploy:pages:preview": "wrangler pages deploy --config ../pages/wrangler.toml --branch staging --commit-dirty=true",
+    "deploy:pages:prod": "wrangler pages deploy --config ../pages/wrangler.toml --branch main",
     "db:seed:sql": "tsx src/scripts/seedSql.ts",
     "catalog:simplify": "tsx src/scripts/simplifyCatalog.ts",
     "worker:dev": "wrangler dev --env preview --local"
