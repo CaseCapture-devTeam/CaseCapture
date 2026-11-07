@@ -8,6 +8,7 @@ import { createD1Db, type D1Meter } from './db/d1.js';
 import { ConsoleMailer, ResendMailer } from './services/mailer.js';
 import { KvFileStorage, type FileStorage, type KvNamespaceLike } from './services/files.js';
 import { MeteredFileStorage, d1UsageHook } from './services/meter.js';
+import { D1Budget, runWithD1Budget } from './lib/d1Budget.js';
 import { KvJsonCache, type KvTextNamespaceLike } from './services/cache.js';
 import { handleScheduled } from './scheduled.js';
 import { createReaderSource } from './services/receiptReader/source.js';
@@ -86,16 +87,18 @@ export default {
       return connectLine({ cache: getDeps(env).cache, line: env.ACCOUNT_LINE }, request);
     }
     if (isApiPath(url.pathname)) {
-      meter.calls = 0;
-      const response = await getApp(env).fetch(request, env, ctx as never);
+      const { config } = getDeps(env);
+      const budget = new D1Budget(config.D1_QUERY_BUDGET ?? 45, config.D1_BUDGET_MODE ?? 'observe', Math.min(30, config.D1_QUERY_BUDGET ?? 45));
+      const response = await runWithD1Budget(budget, async () => getApp(env).fetch(request, env, ctx as never));
       // Cloudflare's free plan allows 50 D1 calls per request: log the count when it gets close (or when asked).
-      if (meter.calls >= 30 || env.LOG_DB_CALLS === '1') console.log(`[d1] ${request.method} ${url.pathname}: ${meter.calls} calls`);
+      if (budget.calls >= 30 || env.LOG_DB_CALLS === '1') console.log(`[d1] ${request.method} ${url.pathname}: ${budget.calls} calls`);
       return response;
     }
     return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
   },
   async scheduled(event: { cron?: string }, env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<void> {
-    meter.calls = 0;
-    handleScheduled(() => getDeps(env), ctx, Date.now(), () => meter.calls, event.cron);
+    const { config } = getDeps(env);
+    const budget = new D1Budget(config.D1_QUERY_BUDGET ?? 45, config.D1_BUDGET_MODE ?? 'observe', Math.min(30, config.D1_QUERY_BUDGET ?? 45));
+    await runWithD1Budget(budget, async () => handleScheduled(() => getDeps(env), ctx, Date.now(), () => budget.calls, event.cron));
   },
 };
