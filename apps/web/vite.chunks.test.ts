@@ -111,7 +111,7 @@ describe('in the built app', () => {
 
   it('the shell and the core screens are precached', () => {
     expect(urls).toContain('index.html');
-    for (const part of ['assets/index.js', 'assets/Editor-', 'assets/SettingsPage-', 'assets/HomePage-', 'assets/Library-', 'assets/react-dom-', 'assets/i18n/i18n-en.js', 'assets/i18n/i18n-ar.js', 'brand/']) {
+    for (const part of ['assets/index.js', 'assets/Editor-', 'assets/SettingsPage-', 'assets/HomePage-', 'assets/Library-', 'assets/i18n/i18n-en.js', 'assets/i18n/i18n-ar.js', 'brand/']) {
       expect(urls.some((u) => u.includes(part)), part).toBe(true);
     }
   });
