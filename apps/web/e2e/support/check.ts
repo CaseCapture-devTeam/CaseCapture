@@ -8,17 +8,8 @@ export const ROWS: RowId[] = ['pptx', 'pdf', 'html', 'story'];
 
 /** Open /export-check (optionally with a ?motion=... look), pick the sample language and press "Run check". */
 export async function runCheck(page: Page, opts: { lang?: 'en' | 'ar'; query?: string } = {}): Promise<void> {
-  const openCheckPage = async () => {
-    await page.goto(`/export-check${opts.query ? `?${opts.query}` : ''}`);
-    await expect(page.getByTestId('export-check')).toBeVisible();
-  };
-  // the shared web-page pack calls this from a `beforeAll`, which Playwright never retries: give the
-  // page's first paint one more chance there, and only there, before the usual wait applies again
-  try {
-    await openCheckPage();
-  } catch {
-    await openCheckPage();
-  }
+  await page.goto(`/export-check${opts.query ? `?${opts.query}` : ''}`);
+  await expect(page.getByTestId('export-check')).toBeVisible();
   const runButton = page.getByRole('button', { name: 'Run check' });
   await expect(runButton).toBeVisible();
   if (opts.lang === 'ar') {
