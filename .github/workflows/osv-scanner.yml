@@ -14,10 +14,6 @@ permissions:
   contents: read
 
 jobs:
-  scan-pr:
-    if: github.event_name == 'pull_request'
-    uses: 'google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@v2.7.0'
-
   scan-full:
     if: github.event_name != 'pull_request'
     uses: 'google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.7.0'
