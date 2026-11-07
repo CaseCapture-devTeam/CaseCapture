@@ -14,12 +14,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  osv:
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@v2.7.0
+  osv-scan:
+    runs-on: ubuntu-latest
     permissions:
       actions: read
       security-events: write
       contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google/osv-scanner-action/osv-scanner-action@v2.7.0
+        with:
+          scan-args: |-
+            --recursive
+            --format=sarif
+            --output=results.sarif
+            ./
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: results.sarif
 
   lint:
     runs-on: ubuntu-latest
@@ -30,7 +43,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install --no-package-lock
+      - run: npm ci
       - run: npm run lint
 
   typecheck:
@@ -42,7 +55,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install --no-package-lock
+      - run: npm ci
       - run: npm run typecheck
 
   test-web:
@@ -58,7 +71,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install --no-package-lock
+      - run: npm ci
       - run: npm run build -w @casecapture/web
       - run: npm run test -w @casecapture/web -- --shard=${{ matrix.shard }}/3
 
@@ -71,7 +84,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install --no-package-lock
+      - run: npm ci
       - run: npm run test -w @casecapture/api
 
   test-shared:
@@ -83,7 +96,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install --no-package-lock
+      - run: npm ci
       - run: npm run test -w @casecapture/shared
 
   test-scripts:
@@ -95,7 +108,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install --no-package-lock
+      - run: npm ci
       - run: npm run test:scripts
 
   build:
@@ -107,7 +120,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install --no-package-lock
+      - run: npm ci
       - run: npm run build
 
   gitleaks:
@@ -128,7 +141,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install --no-package-lock
+      - run: npm ci
       - run: npm run check:unused
 
   jscpd:
@@ -140,7 +153,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install --no-package-lock
+      - run: npm ci
       - run: npm run check:duplicates
 
   architecture:
@@ -152,7 +165,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install --no-package-lock
+      - run: npm ci
       - run: npm run check:architecture:graph
         continue-on-error: true
       - run: npm run check:architecture:report
@@ -182,7 +195,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install --no-package-lock
+      - run: npm ci
       - run: npx playwright install --with-deps
       - run: npm run test:e2e -w @casecapture/web
         env:
@@ -203,7 +216,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install --no-package-lock
+      - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e:update
       - uses: actions/upload-artifact@v4
@@ -212,4 +225,5 @@ jobs:
           name: playwright-report-update
           path: apps/web/playwright-report-update
           retention-days: 7
+
 
