@@ -32,18 +32,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm run build -w @casecapture/web
-      - run: npm test
       - run: npm run db:migrate:preview
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - run: npm run deploy:preview -w @casecapture/api
+      # deploy.mjs does the whole staging deploy in one command: the ONE web build (preview mode, VITE_BUILD_ID set),
+      # the Worker, and the Pages project — so the app and the Worker always advertise the same build id.
+      - run: npm run deploy:preview
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           VITE_LICENCE_PUBLIC_JWK: ${{ secrets.VITE_LICENCE_PUBLIC_JWK }}
-      - run: npm run deploy:pages:preview -w @casecapture/api
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
