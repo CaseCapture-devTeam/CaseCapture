@@ -15,6 +15,7 @@ concurrency:
 
 jobs:
   osv-scan:
+    name: osv-scan
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -35,6 +36,7 @@ jobs:
           sarif_file: results.sarif
 
   lint:
+    name: lint
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -48,6 +50,7 @@ jobs:
       - run: npm run lint
 
   typecheck:
+    name: typecheck
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -61,6 +64,7 @@ jobs:
       - run: npm run typecheck
 
   test-web:
+    name: test-web
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -79,6 +83,7 @@ jobs:
       - run: npm run test -w @casecapture/web -- --shard=${{ matrix.shard }}/3
 
   test-api:
+    name: test-api
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -92,6 +97,7 @@ jobs:
       - run: npm run test -w @casecapture/api
 
   test-shared:
+    name: test-shared
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -105,6 +111,7 @@ jobs:
       - run: npm run test -w @casecapture/shared
 
   test-scripts:
+    name: test-scripts
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -118,6 +125,7 @@ jobs:
       - run: npm run test:scripts
 
   build:
+    name: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -131,6 +139,7 @@ jobs:
       - run: npm run build
 
   gitleaks:
+    name: secret-leaks
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -140,6 +149,7 @@ jobs:
       - run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest git --redact /repo
 
   knip:
+    name: dead-code
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -153,6 +163,7 @@ jobs:
       - run: npm run check:unused
 
   jscpd:
+    name: duplicates
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -166,6 +177,7 @@ jobs:
       - run: npm run check:duplicates
 
   architecture:
+    name: architecture
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -197,6 +209,7 @@ jobs:
       - run: npm run check:architecture
 
   e2e:
+    name: e2e
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -219,6 +232,7 @@ jobs:
           retention-days: 7
 
   update:
+    name: snapshots
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
