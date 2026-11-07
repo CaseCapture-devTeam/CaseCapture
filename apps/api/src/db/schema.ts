@@ -2329,3 +2329,19 @@ export const sorterExamples = sqliteTable(
     check('sorter_examples_source_check', sql`${table.source} IN (${sqlList(SORTER_SOURCES)})`),
   ],
 );
+
+export const maintenanceJobs = sqliteTable('maintenance_jobs', {
+  id: text('id').primaryKey(),
+  kind: text('kind').notNull(),
+  dedupeKey: text('dedupe_key').notNull().unique(),
+  status: text('status').notNull().default('queued'),
+  cursor: text('cursor'),
+  attempts: integer('attempts').notNull().default(0),
+  result: text('result'),
+  error: text('error'),
+  scheduledAt: integer('scheduled_at').notNull(),
+  startedAt: integer('started_at'),
+  finishedAt: integer('finished_at'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});

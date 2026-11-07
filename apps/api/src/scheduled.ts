@@ -1,5 +1,6 @@
 import type { Config } from './config.js';
 import { runExpiryNotices } from './services/expiryNotices.js';
+import { enqueueMaintenanceJobs } from './services/maintenanceJobs.js';
 import { runWeeklyDigest, type DigestDeps } from './services/insightsDigest.js';
 import type { FileStorage } from './services/files.js';
 import { TEAM_TRASH_DRAIN_CRON, drainTeamTrash, purgeExpiredTeamCases } from './services/teamCases.js';
@@ -19,6 +20,8 @@ export type ScheduledDeps = DigestDeps & {
   config: DigestDeps['config'] & Partial<Pick<Config, 'MAIL_FROM' | 'ADMIN_EMAIL'>>;
   fetch?: typeof fetch;
   allowPrivatePushEndpoints?: boolean;
+  queue?: { send: (msg: unknown) => Promise<void> };
+  maintenanceDelivery?: 'inline' | 'queue';
 };
 
 /**
@@ -46,6 +49,12 @@ export function handleScheduled(
   /** The cron expression that fired (`event.cron`): `DAILY_CRON` runs the plan-ending pass instead of the weekly work. */
   cron?: string,
 ): void {
+  let deps: ScheduledDeps | undefined;
+  try { deps = getDeps(); } catch { deps = undefined; }
+  if (deps?.maintenanceDelivery === 'queue' && deps.queue) {
+    ctx.waitUntil(enqueueMaintenanceJobs(deps.db, now, cron, deps.queue).catch((error) => console.error('[maintenance] enqueue failed:', error instanceof Error ? error.message : 'unknown error')));
+    return;
+  }
   if (cron === DAILY_CRON) {
     ctx.waitUntil(runDaily(getDeps, now, d1Calls));
     return;

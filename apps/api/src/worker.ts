@@ -11,6 +11,8 @@ import { MeteredFileStorage, d1UsageHook } from './services/meter.js';
 import { D1Budget, runWithD1Budget } from './lib/d1Budget.js';
 import { KvJsonCache, type KvTextNamespaceLike } from './services/cache.js';
 import { handleScheduled } from './scheduled.js';
+import { runMaintenanceJob, type MaintenanceJobDeps } from './services/maintenanceJobs.js';
+import { claimMaintenanceJob, completeMaintenanceJob, failMaintenanceJob } from './services/maintenanceJobs.js';
 import { createReaderSource } from './services/receiptReader/source.js';
 import { connectLine, type LineNamespaceLike } from './services/live.js';
 
@@ -25,6 +27,9 @@ export interface Env {
   FILES: KvNamespaceLike;
   /** The live line: one Durable Object per account (see src/live/accountLine.ts). */
   ACCOUNT_LINE?: LineNamespaceLike;
+  /** Background maintenance queue (optional; inline mode is used when absent). */
+  MAINTENANCE_QUEUE?: { send: (msg: unknown) => Promise<void> };
+  MAINTENANCE_DELIVERY?: string;
   ASSETS?: { fetch(request: Request): Promise<Response> };
   /** Workers AI (wrangler.jsonc `ai`): the model runner behind the payment-screenshot reader. */
   AI?: { run(model: string, input: unknown): Promise<unknown> };
@@ -99,6 +104,31 @@ export default {
   async scheduled(event: { cron?: string }, env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }): Promise<void> {
     const { config } = getDeps(env);
     const budget = new D1Budget(config.D1_QUERY_BUDGET ?? 45, config.D1_BUDGET_MODE ?? 'observe', Math.min(30, config.D1_QUERY_BUDGET ?? 45));
-    await runWithD1Budget(budget, async () => handleScheduled(() => getDeps(env), ctx, Date.now(), () => budget.calls, event.cron));
+    await runWithD1Budget(budget, async () => handleScheduled(() => ({ ...getDeps(env), queue: env.MAINTENANCE_QUEUE, maintenanceDelivery: env.MAINTENANCE_DELIVERY === 'queue' ? 'queue' : 'inline' }), ctx, Date.now(), () => budget.calls, event.cron));
+  },
+  async queue(batch: { messages: Array<{ body: unknown; ack(): void; retry(opts?: { delaySeconds?: number }): void }> }, env: Env): Promise<void> {
+    const { db, mailer, config, storage } = getDeps(env);
+    for (const message of batch.messages) {
+      const body = message.body as { jobId?: string; kind?: string; dedupeKey?: string; scheduledAt?: number };
+      const now = Date.now();
+      const budget = new D1Budget(config.D1_QUERY_BUDGET ?? 45, config.D1_BUDGET_MODE ?? 'observe', Math.min(30, config.D1_QUERY_BUDGET ?? 45));
+      try {
+        await runWithD1Budget(budget, async () => {
+          if (!body.jobId || !body.kind) throw new Error('invalid maintenance job message');
+          const claimed = await claimMaintenanceJob(db, body.jobId, now);
+          if (!claimed) {
+            message.ack();
+            return;
+          }
+          const result = await runMaintenanceJob(db, body.kind as never, now, { db, mailer, config, storage, now: () => now, fetch });
+          await completeMaintenanceJob(db, body.jobId, result, now);
+          message.ack();
+        });
+      } catch (error) {
+        const messageText = error instanceof Error ? error.message : 'unknown error';
+        try { await failMaintenanceJob(db, body.jobId ?? '', messageText, now); } catch { /* ignore */ }
+        message.retry({ delaySeconds: 60 });
+      }
+    }
   },
 };
