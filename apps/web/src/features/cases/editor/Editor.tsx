@@ -78,7 +78,7 @@ export default function Editor() {
   const widgetData = c?.widgets;
   // the Clinical step of a template that dropped every tool stays for as long as this case is open once it was there (clearing its last value must not move the dentist away)
   const clinicalSeen = useRef('');
-  const steps = useMemo(() => (sp ? stepsFor(sp, widgetData, clinicalSeen.current === id, { cycle: cycleOn }) : []), [sp, widgetData, cycleOn]);
+  const steps = useMemo(() => (sp ? stepsFor(sp, widgetData, clinicalSeen.current === id, { cycle: cycleOn }) : []), [sp, widgetData, cycleOn, id]);
   const hasClinical = !!sp && clinicalExists(sp, widgetData, clinicalSeen.current === id);
   if (hasClinical) clinicalSeen.current = id;
   // An address names a step of either flow (an older link, a warning): it opens the step that now holds that work.

@@ -357,7 +357,7 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
       abort.current = null;
       if (audio && audio.state !== 'closed') void audio.close().catch(() => undefined);
     }
-  }, [choices, flush, hello, lang, sp]);
+  }, [choices, flush, hello, lang, sample, sp]);
 
   /** The "Make the video" tap: a face photo in the film asks for the consent reminder first. */
   const start = useCallback(() => {
