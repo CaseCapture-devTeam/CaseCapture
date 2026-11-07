@@ -6,6 +6,7 @@ import { HTTPException } from 'hono/http-exception';
 import { CHAT_PREVIEW_IMAGE_B64_MAX, LIBRARY_MAX_BYTES, PATIENT_PAGE_MAX_BYTES, SHARE_ASK_BOX_MAX, SHARE_MAX_BYTES, SHARE_PDF_MAX_BYTES, TEAM_BLOB_MAX_BYTES, TEAM_BODY_MAX_BYTES } from '@casecapture/shared';
 import { MemoryCache } from './services/cache.js';
 import { D1Budget, D1BudgetExceededError, runWithD1Budget } from './lib/d1Budget.js';
+import { runWithRateLimitNamespace } from './lib/rateLimit.js';
 import { ApiError, sendError } from './lib/errors.js';
 import { createAuthRoutes } from './routes/auth.js';
 import { createBillingRoutes } from './routes/billing.js';
@@ -67,6 +68,14 @@ export function createApp(given: import('./ports.js').AppDeps): Hono {
     if (cf && typeof cf === 'object') (c.set as (key: string, value: unknown) => void)('cf', cf);
     await next();
   });
+
+  if (deps.rateLimitNamespace) {
+    app.use('*', async (_c, next) => {
+      await runWithRateLimitNamespace(deps.rateLimitNamespace!, async () => {
+        await next();
+      });
+    });
+  }
 
   // A per-invocation D1 budget keeps one request from exhausting Cloudflare's per-invocation query limit. It is set in AsyncLocalStorage so nested database calls see it.
   app.use('*', async (c, next) => {
