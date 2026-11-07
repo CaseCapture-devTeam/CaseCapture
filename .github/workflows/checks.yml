@@ -18,8 +18,6 @@ jobs:
     name: vulnerabilities
     runs-on: ubuntu-latest
     permissions:
-      actions: read
-      security-events: write
       contents: read
     steps:
       - uses: actions/checkout@v4
@@ -27,13 +25,7 @@ jobs:
         with:
           scan-args: |-
             --recursive
-            --format=sarif
-            --output=results.sarif
             ./
-      - uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        with:
-          sarif_file: results.sarif
 
   lint:
     name: lint
@@ -46,7 +38,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm install @rolldown/binding-linux-x64-gnu@1.2.16 --no-save
       - run: npm run lint
 
   typecheck:
@@ -60,7 +51,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm install @rolldown/binding-linux-x64-gnu@1.2.16 --no-save
       - run: npm run typecheck
 
   test-web:
@@ -78,7 +68,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm install @rolldown/binding-linux-x64-gnu@1.2.16 --no-save
       - run: npm run build -w @casecapture/web
       - run: npm run test -w @casecapture/web -- --shard=${{ matrix.shard }}/3
 
@@ -93,7 +82,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm install @rolldown/binding-linux-x64-gnu@1.2.16 --no-save
       - run: npm run test -w @casecapture/api
 
   test-shared:
@@ -107,7 +95,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm install @rolldown/binding-linux-x64-gnu@1.2.16 --no-save
       - run: npm run test -w @casecapture/shared
 
   test-scripts:
@@ -121,7 +108,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm install @rolldown/binding-linux-x64-gnu@1.2.16 --no-save
       - run: npm run test:scripts
 
   build:
@@ -135,7 +121,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm install @rolldown/binding-linux-x64-gnu@1.2.16 --no-save
       - run: npm run build
 
   gitleaks:
@@ -159,7 +144,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm install @rolldown/binding-linux-x64-gnu@1.2.16 --no-save
       - run: npm run check:unused
 
   jscpd:
@@ -173,7 +157,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm install @rolldown/binding-linux-x64-gnu@1.2.16 --no-save
       - run: npm run check:duplicates
 
   architecture:
@@ -187,7 +170,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm install @rolldown/binding-linux-x64-gnu@1.2.16 --no-save
       - run: npm run check:architecture:graph
         continue-on-error: true
       - run: npm run check:architecture:report
@@ -219,7 +201,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm install @rolldown/binding-linux-x64-gnu@1.2.16 --no-save
       - run: npx playwright install --with-deps
       - run: npm run test:e2e -w @casecapture/web
         env:
@@ -242,7 +223,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm install @rolldown/binding-linux-x64-gnu@1.2.16 --no-save
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e:update
       - uses: actions/upload-artifact@v4
