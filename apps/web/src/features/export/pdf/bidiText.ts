@@ -13,7 +13,7 @@
 import bidiFactory from 'bidi-js';
 
 export type BaseDir = 'ltr' | 'rtl' | 'auto';
-export type FaceKind = 'latin' | 'arabic';
+type FaceKind = 'latin' | 'arabic';
 
 export interface Coverage {
   /** Can the built-in (Latin) font draw this character as given? */
@@ -49,14 +49,14 @@ export interface LineLayout<S> {
 const bidi = bidiFactory();
 
 /** Letters of the right-to-left scripts (Hebrew, Arabic, Syriac, Thaana, N'Ko ... and the Arabic presentation forms). */
-export const RTL_LETTER = /[\u0590-\u05FF\u0600-\u06FF\u0700-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+const RTL_LETTER = /[\u0590-\u05FF\u0600-\u06FF\u0700-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 const STRONG_RTL = /[\u0590-\u05FF\u0608\u060B\u060D\u061B-\u064A\u066D-\u066F\u0671-\u06D5\u06E5\u06E6\u06EE\u06EF\u06FA-\u0710\u0712-\u072F\u074D-\u07A5\u07B1-\u07EA\u07F4\u07F5\u07FA\u0800-\u0815\u081A\u0824\u0828\u0830-\u083E\u0840-\u0858\u085E\u0860-\u086A\u0870-\u088E\u08A0-\u08C9\uFB1D-\uFDFF\uFE70-\uFEFF]/;
 
 /** Does this text contain a letter of a right-to-left script (so the Arabic font is needed)? */
 export const hasRtlLetters = (text: string): boolean => RTL_LETTER.test(text);
 
 /** Characters the standard fonts draw in their own way: the slide builders use them, the built-in fonts do not have a good glyph. */
-export const LATIN_SYMBOLS: Record<string, string> = { '⚑': '! ', '＋': '+', '🖼': '', '⭐': '', '🏷': '', '●': '•', '“': '"', '”': '"', '’': "'", '‘': "'", '–': '-', '—': '-', '−': '-', '→': '>', '×': 'x', '≥': '>=', '≤': '<=', '≈': '~', '′': "'", '″': '"', '✓': 'v', '✔': 'v', '✗': 'x', '✘': 'x', '≠': '!=', '↔': '<>', '←': '<', '↑': '^', '↓': 'v', '\u00a0': ' ', '\u202f': ' ', '\u2009': ' ', '\u200b': '', '\u200e': '', '\u200f': '', '\u2066': '', '\u2067': '', '\u2068': '', '\u2069': '' };
+const LATIN_SYMBOLS: Record<string, string> = { '⚑': '! ', '＋': '+', '🖼': '', '⭐': '', '🏷': '', '●': '•', '“': '"', '”': '"', '’': "'", '‘': "'", '–': '-', '—': '-', '−': '-', '→': '>', '×': 'x', '≥': '>=', '≤': '<=', '≈': '~', '′': "'", '″': '"', '✓': 'v', '✔': 'v', '✗': 'x', '✘': 'x', '≠': '!=', '↔': '<>', '←': '<', '↑': '^', '↓': 'v', '\u00a0': ' ', '\u202f': ' ', '\u2009': ' ', '\u200b': '', '\u200e': '', '\u200f': '', '\u2066': '', '\u2067': '', '\u2068': '', '\u2069': '' };
 
 /** The character drawn for one that no font can draw. */
 export const FALLBACK_CHAR = '?';

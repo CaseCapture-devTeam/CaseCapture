@@ -120,4 +120,4 @@ export function mergeFacts(en: RetentionFacts | undefined, ar: RetentionFacts | 
   return { ...en, todayDo: { en: en.todayDo.en, ar: ar.todayDo.ar } };
 }
 
-export const isAftercareKind = (v: unknown): v is AftercareKind => (AFTERCARE_KINDS as readonly unknown[]).includes(v);
+const isAftercareKind = (v: unknown): v is AftercareKind => (AFTERCARE_KINDS as readonly unknown[]).includes(v);

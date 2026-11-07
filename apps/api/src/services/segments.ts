@@ -31,14 +31,14 @@ import { builtinCountSql, builtinSampleSql, countRuleSql, sampleRuleSql } from '
  */
 
 export const SEGMENT_COUNTS_CACHE_KEY = 'segments:counts:v1';
-export const SEGMENT_COUNTS_CACHE_SECONDS = 60;
+const SEGMENT_COUNTS_CACHE_SECONDS = 60;
 
 type Row = typeof segments.$inferSelect;
 
 /** What the builtin rows keep in `rule` (never evaluated: the Insights definition is used). */
 const PLACEHOLDER_RULE = { all: [] } as unknown as SegmentRule;
 
-export function toSegmentDto(row: Row, count: number): SegmentDto {
+function toSegmentDto(row: Row, count: number): SegmentDto {
   const builtinId = row.builtinId && isOpportunityId(row.builtinId) ? row.builtinId : null;
   return {
     id: row.id,
@@ -53,7 +53,7 @@ export function toSegmentDto(row: Row, count: number): SegmentDto {
 }
 
 /** Forget the cached counts (call after any segment write). */
-export async function invalidateSegmentCounts(cache: JsonCache): Promise<void> {
+async function invalidateSegmentCounts(cache: JsonCache): Promise<void> {
   await cache.delete(SEGMENT_COUNTS_CACHE_KEY).catch(() => undefined);
 }
 

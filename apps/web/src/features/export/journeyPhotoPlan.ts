@@ -25,7 +25,7 @@ const EM = 0.56;
 /** Caption lines under a picture. */
 const CAP_LINES = 2;
 
-export interface JourneyPhotoCell {
+interface JourneyPhotoCell {
   photo: DeckPhoto;
   role: StepPhotoRole;
   /** "Before · Bonding – 12 Oct", or just "After" for the second picture of a pair. */
@@ -37,7 +37,7 @@ export interface JourneyPhotoCell {
   pair?: 'first' | 'second';
 }
 
-export interface JourneyPhotoRow {
+interface JourneyPhotoRow {
   cells: JourneyPhotoCell[];
 }
 
@@ -54,7 +54,7 @@ export interface JourneyPhotoPage {
 }
 
 /** A thing that stays together: a lone picture, or a before / after pair. */
-export type Unit = JourneyPhotoCell[];
+type Unit = JourneyPhotoCell[];
 
 const roleWord = (L: Pick<DeckLabels, 'before' | 'during' | 'after'>, r: StepPhotoRole) => (r === 'before' ? L.before : r === 'after' ? L.after : L.during);
 
@@ -67,7 +67,7 @@ const clip = (text: string, maxChars: number) => {
 const captionChars = (w: number) => Math.max(8, Math.floor((CAP_LINES * w * 72) / (JP_BOX.capFs * EM)) - 1);
 
 /** The stages that have at least one step with a picture in the file, with the pictures present (the context holds only photos that exist). */
-export function journeyPhotoStages(ctx: Pick<DeckContext, 'phases' | 'photos' | 'look'>): { stage: PhaseView; steps: PhaseView['steps'] }[] {
+function journeyPhotoStages(ctx: Pick<DeckContext, 'phases' | 'photos' | 'look'>): { stage: PhaseView; steps: PhaseView['steps'] }[] {
   const have = new Set(ctx.photos.map((p) => p.id));
   const patient = !!ctx.look?.patient;
   return ctx.phases
@@ -192,7 +192,7 @@ export function planJourneyPhotos(ctx: DeckContext): JourneyPhotoPage[] {
 }
 
 /** How many slides the entry makes. */
-export const journeyPhotoPageCount = (ctx: DeckContext): number => planJourneyPhotos(ctx).length;
+const journeyPhotoPageCount = (ctx: DeckContext): number => planJourneyPhotos(ctx).length;
 
 /* ------------------------------------------------------------------ the gallery of step photos no step claimed */
 

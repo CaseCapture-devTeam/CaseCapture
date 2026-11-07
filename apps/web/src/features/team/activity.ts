@@ -16,7 +16,7 @@ import type { SharedCase } from './store';
  * The words that should be bold on screen (a step, a stage) are wrapped with `bold` (see `page/rich.tsx`); `plain` takes the markers away.
  */
 
-export type ActivityKind = 'step' | 'comment' | 'suggest' | 'decision' | 'photos' | 'joined';
+type ActivityKind = 'step' | 'comment' | 'suggest' | 'decision' | 'photos' | 'joined';
 
 export interface ActivityRow {
   /** The id of the entry (of the newest one, for pictures that were merged into a row); the member's id for a "joined" row. */
@@ -49,7 +49,7 @@ export interface ActivityOptions {
 
 /** Pictures by one person on one stage that follow each other within this many minutes read as one row. */
 export const PHOTO_MERGE_MS = 10 * 60_000;
-export const EXCERPT_MAX = 120;
+const EXCERPT_MAX = 120;
 
 /** A comment cut to its first words for the feed (whitespace folded; "…" when it was cut). */
 export function excerpt(text: string, max: number = EXCERPT_MAX): string {

@@ -19,7 +19,7 @@ export interface Box {
   y1: number;
 }
 
-export interface TableColumn {
+interface TableColumn {
   index: number;
   x0: number;
   x1: number;

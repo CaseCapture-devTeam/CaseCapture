@@ -155,7 +155,7 @@ export function readContextFor(
  * The graded reading of a number field: its value, which side of its norm it falls on, and the wording of its band. `undefined` when it is
  * not a number, has no value, or has no norm for this patient (an adult-only value of a child): then it is not graded and nothing is said.
  */
-export function bandOf(r: FieldResult | undefined): BandReading | undefined {
+function bandOf(r: FieldResult | undefined): BandReading | undefined {
   if (!r?.filled || typeof r.value !== 'number' || !r.normText) return undefined;
   return { value: r.value, at: r.direction ?? 'normal', label: r.interpretation, abbr: r.abbr, display: r.display };
 }

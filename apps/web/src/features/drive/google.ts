@@ -72,13 +72,13 @@ import { normaliseCase, tidyDrive } from './layout';
 export {
   DRIVE_API,
   DRIVE_UPLOAD,
-  EXPORTS_FOLDER_NAME,
-  LEGACY_ROOT_NAME,
+  
+  
   MemoryIdCache,
-  ROOT_FOLDER_NAME,
-  APPDATA_FOLDER_NAME,
-  BACKUP_FOLDER_NAME,
-  PHOTOS_FOLDER_NAME,
+  
+  
+  
+  
   mapHttpError,
   type GoogleDriveDeps,
   type IdCache,
@@ -93,9 +93,9 @@ const MAX_ATTEMPTS = 5;
 /** A case's folder was checked (or made) this recently, for this name and specialty: a backup does not look at it again. The same 3 minutes the picture folders are trusted for. */
 const RECENT_MS = ALIVE_MS;
 /** The tidy-up writes at most about three times a second. */
-export const TIDY_WRITE_GAP_MS = 350;
+const TIDY_WRITE_GAP_MS = 350;
 /** A retired twin folder waits this long (at least one look interval) before it may go to the bin. */
-export const RETIRE_MS = 30 * 60 * 1000;
+const RETIRE_MS = 30 * 60 * 1000;
 
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/bmp': 'bmp', 'image/avif': 'avif', 'image/heic': 'heic', 'image/heif': 'heif' };
 export const photoExtension = (mime: string): string => EXT[mime.toLowerCase()] ?? 'jpg';

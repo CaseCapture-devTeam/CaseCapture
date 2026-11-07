@@ -6,7 +6,7 @@ export function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-export function formatEgp(piasters: number): string {
+function formatEgp(piasters: number): string {
   return `${(piasters / 100).toFixed(2)} EGP`;
 }
 

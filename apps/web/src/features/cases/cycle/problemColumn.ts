@@ -101,7 +101,7 @@ export const COLUMN_HINTS: Readonly<Record<string, ColumnHints>> = {
 };
 
 /** Names tried after a specialty's own hints (a specialty of the dentist's own, or one whose columns were renamed beyond recognition). */
-export const GENERIC_HINTS: readonly string[] = ['Findings', 'Clinical findings', 'Clinical / Radiographic', 'Dental findings', 'Tooth findings', 'Dental', 'Examination', 'Diagnosis'];
+const GENERIC_HINTS: readonly string[] = ['Findings', 'Clinical findings', 'Clinical / Radiographic', 'Dental findings', 'Tooth findings', 'Dental', 'Examination', 'Diagnosis'];
 
 /** The last resort: a column of the case's specialty that reads like a list of findings. */
 const FINDINGS_LIKE = /find|clinical|diagnos|exam|dental|teeth|tooth|problem/i;

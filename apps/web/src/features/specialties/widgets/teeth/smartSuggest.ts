@@ -57,7 +57,7 @@ export const SUGGEST_RULES: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Suggestions that show as "New bridge" (the bridge part of a failed bridge), and nothing else. */
-export const NEW_BRIDGE_IDS: ReadonlySet<string> = new Set(['bridgeAbutment', 'bridgePontic']);
+const NEW_BRIDGE_IDS: ReadonlySet<string> = new Set(['bridgeAbutment', 'bridgePontic']);
 
 export interface PlanSuggestion {
   /** The plan option to apply. */

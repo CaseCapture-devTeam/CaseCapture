@@ -46,7 +46,7 @@ export type CephFlag =
   | 'sign-unsure';
 
 /** How a value was double-checked: a real PDF text layer, two independent readings that agree, or arithmetic on the row. */
-export type CephVerified = 'exact-text' | 'two-reads' | 'arith' | 'none';
+type CephVerified = 'exact-text' | 'two-reads' | 'arith' | 'none';
 
 export type CephLevel = 'high' | 'medium' | 'low';
 

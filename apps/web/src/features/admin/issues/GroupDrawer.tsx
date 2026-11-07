@@ -16,7 +16,7 @@ import { useLoader } from '../ui/hooks';
 import { ErrorState, LoadingBlock } from '../ui/States';
 import { durationText } from './Overview';
 
-export const STATUS_TONE: Record<IssueStatus, 'accent' | 'warn' | 'ok'> = { new: 'warn', watching: 'accent', fixed: 'ok' };
+const STATUS_TONE: Record<IssueStatus, 'accent' | 'warn' | 'ok'> = { new: 'warn', watching: 'accent', fixed: 'ok' };
 
 export function StatusBadge({ group }: { group: Pick<IssueGroup, 'status' | 'fixedBuild' | 'reopenedAt'> }) {
   const { t } = useTranslation();

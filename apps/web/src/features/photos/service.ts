@@ -21,7 +21,7 @@ import { assertReadable } from './health/guard';
 import { readExifDate } from './phase/exifDate';
 import { placeContextOf, placer, type Place, type PlaceContext } from './phase/phases';
 
-export const IMAGE_TYPES = /^image\/(jpeg|png|webp|gif|bmp|avif|heic|heif)$/i;
+const IMAGE_TYPES = /^image\/(jpeg|png|webp|gif|bmp|avif|heic|heif)$/i;
 
 /**
  * A change to a photo is a change to its case: the case's `updatedAt` moves forward (never back) so a copy of the case from

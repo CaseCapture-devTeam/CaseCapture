@@ -27,7 +27,7 @@ import { readPointPhotos, sharedPointPhotos, type PointWords } from './pointLink
  * Pure: no storage, no network, no clock.
  */
 
-export const SHARED_BODY_VERSION = 1;
+const SHARED_BODY_VERSION = 1;
 
 /** One picture of the manifest. `id` is opaque (made from the key, never the local id or the file name). */
 export interface BodyPhoto {
@@ -46,7 +46,7 @@ export interface BodyPhoto {
 }
 
 /** What of the case's content is shared. */
-export interface BodyContent {
+interface BodyContent {
   specialty: string;
   status: CaseStatus;
   casetype: string;
@@ -489,7 +489,7 @@ function readPlanSpecs(raw: unknown): PlanRowSpec[] {
 }
 
 /** The specialty snapshot as a `Specialty` the screens and the export can use. Missing pieces become empty lists; it is never a built-in, so it never replaces a real template. */
-export function readSnapshot(raw: unknown, fallbackId: string): Specialty {
+function readSnapshot(raw: unknown, fallbackId: string): Specialty {
   const s = isObj(raw) ? raw : {};
   const titles = isObj(s.titles) ? s.titles : {};
   const photoCats: PhotoCategory[] = [];

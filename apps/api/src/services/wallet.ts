@@ -50,7 +50,7 @@ export async function getWalletBalance(db: Db, userId: string): Promise<number> 
  * The gift part of the wallet, in piasters: the 'bonus' rows that were gifts (a loyalty level, an invite, a campaign), not the
  * bonus that comes with a recharge (those rows have a payment request). One indexed SELECT on the dentist's own ledger rows.
  */
-export async function giftPiasters(db: Db, userId: string): Promise<number> {
+async function giftPiasters(db: Db, userId: string): Promise<number> {
   const [row] = await queryRows<{ n: unknown }>(
     db,
     sql`select coalesce(sum(amount), 0) as n from wallet_ledger
@@ -64,7 +64,7 @@ export async function giftPiasters(db: Db, userId: string): Promise<number> {
  * Gift CASES earned so far. The ledger keeps piasters and prices can change, so this is the gifts divided by TODAY's price per
  * case, rounded down: honest enough for "4 gift cases earned so far". 0 when the price is not above zero.
  */
-export const giftCases = (piasters: number, pricePerCase: number): number => (pricePerCase > 0 && piasters > 0 ? Math.floor(piasters / pricePerCase) : 0);
+const giftCases = (piasters: number, pricePerCase: number): number => (pricePerCase > 0 && piasters > 0 ? Math.floor(piasters / pricePerCase) : 0);
 
 /**
  * GET /v1/wallet/gifts: the newest 100 gifts (bonus rows that are not part of a recharge and have a KNOWN gift reason), each as what it was for, its size in

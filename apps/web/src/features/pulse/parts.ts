@@ -11,7 +11,7 @@ import { onTeamPulse } from '@/features/team/lifecycle';
  */
 export type RefreshablePart = 'prefs' | 'profile' | 'licence' | 'bell' | 'team';
 
-export const REFRESHABLE_PARTS: readonly string[] = ['prefs', 'profile', 'licence', 'bell', 'team'];
+const REFRESHABLE_PARTS: readonly string[] = ['prefs', 'profile', 'licence', 'bell', 'team'];
 export const isRefreshablePart = (part: string): part is RefreshablePart => REFRESHABLE_PARTS.includes(part);
 
 const quiet = async (what: string, run: () => unknown): Promise<void> => {

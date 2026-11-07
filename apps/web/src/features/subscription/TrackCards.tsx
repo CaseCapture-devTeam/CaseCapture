@@ -33,7 +33,7 @@ import { casesInLast30Days, planPricePerCase, recommendAmong, type Recommendatio
 import { PlanFeatures } from './PlanFeatures';
 
 /** A plan with this many cases a month or fewer is for a few cases every week; a bigger one (or one without a limit) is for a busy clinic. */
-export const FEW_CASES_PER_MONTH = 12;
+const FEW_CASES_PER_MONTH = 12;
 /** The "Best for" words of a plan's column, from its cases per month (so a price change in the console keeps it sensible). */
 export const bestForPlanKey = (casesPerMonth: number | null): 'tracks.compare.monthlyFewBest' | 'tracks.compare.monthlyBest' =>
   casesPerMonth !== null && casesPerMonth <= FEW_CASES_PER_MONTH ? 'tracks.compare.monthlyFewBest' : 'tracks.compare.monthlyBest';
@@ -41,7 +41,7 @@ export const bestForPlanKey = (casesPerMonth: number | null): 'tracks.compare.mo
 /* ------------------------------ "Best for you" ------------------------------ */
 
 /** The one sentence under the heading: which track costs less for the dentist's own last 30 days (computed on this device). */
-export function BestForYou({ rec, planName, lang }: { rec: Recommendation; planName: string; lang: string }) {
+function BestForYou({ rec, planName, lang }: { rec: Recommendation; planName: string; lang: string }) {
   const { t } = useTranslation();
   let text: string;
   if (rec.kind === 'neutral') {

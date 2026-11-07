@@ -12,7 +12,7 @@ import { Callout } from '../ui/States';
 import { AmountInput } from './AmountInput';
 
 /** Type how many pounds one US dollar was worth in `month` (it counts for that month and the months after it). Used inline and inside the dialog. */
-export function RateForm({ month, initial, onSaved, idPrefix }: { month: string; initial?: number | null; onSaved: () => void; idPrefix: string }) {
+function RateForm({ month, initial, onSaved, idPrefix }: { month: string; initial?: number | null; onSaved: () => void; idPrefix: string }) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState(initial ? piastersToEgp(initial) : '');
   const [error, setError] = useState<string | null>(null);

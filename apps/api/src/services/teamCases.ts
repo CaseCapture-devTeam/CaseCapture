@@ -129,7 +129,7 @@ const inviteGone = () => new ApiError(404, TEAM_ERROR.inviteGone, 'This invitati
 export const inactive = () => new ApiError(403, 'forbidden', 'This account cannot do this.');
 
 const orNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
-export const textOrNull = (v: unknown): string | null => (v === null || v === undefined || v === '' ? null : String(v));
+const textOrNull = (v: unknown): string | null => (v === null || v === undefined || v === '' ? null : String(v));
 
 /** Run a batch of statements as one database call; the raw entries come back so the caller reads only the `db.all` ones. */
 export async function runBatch(db: Db, items: BatchItem<'sqlite'>[]): Promise<unknown[]> {
@@ -187,7 +187,7 @@ function caseColumns(me: string, device: string | null = null): SQL {
     (select coalesce(max(te.seq), 0) from team_entries te where te.team_case_id = c.id) as last_seq, ${box} as box, ${accountBox} as account_box`;
 }
 
-export function toTeamCaseDto(r: Row): TeamCaseDto {
+function toTeamCaseDto(r: Row): TeamCaseDto {
   const activeAt = num(r.active_at);
   return {
     id: String(r.id),
@@ -215,7 +215,7 @@ export function toTeamCaseDto(r: Row): TeamCaseDto {
 export const TEAM_TRASH_DRAIN_LIST = 20;
 export const TEAM_TRASH_DRAIN_CRON = 40;
 /** The most expired cases one cron firing purges. */
-export const TEAM_PURGE_CRON = 25;
+const TEAM_PURGE_CRON = 25;
 
 /**
  * Remove up to `limit` queued keys from the file store. ONE database call: the keys are read and their rows removed in the same batch, then the bytes are
@@ -277,7 +277,7 @@ export async function purgeExpiredTeamCases(deps: TeamCaseDeps, now: number, lim
  * Idempotent: once accepted an invitation is never looked at again. The statements are plain conditional writes, so they ride in any batch: the case list
  * puts them in front of its selects (the claimed case shows up in the same answer), and the e-mail verification runs them on their own.
  */
-export function claimEmailInviteStmts(db: Db, me: string, now: number): BatchItem<'sqlite'>[] {
+function claimEmailInviteStmts(db: Db, me: string, now: number): BatchItem<'sqlite'>[] {
   const address = sql`(select vu.email from users vu where vu.id = ${me} and vu.email_verified_at is not null and vu.role = 'user' and vu.status = 'active')`;
   const live = sql`i.email = ${address} and i.accepted_at is null and i.revoked_at is null and i.expires_at > ${now}`;
   const claimable = sql`${live} and c.lead_id <> ${me} and ${aliveSql('c', now)}

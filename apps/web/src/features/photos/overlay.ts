@@ -59,7 +59,7 @@ const SIMPLE_DATE = /(?<![\d])(?:\d{1,4}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{2,4}|(?:
  * Same-length repairs of what a reader makes of a burned-in stamp: the caret of DOE^JOHN comes out as ~ or "~ (a run of such marks
  * between two capital words is a caret), and a leading zero of 035Y as @ or O.
  */
-export function repairStamp(text: string): string {
+function repairStamp(text: string): string {
   return text
     .replace(/(?<=\p{Lu}{2})[“”"~ˆ˜´`¨]{1,3}(?=\p{Lu}{2})/gu, (m) => '^'.repeat(m.length))
     .replace(/(?<![\p{L}\p{N}])[@Oo](?=\d{2}\s?Y(?![\p{L}]))/gu, '0');

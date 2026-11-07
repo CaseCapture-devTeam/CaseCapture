@@ -50,7 +50,7 @@ export interface SheetOptions {
   maxPixels?: number;
 }
 
-export interface SheetResult {
+interface SheetResult {
   image: EngineImage;
   width: number;
   height: number;
@@ -86,7 +86,7 @@ export function clampRect(rect: Rect | undefined, width: number, height: number)
   return { x, y, w, h };
 }
 
-export interface SheetCell {
+interface SheetCell {
   /** The part of the source (clamped to the picture). */
   rect: Rect;
   /** Where it is drawn on the sheet. */
@@ -103,8 +103,8 @@ export interface SheetPlan {
   lines: { y0: number; y1: number }[];
 }
 
-export const SHEET_MARGIN = 28;
-export const SHEET_GAP = 22;
+const SHEET_MARGIN = 28;
+const SHEET_GAP = 22;
 
 /** Where each part goes on a value sheet (pure, shared by the browser and the Node raster). Shrinks the whole sheet to fit `maxPixels`. */
 export function planSheet(srcW: number, srcH: number, rects: Rect[], opts: SheetOptions = {}): SheetPlan {

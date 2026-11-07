@@ -39,8 +39,8 @@ import {
 } from './schema';
 import { isNormTable } from './context';
 
-export const OWN_SECTION_ID = 'cf_own';
-export const OWN_SECTION_TITLE: L10n = both('My fields', 'حقولي');
+const OWN_SECTION_ID = 'cf_own';
+const OWN_SECTION_TITLE: L10n = both('My fields', 'حقولي');
 /** The line every export of a tool read with the dentist's own norms carries. */
 export const CUSTOM_NORMS_NOTE: L10n = both('Norms: customised by the dentist', 'المعدلات: عدّلها الطبيب');
 export const CUSTOM_NORMS_LABEL: L10n = both('Note', 'ملاحظة');
@@ -139,7 +139,7 @@ export type LockReason =
   /** The limit is zero: a definition (negative overjet, open bite), not a threshold. */
   | 'zero';
 
-export interface EditableBand {
+interface EditableBand {
   /** The band's own id (the key of its edit). */
   id: string;
   /** Position in the field's list (an older edit is keyed by it). */
@@ -151,7 +151,7 @@ export interface EditableBand {
   editable: (keyof Cond)[];
 }
 
-export interface FixedBand {
+interface FixedBand {
   id: string;
   index: number;
   label: L10n;
@@ -286,7 +286,7 @@ function editedLimits(std: Cond, edit: LimitEdit | undefined): Cond {
 }
 
 /** The edit of a band: found by its own id, or (an older edit) by its list position when that position still has the same kind of limits. */
-export function bandEdit(f: NumericField, index: number, edit: FieldEdit | undefined): LimitEdit | undefined {
+function bandEdit(f: NumericField, index: number, edit: FieldEdit | undefined): LimitEdit | undefined {
   const b = f.bands?.[index];
   if (!edit?.bands || !b?.when) return undefined;
   const byId = edit.bands[bandId(b.when)];
@@ -326,7 +326,7 @@ function editNumeric<F extends NumericField>(f: F, edit: FieldEdit | undefined, 
 const retiredText = (text: string): L10n => both(`${text} (${RETIRED.en})`, `${text} (${RETIRED.ar})`);
 
 /** The field of an own field declaration: `cf_` key, label as typed in both languages. */
-export function ownToField(o: OwnField): Field {
+function ownToField(o: OwnField): Field {
   const label: L10n = o.retired ? retiredText(o.label) : both(o.label, o.label);
   const hide = o.retired ? { softHidden: true } : {};
   if (o.kind === 'number') {
@@ -481,4 +481,4 @@ export function stampData(schema: WidgetSchema, next: WidgetData, previous: { _s
   return out;
 }
 
-export const isOwnKey = (key: string): boolean => OWN_ID.test(key);
+const isOwnKey = (key: string): boolean => OWN_ID.test(key);

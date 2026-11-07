@@ -25,7 +25,7 @@ export interface RewardTexts {
 export const medalName = (t: TFunction, n: number): string => t(`rewards.medals.name.${n}`, { defaultValue: String(n) });
 
 /** Cases this near the goal turn the ring amber (the same "almost there" the level used to have). */
-export const ALMOST_RING = 3;
+const ALMOST_RING = 3;
 
 export function rewardTexts(t: TFunction, next: NextReward | null): RewardTexts | null {
   if (!next) return null;

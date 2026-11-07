@@ -10,7 +10,7 @@ import { toast } from '@/ui/overlays';
 import { usePhaseWords } from './words';
 
 /** The name of a place, in the words of the app. */
-export type PlaceNamer = (place: Place, visits: readonly VisitInfo[]) => string;
+type PlaceNamer = (place: Place, visits: readonly VisitInfo[]) => string;
 
 /**
  * Where photos can be placed in the open case: its visits (with the default name of each, the step ticked that day), and the moves. A move writes the photos (with new stamps, so it travels

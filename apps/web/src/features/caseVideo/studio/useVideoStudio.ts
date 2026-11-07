@@ -45,7 +45,7 @@ export type VideoProblem =
   | { code: 'failed'; counted: boolean; detail?: string };
 
 /** The browser's own words for what went wrong, as one short line (a browser error string; it never holds patient data). */
-export function errorDetail(e: unknown): string {
+function errorDetail(e: unknown): string {
   const x = (e ?? {}) as { name?: unknown; message?: unknown; code?: unknown };
   const msg = typeof x.message === 'string' ? x.message : '';
   const name = typeof x.name === 'string' && x.name !== 'Error' && x.name !== 'VideoError' && !msg.startsWith(x.name) ? x.name : '';
@@ -70,7 +70,7 @@ export interface DeliverLine {
 }
 
 /** A neutral file name: the specialty and the day, never the patient. */
-export function videoFileName(c: Pick<CaseRecord, 'specialty' | 'sample'>, container: 'mp4' | 'webm', now = new Date()): string {
+function videoFileName(c: Pick<CaseRecord, 'specialty' | 'sample'>, container: 'mp4' | 'webm', now = new Date()): string {
   const day = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
   return isSample(c) ? `CaseCapture_sample_case_video.${container}` : `CaseCapture_case_video_${c.specialty.replace(/[^a-z0-9_-]/gi, '')}_${day}.${container}`;
 }
@@ -91,7 +91,7 @@ function newAudio(): AudioContext | null {
 }
 
 /** How long the choices are kept still before they are saved on the case. */
-export const SAVE_AFTER_MS = 600;
+const SAVE_AFTER_MS = 600;
 
 export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly PhotoRecord[]) {
   const { i18n } = useTranslation();
@@ -399,6 +399,6 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
   return { state, ready, cost, clean, sample, choices, update, hello, keepHello: keepHelloClip, removeHello: removeHelloClip, story, film, suggested: suggested && choices.length === 'story', online, canMake, needsCharge, needsClean, start, confirmConsent, closeConsent, cancel, reset, reload, deliver, canShare, line, lang, flush };
 }
 
-export type VideoStudio = ReturnType<typeof useVideoStudio>;
+type VideoStudio = ReturnType<typeof useVideoStudio>;
 export type FilmView = NonNullable<VideoStudio['film']>;
-export type { Storyboard };
+;

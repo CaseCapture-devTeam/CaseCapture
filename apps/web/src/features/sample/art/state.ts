@@ -8,7 +8,7 @@ import { archOrder, parseFdi, type Fdi } from './anatomy';
 import type { ArtInput, Dentition, MouthLook, Phase } from './types';
 
 /** What the visible crown of a tooth is. */
-export type Crown = 'natural' | 'crown' | 'implantCrown' | 'healingCap' | 'pontic' | 'steel' | 'veneer' | 'onlay';
+type Crown = 'natural' | 'crown' | 'implantCrown' | 'healingCap' | 'pontic' | 'steel' | 'veneer' | 'onlay';
 
 export interface ToothState {
   fdi: Fdi;
@@ -75,7 +75,7 @@ export interface Look {
 const PHASES: Phase[] = ['before', 'during', 'after'];
 
 /** The value of a per-phase field: the phase's own, else the nearest earlier one, else the default. */
-export function pick<T>(rec: Partial<Record<Phase, T>> | undefined, phase: Phase, dflt: T): T {
+function pick<T>(rec: Partial<Record<Phase, T>> | undefined, phase: Phase, dflt: T): T {
   if (!rec) return dflt;
   for (let i = PHASES.indexOf(phase); i >= 0; i--) {
     const v = rec[PHASES[i]];
@@ -108,7 +108,7 @@ const gradeCaries = (id: string): 1 | 2 | 3 => {
 };
 const fillingKind = (id: string): 'composite' | 'amalgam' => (/amalgam|metal|gold/.test(id.toLowerCase()) ? 'amalgam' : 'composite');
 
-export function resolveLook(look: MouthLook, phase: Phase, input: ArtInput): Look {
+function resolveLook(look: MouthLook, phase: Phase, input: ArtInput): Look {
   const planIds = Object.values(input.plan.teeth).flatMap((t) => t.plan.map(planRoot));
   const has = (id: string) => planIds.includes(id);
   const after = phase === 'after';

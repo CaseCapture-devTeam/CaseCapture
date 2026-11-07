@@ -8,9 +8,9 @@
 
 import { creditPause } from '@/lib/timeLimit';
 
-export const TICK_MS = 1_000;
+const TICK_MS = 1_000;
 /** A tick this long after the previous one is a pause. */
-export const PAUSE_MIN_MS = 5_000;
+const PAUSE_MIN_MS = 5_000;
 
 export interface WatchSink {
   /** The page did not run for `ms` (about), noticed now. */

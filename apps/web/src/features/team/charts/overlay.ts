@@ -30,7 +30,7 @@ export const pendingBatches = (widgets: Record<string, unknown> | undefined): Ch
 export const batchesToAnswer = (view: Pick<TeamView, 'chartBatches'>, side?: ChartSide): ChartBatch[] => view.chartBatches.filter((b) => b.state === 'waiting' && (!side || b.side === side));
 
 /** What waits on one tooth. */
-export interface ToothWaiting {
+interface ToothWaiting {
   /** Options the tooth will hold that it does not hold now. */
   add: string[];
   /** Options the tooth holds now that will be gone (cleared, or replaced by a branch or a parent). */

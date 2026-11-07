@@ -9,7 +9,7 @@ import { placementOf } from '../suggest';
 export const readField = (schema: WidgetSchema, data: unknown, key: string): FieldResult => interpret(schema, data).fields[key];
 
 /** The readings of the groups of a repeat. */
-export const readGroups = (schema: WidgetSchema, data: unknown, repeat: string): GroupReading[] => interpret(schema, data).groups[repeat] ?? [];
+const readGroups = (schema: WidgetSchema, data: unknown, repeat: string): GroupReading[] => interpret(schema, data).groups[repeat] ?? [];
 
 /** Every chip the data suggests has a place in the specialty AND its text is one of the specialty's own presets. Returns the problems found. */
 export function chipProblems(schema: WidgetSchema, data: unknown, specialtyId: string, allowNew: readonly string[] = []): string[] {
@@ -33,7 +33,7 @@ export function chipProblems(schema: WidgetSchema, data: unknown, specialtyId: s
 export const chipTexts = (schema: WidgetSchema, data: unknown, specialtyId?: string): string[] => suggestions(schema, data, specialtyId).map((x) => `${x.target}: ${x.text}`);
 
 /** The slide tables of a case in both languages, as plain text per page, so a test can look for a line. */
-export function tableText(schema: WidgetSchema, data: unknown, lang: Lang): string {
+function tableText(schema: WidgetSchema, data: unknown, lang: Lang): string {
   const t = toTable(schema, data, lang);
   return JSON.stringify(t.rows);
 }

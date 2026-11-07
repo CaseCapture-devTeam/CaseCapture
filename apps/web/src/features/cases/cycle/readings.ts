@@ -36,7 +36,7 @@ export interface ReadingSource {
 }
 
 /** The key of a reading. */
-export const readingKey = (tool: string, field: string): string => `r:${tool}|${field}`;
+const readingKey = (tool: string, field: string): string => `r:${tool}|${field}`;
 
 export function readingPoints(c: CaseRecord, sp: Specialty, lang: Lang): ReadingPoint[] {
   const widgets = c.widgets ?? {};

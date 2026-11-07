@@ -8,7 +8,7 @@ import { useLoader } from '../ui/hooks';
 import { adminApi } from '../api';
 
 /** The accuracy on held-out examples as a share, or null when there is nothing to say yet. */
-export function sorterAccuracy(a: SorterOverview['accuracy']): { answered: number; correct: number; heldOut: number } | null {
+function sorterAccuracy(a: SorterOverview['accuracy']): { answered: number; correct: number; heldOut: number } | null {
   return a && a.answered > 0 ? { answered: Math.round((a.answered / Math.max(1, a.heldOut)) * 100), correct: Math.round((a.correct / a.answered) * 100), heldOut: a.heldOut } : null;
 }
 

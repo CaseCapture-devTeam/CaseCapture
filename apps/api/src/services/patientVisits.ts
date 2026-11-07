@@ -30,7 +30,7 @@ import { placeOf, type Place } from './shareVisits.js';
  */
 
 /** A page keeps at most this many visit rows (a patient page is opened by a handful of people). */
-export const PATIENT_VISITS_PER_PAGE_MAX = 5000;
+const PATIENT_VISITS_PER_PAGE_MAX = 5000;
 
 /** Record the first visit of this browser to this page. False when the page is not alive (answered as "gone"). */
 export async function recordPatientVisit(db: Db, pageId: string, visitor: string, now: number, place: Place = { country: null, region: null, city: null }): Promise<boolean> {

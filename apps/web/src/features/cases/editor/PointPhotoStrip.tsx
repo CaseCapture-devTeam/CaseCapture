@@ -16,13 +16,13 @@ import type { PointTarget } from './PointPhotoSheet';
 import { removePhoto } from './usePhotoActions';
 
 /** The thumbnails shown on a point before "+n". */
-export const THUMBS_SHOWN = 3;
+const THUMBS_SHOWN = 3;
 
 /** What the photos strip and the camera need to know about a point. */
 export type PointRef = Pick<DiagnosisPoint, 'key' | 'text' | 'teeth' | 'photos'>;
 
 /** What the sheet is told for a point: its key, its words, and the tooth when the point is about exactly one. */
-export const targetOf = (p: Pick<PointRef, 'key' | 'text' | 'teeth'>): PointTarget => ({ key: p.key, label: p.text, ...(p.teeth.length === 1 ? { tooth: p.teeth[0] } : {}) });
+const targetOf = (p: Pick<PointRef, 'key' | 'text' | 'teeth'>): PointTarget => ({ key: p.key, label: p.text, ...(p.teeth.length === 1 ? { tooth: p.teeth[0] } : {}) });
 
 /** The photo records of a point, in the order they were added (a link to a photo that is gone is skipped). */
 function usePointPhotoRecords(point: Pick<PointRef, 'photos'>): PhotoRecord[] {
@@ -35,7 +35,7 @@ function usePointPhotoRecords(point: Pick<PointRef, 'photos'>): PhotoRecord[] {
  * The app's viewer on a point's photos, starting at `index`. Each photo has two extra buttons: take it OFF this point (it stays in the case and on its other points)
  * and delete it (the usual question first, since the whole case loses it).
  */
-export function openPointViewer(point: Pick<PointRef, 'key' | 'text'>, list: readonly PhotoRecord[], index: number, t: TFunction, say: (text: string) => string = (x) => x): void {
+function openPointViewer(point: Pick<PointRef, 'key' | 'text'>, list: readonly PhotoRecord[], index: number, t: TFunction, say: (text: string) => string = (x) => x): void {
   const items: LightboxItem[] = list.map((photo) => ({
     src: objectUrl(photo.blob)!,
     caption: photo.name,

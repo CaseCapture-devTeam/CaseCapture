@@ -26,7 +26,7 @@ export interface CephNumbers {
   airway: number;
 }
 
-export const DEFAULT_CEPH: CephNumbers = { sna: 82, snb: 80, u1sn: 103, impa: 90, sngogn: 32, airway: 11 };
+const DEFAULT_CEPH: CephNumbers = { sna: 82, snb: 80, u1sn: 103, impa: 90, sngogn: 32, airway: 11 };
 
 export function cephNumbers(input: ArtInput, phase: Phase): CephNumbers {
   const base = { ...DEFAULT_CEPH, ...(input.look.ceph ?? {}) };

@@ -21,8 +21,8 @@ import type { MusicMood, Storyboard } from './types';
  * Either way it never blocks the page (it gives the screen a moment between slices of work), reports honest progress (at most four times a second), and can be cancelled.
  */
 
-export type VideoPhase = 'prepare' | 'record' | 'finish';
-export type RecordPath = 'webcodecs' | 'recorder';
+type VideoPhase = 'prepare' | 'record' | 'finish';
+type RecordPath = 'webcodecs' | 'recorder';
 
 export interface VideoProgress {
   phase: VideoPhase;
@@ -419,7 +419,7 @@ async function planCodecs(env: EngineEnv, sb: Storyboard, wantMusic: boolean): P
 const sleepFrames = 8;
 
 /** How long an encoder may give nothing back, with work waiting, before it is taken for stuck (a hardware encoder can hang on some machines). */
-export const STALL_MS = 10_000;
+const STALL_MS = 10_000;
 
 /** The encoder stopped answering. The engine then tries the software encoder, then the recorder. */
 class CodecStall extends Error {
@@ -834,4 +834,4 @@ function errorText(e: unknown): string {
   return (name && !msg.startsWith(name) ? `${name}: ${msg}` : msg).slice(0, 200);
 }
 
-export { FPS };
+;

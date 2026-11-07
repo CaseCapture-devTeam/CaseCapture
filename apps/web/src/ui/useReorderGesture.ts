@@ -132,9 +132,9 @@ interface Session<A> {
   finish: (drop: boolean) => void;
 }
 
-export const REORDER_SKIP = '[data-chip-action],input';
+const REORDER_SKIP = '[data-chip-action],input';
 
-export const isRtlAt = (el: Element | null) => {
+const isRtlAt = (el: Element | null) => {
   if (typeof getComputedStyle === 'function' && el && getComputedStyle(el).direction === 'rtl') return true;
   return (el?.closest('[dir]') ?? document.documentElement).getAttribute('dir') === 'rtl';
 };

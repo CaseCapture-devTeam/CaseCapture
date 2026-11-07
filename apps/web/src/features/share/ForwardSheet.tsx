@@ -9,7 +9,7 @@ import { canWebShare, whatsappShareUrl } from '@/features/referral/logic';
 import { shortLink } from './forward';
 
 /** How long "Link copied" stays on the button before it says "Copy link" again. */
-export const COPIED_MS = 2200;
+const COPIED_MS = 2200;
 
 const rowBtn = 'w-full !h-12 !rounded-xl !text-[15px]';
 

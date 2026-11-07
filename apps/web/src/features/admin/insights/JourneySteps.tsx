@@ -6,7 +6,7 @@ import { formatNumber, formatPercent } from '../format';
 import { biggestLeak, continueShare, lostAt, ratio, type JourneyStep, type JourneyStepId } from '../insightsLogic';
 import { barPercent } from '../ui/BarChart';
 
-export const STEP_ICONS: Record<JourneyStepId, ReactNode> = {
+const STEP_ICONS: Record<JourneyStepId, ReactNode> = {
   registered: <UserPlus />,
   created_case: <FileCheck2 />,
   exported: <FileOutput />,

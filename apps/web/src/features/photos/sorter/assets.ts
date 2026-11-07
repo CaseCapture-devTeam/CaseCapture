@@ -4,7 +4,7 @@
  * engine files (WebAssembly) are copied from node_modules at build time (vite.sorterAssets.ts). None of them is precached by the service
  * worker (about 18 MB): the first photo a dentist adds fetches them, then the browser keeps them (cache rule in vite.config.ts).
  */
-export const SORTER_BASE = '/sorter';
+const SORTER_BASE = '/sorter';
 export const SORTER_WASM_BASE = `${SORTER_BASE}/wasm`;
 /** BlazeFace (short range): finds faces, 0.23 MB. Google, Apache-2.0. */
 export const FACE_MODEL_FILE = 'blaze_face_short_range.tflite';

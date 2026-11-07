@@ -13,11 +13,11 @@ import { toothGroupOf } from './toothGroups';
 
 // The 13 roots keep living under their old names (they are stored in saved cases and read all over the app).
 export { TOOTH_STATUSES, TOOTH_STATUS_IDS };
-export type { ToothStatusDef, ToothStatusId };
+export type {  ToothStatusId };
 
 const STATUS_BY_ID = new Map(TOOTH_STATUSES.map((s) => [s.id, s]));
 /** The definition of a BUILT-IN finding (name, colour). An option outside the built-in tree has none: ask the tree (`labelOf`, `markOf`). */
-export const statusDef = (id: ToothStatusId): ToothStatusDef => STATUS_BY_ID.get(id)!;
+const statusDef = (id: ToothStatusId): ToothStatusDef => STATUS_BY_ID.get(id)!;
 
 /** Does a tooth's list of options hold this root, or any branch under it? (A rule such as the DMFT count asks about the root: "caries" and "caries.deep" are both caries.) */
 export const hasRoot = (ids: readonly string[], root: string): boolean => ids.some((i) => rootOf(i) === root);
@@ -27,7 +27,7 @@ export type ToothOptionId = string;
 
 export const NOTE_MAX = 60;
 
-export interface ToothEntry {
+interface ToothEntry {
   /** The option ids the tooth holds (leaf ids; siblings may coexist, an ancestor and its descendant never), in tree order. */
   status: ToothOptionId[];
   note?: string;
@@ -276,4 +276,4 @@ export const clearTooth = (data: ToothChartData, tooth: string): ToothChartData 
 };
 
 /** Every option id of the tree in rank order (the review document and the tests use it). */
-export const allFindingIds = (tree: ToothOptionTree = BUILTIN_TREE): string[] => walkOrder(tree.findings);
+const allFindingIds = (tree: ToothOptionTree = BUILTIN_TREE): string[] => walkOrder(tree.findings);

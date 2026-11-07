@@ -117,4 +117,4 @@ export function photoFileNames(photos: readonly PhotoNameSource[], categoryLabel
 /** Plain data for `CaseDisplay.photoNames` (a record, so it can travel anywhere). */
 export const photoNamesRecord = (m: Map<string, string>): Record<string, string> => Object.fromEntries(m);
 
-export type { CaseDisplay };
+;

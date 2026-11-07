@@ -9,7 +9,7 @@ import { EXTENT_OPTIONS, GRADE_OPTIONS, PERIO_NORMS } from '../norms.perio';
 import { hasRoot, parseToothChart } from '../teeth/model';
 import { ARCH_ORDER, NUMBERING_SYSTEMS, compareFdi, isPrimary, isValidFdi, isUpper, positionOf, quadrantOf, toothType, type NumberingSystem } from '../teeth/numbering';
 
-export const SITE_COUNT = 6;
+const SITE_COUNT = 6;
 export type SiteIndex = 0 | 1 | 2 | 3 | 4 | 5;
 export const SITES: readonly SiteIndex[] = [0, 1, 2, 3, 4, 5];
 
@@ -92,7 +92,7 @@ const SMOKING: readonly SmokingLevel[] = ['none', 'light', 'heavy'];
 const DIABETES: readonly DiabetesLevel[] = ['none', 'controlled', 'uncontrolled'];
 
 /** Does this tooth entry hold anything? */
-export const toothHasData = (t: PerioTooth | undefined): boolean => !!t && (t.pd.some((v) => v !== null) || t.bop.length > 0 || t.recB !== undefined || t.recL !== undefined || (t.mob ?? 0) > 0 || (t.fur ?? 0) > 0 || !!t.plaque);
+const toothHasData = (t: PerioTooth | undefined): boolean => !!t && (t.pd.some((v) => v !== null) || t.bop.length > 0 || t.recB !== undefined || t.recL !== undefined || (t.mob ?? 0) > 0 || (t.fur ?? 0) > 0 || !!t.plaque);
 
 function parseTooth(fdi: string, raw: unknown): PerioTooth | null {
   if (!isRecord(raw)) return null;

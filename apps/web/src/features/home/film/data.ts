@@ -8,7 +8,7 @@ import type { FilmSpecialty } from './beats';
 
 export type FilmLang = 'en' | 'ar';
 
-export interface FilmData {
+interface FilmData {
   specialty: string;
   lang: FilmLang;
   specialtyName: string;
@@ -50,7 +50,7 @@ const urlOf = (name: string): string => {
   return url;
 };
 
-export const hasFilmFile = (name: string): boolean => Object.hasOwn(FILES, `./assets/${name}`);
+const hasFilmFile = (name: string): boolean => Object.hasOwn(FILES, `./assets/${name}`);
 
 const cache = new Map<string, Promise<FilmSet>>();
 

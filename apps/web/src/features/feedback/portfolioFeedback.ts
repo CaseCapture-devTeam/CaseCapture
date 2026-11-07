@@ -29,7 +29,7 @@ export function patientsRated(rows: readonly AnswerView[]): number {
 }
 
 /** The rating to publish from these answers: null (fewer than 5 patients) is a real answer only when this device opened at least one rating; with none opened it says "unknown" (undefined) so a rating another device sent stays. */
-export function ratingToPublish(rows: readonly AnswerView[]): PortfolioRating | null | undefined {
+function ratingToPublish(rows: readonly AnswerView[]): PortfolioRating | null | undefined {
   const ratings = ratingsOf(countableRows(rows));
   return ratings.length === 0 ? undefined : overallRating(ratings);
 }

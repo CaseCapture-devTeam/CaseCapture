@@ -142,7 +142,7 @@ export interface ExampleRow {
   source: string;
 }
 
-export interface KindModel {
+interface KindModel {
   protos: string[];
   n: number;
 }

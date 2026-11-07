@@ -32,7 +32,7 @@ export function overlaySync<T extends PhotoRecord>(rows: readonly T[], syncs: Re
   });
 }
 
-export async function syncRowsOf(db: CaseCaptureDB, ids: readonly string[]): Promise<Map<string, PhotoSyncRow>> {
+async function syncRowsOf(db: CaseCaptureDB, ids: readonly string[]): Promise<Map<string, PhotoSyncRow>> {
   const got = ids.length ? await db.photoSync.bulkGet([...ids]) : [];
   return new Map(got.filter((r): r is PhotoSyncRow => !!r).map((r) => [r.id, r]));
 }

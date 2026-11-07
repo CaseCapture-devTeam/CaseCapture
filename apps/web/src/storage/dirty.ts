@@ -55,7 +55,7 @@ export async function repairDirtyMarks(cases: { toCollection(): { modify(fn: (c:
 }
 
 /** Strips the device-only mark from a case that is about to leave the device (file, Drive, mirror). */
-export function withoutDirty<T extends { dirty?: unknown }>(row: T): Omit<T, 'dirty'> {
+function withoutDirty<T extends { dirty?: unknown }>(row: T): Omit<T, 'dirty'> {
   const { dirty: _dirty, ...rest } = row;
   return rest;
 }

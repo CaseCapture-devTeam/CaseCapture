@@ -9,7 +9,7 @@ import { Button } from '@/ui/primitives';
 import { useDrive } from './store';
 
 /** The bar waits this long before it shows: most of the time the case updates by itself a moment after it was opened, and a bar that flashes is noise. */
-export const BAR_DELAY_MS = 2_500;
+const BAR_DELAY_MS = 2_500;
 
 /**
  * Inside an open case: "A newer version of this case is on your other device." with an "Update now" button. Shown while a newer copy from Google Drive is

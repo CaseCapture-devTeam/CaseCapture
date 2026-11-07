@@ -17,13 +17,13 @@ import { ExportInviteLine } from './ExportInvite';
  */
 export const FIFTH_EXPORT_CARD_KEY = 'hero.fifthExportCardAt';
 /** The card comes with the first results screen at which the dentist has made this many cases. */
-export const FIFTH_EXPORT_AT = 5;
+const FIFTH_EXPORT_AT = 5;
 
 /**
  * How many cases the dentist has exported in all: the larger of this device's own count (cases with files made, not in the bin; the one on screen is
  * always one of them) and the server's tally from the licence card (every charged case, whichever device made it). No network call. undefined = not read yet.
  */
-export function useExportedTotal(caseId: string): number | undefined {
+function useExportedTotal(caseId: string): number | undefined {
   const ids = useLiveQuery(async () => new Set(await db.cases.filter((c) => !!c.exportedAt && !c.deletedAt).primaryKeys()), [], undefined);
   const charged = useSession((s) => s.licence?.level?.cases ?? 0);
   if (!ids) return undefined;
@@ -31,7 +31,7 @@ export function useExportedTotal(caseId: string): number | undefined {
 }
 
 /** The card must be on screen this long before it counts as seen (a screen that is rebuilt a moment after it appears must not use it up unseen). */
-export const FIFTH_EXPORT_SEEN_MS = 1500;
+const FIFTH_EXPORT_SEEN_MS = 1500;
 
 /**
  * What sits under the finished files to invite a colleague: the calm invite line, or ONCE (the first results screen with five or more exported cases
@@ -80,7 +80,7 @@ export function ExportNudge({ caseId, onShareWork }: { caseId: string; onShareWo
 }
 
 /** "You have made 5 cases": tell a colleague (the existing invite pop-up, with the existing reward words) or share your work (the social picture card). */
-export function FifthExportCard({ count, offer, onShareWork, onAct, onClose }: { count: number; offer: ReturnType<typeof useInviteOffer>; onShareWork?: () => void; onAct?: () => void; onClose: () => void }) {
+function FifthExportCard({ count, offer, onShareWork, onAct, onClose }: { count: number; offer: ReturnType<typeof useInviteOffer>; onShareWork?: () => void; onAct?: () => void; onClose: () => void }) {
   const { t } = useTranslation();
   const line = offer
     ? offer.credits > 0

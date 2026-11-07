@@ -7,8 +7,8 @@ import { db } from '@/storage/db';
  * database that is not open), the moment is kept in memory for this session instead, so the page still behaves.
  */
 
-export const SEEN_PREFIX = 'team.seen.';
-export const seenRow = (teamCaseId: string): string => `${SEEN_PREFIX}${teamCaseId}`;
+const SEEN_PREFIX = 'team.seen.';
+const seenRow = (teamCaseId: string): string => `${SEEN_PREFIX}${teamCaseId}`;
 
 const memory = new Map<string, number>();
 const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;

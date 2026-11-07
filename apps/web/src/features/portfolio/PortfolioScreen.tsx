@@ -40,11 +40,11 @@ const HANDLE_REASON: Record<string, string> = {
 };
 
 /** The page as the body the server takes (the pieces a change does not touch stay as they are). */
-export function bodyOf(page: PortfolioPageDto, over: Partial<PortfolioPageBody> = {}): PortfolioPageBody {
+function bodyOf(page: PortfolioPageDto, over: Partial<PortfolioPageBody> = {}): PortfolioPageBody {
   return { name: page.name, clinic: page.clinic, city: page.city, specialty: page.specialty, whatsappOn: page.whatsappOn, whatsapp: page.whatsapp, published: page.published, ...over };
 }
 
-export const linkOf = (handle: string): string => `${window.location.origin}/dr/${handle}`;
+const linkOf = (handle: string): string => `${window.location.origin}/dr/${handle}`;
 
 // ---------------------------------------------------------------- the address field
 

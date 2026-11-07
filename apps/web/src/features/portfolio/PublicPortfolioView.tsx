@@ -16,10 +16,10 @@ import { specialtyName } from './specialtyNames';
 
 export type Lang = 'en' | 'ar';
 
-export const lineText = (l: PortfolioLine, lang: Lang): string => (lang === 'ar' ? (l.ar ?? l.en ?? '') : (l.en ?? l.ar ?? ''));
+const lineText = (l: PortfolioLine, lang: Lang): string => (lang === 'ar' ? (l.ar ?? l.en ?? '') : (l.en ?? l.ar ?? ''));
 
 /** "DR" for "Dr. Sara Hassan": the first letter of the first two words of the name, without the title. */
-export function initialsOf(name: string): string {
+function initialsOf(name: string): string {
   const words = name
     .replace(/^\s*(dr|doctor|prof)\.?\s+/i, '')
     .replace(/^\s*(د|دكتور|دكتورة|أ\.د)\.?\s+/, '')
@@ -36,7 +36,7 @@ export function monthLabel(month: string, lang: Lang): string {
   return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)));
 }
 
-export const whatsappLink = (number: string): string => `https://wa.me/${number.replace(/\D/g, '')}`;
+const whatsappLink = (number: string): string => `https://wa.me/${number.replace(/\D/g, '')}`;
 
 function Lines({ title, lines, lang }: { title: string; lines: readonly PortfolioLine[]; lang: Lang }) {
   if (lines.length === 0) return null;

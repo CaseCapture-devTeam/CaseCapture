@@ -11,7 +11,7 @@ import { compareFdi, isValidFdi } from './teeth/numbering';
 import { resolveNorm, type PatientInfo, type ReadContext } from './context';
 import { resolveInputs, type InputRef, type InputRefs, type Inputs } from './inputs';
 
-export type { InputType, PatientInfo, ReadContext, Sex } from './context';
+export type {  PatientInfo, ReadContext,  } from './context';
 export type { InputRef, InputRefs, Inputs } from './inputs';
 
 export type Lang = 'en' | 'ar';
@@ -37,7 +37,7 @@ export type WidgetCell = string | { text: string; flag?: boolean; head?: boolean
 
 /** How a reading compares with its norm. `flag` = important on its own (e.g. a Class II molar). `none` = nothing to compare. */
 export type FieldStatus = 'low' | 'normal' | 'high' | 'flag' | 'none';
-export type Tone = 'low' | 'normal' | 'high' | 'flag';
+type Tone = 'low' | 'normal' | 'high' | 'flag';
 export type Severity = 'mild' | 'marked';
 
 /** A numeric condition; every given bound must hold. */
@@ -226,7 +226,7 @@ export interface SelectField extends FieldBase {
 }
 
 /** How a choice is filled in from another tool. Every input from another tool is optional: without the tool the field is an ordinary empty choice. */
-export interface Derive {
+interface Derive {
   /** The tool the value comes from, and how the form names it ("ceph"). */
   from: { tool: string; label: L10n };
   inputs: InputRefs;
@@ -307,7 +307,7 @@ export interface RepeatField extends FieldBase {
 }
 
 /** How the dentist settled a proposed value. `chosen`: there was no suggestion at the time. */
-export type ProposalDecision = 'accepted' | 'overridden' | 'chosen';
+type ProposalDecision = 'accepted' | 'overridden' | 'chosen';
 
 /** What is stored for a proposal field: ALWAYS the dentist's choice, plus how it came about. */
 export interface StoredProposal {
@@ -337,7 +337,7 @@ export interface ProposalField extends FieldBase {
 
 export type Field = NumberField | ComputedField | SelectField | ScoreField | ToothPickerField | TextField | DateField | RepeatField | ProposalField;
 
-export interface Section {
+interface Section {
   id: string;
   title: L10n;
   fields: readonly Field[];
@@ -737,7 +737,7 @@ export function activeSetIds(def: WidgetSchema, data: { _sets?: unknown } | unde
 }
 
 /** Does this stored object hold any value of the dentist (not just its own bookkeeping keys)? */
-export const holdsValues = (data: object | undefined): boolean => !!data && Object.entries(data).some(([k, v]) => !META_KEYS.has(k) && v !== undefined);
+const holdsValues = (data: object | undefined): boolean => !!data && Object.entries(data).some(([k, v]) => !META_KEYS.has(k) && v !== undefined);
 
 /** The keys of the top-level fields to show: those in no set, and those of the sets in use. `undefined` when the tool has no sets (all fields). */
 export function activeKeys(def: WidgetSchema, data: { _sets?: unknown } | undefined): ReadonlySet<string> | undefined {
@@ -775,7 +775,7 @@ export function isFilled(def: WidgetSchema, raw: unknown): boolean {
 export type Group = Record<string, unknown> & { id: string };
 
 /** A short random id for a new group (stable for as long as the group lives; reordering never changes it). */
-export function newGroupId(): string {
+function newGroupId(): string {
   const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
   const raw = typeof c?.randomUUID === 'function' ? c.randomUUID() : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
   return raw.replace(/[^\w]/g, '').slice(0, 10);
@@ -844,7 +844,7 @@ export interface FieldResult {
 }
 
 /** The suggestion of a proposal field and how it stands against the dentist's stored choice. */
-export interface ProposalReading {
+interface ProposalReading {
   suggested?: { value: string; label: L10n; reason: L10n };
   /** How the stored value came about; absent while the dentist has not chosen. */
   decision?: ProposalDecision;
@@ -865,7 +865,7 @@ export interface FlaggedItem {
   max?: number;
 }
 
-export interface Finding {
+interface Finding {
   key: string;
   label: L10n;
   text: L10n;

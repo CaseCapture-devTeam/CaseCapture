@@ -29,9 +29,9 @@ import { shareFunnelSql, toShareFunnel } from './shareFunnel.js';
 import { purgeOldVisitsSql } from './shareVisits.js';
 
 /** Insights are computed for this many signup weeks and this many weeks since signup. */
-export const RETENTION_WEEKS = 12;
+const RETENTION_WEEKS = 12;
 /** Revenue is shown for this many UTC months, ending with the current one. */
-export const REVENUE_MONTHS = 12;
+const REVENUE_MONTHS = 12;
 
 type Row = Record<string, unknown>;
 export type InsightsBody = Omit<AdminInsightsResponse, 'fromCache'>;

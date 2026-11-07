@@ -27,7 +27,7 @@ export type ArrowKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
 export const isArrowKey = (k: string): k is ArrowKey => k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown';
 
 /** How far a keyboard step moves the frame, in SCREEN pixels. */
-export const NUDGE_SCREEN_PX = 8;
+const NUDGE_SCREEN_PX = 8;
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 

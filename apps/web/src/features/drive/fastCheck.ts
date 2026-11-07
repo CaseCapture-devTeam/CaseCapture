@@ -13,7 +13,7 @@ export const DEFAULT_SYNC_MODE: DriveSyncMode = 'standard';
 export const isSyncMode = (v: unknown): v is DriveSyncMode => v === 'standard' || v === 'faster';
 
 /** What the browser says about the connection (not in every browser, so everything is optional). */
-export interface ConnectionInfo {
+interface ConnectionInfo {
   saveData?: boolean;
   /** 'cellular' on browsers that tell (Android Chrome). */
   type?: string;

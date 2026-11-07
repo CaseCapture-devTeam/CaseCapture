@@ -12,7 +12,7 @@ import { linkEmail } from './mailer.js';
 import { shareJoinedNoticeStmt } from './shareSignups.js';
 
 /** How long the link in the confirmation mail works. */
-export const EMAIL_CHANGE_TTL_MS = 24 * 60 * 60 * 1000;
+const EMAIL_CHANGE_TTL_MS = 24 * 60 * 60 * 1000;
 
 /** Batch guard: no other account uses this address. Compared in lower case, like the unique index on e-mail. */
 export const emailIsFree = (db: Db, email: string, exceptUserId: string) =>

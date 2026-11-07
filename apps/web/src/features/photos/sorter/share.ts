@@ -20,7 +20,7 @@ const MODEL_KEY = 'sorter.model';
 export const QUEUE_MAX = 100;
 const QUEUE_MAX_AGE_MS = 7 * 86_400_000;
 /** The kinds the shared model is used for: what a picture SHOWS. "During", "final" and the cover photo are about the case's story, not about looks. */
-export const SHARED_USE_KINDS = ['face', 'intra', 'opg', 'ceph', 'rad'] as const;
+const SHARED_USE_KINDS = ['face', 'intra', 'opg', 'ceph', 'rad'] as const;
 
 export const sorterShareEnabled = (): boolean => useSettings.getState().sorterShare !== false;
 

@@ -5,7 +5,7 @@ import { toast } from '@/ui/overlays';
 import { takeInterruptedJobs } from './interruptedJobs';
 
 /** How long the notice stays (it carries a button, so longer than an ordinary toast). */
-export const INTERRUPTED_NOTICE_MS = 20 * 1000;
+const INTERRUPTED_NOTICE_MS = 20 * 1000;
 
 /**
  * Mounted once inside the signed-in app (it draws nothing itself). When the app updated itself while a video or an export was being made, the reload cut the

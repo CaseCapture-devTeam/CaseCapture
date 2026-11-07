@@ -35,7 +35,7 @@ const TURN_ON_WAIT_MS = 45_000;
 const appLang = (): PushLang => (i18n.language === 'ar' ? 'ar' : 'en');
 
 /** What is true of this device before anything is asked of the server. */
-export function baseState(): PushState {
+function baseState(): PushState {
   const s = pushSupport();
   if (s !== 'ok') return s;
   return Notification.permission === 'denied' ? 'blocked' : 'off';

@@ -57,7 +57,7 @@ export const EXCLUDED_FIELDS: ReadonlySet<string> = new Set([
 export const EXCLUDED_WIDGETS: ReadonlySet<string> = new Set(['teeth', 'teethPlan']);
 
 /** Is this point (or a part of it) one that notes never carry? */
-export function isExcludedPath(p: readonly Seg[]): boolean {
+function isExcludedPath(p: readonly Seg[]): boolean {
   const first = p[0];
   if (first === undefined) return false;
   if (EXCLUDED_FIELDS.has(first.slice(1))) return true;
@@ -179,4 +179,4 @@ export function excludedChanged(before: unknown, after: unknown): boolean {
   return false;
 }
 
-export { keyOf };
+;

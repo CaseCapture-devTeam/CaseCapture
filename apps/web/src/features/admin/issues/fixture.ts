@@ -6,8 +6,8 @@ import type { IssueDetailResponse, IssueGroup, IssueReportFull, IssueReportRow, 
  */
 
 export const ISSUES_NOW = Date.UTC(2026, 9, 20, 10, 0, 0);
-export const BUILD_NEW = '3b1d8cd8-mgx0k3p1';
-export const BUILD_OLD = '9a41c2e0-mgs7u9d2';
+const BUILD_NEW = '3b1d8cd8-mgx0k3p1';
+const BUILD_OLD = '9a41c2e0-mgs7u9d2';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
@@ -83,7 +83,7 @@ const base = (g: Partial<IssueGroup> & Pick<IssueGroup, 'signature' | 'kind'>): 
   ...g,
 });
 
-export const issueGroups: IssueGroup[] = [
+const issueGroups: IssueGroup[] = [
   base({ signature: 'sync.failed.timeout_drive', kind: 'sync_failed', reports: 21, dentists: 9, devices: 11, lastSeen: ISSUES_NOW - HOUR, firstSeen: ISSUES_NOW - 5 * DAY }),
   base({ signature: 'sync.slow.send', kind: 'sync_slow', reports: 14, dentists: 6, devices: 7, lastSeen: ISSUES_NOW - 2 * HOUR, status: 'watching', ownerNote: 'Looks like the Vodafone upload timeouts' }),
   base({ signature: 'requests.failing.upload.timed_out', kind: 'requests_failing', reports: 9, dentists: 4, devices: 4, lastSeen: ISSUES_NOW - 5 * HOUR }),
@@ -99,7 +99,7 @@ export const issuesListData = (over: Partial<IssuesListResponse> = {}): IssuesLi
   ...over,
 });
 
-export const reportRows = (signature: string): IssueReportRow[] => [
+const reportRows = (signature: string): IssueReportRow[] => [
   { id: 'r1', kind: 'sync_failed', signature, build: BUILD_NEW, formFactor: 'phone', os: 'Android 12', browser: 'Chrome 141', installed: true, createdAt: ISSUES_NOW - HOUR, occurredAt: ISSUES_NOW - HOUR, note: null, country: 'EG', region: 'Cairo', asn: 36935, asOrg: 'Vodafone Egypt', colo: 'CAI', http: 'HTTP/2', netType: '4g', dentist: { id: 'd1', name: 'Dr Mona Said' } },
   { id: 'r2', kind: 'sync_failed', signature, build: BUILD_NEW, formFactor: 'tablet', os: 'Android 13', browser: 'Chrome 141', installed: true, createdAt: ISSUES_NOW - 3 * HOUR, occurredAt: ISSUES_NOW - 3 * HOUR, note: null, country: 'EG', region: 'Alexandria', asn: 36935, asOrg: 'Vodafone Egypt', colo: 'ALY', http: 'HTTP/2', netType: '3g', dentist: { id: 'd2', name: 'Dr Karim Adel' } },
   { id: 'r3', kind: 'sync_failed', signature, build: BUILD_OLD, formFactor: 'pc', os: 'Windows 10 or 11', browser: 'Edge 130', installed: false, createdAt: ISSUES_NOW - 8 * HOUR, occurredAt: ISSUES_NOW - 8 * HOUR, note: null, country: 'EG', region: 'Giza', asn: 8452, asOrg: 'Telecom Egypt', colo: 'CAI', http: 'HTTP/2', netType: null, dentist: { id: 'd3', name: 'Dr Hala Samir' } },

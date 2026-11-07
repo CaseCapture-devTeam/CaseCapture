@@ -152,7 +152,7 @@ export function photoNeeds(sb: Storyboard, radius: number, aspectOf: (photoId: s
 }
 
 /** A picture is decoded a little larger than the most it is drawn at, so that no moment of the film (a zoom of the whole frame, a hand-over) ever stretches it. */
-export const DECODE_HEADROOM = 1.15;
+const DECODE_HEADROOM = 1.15;
 
 /** The size to decode a picture to: what `photoNeeds` says, with the headroom, and never below 64 pixels (1080 square when nothing is known). */
 export function decodeSize(need: Size | undefined): Size {

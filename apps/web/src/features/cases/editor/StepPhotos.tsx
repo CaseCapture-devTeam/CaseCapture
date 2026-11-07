@@ -29,13 +29,13 @@ export function usablePhotoIds(photos: readonly PhotoRecord[], specialty: string
 }
 
 /** The step a photo is added to by default: the one still to do first (the "now" step), else the last one. */
-export const nowStep = (steps: readonly StepView[]): StepView | undefined => steps.find((s) => s.status === 'planned') ?? steps[steps.length - 1];
+const nowStep = (steps: readonly StepView[]): StepView | undefined => steps.find((s) => s.status === 'planned') ?? steps[steps.length - 1];
 
 /**
  * What a photo added to this step shows, to begin with: During, or After when the step is ticked and already has a Before (and no After yet), because that is the
  * photo the dentist takes then. The dentist can change it in the sheet before adding.
  */
-export const defaultRoleFor = (step: StepView | undefined): StepPhotoRole =>
+const defaultRoleFor = (step: StepView | undefined): StepPhotoRole =>
   step && step.status === 'done' && step.photos.some((x) => x.role === 'before') && !step.photos.some((x) => x.role === 'after') ? 'after' : 'during';
 
 /**
@@ -99,7 +99,7 @@ export function StepPhotosRow({ stage }: { stage: StageView }) {
 }
 
 /** One picture on a step: the word for its role along the bottom, and a menu (change what it shows, view, remove from the step, delete). */
-export function StepThumb({ stageId, step, photo, role, small }: { stageId: string; step: StepView; photo: PhotoRecord; role: StepPhotoRole; small?: boolean }) {
+function StepThumb({ stageId, step, photo, role, small }: { stageId: string; step: StepView; photo: PhotoRecord; role: StepPhotoRole; small?: boolean }) {
   const { t } = useTranslation();
   const openLb = useLightbox((s) => s.open);
   const word = t(`journey.photos.roles.${role}`);

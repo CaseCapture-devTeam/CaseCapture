@@ -17,12 +17,12 @@ import type { OwnWholeOption } from '../toothOptionsConfig';
 import { ORTHO_GROUPS, ALIGNER_FIRST_GROUPS } from './orthoMouthCatalog';
 
 /** One treatment as a plan row writes it. */
-export interface MouthPick {
+interface MouthPick {
   row: string;
   value: string;
 }
 
-export const sameMouthPick = (a: MouthPick, b: MouthPick): boolean => sameChip(a.row, b.row) && sameChip(a.value, b.value);
+const sameMouthPick = (a: MouthPick, b: MouthPick): boolean => sameChip(a.row, b.row) && sameChip(a.value, b.value);
 
 let arabicOf: Map<string, string | null> | undefined;
 /**
@@ -64,7 +64,7 @@ export const MOUTH_ROOTS: readonly ToothOption[] = ORTHO_GROUPS.map((g) => ({
   }),
 }));
 /** The plan-row words of each whole-mouth item (the plan row's name as the Orthodontics plan spells it). */
-export const MOUTH_TARGETS: ReadonlyMap<string, MouthPick> = targets;
+const MOUTH_TARGETS: ReadonlyMap<string, MouthPick> = targets;
 export const MOUTH_ROOT_IDS: readonly string[] = MOUTH_ROOTS.map((r) => r.id);
 
 /** The roots of the built-in tree that make sense for the whole mouth as well as for a tooth (a full-mouth scaling, a night guard, a whitening of both arches). The rest are tooth treatments. */

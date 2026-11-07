@@ -7,7 +7,7 @@ import type { ProblemOrder } from './stepLinks';
  * step (`dotOrder`), from the eight `--pdot-*` tokens. It is a graphic only: the problem's words are always beside it (and its name is the dot's `title`), so nothing depends on the colour.
  * `null` (a finding, an unknown key) draws nothing.
  */
-export function Dot({ n, name, className }: { n: number | null; name?: string; className?: string }) {
+function Dot({ n, name, className }: { n: number | null; name?: string; className?: string }) {
   if (!n) return null;
   return <span aria-hidden title={name || undefined} data-problem-dot={n} className={cx('inline-block size-2.5 shrink-0 rounded-full align-middle', className)} style={{ backgroundColor: `var(--pdot-${n})` }} />;
 }

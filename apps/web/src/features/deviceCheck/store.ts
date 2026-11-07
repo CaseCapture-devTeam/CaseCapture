@@ -63,7 +63,7 @@ const sortLines = (lines: DeviceLine[]): DeviceLine[] => [...lines].sort((a, b) 
 /* ------------------------------------------------ the check at start ------------------------------------------------ */
 
 /** The check at start waits this long after sign-in (the first backup pass, the pictures and the lists come first). */
-export const START_CHECK_DELAY_MS = 12_000;
+const START_CHECK_DELAY_MS = 12_000;
 let startTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**

@@ -6,7 +6,7 @@
  * piece so it still reads left to right inside the Arabic line.
  */
 
-export interface Tok {
+interface Tok {
   s: string;
   /** Left edge, relative to the left edge of the text box. */
   x: number;

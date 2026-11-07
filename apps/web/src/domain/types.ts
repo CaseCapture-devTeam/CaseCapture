@@ -2,7 +2,7 @@
 
 import type { CompositeInfo, EditRecipe } from '@casecapture/shared';
 
-export type SpecialtyId = string;
+type SpecialtyId = string;
 export type CaseStatus = 'draft' | 'active' | 'completed' | 'archived';
 export type PhotoKind = 'face' | 'intra' | 'opg' | 'ceph' | 'rad' | 'during' | 'final' | 'profile' | 'steps' | 'diagnosis' | 'unused';
 
@@ -67,7 +67,7 @@ export interface OutputSettings {
   lang: 'en' | 'ar';
 }
 
-export interface SlideConfig {
+interface SlideConfig {
   /** Slide ids in the user's chosen order (unknown ids are appended at their default position). */
   order: string[];
   hidden: string[];
@@ -392,7 +392,7 @@ export interface CaseTrashAct {
  * (levels, streaks, goals). It travels with a copy of the case (a duplicate of a sample is a sample) and an older app version simply ignores it.
  * `v` is the version of the recipe format the sample was built from, `at` when it was built (ms), `story` which specialty's recipe it follows.
  */
-export interface CaseSample {
+interface CaseSample {
   v: 1;
   at: number;
   story: string;

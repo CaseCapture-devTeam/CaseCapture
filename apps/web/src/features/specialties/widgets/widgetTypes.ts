@@ -42,7 +42,7 @@ export interface WidgetDef {
 
 export const langOf = (ctx: Pick<DeckContext, 'c'>): Lang => (ctx.c.output?.lang === 'ar' ? 'ar' : 'en');
 
-export interface ProvidedValue {
+interface ProvidedValue {
   type: InputType;
   label: L10n;
   read: (data: unknown) => unknown;

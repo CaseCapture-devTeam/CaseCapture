@@ -7,7 +7,7 @@ import { IssueLine } from '@/features/admin/content/ui';
 import { RadioRow, suggestBadge } from './markBits';
 import { MarkChoiceSwatch } from './preview';
 
-export { suggestBadge };
+;
 
 /**
  * Chooses the mark of one option: the same as its parent's (sub-options only), one of the shapes the chart really draws (only the

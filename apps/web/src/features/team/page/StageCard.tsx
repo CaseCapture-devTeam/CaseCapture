@@ -95,7 +95,7 @@ function MiniAvatar({ name }: { name: string }) {
  * there are, under it who owns it (a small avatar) and a bar; the stage the work is in (and a viewer's own stage) is open, a finished one is one folded line. Open: its steps to tick (for those who may), the
  * stage's pictures, and ONE row of equal buttons (comments, suggest a change, add a photo). Asking the page to go to a stage (its "Open my stage", an activity row) opens it.
  */
-export function StageCard({ data, stage, index, mine, tour = {}, forCtx }: { data: PageData; stage: StageView; index: number; mine: boolean; tour?: StageTour; forCtx?: StepForView }) {
+function StageCard({ data, stage, index, mine, tour = {}, forCtx }: { data: PageData; stage: StageView; index: number; mine: boolean; tour?: StageTour; forCtx?: StepForView }) {
   const { t } = useTranslation();
   const { view, c, actions, say, lang } = data;
   const tt = useCaseTeeth(data);
@@ -208,7 +208,7 @@ export function StageCard({ data, stage, index, mine, tour = {}, forCtx }: { dat
 }
 
 /** The tour anchors for a list of cards shown together: each goes on the FIRST card that has the control, a card of the viewer's own first. */
-export function tourFor(stages: readonly StageView[], mineIds: ReadonlySet<string>, view: TeamView): Map<string, StageTour> {
+function tourFor(stages: readonly StageView[], mineIds: ReadonlySet<string>, view: TeamView): Map<string, StageTour> {
   // the viewer's own stages first, then the one the work is in (both start open, so the controls the tour points at are in view), then the rest
   const rank = (s: StageView) => (mineIds.has(s.id) ? 0 : s.state === 'current' ? 1 : 2);
   const ordered = [...stages].sort((a, b) => rank(a) - rank(b));
@@ -237,7 +237,7 @@ export interface StepForView {
 }
 
 /** Which problem each step of the shared case is for, from the lead's copy and the plan (see cycle/stepLinks.ts). */
-export function useStepForView(data: PageData): StepForView {
+function useStepForView(data: PageData): StepForView {
   const { chainBody, view, cycle, sayDerived } = data;
   const rows = cycle.coverage.rows;
   return useMemo(() => {

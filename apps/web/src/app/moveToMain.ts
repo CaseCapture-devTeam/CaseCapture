@@ -31,14 +31,14 @@ export interface LocalScan {
 }
 
 /** Work that exists only on this device and matters to the dentist. */
-export const criticalOf = (c: UnsentCounts): number => c.cases + c.team + c.notes + (c.unreadable ? 1 : 0);
+const criticalOf = (c: UnsentCounts): number => c.cases + c.team + c.notes + (c.unreadable ? 1 : 0);
 /** Small anonymous leftovers (numbers, scrubbed reports): sent when possible, never a reason to stop the dentist. */
-export const minorOf = (c: UnsentCounts): number => c.usage + c.issues;
+const minorOf = (c: UnsentCounts): number => c.usage + c.issues;
 
-export const hasLocal = (s: LocalScan): boolean => s.databases.length > 0;
-export const hasCritical = (s: LocalScan): boolean => s.databases.some((d) => criticalOf(d) > 0);
-export const hasMinor = (s: LocalScan): boolean => s.databases.some((d) => minorOf(d) > 0);
-export const criticalNames = (s: LocalScan): string[] => s.databases.filter((d) => criticalOf(d) > 0).map((d) => d.name);
+const hasLocal = (s: LocalScan): boolean => s.databases.length > 0;
+const hasCritical = (s: LocalScan): boolean => s.databases.some((d) => criticalOf(d) > 0);
+const hasMinor = (s: LocalScan): boolean => s.databases.some((d) => minorOf(d) > 0);
+const criticalNames = (s: LocalScan): string[] => s.databases.filter((d) => criticalOf(d) > 0).map((d) => d.name);
 
 /** Where this page is on the main address: the path, the query and the part after `#` (the key of a link) are kept. */
 export function moveTarget(loc: Pick<Location, 'pathname' | 'search' | 'hash'>, main: string = MAIN_ORIGIN): string {
@@ -48,7 +48,7 @@ export function moveTarget(loc: Pick<Location, 'pathname' | 'search' | 'hash'>, 
 /* ------------------------------ looking at the device (read only) ------------------------------ */
 
 /** The dentists' databases: `casecapture_<id>` and the old shared `casecapture`; not the device's sign-in list (`casecapture_meta`) and not the signed-out placeholder. */
-export const isDentistDb = (name: string): boolean => name === 'casecapture' || (name.startsWith('casecapture_') && name !== 'casecapture_meta' && name !== 'casecapture_pending');
+const isDentistDb = (name: string): boolean => name === 'casecapture' || (name.startsWith('casecapture_') && name !== 'casecapture_meta' && name !== 'casecapture_pending');
 
 /** Opens a database that already exists, at the version it has (so nothing is upgraded); null when there is none (and none is left behind) or it cannot be opened. */
 function openExisting(idb: IDBFactory, name: string): Promise<IDBDatabase | null> {
@@ -170,7 +170,7 @@ export interface LeaveEnv {
   forgetLimitMs?: number;
 }
 
-export const withLimit = <T>(p: Promise<T>, ms: number): Promise<T | undefined> => {
+const withLimit = <T>(p: Promise<T>, ms: number): Promise<T | undefined> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const wait = new Promise<undefined>((resolve) => {
     timer = setTimeout(() => resolve(undefined), ms);
@@ -237,8 +237,8 @@ export interface MoveDeps {
   minorLimitMs?: number;
 }
 
-export const SEND_LIMIT_MS = 60_000;
-export const MINOR_LIMIT_MS = 10_000;
+const SEND_LIMIT_MS = 60_000;
+const MINOR_LIMIT_MS = 10_000;
 
 /** Runs the move to its end: the page is replaced at the last step. */
 export async function runMove(d: MoveDeps): Promise<void> {

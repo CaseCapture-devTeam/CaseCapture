@@ -27,7 +27,7 @@ export function UndoAutoButton({ request, onUndo, busy, now = Date.now(), classN
 }
 
 /** The rows of "what the AI read": what the server judged, plus the extra things the reader saw. Pure. */
-export function readRows(t: TFunction, request: Pick<AutoRequest, 'read' | 'ai'>, lang: string): { label: string; value: string }[] {
+function readRows(t: TFunction, request: Pick<AutoRequest, 'read' | 'ai'>, lang: string): { label: string; value: string }[] {
   const rows: { label: string; value: string }[] = [];
   const read = request.read ?? null;
   const extra = request.ai?.extra ?? {};
@@ -49,7 +49,7 @@ export function readRows(t: TFunction, request: Pick<AutoRequest, 'read' | 'ai'>
 }
 
 /** Who read the picture and how long it took, or why the AI could not read it. */
-export function readerLine(t: TFunction, ai: AutoRequest['ai']): string | null {
+function readerLine(t: TFunction, ai: AutoRequest['ai']): string | null {
   if (!ai) return null;
   if (!ai.ok) return t('console.payAuto.readerFailed', { reason: t(`console.payAuto.reason.${ai.reason ?? 'unknown'}`, { defaultValue: t('console.payAuto.reason.unknown') }) });
   // Brand names are the same in both languages.

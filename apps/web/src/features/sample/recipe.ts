@@ -20,7 +20,7 @@ export interface Bi {
 /** A plain string = a preset (or a language-free value such as a number or a drug name); a `Bi` = typed text. */
 export type Txt = string | Bi;
 
-export type { DrawingKind, MouthLook, Phase };
+;
 
 /** One drawing the sample carries. The drawing is made from the recipe's tooth charts and `look`, so it always agrees with the records. */
 export interface RecipePhoto {
@@ -41,7 +41,7 @@ export interface RecipePhoto {
 }
 
 /** A treatment decided at the teeth: the real chooser runs (plan line, step, stage, reasons). */
-export interface RecipeTreatment {
+interface RecipeTreatment {
   /** A plan option id of the planning chart's tree (`crown`, `crown.zirconia`, `rct`, `implant`, `filling`, `extraction`, `scaling`, `veneer`, ...). */
   item: string;
   /** FDI teeth the treatment is for, together (they become ONE step and one plan line, as when chosen together in the pop-up). Use several entries for separate steps. */
@@ -56,7 +56,7 @@ export interface RecipeTreatment {
 }
 
 /** One step of the treatment, found by what it says, marked done `daysAgo` days before the sample was opened. */
-export interface RecipeDone {
+interface RecipeDone {
   /** A treatment option id (marks every step the chooser made for it) or the text of a step chip (a preset, or a typed pair: found in the sample's language), in any stage. */
   of: Txt;
   daysAgo: number;

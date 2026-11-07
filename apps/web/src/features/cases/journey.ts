@@ -201,7 +201,7 @@ function parseSpecialist(raw: unknown): StageSpecialist | undefined {
 }
 
 /** At most this many "un-ticked" memories are kept (the newest ones): they only matter until the devices have met, so the oldest can go. */
-export const CLEARED_MAX = 200;
+const CLEARED_MAX = 200;
 
 /** The newest `CLEARED_MAX` entries of an "un-ticked" map. */
 export function capCleared(cleared: Record<string, number>): Record<string, number> {

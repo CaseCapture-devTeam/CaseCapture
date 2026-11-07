@@ -4,9 +4,9 @@ import type { Db } from '../db/client.js';
 import { notifications } from '../db/schema.js';
 import { emitNudge } from './live.js';
 
-export type NotificationRow = typeof notifications.$inferSelect;
+type NotificationRow = typeof notifications.$inferSelect;
 
-export function toNotificationDto(row: NotificationRow): NotificationDto {
+function toNotificationDto(row: NotificationRow): NotificationDto {
   return {
     id: row.id,
     type: row.type as NotificationType,

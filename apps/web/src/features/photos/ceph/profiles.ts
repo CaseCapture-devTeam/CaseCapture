@@ -8,8 +8,8 @@
  */
 import type { Role } from './roles';
 
-export type NormFormat = 'plain' | 'mean-sd' | 'range';
-export type DevFormat = 'z-score' | 'difference' | 'stars' | 'none';
+type NormFormat = 'plain' | 'mean-sd' | 'range';
+type DevFormat = 'z-score' | 'difference' | 'stars' | 'none';
 
 export interface ReportProfile {
   id: string;

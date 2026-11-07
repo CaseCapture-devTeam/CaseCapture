@@ -26,7 +26,7 @@ const dateTime = (lang: string, ms: number): string => dateTimeText(ms, lang);
 const stopsAt = (dto: ShareDto): number => shareDiesAt({ createdAt: dto.createdAt, lastOpenedAt: dto.lastOpenedAt }, userTimeZone());
 
 /** The two halves of a link's status: the open count as the chip's words, and the quieter rest ("first opened … · stops …"). */
-export interface ShareStatusParts {
+interface ShareStatusParts {
   /** "Opened 3 times" / "Not opened yet"; null when the server could not be asked. */
   chip: string | null;
   opened: boolean;
@@ -34,7 +34,7 @@ export interface ShareStatusParts {
   rest: string;
 }
 
-export function useShareStatusParts() {
+function useShareStatusParts() {
   const { t, i18n } = useTranslation();
   return (local: Pick<ShareLocal, 'diesAt'> | null, dto: ShareDto | null): ShareStatusParts => {
     const lang = i18n.language;

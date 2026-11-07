@@ -15,7 +15,7 @@ export const MEDAL_SEEN_KEY = 'hero.medalSeen';
 /** Device-only: the day each medal was first seen reached ({ "50": ms }); only medals that were reached while the app was in use have one. */
 export const MEDAL_DATES_KEY = 'hero.medalDates';
 /** How long the rewards box must have been on screen before leaving the page counts as "seen". */
-export const GLOW_SEEN_AFTER_MS = 10_000;
+const GLOW_SEEN_AFTER_MS = 10_000;
 /** How long a new medal shines before it counts as seen. */
 const MEDAL_SHINE_MS = 4_000;
 
@@ -115,7 +115,7 @@ export function useRewards(medals: Medal[] | null): Rewards {
 }
 
 /** Remember the day medals above `seen` were first seen reached (never overwrites a date already kept). Never throws. */
-export async function noteMedalDates(medals: Medal[], seen: number, now: number): Promise<void> {
+async function noteMedalDates(medals: Medal[], seen: number, now: number): Promise<void> {
   try {
     const dates = await kvGet<Record<string, number>>(MEDAL_DATES_KEY, {});
     const next = { ...dates };

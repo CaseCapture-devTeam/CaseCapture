@@ -25,7 +25,7 @@ export interface StoryPic {
   h: number;
 }
 
-export interface StoryStep {
+interface StoryStep {
   /** The step in plain words (the patient wording tables), or the dentist's own words (`typed`). */
   name: string;
   typed: boolean;
@@ -155,7 +155,7 @@ export interface StoryInput {
 /** The parts of the film, in the order the studio lists them. */
 export type ChapterId = 'open' | 'problem' | 'records' | 'findings' | 'plan' | 'treatment' | 'tooth' | 'result' | 'wipe' | 'close';
 
-export type SceneKind = 'hello' | 'intro' | 'cast' | 'problem' | 'findings' | 'gallery' | 'plan' | 'steps' | 'tooth' | 'toothPhotos' | 'after' | 'wipe' | 'card';
+type SceneKind = 'hello' | 'intro' | 'cast' | 'problem' | 'findings' | 'gallery' | 'plan' | 'steps' | 'tooth' | 'toothPhotos' | 'after' | 'wipe' | 'card';
 
 /** A line of words the dentist can read, edit and switch off. `id` is unique in the whole storyboard. */
 export interface StoryText {
@@ -193,7 +193,7 @@ export interface StoryItem {
   photos: StoryPhoto[];
 }
 
-export interface SceneBase {
+interface SceneBase {
   id: string;
   chapter: ChapterId;
   /** A scene that is off is not in the film. */

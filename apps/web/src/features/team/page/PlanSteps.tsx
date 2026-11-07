@@ -24,16 +24,16 @@ export function useCaseTeeth(data: PageData): CaseTeeth {
 }
 
 /** "16, 26" in the given numbering. */
-export const teethLine = (fdis: readonly string[], system: NumberingSystem): string => fdis.map((f) => toothText(f, system)).join(', ');
+const teethLine = (fdis: readonly string[], system: NumberingSystem): string => fdis.map((f) => toothText(f, system)).join(', ');
 
 /** The teeth of a step in a few words: the group they are ("Full mouth", "Upper arch"), else the numbers ("16, 26"). `group` tells which, so numbers keep their left-to-right order. */
-export function teethWords(fdis: readonly string[], opts: CaseTeeth & { lang: 'en' | 'ar' }): { text: string; group: boolean } {
+function teethWords(fdis: readonly string[], opts: CaseTeeth & { lang: 'en' | 'ar' }): { text: string; group: boolean } {
   const group = groupTextOf(fdis, opts.dentition, opts.lang);
   return group ? { text: group, group: true } : { text: teethLine(fdis, opts.system), group: false };
 }
 
 /** Does the step's name already say its teeth (a step made from the plan is called "Extraction: 16", or "Crown: full mouth")? Then they need not be said again next to it. */
-export const nameSaysTeeth = (text: string, fdis: readonly string[], system: NumberingSystem): boolean => {
+const nameSaysTeeth = (text: string, fdis: readonly string[], system: NumberingSystem): boolean => {
   const name = text.toLowerCase();
   return name.includes(teethLine(fdis, system).toLowerCase()) || groupWordingsOf(fdis).some((w) => name.includes(w.toLowerCase()));
 };

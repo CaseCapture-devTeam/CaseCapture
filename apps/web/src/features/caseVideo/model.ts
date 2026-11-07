@@ -23,15 +23,15 @@ export function mergeVideoCharge(existing: CaseVideoCharge | undefined, incoming
 // ----------------------------------------------------------------------------------------------------------------- the studio's choices
 
 /** The words of each choice (kept here as plain lists so this file stays light: the case merge and the backup reader import it). */
-export const STUDIO_FORMATS = ['story', 'square', 'wide'] as const;
-export const STUDIO_STYLES = ['clean', 'bold', 'elegant', 'warm', 'words', 'journey', 'phone', 'documentary'] as const;
+const STUDIO_FORMATS = ['story', 'square', 'wide'] as const;
+const STUDIO_STYLES = ['clean', 'bold', 'elegant', 'warm', 'words', 'journey', 'phone', 'documentary'] as const;
 export const STUDIO_LENGTHS = ['short', 'full', 'story'] as const;
 export const STUDIO_MOODS = ['calm', 'uplifting', 'cinematic', 'energetic', 'none'] as const;
 
 /** Limits that keep a damaged or hostile value small: a case never carries more than this for its video. */
 export const STUDIO_MAX_IDS = 1200;
-export const STUDIO_MAX_TEXTS = 150;
-export const STUDIO_ID_MAX = 80;
+const STUDIO_MAX_TEXTS = 150;
+const STUDIO_ID_MAX = 80;
 export const STUDIO_TEXT_MAX = 160;
 
 const pick = <T extends string>(list: readonly T[], v: unknown): T | undefined => (typeof v === 'string' && (list as readonly string[]).includes(v) ? (v as T) : undefined);

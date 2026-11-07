@@ -295,7 +295,7 @@ export function buccalTooth(t: ToothState, o: BuccalOpts): string {
 }
 
 /** Crown top-edge y positions of the unit outline are needed by the gum code: the neck width at y = 0. */
-export const neckHalf = (cls: ToothClass, upper: boolean): number => {
+const neckHalf = (cls: ToothClass, upper: boolean): number => {
   const pts = crownUnit(cls, upper);
   return Math.max(...pts.filter((p) => Math.abs(p[1]) < 0.02).map((p) => Math.abs(p[0])), 0.3);
 };

@@ -52,7 +52,7 @@ export interface Bitmap {
 }
 
 /** The dentist's own hello while the film is made: the picture of the clip at the second that was asked for (the engine seeks, then draws), or null before the first. */
-export interface HelloAsset {
+interface HelloAsset {
   current: Bitmap | null;
 }
 
@@ -85,7 +85,7 @@ const defaultDeps: RendererDeps = {
   },
 };
 
-export { FONT_AR, FONT_SANS, FONT_SERIF };
+;
 
 const mixHex = (a: string, b: string, t: number): string => {
   const p = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));

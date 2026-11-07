@@ -11,7 +11,7 @@ import { BUILTIN_TREE } from './builtinTree';
 import { summarize, type ToothChartData } from './model';
 import { ARCH_ORDER, quadrantOf, toothGlyph, type Dentition, type NumberingSystem, type Quadrant } from './numbering';
 
-export const SLOT = 50;
+const SLOT = 50;
 const SIDE = 40;
 const MID_GAP = 24;
 const LABEL_H = 20;
@@ -53,13 +53,13 @@ function archRows(dentition: Dentition, arch: 'upper' | 'lower'): RowSpec[] {
 }
 
 /** One tooth of a chart: its drawing in the 40 × 64 box (root at the top, not flipped) and whether its number is drawn dark (it carries a mark). */
-export interface ChartTooth {
+interface ChartTooth {
   markup: string;
   marked: boolean;
 }
 
 /** One line of a chart's legend: a swatch (already drawn, in the 40 × 64 box, shown at half size) and its name. */
-export interface ChartLegendEntry {
+interface ChartLegendEntry {
   markup: string;
   label: string;
 }

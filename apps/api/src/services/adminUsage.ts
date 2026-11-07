@@ -35,7 +35,7 @@ type Row = Record<string, unknown>;
 type Statement = ReturnType<Db['all']>;
 
 const DAY_MS = 86_400_000;
-export const HOSTING_PRICES_KEY = 'hosting_prices';
+const HOSTING_PRICES_KEY = 'hosting_prices';
 
 const COUNTER_COLUMNS: readonly [keyof UsageCounters, string][] = [
   ['requests', 'requests'],
@@ -80,7 +80,7 @@ const addTo = (target: UsageCounters, add: UsageCounters) => {
 const dayString = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /** The last `days` UTC days up to and including today, and the same number of days before them. */
-export function usagePeriods(now: number, days: number) {
+function usagePeriods(now: number, days: number) {
   const to = dayString(now);
   const from = dayString(now - (days - 1) * DAY_MS);
   const previousTo = dayString(now - days * DAY_MS);

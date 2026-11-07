@@ -7,7 +7,7 @@ import { kvGet, kvSet } from '@/storage/db';
  * name the same day the phone shows. Only a place name travels, only when it changed since the last time it was told, and a failure is simply tried again next
  * time. It never throws and never blocks anything.
  */
-export const TIME_ZONE_SENT_KEY = 'timeZoneSent';
+const TIME_ZONE_SENT_KEY = 'timeZoneSent';
 
 interface Sent {
   userId: string;
@@ -18,7 +18,7 @@ let running: { userId: string; cleanup: () => void } | null = null;
 let inFlight = false;
 
 /** Send the zone if it is not the one the server already has for this account. Resolves when done; never rejects. */
-export async function reportTimeZone(userId: string, zone: string = userTimeZone()): Promise<boolean> {
+async function reportTimeZone(userId: string, zone: string = userTimeZone()): Promise<boolean> {
   if (inFlight) return false;
   inFlight = true;
   try {

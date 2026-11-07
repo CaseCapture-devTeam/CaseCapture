@@ -6,12 +6,12 @@
 /** How long a finger must rest on a chip before it is picked up. */
 export const LONG_PRESS_MS = 350;
 /** A finger that moves further than this (px) before the long-press fires is scrolling, not dragging. */
-export const LONG_PRESS_TOLERANCE = 8;
+const LONG_PRESS_TOLERANCE = 8;
 /** A mouse must travel this far (px) with the button down before a drag begins (so a plain click stays a click). */
-export const MOUSE_DRAG_THRESHOLD = 4;
+const MOUSE_DRAG_THRESHOLD = 4;
 /** Distance (px) from the scroller's top/bottom edge where auto-scroll kicks in, and its top speed (px per frame). */
-export const EDGE_ZONE = 56;
-export const EDGE_MAX_SPEED = 16;
+const EDGE_ZONE = 56;
+const EDGE_MAX_SPEED = 16;
 
 export interface Box {
   left: number;

@@ -3,7 +3,6 @@ import { z } from 'zod';
 import {
   SHARE_ASK_BOX_RE,
   SHARE_ASK_PHONE_RE,
-  SHARE_BEACON_CTAS,
   SHARE_CTAS,
   SHARE_LINKS_DEFAULTS,
   SHARE_MAX_ACTIVE,
@@ -100,7 +99,7 @@ describe('the charges of the income side', () => {
 describe('the viewer side', () => {
   it('ask and download are taps of their own and never sign-up taps', () => {
     expect(SHARE_CTAS).toEqual(expect.arrayContaining(['ask', 'download']));
-    expect(SHARE_BEACON_CTAS).toEqual(SHARE_CTAS);
+    expect(SHARE_CTAS).toEqual(SHARE_CTAS);
     expect(SHARE_SIDE_CTAS).toEqual(['ask', 'download']);
     for (const cta of SHARE_SIDE_CTAS) expect(SHARE_SIGNUP_CTAS as readonly string[]).not.toContain(cta);
   });

@@ -103,15 +103,15 @@ import type { PaymentsAutoSettings } from '@/features/billing/autoDecision';
 /** Everything the Owner Console asks the server. Errors are the shared ApiError (code, status, per-field codes). */
 
 /** The answer of the "Recharge without typing" switches: the settings themselves or { settings }; a missing field gets the shared default. */
-export function readPaymentsAuto(raw: unknown): PaymentsAutoSettings {
+function readPaymentsAuto(raw: unknown): PaymentsAutoSettings {
   const inner = raw && typeof raw === 'object' && 'settings' in raw ? (raw as { settings: unknown }).settings : raw;
   return paymentsAutoSettingsSchema.parse(inner ?? {});
 }
 
-export type Query = Record<string, string | number | boolean | null | undefined>;
+type Query = Record<string, string | number | boolean | null | undefined>;
 
 /** `?a=1&b=2` from a filter object: empty, null and undefined values are left out. */
-export function toQuery(q: Query): string {
+function toQuery(q: Query): string {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(q)) {
     if (v === undefined || v === null || v === '' || v === false) continue;
@@ -122,7 +122,7 @@ export function toQuery(q: Query): string {
 }
 
 /** The receipt link the server hands out is a full `/v1/...` path; our transport adds `/v1` itself. */
-export const apiPath = (p: string) => p.replace(/^\/v1(?=\/)/, '');
+const apiPath = (p: string) => p.replace(/^\/v1(?=\/)/, '');
 
 export interface UsersFilter extends Query {
   q?: string;

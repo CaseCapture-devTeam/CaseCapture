@@ -24,7 +24,7 @@ import { shareFunnelSql, toShareFunnel } from './shareFunnel.js';
 type Row = Record<string, unknown>;
 
 /** The features that spread the product, counted inside the range. */
-export const SPREAD_FEATURES = ['share_link', 'share_link_whatsapp', 'team_share', 'team_invite', 'patient_page_send', 'portfolio_publish', 'portfolio_link_copy', 'case_video_made', 'case_video_shared', 'sample_case_open', 'sample_case_export'] as const;
+const SPREAD_FEATURES = ['share_link', 'share_link_whatsapp', 'team_share', 'team_invite', 'patient_page_send', 'portfolio_publish', 'portfolio_link_copy', 'case_video_made', 'case_video_shared', 'sample_case_open', 'sample_case_export'] as const;
 
 /** One label per dentist, the first rule that fits (the same order Insights uses, with team cases kept apart from invites). */
 const CHANNEL_SQL = sql.raw(

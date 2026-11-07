@@ -40,25 +40,25 @@ export const DEVICE_SWITCH_KEY = 'sync.notes';
 /** Notes made within this long of each other go out in one message. */
 export const NOTES_GAP_MS = 150;
 /** A device sends at most this many notes messages a minute (the server's own cap is higher). */
-export const NOTES_SEND_PER_MINUTE = 360;
-export const NOTES_SEND_BURST = 40;
+const NOTES_SEND_PER_MINUTE = 360;
+const NOTES_SEND_BURST = 40;
 /** Notes are looked for in Google Drive at least this often while the app is on screen (a lost message is never noticed otherwise). */
-export const NOTES_CATCHUP_EVERY_MS = 5 * 60_000;
+const NOTES_CATCHUP_EVERY_MS = 5 * 60_000;
 /** After a gap showed, the look is made this long afterwards (more messages are probably on their way). */
-export const NOTES_GAP_LOOK_MS = 1_500;
+const NOTES_GAP_LOOK_MS = 1_500;
 /** Catch-up files are read this many at a time. */
-export const SEGMENT_READ_PARALLEL = 4;
+const SEGMENT_READ_PARALLEL = 4;
 /** A device that was away from the live line for less than this long does not look in Google Drive when the line comes back (nothing it could have missed that a gap would not show). */
-export const LINE_AWAY_LOOK_MS = 20_000;
+const LINE_AWAY_LOOK_MS = 20_000;
 /** Own segments older than this are merged into fewer files, once there are at least `SEGMENT_MERGE_MIN` of them. */
 export const SEGMENT_MERGE_AFTER_MS = 30 * 60_000;
 export const SEGMENT_MERGE_MIN = 8;
 /** Waits between looks at Google Drive while a gap is still open (the first look is NOTES_GAP_LOOK_MS after the gap showed). */
 export const GAP_RETRY_MS = [20_000, 60_000, 5 * 60_000, 15 * 60_000] as const;
 /** An open case being typed into waits at most this long for a calm moment before a note is written into it. */
-export const NOTES_TYPING_WAIT_MS = 3_000;
+const NOTES_TYPING_WAIT_MS = 3_000;
 /** Notes older than this are forgotten by the clock table; segments older than this are removed. */
-export const NOTES_RETENTION_MS = SEGMENT_RETENTION_MS;
+const NOTES_RETENTION_MS = SEGMENT_RETENTION_MS;
 /** A made note stays in the log this long after it is saved, sent and in Drive. */
 const LOG_KEEP_MS = 24 * 3_600_000;
 

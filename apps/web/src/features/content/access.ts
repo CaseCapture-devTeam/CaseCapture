@@ -19,9 +19,9 @@ import { useContent } from './store';
 
 /** The output settings that are a choice of design (the ones a plan can lock). */
 export type DesignKey = 'style' | 'theme' | 'design' | 'istyle' | 'motion' | 'ifont' | 'arrange' | 'bgfx';
-export const DESIGN_KEYS: readonly DesignKey[] = ['style', 'theme', 'design', 'istyle', 'motion', 'ifont', 'arrange', 'bgfx'];
+const DESIGN_KEYS: readonly DesignKey[] = ['style', 'theme', 'design', 'istyle', 'motion', 'ifont', 'arrange', 'bgfx'];
 
-export const ACCESS_KIND: Record<DesignKey, ExportAccessKind> = {
+const ACCESS_KIND: Record<DesignKey, ExportAccessKind> = {
   style: 'exportStyles',
   theme: 'themes',
   design: 'designs',

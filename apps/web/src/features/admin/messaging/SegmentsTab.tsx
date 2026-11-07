@@ -134,7 +134,7 @@ export function SegmentsTab({ lang, onChanged }: { lang: string; onChanged?: () 
 }
 
 /** "Governorate is Cairo · Level is gold": a short plain line for a saved rule, in the console's language. */
-export function ruleSummary(rule: SegmentRule, lang: string): string {
+function ruleSummary(rule: SegmentRule, lang: string): string {
   const list = 'all' in rule ? rule.all : rule.any;
   const joiner = 'all' in rule ? ' · ' : ' / ';
   return list

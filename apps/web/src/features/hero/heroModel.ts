@@ -15,7 +15,7 @@ import { pick } from '@/features/billing/logic';
 
 export type SourceId = 'trial' | 'plan' | 'pack' | 'credits';
 /** `low` = exactly one case left, `empty` = none. */
-export type SourceTone = 'normal' | 'low' | 'empty';
+type SourceTone = 'normal' | 'low' | 'empty';
 
 /** One place the dentist's cases come from. The box no longer draws a row per source: they explain the balance. */
 export interface Source {
@@ -156,7 +156,7 @@ export interface HeroInput {
 }
 
 /** This many cases (or fewer) to the next level is "almost there". */
-export const ALMOST_THERE = 3;
+const ALMOST_THERE = 3;
 
 /** Medals, in cases. */
 export const MEDALS = [1, 10, 25, 50, 100, 250, 500, 1000] as const;

@@ -46,7 +46,7 @@ import type { RowRef } from '../toothRows';
 
 /* ---------------------------------------------------------------- the memory */
 
-export interface AutoEntry {
+interface AutoEntry {
   problem?: { slot: string; text: string };
   finding?: { text: string };
   key?: 'on' | 'off';
@@ -372,7 +372,7 @@ export function needsFirstWrite(c: CaseRecord, ctx: SyncContext = contextOf(c)):
  * Called by the code that writes a tool's data, on the editor's draft AFTER the new data was put in (and with `before` = whether the case was ready to sync
  * BEFORE the change, from {@link readyToSync}). Nothing happens for a case that was waiting for its first write.
  */
-export function syncDiagnosisNow(d: CaseRecord, ready: boolean, before?: readonly RowRef[]): number {
+function syncDiagnosisNow(d: CaseRecord, ready: boolean, before?: readonly RowRef[]): number {
   if (!ready) return 0;
   void loadKeyTaught();
   return syncDiagnosis(d, contextOf(d), before ? { before } : {});
@@ -431,7 +431,7 @@ export const isKeyText = (c: Pick<CaseRecord, 'findings'>, text: string): boolea
  * remembers it as the dentist's own choice in this case and teaches the preference; un-starring takes it out and teaches the opposite. A chip he typed himself has
  * no record behind it: the star just adds or removes the finding with the same words.
  */
-export function setKeyOnDraft(d: CaseRecord, slot: string, text: string, on: boolean, ctx: SyncContext): { taught?: [string, 'on' | 'off'] } {
+function setKeyOnDraft(d: CaseRecord, slot: string, text: string, on: boolean, ctx: SyncContext): { taught?: [string, 'on' | 'off'] } {
   const memories = loadMemories(d);
   let found: { tool: string; id: string; e: AutoEntry } | undefined;
   for (const [tool, memory] of memories) {

@@ -231,7 +231,7 @@ const ROLE_NAMES: Record<StaffRole, { en: string; ar: string }> = {
 };
 
 /** The e-mail a dentist gets when an owner adds them to the console (English and Arabic side by side, like every account e-mail). */
-export function promotedEmail(appUrl: string, role: StaffRole) {
+function promotedEmail(appUrl: string, role: StaffRole) {
   const names = ROLE_NAMES[role];
   return linkEmail({
     subject: 'You were added to the CaseCapture console / تمت إضافتك إلى لوحة تحكم CaseCapture',

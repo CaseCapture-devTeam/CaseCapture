@@ -14,7 +14,7 @@ export const CONTENT_BASE = '/admin/content';
 export const TOOTH_CHART_PATH = `${CONTENT_BASE}/tooth-chart`;
 export type ToothSide = 'findings' | 'plan';
 export const isToothSide = (v: unknown): v is ToothSide => v === 'findings' || v === 'plan';
-export const toothChartRoute = (side?: ToothSide): string => (side && side !== 'findings' ? `${TOOTH_CHART_PATH}?side=${side}` : TOOTH_CHART_PATH);
+const toothChartRoute = (side?: ToothSide): string => (side && side !== 'findings' ? `${TOOTH_CHART_PATH}?side=${side}` : TOOTH_CHART_PATH);
 export const specialtyRoute = (id: string, tab?: SpecialtyTab): string => `${CONTENT_BASE}/specialties/${encodeURIComponent(id)}${tab && tab !== 'basics' ? `?tab=${tab}` : ''}`;
 
 export interface IssueLocation {

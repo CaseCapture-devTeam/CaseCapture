@@ -301,8 +301,7 @@ export const teamDevicePublicSchema = z.strictObject({ deviceId: teamDeviceIdSch
 export type TeamDevicePublic = z.infer<typeof teamDevicePublicSchema>;
 
 /** `PUT /v1/team-devices` (the caller registers, or refreshes, one of their own devices). Idempotent: the same device id and key again only moves `seen_at`. */
-export const putTeamDeviceBodySchema = teamDevicePublicSchema;
-export type PutTeamDeviceBody = z.infer<typeof putTeamDeviceBodySchema>;
+export type PutTeamDeviceBody = z.infer<typeof teamDevicePublicSchema>;
 export const putTeamDeviceResponseSchema = z.strictObject({ deviceId: teamDeviceIdSchema });
 export type PutTeamDeviceResponse = z.infer<typeof putTeamDeviceResponseSchema>;
 
@@ -656,8 +655,7 @@ export const teamAccountLockSchema = z.strictObject({
 export type TeamAccountLock = z.infer<typeof teamAccountLockSchema>;
 
 /** `PUT /v1/me/team-account`: store (or replace) the account lock. Replacing it with another public key drops the account's old boxes. */
-export const putTeamAccountBodySchema = teamAccountLockSchema;
-export type PutTeamAccountBody = z.infer<typeof putTeamAccountBodySchema>;
+export type PutTeamAccountBody = z.infer<typeof teamAccountLockSchema>;
 /** `GET /v1/me/team-account` and the answer of the PUT: the caller's own lock, or null when the account has none yet. */
 export const teamAccountResponseSchema = z.strictObject({ lock: teamAccountLockSchema.nullable() });
 export type TeamAccountResponse = z.infer<typeof teamAccountResponseSchema>;

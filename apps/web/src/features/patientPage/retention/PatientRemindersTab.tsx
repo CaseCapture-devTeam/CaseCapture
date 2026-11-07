@@ -12,8 +12,8 @@ import { EngineLockCard, EngineMeter, useEngineLoaded } from './engineUi';
  * specialty (a visit every N weeks, a gentle note after N weeks of silence), which messages go, the Google review link and the time of day. Every change is saved at once.
  */
 
-export const EVERY_MAX = 52;
-export const AFTER_MAX = 60;
+const EVERY_MAX = 52;
+const AFTER_MAX = 60;
 
 const MESSAGES = [
   ['dayBefore', 'dayBefore'],

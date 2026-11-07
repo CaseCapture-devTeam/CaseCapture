@@ -38,11 +38,11 @@ export function hashStr(s: string): number {
 // ---------------------------------------------------------------- colours
 
 type RGB = [number, number, number];
-export const hex2rgb = (h: string): RGB => {
+const hex2rgb = (h: string): RGB => {
   const s = h.replace('#', '');
   return [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)];
 };
-export const rgb2hex = ([r, g, b]: RGB): string =>
+const rgb2hex = ([r, g, b]: RGB): string =>
   '#' + [r, g, b].map((v) => clamp(Math.round(v), 0, 255).toString(16).padStart(2, '0')).join('');
 export const mix = (a: string, b: string, t: number): string => {
   const x = hex2rgb(a);
@@ -80,7 +80,7 @@ export function smooth(pts: readonly Pt[], closed: boolean, tension = 0.5): stri
   return closed ? d + 'Z' : d;
 }
 
-export const poly = (pts: readonly Pt[], closed = true): string =>
+const poly = (pts: readonly Pt[], closed = true): string =>
   'M' + pts.map((q) => `${n1(q[0])} ${n1(q[1])}`).join('L') + (closed ? 'Z' : '');
 
 // ---------------------------------------------------------------- defs registry
@@ -135,7 +135,7 @@ export interface Frame {
 const FONT = "system-ui,'Segoe UI',Tahoma,Arial,sans-serif";
 
 /** The tiny corner mark: bottom-left in English, bottom-right in Arabic. Never covers the drawing (the scenes keep the corners free). */
-export function markSvg(w: number, h: number, lang: ArtLang, dark: boolean): string {
+function markSvg(w: number, h: number, lang: ArtLang, dark: boolean): string {
   const fs = Math.round(w * 0.0145);
   const text = MARK_TEXT[lang];
   const pw = lang === 'ar' ? fs * 5.6 : fs * 6.2;
@@ -162,7 +162,7 @@ export function wrap(f: Frame): string {
   );
 }
 
-export function esc(s: string): string {
+function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 

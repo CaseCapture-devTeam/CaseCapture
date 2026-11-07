@@ -21,7 +21,7 @@ import { Dialog } from '@/ui/overlays';
 import { trackFeature } from '@/features/sync/caseEvents';
 
 /** "Jane_story_cover.png" -> "Jane_stories.zip" */
-export function storiesZipName(stories: readonly StoryFile[]): string {
+function storiesZipName(stories: readonly StoryFile[]): string {
   const base = stories[0]?.name.replace(/_story_[^_.]+\.[a-z]+$/i, '');
   return `${base && base !== stories[0]?.name ? base : 'CaseCapture'}_stories.zip`;
 }

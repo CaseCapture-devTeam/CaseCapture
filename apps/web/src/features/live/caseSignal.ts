@@ -31,7 +31,7 @@ export type CaseSignalMessage = Extract<LiveMessage, { type: 'case' }>;
 export type ApplyResult = 'applied' | 'ignored';
 
 /** How soon after the last look at Drive a signal may ask for another (several removals in a row make one look). */
-export const SIGNAL_DRIVE_LOOK_MIN_MS = 1_000;
+const SIGNAL_DRIVE_LOOK_MIN_MS = 1_000;
 
 /* ------------------------------ sending ------------------------------ */
 

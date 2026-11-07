@@ -40,7 +40,7 @@ export interface FieldEdit {
   bands?: Record<string, LimitEdit>;
 }
 
-export interface OwnChoice {
+interface OwnChoice {
   /** Stable id (stored in the case); the label may be edited later without losing what cases hold. */
   id: string;
   label: string;

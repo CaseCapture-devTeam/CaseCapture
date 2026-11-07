@@ -22,14 +22,14 @@ import { sectionsOf, type NextSlots, type Sections } from './types';
 export const currentStandardVersion = (): number => useContent.getState().doc?.version ?? 0;
 
 /** The standard version of a specialty (never the dentist's copy). */
-export const currentStandard = (id: string): Specialty | undefined => standardSpecialty(id, useContent.getState().doc);
+const currentStandard = (id: string): Specialty | undefined => standardSpecialty(id, useContent.getState().doc);
 
 export async function refreshSpecialties(): Promise<void> {
   await useSpecialties.getState().load();
 }
 
 /** The dentist's copy, with its clinical section read through parseClinical (a section that is not one is dropped). */
-export const getTemplate = async (id: string): Promise<CustomTemplate | undefined> => {
+const getTemplate = async (id: string): Promise<CustomTemplate | undefined> => {
   const row = await db.templates.get(id);
   return row && sanitizeClinicalRow(row);
 };
@@ -131,7 +131,7 @@ export class OwnTemplateError extends Error {
 const tidy = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 /** The live own templates on this device. */
-export async function liveOwnTemplates(): Promise<CustomTemplate[]> {
+async function liveOwnTemplates(): Promise<CustomTemplate[]> {
   return (await db.templates.toArray()).filter(isLiveOwn);
 }
 

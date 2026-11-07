@@ -22,7 +22,7 @@ export function normalizeQuery(s: string): string {
  * Everyday words per ROOT id (both sides; an id that is not a root of a tree simply never matches). The words also find the kinds under the root.
  * "bridge" finds both parts of a bridge.
  */
-export const SYNONYMS: Readonly<Record<string, readonly string[]>> = {
+const SYNONYMS: Readonly<Record<string, readonly string[]>> = {
   rct: ['rct', 'root canal', 'endo', 'endodontic', 'عصب'],
   retreatment: ['root canal', 'endo', 'redo'],
   restoration: ['filling', 'fill', 'حشو'],

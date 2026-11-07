@@ -11,7 +11,7 @@ import type { FakeTeamServer } from '../fakeServer';
  * Every request it saw is kept (address, headers, credentials mode) so a test can look at what left the browser.
  */
 
-export interface SeenRequest {
+interface SeenRequest {
   url: string;
   method: string;
   headers: Record<string, string>;

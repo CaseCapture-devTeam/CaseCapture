@@ -4,7 +4,7 @@ import type { Db } from '../db/client.js';
 import { guardMissing, type BatchItem } from '../db/atomic.js';
 import { plans, quotaLedger, subscriptions } from '../db/schema.js';
 
-export type SubscriptionRow = typeof subscriptions.$inferSelect;
+type SubscriptionRow = typeof subscriptions.$inferSelect;
 export type PlanRow = typeof plans.$inferSelect;
 
 export interface SubscriptionWithPlan {
@@ -33,7 +33,7 @@ export async function readSubscriptionsFingerprint(conn: Db, userId: string): Pr
  * anything past its end becomes 'expired'; a queued ('scheduled') subscription whose start has arrived becomes 'active'.
  * "What is in force" is always decided by the dates, so this only tidies the stored status.
  */
-export async function settleSubscriptions(conn: Db, userId: string, now: number): Promise<void> {
+async function settleSubscriptions(conn: Db, userId: string, now: number): Promise<void> {
   const db = conn;
   const at = new Date(now);
   await db

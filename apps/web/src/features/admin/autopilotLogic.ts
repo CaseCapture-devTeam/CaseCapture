@@ -57,7 +57,7 @@ export const ruleFormFromTemplate = (key: AutopilotKey): RuleForm => {
   return ruleFormFrom({ content: t.content, cooldownDays: t.cooldownDays, giftCredits: 0, monthlyGiftCap: null });
 };
 
-export function ruleContentFromForm(f: RuleForm): CampaignContent {
+function ruleContentFromForm(f: RuleForm): CampaignContent {
   const cta = f.ctaKind === 'none' ? undefined : { kind: f.ctaKind, ...(f.labelEn.trim() ? { labelEn: f.labelEn.trim() } : {}), ...(f.labelAr.trim() ? { labelAr: f.labelAr.trim() } : {}) };
   return { display: f.display, titleEn: f.titleEn.trim(), titleAr: f.titleAr.trim(), bodyEn: f.bodyEn.trim(), bodyAr: f.bodyAr.trim(), ...(cta ? { cta } : {}), dismissible: f.dismissible };
 }

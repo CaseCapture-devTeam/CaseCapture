@@ -43,11 +43,11 @@ export function formatDayOnly(day: string, lang: string): string {
 
 export const egp = (minor: number, lang: string): string => formatMoney(minor, 'EGP', lang);
 /** An amount with two decimals when it has pounds and piasters ("EGP 3.90"). */
-export const egp2 = (minor: number, lang: string): string => formatMoney(Math.round(minor), 'EGP', lang);
+const egp2 = (minor: number, lang: string): string => formatMoney(Math.round(minor), 'EGP', lang);
 /** Whole pounds, for an estimate (an estimate has no piasters). */
 export const egpRound = (minor: number, lang: string): string => formatMoneyRound(minor, 'EGP', lang);
 
-export function planName(plans: readonly Pick<FinanceFactsPlan, 'code' | 'nameEn' | 'nameAr'>[], code: string, lang: string): string {
+function planName(plans: readonly Pick<FinanceFactsPlan, 'code' | 'nameEn' | 'nameAr'>[], code: string, lang: string): string {
   const p = plans.find((x) => x.code === code);
   return p ? (lang === 'ar' ? p.nameAr || p.nameEn : p.nameEn) : code;
 }

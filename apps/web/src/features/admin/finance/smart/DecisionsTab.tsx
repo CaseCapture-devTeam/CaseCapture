@@ -121,7 +121,7 @@ function DecisionCard({
  * the monthly plan from what plan dentists really use, the free cases from how new dentists really behaved). "Propose" only writes a proposal: nothing changes until he approves it below.
  * Where the data is too thin the card says so and suggests nothing. Prices are set in pounds, so these cards always speak pounds.
  */
-export function DecisionCards({
+function DecisionCards({
   pounds,
   facts,
   proposals,

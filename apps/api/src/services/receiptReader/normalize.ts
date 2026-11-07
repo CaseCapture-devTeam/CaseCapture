@@ -77,7 +77,7 @@ const isEgp = (currency: string): boolean => EGP_NAMES.has(normalizeReceiptText(
 const ADDRESS = /^[a-z0-9._-]{2,}@[a-z][a-z0-9.-]*$/;
 
 /** A phone (-> 11 digits 01[0125]xxxxxxxx) or an InstaPay address (-> lower-case name@bank), else undefined. */
-export function normalizeParty(value: string): string | undefined {
+function normalizeParty(value: string): string | undefined {
   const t = normalizeReceiptText(value).trim();
   if (t.length === 0 || t.length > 80) return undefined;
   if (t.includes('@')) {

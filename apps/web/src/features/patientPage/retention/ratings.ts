@@ -22,7 +22,7 @@ export interface Rating {
   sentToReview: boolean;
 }
 
-export const RATING_WINDOW_DAYS = 90;
+const RATING_WINDOW_DAYS = 90;
 const DAY = 86_400_000;
 
 /** The ratings among the answers (a rating whose stars are not 1..5 is dropped), newest first. */
@@ -42,7 +42,7 @@ export function historyOf(ratings: readonly Rating[], pageId: string): Rating[] 
   return ratings.filter((r) => r.pageId === pageId).sort((a, b) => (a.visit ?? Infinity) - (b.visit ?? Infinity) || a.at - b.at);
 }
 
-export interface Month {
+interface Month {
   count: number;
   average: number | null;
 }

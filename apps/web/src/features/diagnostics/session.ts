@@ -21,7 +21,7 @@ export function setReportsEnabled(enabled: boolean): void {
   reportsEnabled = enabled;
 }
 
-export function getReportsEnabled(): boolean {
+function getReportsEnabled(): boolean {
   return reportsEnabled;
 }
 
@@ -90,7 +90,7 @@ export function startTrace(): string {
   return id;
 }
 
-export function clearTrace(): void {
+function clearTrace(): void {
   activeTraceId = null;
 }
 

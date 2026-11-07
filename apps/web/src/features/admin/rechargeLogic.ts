@@ -34,7 +34,7 @@ export function autoLabelOf(r: Pick<RechargeFields, 'auto'>): AutoLabel | null {
 }
 
 /** Why it was held, in a few plain words each ("amount read EGP 50 ≠ EGP 500", "first payment"). */
-export function reasonTexts(t: TFunction, r: Pick<RechargeFields, 'auto' | 'read'> & { amount: number }, lang: string): string[] {
+function reasonTexts(t: TFunction, r: Pick<RechargeFields, 'auto' | 'read'> & { amount: number }, lang: string): string[] {
   return failedChecks(r.auto).map((id) => {
     if (id === 'amount' && r.read?.amount !== undefined) return t('console.payAuto.amountRead', { read: formatEgp(r.read.amount, lang), asked: formatEgp(r.amount, lang) });
     return t(`console.payAuto.check.${id}.short`);

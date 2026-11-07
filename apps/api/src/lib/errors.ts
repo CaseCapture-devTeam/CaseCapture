@@ -24,7 +24,7 @@ export class ApiError extends Error {
   }
 }
 
-export function errorBody(code: string, message: string, fields?: ErrorField[], extra?: Record<string, unknown>) {
+function errorBody(code: string, message: string, fields?: ErrorField[], extra?: Record<string, unknown>) {
   return { error: { code, message, ...(fields ? { fields } : {}) }, ...(extra ?? {}) };
 }
 

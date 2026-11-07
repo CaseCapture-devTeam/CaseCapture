@@ -315,7 +315,7 @@ const REASON_TEXT: Record<string, string> = {
 const isBadRequest = (r: PassRequest): boolean => (r.reason !== undefined && r.reason !== 'ok') || r.status === null || r.status >= 400;
 
 /** One line per request: kind, status, the answer in short words, time, size, our error code, and why it was tried again. */
-export function requestRowText(r: PassRequest): string {
+function requestRowText(r: PassRequest): string {
   const parts = [r.kind, r.status === null ? 'no answer' : `status ${r.status}`, REASON_TEXT[r.reason ?? 'other'] ?? 'other', formatMs(r.ms)];
   parts.push(r.bytes ? sizeText(r.bytes) : 'size unknown');
   if (r.code) parts.push(`code ${r.code}`);

@@ -100,4 +100,4 @@ export function parseSecretsBytes(bytes: Uint8Array): { caseKey: string } | null
   return isTeamKeyText(caseKey) ? { caseKey } : null;
 }
 
-export { fromBase64Url, toBase64Url };
+;

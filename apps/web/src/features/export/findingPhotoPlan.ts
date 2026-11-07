@@ -28,7 +28,7 @@ const EM = 0.56;
 const TEXT_LINES = 4;
 const SUB_LINES = 2;
 
-export interface FindingPhotoCell {
+interface FindingPhotoCell {
   photo: DeckPhoto;
   /** "Tooth 47" when the dentist said which tooth the picture shows, else ''. */
   caption: string;
@@ -44,7 +44,7 @@ export interface FindingGroup {
 }
 
 /** A finding as it sits on one slide: its words and the rows of its pictures that are on this slide. */
-export interface FindingBlock {
+interface FindingBlock {
   key: string;
   /** The words, cut to the lines the card has for them. */
   text: string;
@@ -173,4 +173,4 @@ export function planFindingPhotos(ctx: Pick<DeckContext, 'findings' | 'photos' |
 }
 
 /** How many slides the entry makes. */
-export const findingPhotoPageCount = (ctx: Pick<DeckContext, 'findings' | 'photos' | 'L' | 'look'>): number => planFindingPhotos(ctx).length;
+const findingPhotoPageCount = (ctx: Pick<DeckContext, 'findings' | 'photos' | 'L' | 'look'>): number => planFindingPhotos(ctx).length;

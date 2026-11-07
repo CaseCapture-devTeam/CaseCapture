@@ -24,7 +24,7 @@ export function StatusBadge({ status }: { status: CampaignStatus }) {
   return <Badge tone={STATUS_TONE[status]}>{t(`console.messaging.status.${status}`)}</Badge>;
 }
 
-export function KindBadge({ kind }: { kind: string }) {
+function KindBadge({ kind }: { kind: string }) {
   const { t } = useTranslation();
   return (
     <Badge tone={kind === 'gift' ? 'warn' : 'neutral'}>

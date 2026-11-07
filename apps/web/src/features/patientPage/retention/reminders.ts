@@ -21,7 +21,7 @@ import type { RetentionFacts } from './types';
  *  - recall     : six months after the treatment was finished (for 2 days).
  */
 
-export type ReminderKind = 'day_before' | 'aftercare' | 'late' | 'finished' | 'recall';
+type ReminderKind = 'day_before' | 'aftercare' | 'late' | 'finished' | 'recall';
 const isAftercareKey = (key: string): boolean => key.startsWith('aftercare:');
 
 export interface Due {
@@ -41,12 +41,12 @@ export interface DueInput {
 
 const DAY = 86_400_000;
 /** A reminder goes out from the chosen hour until this many hours later. */
-export const WINDOW_HOURS = 3;
+const WINDOW_HOURS = 3;
 /** The "late" note is sent at most this many times for one silence. */
-export const LATE_MAX_REPEATS = 3;
+const LATE_MAX_REPEATS = 3;
 /** The "finished" celebration (and the six-month call-back) is due for this many days. */
 export const DUE_DAYS = 2;
-export const RECALL_MONTHS = 6;
+const RECALL_MONTHS = 6;
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 /** The device's calendar day of a time: `YYYY-MM-DD`. */

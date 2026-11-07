@@ -47,7 +47,7 @@ export function SearchInput({ value, onChange, placeholder, label, className, de
   );
 }
 
-export interface Option {
+interface Option {
   value: string;
   label: ReactNode;
 }

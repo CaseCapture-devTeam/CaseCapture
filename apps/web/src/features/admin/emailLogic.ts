@@ -71,7 +71,7 @@ export function buildEmailBody(f: EmailForm): EmailFormResult {
 /* ------------------------------ the preview ------------------------------ */
 
 /** The unsubscribe address shown in the preview (the real one is made per dentist when the email is sent). */
-export const PREVIEW_UNSUBSCRIBE_URL = 'https://example.com/unsubscribe';
+const PREVIEW_UNSUBSCRIBE_URL = 'https://example.com/unsubscribe';
 
 /**
  * The email exactly as the server builds it (the same shared function), from what is typed so far. Empty text shows a placeholder, and

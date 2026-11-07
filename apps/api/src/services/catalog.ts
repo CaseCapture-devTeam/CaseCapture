@@ -18,7 +18,7 @@ export function planFeaturesOf(plan: PlanRow): PlanDto['features'] {
   return { ...base, maxDevices, prioritySupport: raw.prioritySupport === true, ...(shareLinks !== undefined ? { shareLinks } : {}) };
 }
 
-export function toPlanDto(plan: PlanRow): PlanDto {
+function toPlanDto(plan: PlanRow): PlanDto {
   return {
     code: plan.code,
     name: { en: plan.nameEn, ar: plan.nameAr },

@@ -7,7 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, Eye, EyeOff, Pencil, X } from 'lucide-react';
 
 /** An extra button in the viewer's header for the photo on show: the viewer closes first, then `onSelect` runs (so a question it asks is never hidden behind the viewer). */
-export interface LightboxAction {
+interface LightboxAction {
   label: string;
   icon?: ReactNode;
   danger?: boolean;

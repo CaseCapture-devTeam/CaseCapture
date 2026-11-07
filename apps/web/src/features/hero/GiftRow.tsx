@@ -6,7 +6,7 @@ import { HeroAction } from './HeroAction';
 import type { Gift as GiftItem, UnseenGifts } from './rewardSignals';
 
 /** Why a gift came, in plain words: the campaign's own label, or by reason (a level gift names the level). */
-export function useReasonText() {
+function useReasonText() {
   const { t, i18n } = useTranslation();
   return (g: GiftItem): string => {
     if (g.label) return g.label;

@@ -15,7 +15,7 @@ export { MAX_HELLO_SECONDS };
 export const MIN_HELLO_SECONDS = 1;
 /** How far the music goes down while the dentist speaks (a share of its own level), and how long it takes to come back. */
 export const DUCK_LEVEL = 0.22;
-export const DUCK_RELEASE = 0.6;
+const DUCK_RELEASE = 0.6;
 /** The voice is brought up to this peak (never made more than `MAX_VOICE_GAIN` times louder: a quiet room should not turn into hiss). */
 export const VOICE_PEAK = 0.85;
 export const MAX_VOICE_GAIN = 4;

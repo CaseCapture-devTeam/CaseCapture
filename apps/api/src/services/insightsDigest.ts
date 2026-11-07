@@ -56,7 +56,7 @@ export interface DigestSetting {
   lastSentAt: number | null;
 }
 
-export const DEFAULT_DIGEST_SETTING: DigestSetting = { enabled: true, lastWeek: null, lastSentAt: null };
+const DEFAULT_DIGEST_SETTING: DigestSetting = { enabled: true, lastWeek: null, lastSentAt: null };
 
 /** The stored value as a setting; anything missing or malformed falls back to the default for that field (so a damaged row never stops the e-mail). */
 export function parseDigestSetting(raw: unknown): DigestSetting {
@@ -238,7 +238,7 @@ export interface DigestDeps {
   config: Pick<Config, 'APP_URL'>;
 }
 
-export type DigestSkipReason = 'disabled' | 'not_time' | 'already_sent' | 'no_owners';
+type DigestSkipReason = 'disabled' | 'not_time' | 'already_sent' | 'no_owners';
 
 export interface DigestRunResult {
   /** E-mails handed to the mailer without an error. */

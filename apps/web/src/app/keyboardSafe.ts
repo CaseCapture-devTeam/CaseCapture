@@ -8,7 +8,7 @@ import { scrollBehavior } from '@/features/motion/motion';
  */
 
 /** The keyboard counts as open when the visible height drops below this share of the window height. */
-export const KEYBOARD_RATIO = 0.75;
+const KEYBOARD_RATIO = 0.75;
 
 export const isTextTarget = (el: Element | null): el is HTMLElement => {
   if (!el || !(el instanceof HTMLElement)) return false;

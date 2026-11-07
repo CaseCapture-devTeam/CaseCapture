@@ -19,7 +19,7 @@ import { useTemplateSession } from './session';
 import { useTemplateDraftAdapter } from './useTemplateAdapter';
 import { loadPhotoUsage, loadUsage, removedCaseTypes, removedCategories, removedColumns, removedPlanRows, type TemplateUsage } from './usage';
 
-export const TEMPLATE_TABS = ['problem', 'steps', 'plan', 'findings', 'caseTypes', 'photos', 'clinical', 'toothChart'] as const;
+const TEMPLATE_TABS = ['problem', 'steps', 'plan', 'findings', 'caseTypes', 'photos', 'clinical', 'toothChart'] as const;
 export type TemplateTab = (typeof TEMPLATE_TABS)[number];
 export const isTemplateTab = (v: unknown): v is TemplateTab => typeof v === 'string' && (TEMPLATE_TABS as readonly string[]).includes(v);
 

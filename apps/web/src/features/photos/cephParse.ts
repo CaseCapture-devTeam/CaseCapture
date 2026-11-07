@@ -462,7 +462,7 @@ export function parseCephRaw(input: string | OcrLine[]): CephReading[] {
 export const parseCeph = (input: string | OcrLine[]): CephParse => finish(parseCephRaw(input));
 
 /** The readings of one page of positioned words (a picture read by the engine, or a PDF text layer), by the table model. */
-export function parseCephPage(page: Pick<DocPage, 'words' | 'source' | 'width' | 'height'>): CephParse {
+function parseCephPage(page: Pick<DocPage, 'words' | 'source' | 'width' | 'height'>): CephParse {
   return finish(crossCheckAnb(parsePageWords(page).readings));
 }
 

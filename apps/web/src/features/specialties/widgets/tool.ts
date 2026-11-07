@@ -11,7 +11,7 @@ import { isFilled, staleProposals, toTable, type Lang, type WidgetSchema } from 
 
 import { langOf } from './widgetTypes';
 import type { ClinicalTool, ToolNorms, WidgetDef, WidgetPage } from './widgetTypes';
-export type { ClinicalTool, ProvidedValue, ToolNorms, WidgetDef, WidgetEditorProps, WidgetExportContext, WidgetPage, WidgetTable } from './widgetTypes';
+export type { ClinicalTool,   WidgetDef, WidgetEditorProps, WidgetExportContext, WidgetPage, WidgetTable } from './widgetTypes';
 export { langOf } from './widgetTypes';
 
 export type { StaleProposal, WidgetCell } from './schema';
@@ -19,7 +19,7 @@ export type { StaleProposal, WidgetCell } from './schema';
 /** What the Clinical step hands to a tool's form. */
 
 /** The form of a schema tool: the generic schema editor with this tool's declaration bound in. */
-export const schemaEditorLoader = (schema: WidgetSchema): ClinicalTool['editor'] => () => import('./SchemaWidgetEditor').then((m) => ({ default: m.schemaEditor(schema) }));
+const schemaEditorLoader = (schema: WidgetSchema): ClinicalTool['editor'] => () => import('./SchemaWidgetEditor').then((m) => ({ default: m.schemaEditor(schema) }));
 
 export interface SchemaToolOptions {
   schema: WidgetSchema;

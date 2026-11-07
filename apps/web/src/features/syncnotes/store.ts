@@ -35,7 +35,7 @@ export interface NotesStats {
   skipped: Record<NotesSkip, number>;
 }
 
-export const initialNotesStats = (): NotesStats => ({
+const initialNotesStats = (): NotesStats => ({
   made: 0,
   sent: 0,
   sentChars: 0,
@@ -56,14 +56,14 @@ export const initialNotesStats = (): NotesStats => ({
 });
 
 /** How a change that came from another device arrived. */
-export type ArrivalHow = 'note' | 'catchup' | 'mirror' | 'drive';
+type ArrivalHow = 'note' | 'catchup' | 'mirror' | 'drive';
 export interface Arrival {
   at: number;
   /** About how long after it was made on the other device (the two clocks may differ), ms. */
   afterMs: number;
   how: ArrivalHow;
 }
-export const MAX_ARRIVALS = 12;
+const MAX_ARRIVALS = 12;
 
 export type NotesState = 'on' | 'off' | 'deviceOff' | 'otherTab' | 'noKey' | 'lineClosed' | 'oldServer';
 

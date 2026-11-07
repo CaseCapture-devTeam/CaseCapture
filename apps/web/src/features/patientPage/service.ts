@@ -111,7 +111,7 @@ export async function commitPatientPage(caseId: string, page: CasePatientPage | 
 /**
  * Keep "this case's page has been charged" on the case and save it NOW (like the page itself: it is the memory that stops a second charge). It is not an undoable change.
  */
-export async function commitPatientPageCharge(caseId: string, charge: CasePatientPageCharge): Promise<void> {
+async function commitPatientPageCharge(caseId: string, charge: CasePatientPageCharge): Promise<void> {
   const editor = useEditor.getState();
   if (editor.c?.id === caseId) {
     const { past, future } = editor;
@@ -191,7 +191,7 @@ export function createOrUpdate(c: CaseRecord, opts: CreateOrUpdateOptions): Prom
 }
 
 /** `createOrUpdate` for a caller that already holds the page's turn (see `withPageLock` / `tryPageLock`). */
-export async function createOrUpdateUnlocked(c: CaseRecord, opts: CreateOrUpdateOptions): Promise<PageResult> {
+async function createOrUpdateUnlocked(c: CaseRecord, opts: CreateOrUpdateOptions): Promise<PageResult> {
   if (!hasWebCrypto()) throw new Error('web_crypto_missing');
   const sp = getSpecialty(c.specialty);
   const local = c.patientPage;

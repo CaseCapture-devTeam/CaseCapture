@@ -220,7 +220,7 @@ export async function revokeTeamEmailInvite(db: Db, me: string, id: string, invi
 // ---------------------------------------------------------------- 4. the weekly clean-up
 
 /** How long an e-mail guard row is kept: the guard only ever looks at today. */
-export const TEAM_MAIL_LOG_KEEP_DAYS = 7;
+const TEAM_MAIL_LOG_KEEP_DAYS = 7;
 
 /** The cron: old `team_mail_log` rows go, and invitations by e-mail that ran out are revoked (the unique index would otherwise keep counting them). ONE batch, never throws. */
 export async function pruneTeamNetwork(db: Db, now: number): Promise<void> {

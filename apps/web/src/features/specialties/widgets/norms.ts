@@ -20,7 +20,7 @@ import type { NormRow } from './normsKit';
 import { TOOLS, ensureAllTools } from './registry';
 import type { ClinicalTool } from './tool';
 
-export type { NormRow, NormWidget } from './normsKit';
+export type { NormRow,  } from './normsKit';
 
 // The review document covers every tool, so this module (never part of the app, only of the document and its tests) loads them all.
 await ensureAllTools();

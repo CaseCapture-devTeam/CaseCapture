@@ -5,7 +5,7 @@ import type { CaseRecord } from '@/domain/types';
  * have photos), so it is correct after a restore from backup and needs no network. Pure: no React, no database.
  */
 
-export const CHECKLIST_STEPS = ['photos', 'patient', 'export', 'share', 'backup'] as const;
+const CHECKLIST_STEPS = ['photos', 'patient', 'export', 'share', 'backup'] as const;
 export type ChecklistStepId = (typeof CHECKLIST_STEPS)[number];
 
 type CaseLike = Pick<CaseRecord, 'id' | 'patient' | 'plan' | 'exportedAt' | 'deletedAt' | 'updatedAt'> & { sharedAt?: number | null };

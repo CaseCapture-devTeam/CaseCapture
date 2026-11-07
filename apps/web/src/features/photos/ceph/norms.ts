@@ -50,7 +50,7 @@ export const NORMS: Partial<Record<CephKey, NormInfo>> = (() => {
 })();
 
 /** How close (in the unit of the measurement) a printed number must be to a listed norm to be called "the norm". */
-export const NORM_EXACT = 0.11;
+const NORM_EXACT = 0.11;
 
 /** Is `x` a norm the widget lists for this measurement (to the printed decimal)? */
 export function isListedNorm(key: CephKey, x: number): boolean {

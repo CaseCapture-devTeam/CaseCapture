@@ -11,7 +11,7 @@
 export type SocialShape = 'square' | 'story';
 
 export const SOCIAL_PX_PER_IN = 144;
-export const SOCIAL_W_IN = 7.5;
+const SOCIAL_W_IN = 7.5;
 export const SOCIAL_SIZES: Record<SocialShape, { w: number; h: number; px: { w: number; h: number } }> = {
   square: { w: 7.5, h: 7.5, px: { w: 1080, h: 1080 } },
   story: { w: 7.5, h: 13.333, px: { w: 1080, h: 1920 } },

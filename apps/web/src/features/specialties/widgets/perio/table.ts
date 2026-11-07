@@ -25,7 +25,7 @@ const ROMAN = ['0', 'I', 'II', 'III'];
 const whole = (n: number | null) => String(Math.round(n ?? 0));
 
 /** The numbering the chart is shown in: its own, else the tooth chart's, else FDI. */
-export function perioSystem(data: PerioChartData, c?: Pick<CaseRecord, 'widgets'>): NumberingSystem {
+function perioSystem(data: PerioChartData, c?: Pick<CaseRecord, 'widgets'>): NumberingSystem {
   const own = data.system;
   if (NUMBERING_SYSTEMS.includes(own as NumberingSystem)) return own as NumberingSystem;
   return storedSystem((c?.widgets ?? {}).teeth) ?? 'FDI';
@@ -133,6 +133,6 @@ export function perioImages(raw: unknown, lang: Lang, c?: Pick<CaseRecord, 'widg
 }
 
 /** The "n of m" helper for the form's progress text. */
-export const chartedShare = (s: PerioSummary): number | null => pct(s.teethProbed, s.teeth);
+const chartedShare = (s: PerioSummary): number | null => pct(s.teethProbed, s.teeth);
 
-export { isChartable, siteName };
+;

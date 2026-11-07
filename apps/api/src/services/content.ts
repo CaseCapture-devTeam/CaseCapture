@@ -28,7 +28,7 @@ import { auditStmt, type AuditCtx } from './audit.js';
 const MAX_ISSUES = 200;
 
 /** Invalid content: 422 with every problem as { path, code, message } (never the content itself). */
-export function invalidContent(issues: ContentIssue[]): ApiError {
+function invalidContent(issues: ContentIssue[]): ApiError {
   return new ApiError(
     422,
     'invalid_content',
@@ -196,7 +196,7 @@ function insertVersionStmt(db: Db, ctx: AuditCtx, version: number, doc: ContentD
  * specialty is therefore remembered as a choice, and is not offered to dentists again later. Whatever the editor sent is replaced
  * (the server alone decides what the catalogue was), and the result is checked with the shared rules before it is stored.
  */
-export function withCatalogueSnapshot(doc: ContentDoc): ContentDoc {
+function withCatalogueSnapshot(doc: ContentDoc): ContentDoc {
   const stamped: ContentDoc = { ...doc, seenWidgets: [...KNOWN_WIDGET_IDS] };
   const check = parseContent(stamped);
   if (!check.ok) throw invalidContent(check.issues);

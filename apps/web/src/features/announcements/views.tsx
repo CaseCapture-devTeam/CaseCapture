@@ -11,12 +11,12 @@ import { ctaOf, pickText, type Cta } from './logic';
  * being previewed.
  */
 
-export function useCtaLabel(lang: string) {
+function useCtaLabel(lang: string) {
   const { t } = useTranslation();
   return (cta: Cta) => cta.label ?? t(`announce.cta.${cta.kind}`, { lng: lang });
 }
 
-export const giftText = (t: ReturnType<typeof useTranslation>['t'], credits: number, lang: string) => t('announce.gift', { count: credits, lng: lang });
+const giftText = (t: ReturnType<typeof useTranslation>['t'], credits: number, lang: string) => t('announce.gift', { count: credits, lng: lang });
 
 /** The strip across the top of a page: one message, with its button and (when allowed) a close button. */
 export function AnnouncementBanner({

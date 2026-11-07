@@ -9,10 +9,10 @@ import { canRead } from './health/probe';
  * dHash: shrink the picture to 9x8 grey pixels; each of the 64 bits says "is this pixel brighter than its right neighbour?".
  */
 
-export const HASH_COLS = 9;
-export const HASH_ROWS = 8;
+const HASH_COLS = 9;
+const HASH_ROWS = 8;
 /** Two photos whose hashes differ by at most this many bits (out of 64) count as "the same photo". */
-export const NEAR_MATCH_BITS = 10;
+const NEAR_MATCH_BITS = 10;
 
 /** 72 grey values (9 columns x 8 rows, row by row) to 16 hex characters. */
 export function dHashFromGray(gray: ArrayLike<number>): string {

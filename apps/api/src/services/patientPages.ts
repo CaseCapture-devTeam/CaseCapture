@@ -109,7 +109,7 @@ interface PageRow {
 const orNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
 /** What the owner sees of one page (nothing here describes the patient or the case). `alive` is worked out at `now` from the stop mark and the last update. */
-export function toPatientPageDto(row: PageRow, now: number): PatientPageDto {
+function toPatientPageDto(row: PageRow, now: number): PatientPageDto {
   const updatedAt = num(row.updated_at);
   const alive = orNull(row.revoked_at) === null && updatedAt > now - (PATIENT_PAGE_DAYS + PATIENT_PAGE_SERVER_SLACK_DAYS) * DAY_MS;
   return { id: row.id, createdAt: num(row.created_at), updatedAt, endsAt: patientPageEndsAt(updatedAt), size: num(row.size), openCount: num(row.open_count), lastOpenedAt: orNull(row.last_opened_at), alive };
@@ -143,7 +143,7 @@ const unpaid = () => new ApiError(402, 'patient_page_unpaid', 'This patient page
 const gone = () => new ApiError(404, 'page_gone', 'This page is no longer available.');
 const limit = () => new ApiError(429, 'patient_page_limit', 'You already have the most live pages allowed at the same time.');
 
-export { normalCaseRef, normalKeyBox };
+;
 
 const textOrNull = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
 

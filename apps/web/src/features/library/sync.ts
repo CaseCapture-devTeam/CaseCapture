@@ -336,7 +336,7 @@ export function pullLibraryNow(): Promise<void> {
 }
 
 /** Send a waiting change now (tests, and a screen that must not leave one behind). Never rejects. */
-export function pushLibraryNow(): Promise<void> {
+function pushLibraryNow(): Promise<void> {
   return running ? enqueue(running, 'push') : Promise.resolve();
 }
 

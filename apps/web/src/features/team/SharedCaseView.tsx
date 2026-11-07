@@ -99,7 +99,7 @@ interface Pending {
  * `link`: the page inside another company's system (the link for another app, route `/e/:id`): the colleague is the link's pseudo colleague who owns every stage, plan edits go in by themselves
  * (no reason asked), and what belongs to a signed-in dentist (the tour, "How this page works", leaving, managing the sharing) is not there.
  */
-export function CasePage({ id, api, link = false }: { id: string; api: ReadyApi; link?: boolean }) {
+function CasePage({ id, api, link = false }: { id: string; api: ReadyApi; link?: boolean }) {
   const { t, i18n } = useTranslation();
   const nav = useNavigate();
   const store = useTeamStore();
@@ -416,7 +416,7 @@ export default function SharedCaseView() {
  * The same case page inside another company's system (the link for another app, route `/e/:id`): the case id is the link's, there is no way back to a list and no app around it, and the
  * padding is small (the frame may be a narrow box). The store and the viewer come from `TeamFrameContext` (see `link/AppLinkPage.tsx`).
  */
-export function SharedCaseFrame({ id, onShown }: { id: string; onShown?: () => void }) {
+function SharedCaseFrame({ id, onShown }: { id: string; onShown?: () => void }) {
   const { t } = useTranslation();
   const api = useSharedCase(id);
   const { state, view, reload } = api;

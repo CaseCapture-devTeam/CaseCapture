@@ -13,9 +13,9 @@ export interface AccessTokenClaims {
 }
 
 /** Dentists stay signed in longer than staff: staff tokens are short-lived. */
-export const USER_ACCESS_TTL_SECONDS = 15 * 60;
-export const STAFF_ACCESS_TTL_SECONDS = 10 * 60;
-export const MFA_TOKEN_TTL_SECONDS = 5 * 60;
+const USER_ACCESS_TTL_SECONDS = 15 * 60;
+const STAFF_ACCESS_TTL_SECONDS = 10 * 60;
+const MFA_TOKEN_TTL_SECONDS = 5 * 60;
 
 export async function signAccessToken(config: Config, claims: AccessTokenClaims, now: number): Promise<string> {
   const secret = new TextEncoder().encode(config.ACCESS_TOKEN_SECRET);

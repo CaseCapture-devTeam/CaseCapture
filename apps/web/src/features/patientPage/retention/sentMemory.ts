@@ -20,7 +20,7 @@ let fallback: SentMemory = {};
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Read tolerantly: whatever is not well-formed is dropped. */
-export function cleanSentMemory(raw: unknown): SentMemory {
+function cleanSentMemory(raw: unknown): SentMemory {
   const out: SentMemory = {};
   if (!isObj(raw)) return out;
   for (const [id, page] of Object.entries(raw)) {

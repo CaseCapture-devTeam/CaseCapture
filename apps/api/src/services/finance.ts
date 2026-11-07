@@ -40,7 +40,7 @@ const num = (v: unknown): number => Number(v ?? 0);
 // ---------------------------------------------------------------- months and rules (pure)
 
 /** `YYYY-MM` of a moment on the OWNER's calendar (Egypt, summer time included): a payment approved at 00:30 on 1 November belongs to November. */
-export const monthOf = (ms: number): string => reportMonth(ms);
+const monthOf = (ms: number): string => reportMonth(ms);
 
 /** The `count` months ending with the month of `nowMs`, oldest first. */
 export function lastMonths(nowMs: number, count: number): string[] {
@@ -50,7 +50,7 @@ export function lastMonths(nowMs: number, count: number): string[] {
 }
 
 /** First moment (ms) of a `YYYY-MM` month on the owner's calendar. */
-export const monthStartMs = (month: string): number => reportMonthStartOf(month);
+const monthStartMs = (month: string): number => reportMonthStartOf(month);
 
 /** The fields the counting rule needs. */
 export interface CountableExpense {

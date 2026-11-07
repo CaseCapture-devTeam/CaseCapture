@@ -60,7 +60,7 @@ export function chipKeysOf(c: ChipHolder): Set<string> {
 }
 
 /** The newest `CHIP_LOG_MAX` entries of a map (ties broken by key, so two devices cut at the same place). */
-export function capChipMap(m: Record<string, number>): Record<string, number> {
+function capChipMap(m: Record<string, number>): Record<string, number> {
   const entries = Object.entries(m);
   if (entries.length <= CHIP_LOG_MAX) return m;
   return Object.fromEntries(entries.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).slice(0, CHIP_LOG_MAX));

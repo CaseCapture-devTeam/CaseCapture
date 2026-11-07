@@ -8,8 +8,8 @@ import { kvGet, kvSet } from '@/storage/db';
  */
 export const KV_PREF_KEYS = ['toothNumbering', 'profilePromptAt', 'teamTour'] as const satisfies readonly PrefKey[];
 export type KvPrefKey = (typeof KV_PREF_KEYS)[number];
-export const isKvPrefKey = (k: string): k is KvPrefKey => (KV_PREF_KEYS as readonly string[]).includes(k);
-export const kvPrefStorageKey = (key: KvPrefKey): string => `pref.${key}`;
+const isKvPrefKey = (k: string): k is KvPrefKey => (KV_PREF_KEYS as readonly string[]).includes(k);
+const kvPrefStorageKey = (key: KvPrefKey): string => `pref.${key}`;
 
 type Listener = (key: KvPrefKey | '*') => void;
 const listeners = new Set<Listener>();

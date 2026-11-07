@@ -48,7 +48,7 @@ export const BASIC_PLAN = {
   sort: 1,
 } as const;
 
-export const PRO_PLAN = {
+const PRO_PLAN = {
   code: 'pro',
   nameEn: 'Pro',
   nameAr: 'احترافي',

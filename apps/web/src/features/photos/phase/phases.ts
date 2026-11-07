@@ -10,7 +10,7 @@ import type { CaseRecord, CaseVisit, PhotoPhase, PhotoRecord } from '@/domain/ty
  * one day agree without talking. A visit made by hand ("New visit...") has a random id and an entry in `CaseRecord.visits`, which also holds the name a visit was given.
  */
 
-export const DAY_MS = 86_400_000;
+const DAY_MS = 86_400_000;
 
 const two = (n: number): string => String(n).padStart(2, '0');
 
@@ -50,7 +50,7 @@ export interface PlaceContext {
 }
 
 /** The days steps were ticked and the name of the first step ticked on each (from the journey's `done` marks). */
-export interface TickDay {
+interface TickDay {
   day: string;
   text: string;
 }

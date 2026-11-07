@@ -29,9 +29,9 @@ export interface Pt {
   y: number;
 }
 
-export const STRAIGHTEN_LIMIT = 15;
+const STRAIGHTEN_LIMIT = 15;
 /** The smallest crop, as a share of the frame side. */
-export const MIN_CROP = 0.05;
+const MIN_CROP = 0.05;
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -61,7 +61,7 @@ export function isIdentityRecipe(r: EditRecipe): boolean {
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /** A text that is the same for two recipes that mean the same thing (numbers rounded, ids ignored). */
-export function recipeKey(r: EditRecipe): string {
+function recipeKey(r: EditRecipe): string {
   return JSON.stringify(r, (k, v) => (k === 'id' ? undefined : typeof v === 'number' ? round6(v) : v));
 }
 export const recipesEqual = (a: EditRecipe, b: EditRecipe): boolean => recipeKey(a) === recipeKey(b);
@@ -74,7 +74,7 @@ export function frameSize(src: Size, rotate90: number): Size {
 }
 
 /** Pixel size of the cropped part, before any scaling down. */
-export function cropPixels(frame: Size, crop: CropRect): Size {
+function cropPixels(frame: Size, crop: CropRect): Size {
   return { w: crop.w * frame.w, h: crop.h * frame.h };
 }
 
@@ -171,7 +171,7 @@ export function constrainCrop(from: CropRect, to: CropRect, frame: Size, straigh
 const lerpCrop = (a: CropRect, b: CropRect, t: number): CropRect => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, w: a.w + (b.w - a.w) * t, h: a.h + (b.h - a.h) * t });
 
 /** Keep a crop inside the frame (size first, then position). */
-export function clampToFrame(c: CropRect): CropRect {
+function clampToFrame(c: CropRect): CropRect {
   const w = clamp(c.w, MIN_CROP, 1);
   const h = clamp(c.h, MIN_CROP, 1);
   return { x: clamp(c.x, 0, 1 - w), y: clamp(c.y, 0, 1 - h), w, h };
@@ -348,7 +348,7 @@ let idSeq = 0;
 export const newAnnotationId = (): string => `m${Date.now().toString(36)}${(idSeq++).toString(36)}`;
 
 /** Rough size of a text mark in pixels of an output whose long side is `long` (the canvas measures exactly when drawing). */
-export function textBox(a: Extract<Annotation, { type: 'text' }>, out: Size): { x: number; y: number; w: number; h: number } {
+function textBox(a: Extract<Annotation, { type: 'text' }>, out: Size): { x: number; y: number; w: number; h: number } {
   const long = Math.max(out.w, out.h);
   const px = a.size * long;
   const lines = a.text.split('\n');

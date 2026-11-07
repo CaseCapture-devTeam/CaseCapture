@@ -13,7 +13,7 @@ import { useEditorWords } from './useEditorWords';
  * "Link to a finding…" on a photo: the case's diagnosis points as a list to tick (several), then Save. One photo can be on up to 8 findings, and a finding holds up to
  * 40 photos; what cannot be ticked says why. The photo's own category and its step are not touched.
  */
-export function PointLinkDialog({ photoId, points, open, onClose }: { photoId: string; points: readonly DiagnosisPoint[]; open: boolean; onClose: () => void }) {
+function PointLinkDialog({ photoId, points, open, onClose }: { photoId: string; points: readonly DiagnosisPoint[]; open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const { sayDerived } = useEditorWords();
   const on = useMemo(() => points.filter((p) => p.photos.some((x) => x.id === photoId)).map((p) => p.key), [points, photoId]);

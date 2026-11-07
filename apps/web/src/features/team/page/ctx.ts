@@ -14,14 +14,14 @@ export const TAB_IDS = ['overview', 'diagnose', 'plan', 'track', 'activity'] as 
 export type TabId = (typeof TAB_IDS)[number];
 
 /** The three chapters among the tabs, in order. */
-export const CHAPTER_TABS = ['diagnose', 'plan', 'track'] as const satisfies readonly TabId[];
+const CHAPTER_TABS = ['diagnose', 'plan', 'track'] as const satisfies readonly TabId[];
 export type ChapterTab = (typeof CHAPTER_TABS)[number];
-export const isChapterTab = (v: TabId): v is ChapterTab => (CHAPTER_TABS as readonly string[]).includes(v);
+const isChapterTab = (v: TabId): v is ChapterTab => (CHAPTER_TABS as readonly string[]).includes(v);
 
 /** The old names of the tabs (the page had Journey, Records and Photos before the chapters): bell notices, e-mails, push alerts and older links still use them. `photos` opens the Overview (and the page opens the photos dialog on it). */
-export const TAB_ALIASES: Readonly<Record<string, TabId>> = { journey: 'track', records: 'diagnose', photos: 'overview' };
+const TAB_ALIASES: Readonly<Record<string, TabId>> = { journey: 'track', records: 'diagnose', photos: 'overview' };
 
-export const isTabId = (v: unknown): v is TabId => typeof v === 'string' && (TAB_IDS as readonly string[]).includes(v);
+const isTabId = (v: unknown): v is TabId => typeof v === 'string' && (TAB_IDS as readonly string[]).includes(v);
 
 /** The tab an address asks for (`?tab=…`): a current name, or an old one; anything else is null (the page then opens the Overview). */
 export const tabFromParam = (v: string | null | undefined): TabId | null => (isTabId(v) ? v : typeof v === 'string' && Object.hasOwn(TAB_ALIASES, v) ? TAB_ALIASES[v]! : null);

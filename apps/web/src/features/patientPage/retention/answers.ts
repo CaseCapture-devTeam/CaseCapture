@@ -150,7 +150,7 @@ export function buildAnswerViews(entries: readonly AnswerEntry[], override: Read
 }
 
 /** "Please call me" first, then everything else, newest first. */
-export function sortAnswers(rows: readonly AnswerView[]): AnswerView[] {
+function sortAnswers(rows: readonly AnswerView[]): AnswerView[] {
   return [...rows].sort((a, b) => Number(b.group === 'call') - Number(a.group === 'call') || b.createdAt - a.createdAt);
 }
 
@@ -198,7 +198,7 @@ export async function loadEntries(rows: readonly PatientAnswerRow[]): Promise<An
   return out;
 }
 
-export type AnswersStatus = 'idle' | 'loading' | 'ready' | 'error';
+type AnswersStatus = 'idle' | 'loading' | 'ready' | 'error';
 interface AnswersState {
   status: AnswersStatus;
   entries: AnswerEntry[];
@@ -286,8 +286,8 @@ export function refreshAnswers(minGapMs = 0): void {
     .catch(() => undefined);
 }
 
-export const ANSWERS_POLL_MS = 120_000;
-export const ANSWERS_FOCUS_GAP_MS = 60_000;
+const ANSWERS_POLL_MS = 120_000;
+const ANSWERS_FOCUS_GAP_MS = 60_000;
 
 /**
  * The answers for the Cases page: fetched when the page opens, when the window gets the focus back (at most once a minute), every two minutes while it is open, and (through `refreshAnswers`,

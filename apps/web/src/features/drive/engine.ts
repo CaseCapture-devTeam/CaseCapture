@@ -43,7 +43,7 @@ import { parseCaseBackup } from './serialize';
  * only what is missing (uploads are idempotent: no duplicates).
  */
 
-export type EnginePhase = 'idle' | 'restoring' | 'backing_up' | 'paused_offline' | 'paused_pictures' | 'error_auth' | 'error_full' | 'error';
+type EnginePhase = 'idle' | 'restoring' | 'backing_up' | 'paused_offline' | 'paused_pictures' | 'error_auth' | 'error_full' | 'error';
 
 export interface EngineStatus {
   phase: EnginePhase;
@@ -89,7 +89,7 @@ export interface RestoreSummary extends Omit<RestoreOutcome, 'remote' | 'newestA
   manual: boolean;
 }
 
-export interface RestoreHooks {
+interface RestoreHooks {
   /** Is this case open in the editor? (Never replaced under the dentist's hands.) */
   isOpen?: (caseId: string) => boolean;
   /**

@@ -14,18 +14,18 @@ import { KV } from './bookkeeping';
  * The cursor only means something while it is ahead of the marker (`cursor.at > marker`). Whoever moves the marker by itself (a new Drive, a lowered floor) goes through
  * `setTombstoneMarker`, which forgets the cursor.
  */
-export interface TombstoneCursor {
+interface TombstoneCursor {
   at: number;
   rank: string;
 }
 
 /** The place of a note in the sending order, inside one `at`. */
-export const tombstoneRank = (t: Pick<Tombstone, 'kind' | 'id'>): string => `${t.kind === 'photo' ? 0 : 1}:${t.id}`;
+const tombstoneRank = (t: Pick<Tombstone, 'kind' | 'id'>): string => `${t.kind === 'photo' ? 0 : 1}:${t.id}`;
 
 /** The sending order. */
 export const byTombstoneOrder = (a: Tombstone, b: Tombstone): number => a.at - b.at || (tombstoneRank(a) < tombstoneRank(b) ? -1 : tombstoneRank(a) > tombstoneRank(b) ? 1 : 0);
 
-export async function readTombstoneMarker(db: CaseCaptureDB): Promise<{ marker: number; cursor: TombstoneCursor | null }> {
+async function readTombstoneMarker(db: CaseCaptureDB): Promise<{ marker: number; cursor: TombstoneCursor | null }> {
   const marker = ((await db.kv.get(KV.lastTombstoneAt))?.value as number | undefined) ?? 0;
   const raw = (await db.kv.get(KV.tombstoneCursor))?.value as Partial<TombstoneCursor> | undefined;
   const cursor = raw && typeof raw.at === 'number' && typeof raw.rank === 'string' && raw.at > marker ? { at: raw.at, rank: raw.rank } : null;

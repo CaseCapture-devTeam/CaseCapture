@@ -38,7 +38,7 @@ export interface ShareBuildOptions {
 /** The colours of the clinic's bar when the logo gives none: the app's own teal and a warm gold. */
 const BAR_DEFAULTS = { primary: '#0f5c6e', accent: '#f2c14e' } as const;
 /** The logo of the clinic bar is shown at about 40 px: 96 px keeps it sharp on a phone and the tag small. */
-export const BAR_LOGO_MAX = 96;
+const BAR_LOGO_MAX = 96;
 
 export interface ShareBuild {
   /** The finished page, one self-contained text (pictures inside). */

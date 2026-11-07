@@ -11,7 +11,7 @@ import { phasePair } from '@/features/photos/phase/pairs';
 export type PhotoMeta = Pick<PhotoRecord, 'id' | 'category' | 'cover' | 'order'> & Partial<Pick<PhotoRecord, 'phase' | 'composite'>>;
 
 /** The picture a case card shows: the chosen hero photo, else the first photo marked as cover. */
-export function coverOf(c: Pick<CaseRecord, 'heroId'>, photos: readonly PhotoMeta[]): PhotoMeta | undefined {
+function coverOf(c: Pick<CaseRecord, 'heroId'>, photos: readonly PhotoMeta[]): PhotoMeta | undefined {
   const sorted = photos.slice().sort((a, b) => a.order - b.order);
   return (c.heroId ? sorted.find((p) => p.id === c.heroId) : undefined) ?? sorted.find((p) => p.cover);
 }

@@ -8,7 +8,7 @@ import { TINY_MAX_BYTES, thumbKey } from './tiny';
  */
 
 /** A thumbnail that does not answer in this time is treated as unreadable (a stuck blob file never answers at all). */
-export const TINY_READ_TIMEOUT_MS = 10_000;
+const TINY_READ_TIMEOUT_MS = 10_000;
 
 /** How a thumbnail over the budget is drawn again, in this order; the first result within `TINY_MAX_BYTES` is the copy. */
 export const TINY_STEPS: readonly { max: number; quality: number }[] = [

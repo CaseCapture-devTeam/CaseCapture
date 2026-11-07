@@ -18,12 +18,12 @@ import { emitPrefChange } from '@/features/prefs/changes';
  * `<html data-motion="...">`, which is what the style sheet reads (index.css). Signed-out pages never see a setting, so they always run on `auto`.
  */
 
-export const MOTION_SETTINGS = PREF_MOTION_SETTINGS;
+const MOTION_SETTINGS = PREF_MOTION_SETTINGS;
 export type MotionSetting = (typeof MOTION_SETTINGS)[number];
 export type MotionMode = PrefMotionMode;
 
 /** Gentle motion lasts this many times as long. */
-export const GENTLE_SLOWER = 1.6;
+const GENTLE_SLOWER = 1.6;
 /** Gentle motion never slides further than this (px). */
 export const GENTLE_MAX_SLIDE_PX = 12;
 /** Gentle motion never zooms more than this much (1 +/- this). */
@@ -32,7 +32,7 @@ export const GENTLE_MAX_ZOOM = 0.04;
 export const MOTION_KEY = 'cc.motion';
 export const MOTION_AT_KEY = 'cc.motionAt';
 
-export const isMotionSetting = (v: unknown): v is MotionSetting => typeof v === 'string' && (MOTION_SETTINGS as readonly string[]).includes(v);
+const isMotionSetting = (v: unknown): v is MotionSetting => typeof v === 'string' && (MOTION_SETTINGS as readonly string[]).includes(v);
 
 /** True when the phone / computer asks for less motion. Without matchMedia (old browsers, tests) it counts as "no preference". */
 export function osAsksForLess(): boolean {
@@ -131,7 +131,7 @@ export function setMotionSetting(next: MotionSetting, opts: { fromAccount?: bool
   if (!opts.fromAccount) emitPrefChange('motionMode');
 }
 
-export function subscribeMotion(fn: () => void): () => void {
+function subscribeMotion(fn: () => void): () => void {
   listeners.add(fn);
   return () => {
     listeners.delete(fn);

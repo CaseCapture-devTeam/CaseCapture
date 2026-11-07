@@ -16,7 +16,7 @@ import type { PageData } from './ctx';
 import { Rich, bold } from './rich';
 
 /** `data-testid` of the box. */
-export const SUGGESTIONS_ID = 'team-suggestions';
+const SUGGESTIONS_ID = 'team-suggestions';
 
 /**
  * For the LEAD: the colleagues the team suggested ("Dr Nour suggests adding Dr Sara Adel · Endodontics, Cairo", or an e-mail address), each with **Approve** and

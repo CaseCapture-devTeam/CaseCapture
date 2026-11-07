@@ -24,13 +24,13 @@ import { proposeExtent, proposeGrade, type ExtentReading, type GradeReading } fr
 
 const NO_TEXT: L10n = { en: '', ar: '' };
 
-export type GingivalPattern = 'none' | 'health' | 'gingivitisLocalized' | 'gingivitisGeneralized' | 'pockets';
-export type CaseDefinition = 'none' | 'needsCal' | 'met' | 'notMet';
-export type StageState = 'notApplicable' | 'needsData' | 'atLeast' | 'derived';
+type GingivalPattern = 'none' | 'health' | 'gingivitisLocalized' | 'gingivitisGeneralized' | 'pockets';
+type CaseDefinition = 'none' | 'needsCal' | 'met' | 'notMet';
+type StageState = 'notApplicable' | 'needsData' | 'atLeast' | 'derived';
 /** What a stage rests on: the interdental attachment loss entered, or the radiographic bone loss. */
-export type StageBasis = 'cal' | 'rbl';
+type StageBasis = 'cal' | 'rbl';
 
-export interface Factor {
+interface Factor {
   key: 'pd6' | 'furcation' | 'mobility' | 'toothLoss';
   text: L10n;
   teeth: string[];

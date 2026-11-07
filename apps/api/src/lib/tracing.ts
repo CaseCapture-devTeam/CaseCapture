@@ -19,7 +19,7 @@ function getTracing(c: Context): Tracing | undefined {
   }
 }
 
-export function getTraceContext(c: Context): TraceContext | undefined {
+function getTraceContext(c: Context): TraceContext | undefined {
   return ((c.req.raw as unknown as { trace?: TraceContext }).trace);
 }
 

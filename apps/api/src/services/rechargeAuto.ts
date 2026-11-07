@@ -223,7 +223,7 @@ function receiverMatches(receiver: string, referenceCode: string, receiving: Rec
 }
 
 /** The eleven checks, always in the order of `AUTO_CHECKS`. A field the picture did not give makes its check fail with the note `missing`. */
-export function runChecks(input: AutoInput): Record<AutoCheckId, Check> {
+function runChecks(input: AutoInput): Record<AutoCheckId, Check> {
   const { settings, read, facts, now } = input;
   const accountPhone = normalizePhone(input.accountPhone) ?? input.accountPhone;
 

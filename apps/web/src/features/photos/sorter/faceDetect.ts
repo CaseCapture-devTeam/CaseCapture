@@ -156,6 +156,6 @@ export function faceCheck(): FaceCheck {
   return shared;
 }
 /** For tests: forget the page's face check. */
-export function resetFaceCheck(): void {
+function resetFaceCheck(): void {
   shared = null;
 }

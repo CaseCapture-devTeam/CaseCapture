@@ -85,7 +85,7 @@ function Formula({ costs, prices, lang }: { costs: UsageCosts; prices: HostingPr
 }
 
 /** The storage kind that holds the most, with its share of everything held. */
-export function biggestStorage(storage: UsageStorage): { kind: (typeof STORAGE_KINDS)[number]; share: number } | null {
+function biggestStorage(storage: UsageStorage): { kind: (typeof STORAGE_KINDS)[number]; share: number } | null {
   const total = STORAGE_KINDS.reduce((sum, k) => sum + storage[k], 0);
   if (total <= 0) return null;
   const kind = [...STORAGE_KINDS].sort((a, b) => storage[b] - storage[a])[0]!;
@@ -93,7 +93,7 @@ export function biggestStorage(storage: UsageStorage): { kind: (typeof STORAGE_K
 }
 
 /** The plain line under the files tile: how long the included storage lasts at the current growth. */
-export function runwayText(t: TFunction, runway: StorageRunway, lang: string): string {
+function runwayText(t: TFunction, runway: StorageRunway, lang: string): string {
   const key = 'console.usage.tiles.files.runway';
   const value =
     runway.months === null

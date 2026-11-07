@@ -17,8 +17,8 @@ import { SECTION_KEYS, type NextSlots } from './types';
  * and plan row (`slot`, `key`) so the generic list editors keep it when they move, rename or patch a row. The checker
  * (the SAME rules the owner's content must follow) never sees those two fields: `validateDraft` strips them.
  */
-export type DraftColumn = ContentColumn & { slot?: number };
-export type DraftPlanRow = ContentPlanRow & { key?: string };
+type DraftColumn = ContentColumn & { slot?: number };
+type DraftPlanRow = ContentPlanRow & { key?: string };
 export interface DraftSpecialty extends Omit<SpecialtyContent, 'problem' | 'steps' | 'plan'> {
   problem: DraftColumn[];
   steps: DraftColumn[];

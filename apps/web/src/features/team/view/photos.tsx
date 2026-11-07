@@ -11,7 +11,7 @@ import type { SharedPhoto } from '../store';
 
 /* ------------------------------ grouping ------------------------------ */
 
-export interface PhotoGroup {
+interface PhotoGroup {
   id: string;
   label: string;
   items: SharedPhoto[];

@@ -38,7 +38,7 @@ export const TABLE_AREA = {
 };
 
 /** Rows of the picture slide's summary: up to three (finding | teeth) pairs side by side, five rows each. */
-export const PICTURE_SUMMARY_ROWS = 15;
+const PICTURE_SUMMARY_ROWS = 15;
 
 export const cellText = (cell: unknown): string => (typeof cell === 'object' && cell !== null ? String((cell as { text?: string }).text ?? '') : String(cell ?? ''));
 export const cellHead = (cell: unknown): boolean => typeof cell === 'object' && cell !== null && !!(cell as { head?: boolean }).head;
@@ -46,14 +46,14 @@ export const cellHead = (cell: unknown): boolean => typeof cell === 'object' && 
 export const isHeadRow = (row: readonly WidgetCell[]): boolean => row.length > 0 && row.every(cellHead);
 
 /** The column widths in inches, scaled to the table width (equal columns when the table names none). */
-export function columnWidths(t: Pick<WidgetTable, 'head' | 'colW'>, total = TABLE_AREA.width): number[] {
+function columnWidths(t: Pick<WidgetTable, 'head' | 'colW'>, total = TABLE_AREA.width): number[] {
   const w = t.colW?.length === t.head.length ? t.colW : Array(t.head.length).fill(1);
   const sum = w.reduce((a, b) => a + b, 0) || 1;
   return w.map((x) => (x * total) / sum);
 }
 
 /** Wrapped lines of a text in a column, set at `size` points. At least one. */
-export function linesOf(text: string, widthIn: number, size: number, bold: boolean): number {
+function linesOf(text: string, widthIn: number, size: number, bold: boolean): number {
   const avail = (widthIn - 2 * TABLE_AREA.margin) * PT;
   if (avail <= 0) return 1;
   return wrapParagraphs(text, avail, (s) => approxMeasure(s, size, bold, false) * TABLE_AREA.safety).length;
@@ -101,7 +101,7 @@ export function tableFont(t: WidgetTable, room: number): number {
  * onto many lines). Shifts width from one column to another, step by step, for as long as that makes the table shorter; the table is
  * returned unchanged when it already fits or nothing helps.
  */
-export function balanceColumns(t: WidgetTable, note?: string): WidgetTable {
+function balanceColumns(t: WidgetTable, note?: string): WidgetTable {
   const room = tableRoom(note);
   const smallest = TABLE_AREA.fonts[TABLE_AREA.fonts.length - 1];
   const base = columnWidths(t);

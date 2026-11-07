@@ -26,7 +26,7 @@ export const idsOf = (tree: ToothOptionTree, side: Side): Set<string> => new Set
 /** The options of one chart counted (roots and sub-options). */
 export const countOf = (tree: ToothOptionTree, side: Side): number => flattenTree(tree[side]).length;
 
-export function findNode(list: readonly ToothOption[], id: string): ToothOption | undefined {
+function findNode(list: readonly ToothOption[], id: string): ToothOption | undefined {
   return flattenTree(list).find((f) => f.id === id)?.node;
 }
 
@@ -105,7 +105,7 @@ export const protectedIds = (builtin: ToothOptionTree, published: ToothOptionTre
   new Set([...idsOf(builtin, side), ...(published ? idsOf(published, side) : [])]);
 
 /** The root ids a specialty shows first for one chart. */
-export const firstShown = (tree: ToothOptionTree, specialty: string, side: Side): string[] => [...(tree.firstBySpecialty[specialty]?.[side] ?? [])];
+const firstShown = (tree: ToothOptionTree, specialty: string, side: Side): string[] => [...(tree.firstBySpecialty[specialty]?.[side] ?? [])];
 
 /** Set the first-shown root ids of one specialty and chart (an empty list falls back to the built-in order, which a plain removal cannot express: it stays as an empty list). */
 export function setFirstShown(tree: ToothOptionTree, specialty: string, side: Side, ids: readonly string[]): ToothOptionTree {

@@ -23,7 +23,7 @@ import { crossCheckAnb, parsePageWords, reconcile, signRisky, withSignDoubt, typ
 import { parseNumberToken } from './ceph/numbers';
 import type { CephProgress, CephReader, CephReadOptions, CephSurvey } from './ceph/types';
 
-export type { CephReader, CephReadOptions, CephSurvey, CephProgress, CephStep } from './ceph/types';
+export type { CephReader,     } from './ceph/types';
 
 export class CephReadCancelled extends Error {
   constructor() {
@@ -33,7 +33,7 @@ export class CephReadCancelled extends Error {
 }
 
 /** Limits of one read. */
-export const BUDGET = { passes: 4, hardCap: 6, ms: 45_000 } as const;
+const BUDGET = { passes: 4, hardCap: 6, ms: 45_000 } as const;
 
 /** Tuned on the fixtures (scripts/ocr/cephAccuracy.ocr.test.ts). */
 export const TUNING = {
@@ -317,4 +317,4 @@ function makeCtl(signal: AbortSignal | undefined, onProgress: ((p: CephProgress)
 }
 
 export const defaultCephReader: CephReader = createCephReader();
-export { CEPH_KEYS };
+;

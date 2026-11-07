@@ -70,7 +70,7 @@ export function lineGroups(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: To
  * Which group each remembered line belongs to: the group with exactly that key, else the free group that shares most teeth with the key (a group whose teeth changed since
  * the line was written). A remembered line no group can have is an orphan (its teeth are in another line now, or no longer planned).
  */
-export function matchMemory(memory: readonly string[], groups: readonly LineGroup[]): { matched: Map<string, LineGroup>; orphans: string[] } {
+function matchMemory(memory: readonly string[], groups: readonly LineGroup[]): { matched: Map<string, LineGroup>; orphans: string[] } {
   const matched = new Map<string, LineGroup>();
   const used = new Set<string>();
   for (const k of memory) {
@@ -100,7 +100,7 @@ export function matchMemory(memory: readonly string[], groups: readonly LineGrou
 }
 
 /** The remembered keys (`_applied` or `_lineOff`) that belong to this option. */
-export const keysOfOption = (keys: Iterable<string>, item: string): string[] => [...keys].filter((k) => planStepOptionOf(k) === item);
+const keysOfOption = (keys: Iterable<string>, item: string): string[] => [...keys].filter((k) => planStepOptionOf(k) === item);
 
 /** Some reasons added to a plan line's (each reason once). */
 function addReasons(d: Pick<CaseRecord, 'justify'>, label: string, text: string, more: string): void {
@@ -384,7 +384,7 @@ export function planChipTextFor(plan: ToothPlanData, item: string, teeth: readon
 }
 
 /** The suggestion (what places a chip in its plan row) for ONE GROUP of an option's teeth, in the specialty `specialtyId`. Undefined when the option is not planned on any of them. */
-export function groupSuggestion(plan: ToothPlanData, item: string, teeth: readonly string[], system: NumberingSystem, lang: Lang, specialtyId: string | undefined, tree: ToothOptionTree = BUILTIN_TREE, dentition?: Dentition): Suggested | undefined {
+function groupSuggestion(plan: ToothPlanData, item: string, teeth: readonly string[], system: NumberingSystem, lang: Lang, specialtyId: string | undefined, tree: ToothOptionTree = BUILTIN_TREE, dentition?: Dentition): Suggested | undefined {
   const text = planChipTextFor(plan, item, teeth, system, lang, tree, dentition);
   if (!text) return undefined;
   const hint = specialtyId ? PLAN_ROW_HINTS[specialtyId]?.[rootOf(item) as PlanItemId] : undefined;
@@ -417,7 +417,7 @@ export function legacyIds(plan: ToothPlanData, system: NumberingSystem, lang: La
 }
 
 /** The name of the new plan row an option's chip goes into when the specialty has no matching row: its ROOT item's short name ("Extraction"). */
-export const newRowName = (item: string, lang: Lang, tree: ToothOptionTree = BUILTIN_TREE, labels?: ToothOptionLabels): string => pick(namesOf(tree.plan, labels, rootOf(item)).short, lang);
+const newRowName = (item: string, lang: Lang, tree: ToothOptionTree = BUILTIN_TREE, labels?: ToothOptionLabels): string => pick(namesOf(tree.plan, labels, rootOf(item)).short, lang);
 
 const itemOf = (s: Suggested): string | undefined => s.from.find((f) => TOOTH_OPTION_ID_RE.test(f));
 
@@ -463,7 +463,7 @@ export function locate(plan: readonly PlanRow[], text: string): { row: PlanRow; 
 }
 
 /** Move the rationale of a value to its new text (rationale is keyed by the value's text). Nothing typed is ever overwritten. */
-export function moveRationale(d: Pick<CaseRecord, 'justify'>, label: string, from: string, to: string) {
+function moveRationale(d: Pick<CaseRecord, 'justify'>, label: string, from: string, to: string) {
   const a = justifyKey(label, from);
   const b = justifyKey(label, to);
   if (a === b || d.justify[a] === undefined) return;
@@ -509,7 +509,7 @@ export function syncAppliedChips(d: CaseRecord, next: ToothPlanData, ctx: PlanSy
 }
 
 /** The plan row a chip goes into on the draft: the matching row of the case, else a row named after the item (made when there is none). */
-export function rowFor(d: CaseRecord, sp: Specialty, s: Suggested, item: string, ctx: Pick<PlanSyncContext, 'lang' | 'tree'>, data: ToothPlanData): PlanRow {
+function rowFor(d: CaseRecord, sp: Specialty, s: Suggested, item: string, ctx: Pick<PlanSyncContext, 'lang' | 'tree'>, data: ToothPlanData): PlanRow {
   const p = placementOf(d, sp, s);
   const found = p ? d.plan[p.index] : undefined;
   if (found) return found;

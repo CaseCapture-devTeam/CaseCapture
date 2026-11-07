@@ -51,8 +51,8 @@ export interface ReadRasterResult {
 }
 
 const TARGET_WIDTH = 2400;
-export const DESKEW_MIN_DEG = 0.5;
-export const DESKEW_MAX_DEG = 10;
+const DESKEW_MIN_DEG = 0.5;
+const DESKEW_MAX_DEG = 10;
 
 const letters = (words: Word[]) => words.reduce((n, w) => n + (w.text.match(/[\p{L}\p{N}]/gu)?.length ?? 0), 0);
 

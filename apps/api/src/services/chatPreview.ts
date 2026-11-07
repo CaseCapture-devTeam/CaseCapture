@@ -21,7 +21,7 @@ import { rowsOfBatchEntry, type BatchItem } from '../db/atomic.js';
 import { ApiError } from '../lib/errors.js';
 import { newStorageKey, type FileStorage } from './files.js';
 import { aliveSql as shareAliveSql } from './share.js';
-export { PREVIEW_COLUMNS, clearPreviewSql } from './chatPreviewSql.js';
+;
 import { clearPreviewSql } from './chatPreviewSql.js';
 import { aliveSql as pageAliveSql } from './patientPages.js';
 
@@ -109,7 +109,7 @@ export function jpegSize(bytes: Uint8Array): { width: number; height: number } |
  * The picture's bytes if they are a 1200 x 630 JPEG of at most 200 KB (the device made it from the dentist's photo, with its camera data stripped by the redraw); else a 422. A picture that is not a JPEG is never kept.
  * Anything after the last JPEG marker is refused too, so nothing can ride along behind the picture.
  */
-export function checkPreviewImage(b64: string): Uint8Array {
+function checkPreviewImage(b64: string): Uint8Array {
   const bytes = fromBase64(b64);
   if (bytes.byteLength === 0 || bytes.byteLength > CHAT_PREVIEW_IMAGE_MAX_BYTES) throw invalid('The preview picture is too large.');
   const size = jpegSize(bytes);
@@ -121,7 +121,7 @@ export function checkPreviewImage(b64: string): Uint8Array {
 // ---------------------------------------------------------------- the owner writes
 
 /** The record as it will be stored: cleaned, capped, and refused when it looks personal. */
-export interface CleanRecord {
+interface CleanRecord {
   title: string;
   description: string;
   ribbon: string | null;
@@ -130,7 +130,7 @@ export interface CleanRecord {
   card: ChatPreviewCard;
 }
 
-export function cleanRecord(body: ChatPreviewBody): CleanRecord {
+function cleanRecord(body: ChatPreviewBody): CleanRecord {
   const title = cleanPreviewText(body.title, CHAT_PREVIEW_TITLE_MAX);
   const description = cleanPreviewText(body.description, CHAT_PREVIEW_DESC_MAX);
   const ribbon = cleanPreviewText(body.ribbon, CHAT_PREVIEW_RIBBON_MAX) || null;
@@ -189,7 +189,7 @@ export async function deleteChatPreview(deps: ChatPreviewDeps, kind: ChatPreview
 }
 
 /** Delete pictures that are no longer needed. Best effort: the store's own expiry is the backstop, and a failure here must never fail a request. */
-export async function deletePreviewImages(storage: FileStorage, keys: readonly string[]): Promise<void> {
+async function deletePreviewImages(storage: FileStorage, keys: readonly string[]): Promise<void> {
   await Promise.all(
     keys.map(async (key) => {
       try {

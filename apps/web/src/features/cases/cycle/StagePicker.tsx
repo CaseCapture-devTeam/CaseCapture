@@ -7,7 +7,7 @@ import type { StageView } from '../journey';
 import type { TreatmentStep } from '../planDecide';
 
 /** "3 · Definitive prosthetics": the stage's place in the journey, then its name. */
-export const stageText = (stage: Pick<StageView, 'title'>, index: number): string => `${index + 1} · ${stage.title}`;
+const stageText = (stage: Pick<StageView, 'title'>, index: number): string => `${index + 1} · ${stage.title}`;
 
 /**
  * Where a treatment's step is, as one small menu: the stage's number and name, a caret, and "check stage" with a warning icon when the app only guessed it. A tap opens the

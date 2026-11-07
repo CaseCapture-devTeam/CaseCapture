@@ -11,7 +11,7 @@
 export const SMALL_CALL_MS = 30_000;
 /** A file going up or coming down: this much plus `FILE_PER_MB_MS` for every megabyte. */
 export const FILE_BASE_MS = 120_000;
-export const FILE_PER_MB_MS = 10_000;
+const FILE_PER_MB_MS = 10_000;
 
 /** The limit for a request that moves a file of `bytes` (the base alone when the size is not known). */
 export const fileLimitMs = (bytes = 0): number => FILE_BASE_MS + Math.ceil(Math.max(0, bytes) / (1024 * 1024)) * FILE_PER_MB_MS;

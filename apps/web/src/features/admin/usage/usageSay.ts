@@ -14,7 +14,7 @@ import { USAGE_THRESHOLDS as T } from './usageThresholds';
 export type SayTone = 'fix' | 'keep' | 'grow';
 
 /** Where a conclusion's button goes. `none` = nothing to click (the sentence is the answer). */
-export type SayAction =
+type SayAction =
   | { kind: 'none' }
   | { kind: 'dentists'; focus: 'top-cost' | 'heavy' }
   | { kind: 'hosting' }
@@ -38,7 +38,7 @@ export const USAGE_SAY_IDS = [
   'hosting-cheaper',
   'heavy-dentists',
 ] as const;
-export type UsageSayId = (typeof USAGE_SAY_IDS)[number];
+type UsageSayId = (typeof USAGE_SAY_IDS)[number];
 
 /** Numbers and words-to-be (a feature group, a kind of hosting) a sentence needs. `count` picks the plural form; the page writes the rest. */
 export interface UsageConclusion {

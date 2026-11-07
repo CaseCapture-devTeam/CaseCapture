@@ -6,7 +6,7 @@ import type { CaseRecord } from '@/domain/types';
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-export const RECOMMEND_WINDOW_DAYS = 30;
+const RECOMMEND_WINDOW_DAYS = 30;
 
 /** The plan as the recommendation sees it: its monthly price (piasters) and its cases (null = unlimited). */
 export interface RecommendPlan {
