@@ -14,18 +14,63 @@ area-specific guides). The old `docs/PLAN.md` and static architecture HTML have 
 2. **Production quality only.** Typed code, tests, accessible & responsive UI (phone/tablet/desktop), English + Arabic
    (RTL), light + dark. Use the `ui-ux-pro-max` skill (and `craft`) for any UI work; follow
    `design-system/casecapture/DECISIONS.md` over the generated `MASTER.md` where they differ.
-3. **Model strategy.** Big requests: plan first (plan mode, Opus) and get approval. Small requests: think with Opus,
-   implement with a **Sonnet** sub-agent (`Agent` tool, `model: "sonnet"`), then review the diff with Opus before
-   reporting.
-4. **Git.** Claude owns the repo. Never commit to `main` directly (except the initial baseline). One branch per request:
-   `feat/…`, `fix/…`, `chore/…`, `docs/…`. Conventional commit messages (`feat(auth): …`). **Merge to `main` only when
-   the owner says so after manually testing.** Give the owner a plain-language test checklist per branch.
+3. **Plan big requests first.** Big requests: plan first (plan mode) and get approval before building.
+4. **Follow the owner + developer workflow below.** It replaces any older habit of committing straight to `main` or
+   merging on the owner's say-so.
 5. **Ask with pop-up choices.** Whenever the owner's answer is needed, use the AskUserQuestion pop-up with clear
    options (recommended first) — never open-ended questions in plain text.
 6. **Usage limit.** Check usage regularly and stop at a clean point before 80% of the 5-hour limit.
 7. **Privacy principle.** Patient data (names, photos, clinical notes) never goes to our server — only to the
    dentist's device and their own backup provider (Google Drive). The server stores accounts, subscriptions,
    payments and anonymous usage stats only.
+
+## Workflow: owner + developer (always follow)
+
+**Roles.** The owner (non-technical dentist) reports problems and asks for features in plain words. A technical
+**developer** is responsible for developing, reviewing, merging and maintaining the code.
+
+**Branches.** `main` is the **source of truth** (a push to `main` deploys production). `staging` is the staging
+environment branch (a push to `staging` deploys staging). Claude never commits or pushes directly to `main` or
+`staging`, and never merges a PR — the developer/owner does that in GitHub.
+
+### 1. Issues and bugs — Claude reports, does not fix
+1. The owner explains the problem and says whether to reproduce it **locally** (`npm run dev`) or on **prod**.
+2. Claude reproduces it that way. On prod: read-only, never change real data, never enter credentials.
+3. Claude opens a **GitHub issue** (`gh issue create`) for the developer containing: a short title; a plain-language
+   summary; exact steps to reproduce; expected vs actual result; environment (local/prod, device, browser, app
+   build/version); evidence (screenshots, console/network errors, with **no patient data**); and the suspected
+   area of code if known.
+4. Claude does not start a fix unless the owner explicitly asks for one; the developer picks the issue up.
+
+### 2. New features and requested changes — always via pull request
+1. `git checkout main && git pull` first (start from the latest `main`).
+2. Create one branch per request: `feat/…`, `fix/…`, `chore/…`, `docs/…`.
+3. Commit with Conventional Commits (`feat(auth): …`), push the branch, and **open a PR into `main`**. Never
+   commit or push to `main` directly.
+4. The PR description includes a plain-language summary and a **test checklist** the owner can follow by hand.
+5. Add tests for new routes, services and shared logic; run the checks below before opening the PR.
+6. Merging is the developer's/owner's decision after review and manual testing — Claude does not merge.
+
+### Quality and security checks
+- These tools are defined on `staging` (`package.json`, `lefthook.yml`, `.github/workflows/checks.yml`) and apply on
+  `main` once that work is merged; if a script is missing in your checkout, run `npm run lint`, `typecheck` and `npm test`.
+- Hooks (install once after cloning: `npx lefthook install`): pre-commit runs Gitleaks on staged changes;
+  pre-push runs Knip and jscpd.
+- Manual: `npm run check:secrets` (Gitleaks), `check:unused` (Knip), `check:duplicates` (jscpd),
+  `check:architecture` (dependency-cruiser, enforces monorepo boundaries). CI also runs OSV-Scanner on every PR.
+- Some checks may report known findings left for a cleanup phase; do not add new ones.
+
+### Shared agent guide
+`AGENTS.md` (on `staging`) is the guide for other coding agents and the developer; keep it and this file consistent.
+It also documents the `.ua/` code knowledge graph (use it to orient before changes; do not feed the whole file to a model).
+
+### Key code areas
+- Auth: `apps/api/src/routes/auth.ts`, `packages/shared/src/auth.ts`, `apps/web/src/features/auth`
+- Licence / offline: `packages/shared/src/licence.ts`, `apps/web/src/stores/sessionStore.ts`
+- Quota & wallet: `apps/api/src/services/quota.ts`, `packages/shared/src/wallet.ts`
+- Sync: `packages/shared/src/sync/`, `apps/api/src/routes/sync.ts`
+- Admin console: `apps/web/src/features/admin/`, `apps/api/src/routes/admin/`
+- Database schema: `apps/api/src/db/schema.ts`, `apps/api/drizzle/`
 
 ## Stack
 
