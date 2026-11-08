@@ -23,6 +23,9 @@ area-specific guides). The old `docs/PLAN.md` and static architecture HTML have 
 7. **Privacy principle.** Patient data (names, photos, clinical notes) never goes to our server — only to the
    dentist's device and their own backup provider (Google Drive). The server stores accounts, subscriptions,
    payments and anonymous usage stats only.
+   Any feature that would send patient-derived data (even encrypted or derived, e.g. a shared-link copy, a public page)
+   to our server is a privacy exception: it must be explicit, documented for the Privacy page, and agreed with the
+   owner and developer first. Never log or store patient data in readable form.
 
 ## Workflow: owner + developer (always follow)
 
@@ -76,7 +79,8 @@ It also documents the `.ua/` code knowledge graph (use it to orient before chang
 
 - `apps/web` — React 18 + TypeScript + Vite PWA, Tailwind v4 tokens (`src/styles/index.css`), Radix UI, Dexie
   (IndexedDB), i18next (en/ar). Offline-first; heavy engines (pptxgenjs, pdf-lib, tesseract) are lazy-loaded.
-- `apps/api` — Node + TypeScript, Hono, Cloudflare Workers, D1 (SQLite) via Drizzle, Zod validation.
+- `apps/api` — Node + TypeScript, Hono, Cloudflare Workers, D1 (SQLite) via Drizzle, Zod validation. There are no interactive
+  transactions: every multi-step write goes through one guarded batch (see `apps/api/src/db/atomic.ts`).
 - `packages/shared` — Zod schemas, types, licence/quota logic, API client, sync engine core.
 - `legacy/` — the v1 single-file prototype (reference only, never edit).
 
