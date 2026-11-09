@@ -68,6 +68,7 @@ area-specific guides). The old `docs/PLAN.md` and static architecture HTML have 
 8. **What's new.** There is no "What's new" list inside the app any more (anyone could copy it). A big feature a dentist should
    learn about gets a scene in the "How it works" story (`apps/web/src/features/howItWorks`, bump the story version; team-only
    things are marked team-only). Small changes are only recorded in that round's checklist under `docs/`.
+
 ## Workflow: owner + developer (always follow)
 
 **Roles.** The owner (non-technical dentist) reports problems and asks for features in plain words. A technical
@@ -98,17 +99,48 @@ environment branch (a push to `staging` deploys staging). Claude never commits o
 ### Quality and security checks
 - These tools are defined on `staging` (`package.json`, `lefthook.yml`, `.github/workflows/checks.yml`) and apply on
   `main` once that work is merged; if a script is missing in your checkout, run `npm run lint`, `typecheck` and `npm test`.
-- Hooks (install once after cloning: `npx lefthook install`): pre-commit runs Gitleaks on staged changes;
-  pre-push runs Knip and jscpd.
-- Manual: `npm run check:secrets` (Gitleaks), `check:unused` (Knip), `check:duplicates` (jscpd),
-  `check:architecture` (dependency-cruiser, enforces monorepo boundaries). CI also runs OSV-Scanner on every PR.
-- Some checks may report known findings left for a cleanup phase; do not add new ones.
+
+Install Gitleaks once (Windows):
+
+```powershell
+winget install --id Gitleaks.Gitleaks --exact --accept-package-agreements --accept-source-agreements
+```
+
+After cloning or after `npm install`, install the Git hooks:
+
+```bash
+npx lefthook install
+```
+
+Manual checks:
+
+```bash
+npm run check:secrets         # gitleaks — scans git history for secrets
+npm run check:unused          # knip — unused dependencies, exports, files
+npm run check:duplicates      # jscpd — copy/paste detection
+npm run check:architecture    # dependency-cruiser — enforces monorepo boundaries and detects circular imports
+```
+
+Report commands (outputs are gitignored):
+
+```bash
+npm run check:architecture:report  # err-html report of all violations
+npm run check:architecture:graph   # archi/dot high-level dependency graph
+```
+
+Local hooks:
+
+- `pre-commit`: runs Gitleaks on staged changes.
+- `pre-push`: runs Knip and jscpd in parallel.
+
+CI runs all five checks (Gitleaks, Knip, jscpd, OSV-Scanner, dependency-cruiser) on every pull request. OSV-Scanner also runs weekly and on pushes to `main`.
+
+> Current status: Gitleaks, Knip, jscpd, and dependency-cruiser report existing findings in the branch that are intentionally left for the repo review/cleanup phase. jscpd threshold is set to 0% so every clone fails the check. Do not add new findings.
 
 ### Shared agent guide
-`AGENTS.md` (repo root; kept current on `staging` until convergence) is the guide for other coding agents and the
-developer. Developer-side agents develop, review, merge and push as needed; the owner's agent follows the restricted
-workflow above. Keep it and this file consistent.
-It also documents the `.ua/` code knowledge graph (use it to orient before changes; do not feed the whole file to a model).
+`AGENTS.md` (repo root) mirrors this file except the discovery-docs section above, which only this file carries.
+Developer-side agents develop, review, merge and push as needed; the owner's agent follows the restricted
+workflow above. Keep the two files consistent.
 
 ### Key code areas
 - Auth: `apps/api/src/routes/auth.ts`, `packages/shared/src/auth.ts`, `apps/web/src/features/auth`
@@ -126,11 +158,24 @@ It also documents the `.ua/` code knowledge graph (use it to orient before chang
 - `packages/shared` — Zod schemas, types, licence/quota logic, API client, sync engine core.
 - `legacy/` — the v1 single-file prototype (reference only, never edit).
 
+## Working with this codebase
+
+- The app is offline-first. The device keeps its own IndexedDB per dentist and syncs events to the server.
+- Quota is decided on the server (`apps/api/src/services/quota.ts`) and mirrored on the device (`packages/shared/src/wallet.ts`).
+- The licence card controls offline access; clock rollback is detected.
+- There are 7 staff roles in the admin console; default permissions are in `packages/shared/src/admin.ts`.
+
 ## Conventions
 
 - Colours/spacing only from tokens in `src/styles/index.css`; logical CSS (`ms-/me-/start-/end-`) for RTL.
 - No emoji icons in UI (Lucide icons). 44px minimum touch targets. Every async surface has loading/empty/error states.
 - Motion: never read `prefers-reduced-motion` / `useReducedMotion` directly; use `features/motion` (`useMotionMode`, modes full / gentle / off). The owner's phones report "less motion", so every animation needs a gentle mode that still moves; only the in-app setting "Off" freezes it (a guard test enforces this).
 - Money as integer piasters; times in UTC; local (on-device) ids are 12-character random strings, server ids are UUIDs; every DB change through a migration.
-- Commands (from repo root): `npm run dev`, `npm run build`, `npm test`, `npm run typecheck`, `npm run lint`.
+- Commands (from repo root): `npm run dev`, `npm run build`, `npm test`, `npm run typecheck`, `npm run lint`, and `npm run dev:api` for the API only.
   The web tests use half the cores by default (`VITEST_MAX_WORKERS=<n> npm test` overrides it, e.g. 2 on a busy machine); test time limits are 15 s (`apps/web/vite.config.ts`).
+
+## Knowledge graph (.ua/)
+
+- A code knowledge graph lives at `.ua/knowledge-graph.json` (built by `/understand`, snapshot of a commit in `.ua/meta.json`); the `.ua/` folder currently lives on the `staging` branch, not on `main`. Onboarding guide: `docs/UA_ONBOARDING.md`.
+- Use it to orient before changes: query with `node -e` slices (`layers`, `tour`, per-node `summary`/`tags`, `imports` edges for impact radius, `tested_by` to find covering tests, fan-in for hub files). Do not feed the 9.9 MB file wholesale to a model.
+- After merging significant changes, re-run `/understand` (incremental by default) to refresh the graph; the guide's snapshot claim goes stale otherwise.
