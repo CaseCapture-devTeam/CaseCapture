@@ -7,6 +7,26 @@ background**.
 **Source of truth for the current system:** `docs/discovery/` (business rules, domain model, architecture, and
 area-specific guides). The old `docs/PLAN.md` and static architecture HTML have been removed.
 
+### Discovery docs (source of truth)
+
+| Topic                         | File                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------ |
+| Business requirements         | `docs/discovery/business/business-requirements.md`                       |
+| User personas                 | `docs/discovery/business/user-personas.md`                               |
+| Domain glossary               | `docs/discovery/domain/domain-glossary.md`                               |
+| Domain model                  | `docs/discovery/domain/domain-model.md`                                  |
+| Current architecture          | `docs/discovery/tech/current-architecture.md`                            |
+| Integrations                  | `docs/discovery/tech/integrations.md`                                    |
+| Auth & identity rules         | `docs/discovery/areas/identity-auth/rules-auth.md`                       |
+| Sign-in workflow              | `docs/discovery/areas/identity-auth/workflow-sign-in.md`                 |
+| Quota & billing rules         | `docs/discovery/areas/billing-subscriptions/rules-quota.md`              |
+| Payment request workflow      | `docs/discovery/areas/billing-subscriptions/workflow-payment-request.md` |
+| Sync & offline rules          | `docs/discovery/areas/sync-usage/rules-sync.md`                          |
+| Admin console rules           | `docs/discovery/areas/admin-console/rules-admin.md`                      |
+| Cases & export rules          | `docs/discovery/areas/cases-export/rules-export.md`                      |
+| Open/resolved assumptions     | `docs/discovery/_discovery/assumptions-register.md`                      |
+| Claim → evidence traceability | `docs/discovery/_discovery/traceability-index.md`                        |
+
 ## Working agreement (always follow)
 
 1. **Explain decisions simply.** Every critical or technical decision goes to the owner as a short plain-language
