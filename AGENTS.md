@@ -7,36 +7,38 @@ Read `docs/discovery/README.md` first. It links to the current source-of-truth d
 ## Important project facts
 
 - **Owner:** non-technical dentist; keep explanations plain-language and business-focused.
-- **Branch:** `main` is protected. Work in `feat/*`, `fix/*`, `chore/*`, or `docs/*` branches.
-- **Merge policy:** only after the owner manually tests and approves.
-- **Privacy rule:** patient data (names, photos, clinical notes) stays on the dentist's device and their backup provider (Google Drive). The server only sees accounts, subscriptions, payments, and anonymous usage stats.
+- **Developer:** a technical developer owns development, review, merge and maintenance. Developer-side agents develop, review, merge and push as needed.
+- **Owner agent workflow:** the owner's Claude reports bugs as GitHub issues (`gh issue create`) and never fixes, merges, or pushes to `main`/`staging` — see the "Workflow: owner + developer" section in `CLAUDE.md`. That restriction does not apply to developer-side agents.
+- **Branches:** `main` is protected — a push to `main` deploys production; a push to `staging` deploys staging. Work in `feat/*`, `fix/*`, `chore/*`, or `docs/*` branches.
+- **Merge policy:** merges happen in GitHub after review and manual testing; agents never rewrite shared history.
+- **Privacy rule:** patient data (names, photos, clinical notes) stays on the dentist's device and their backup provider (Google Drive). The server only sees accounts, subscriptions, payments, and anonymous usage stats. Any feature sending patient-derived data (even encrypted or derived, e.g. a shared link or public page) is a privacy exception: explicit, documented for the Privacy page, and agreed with owner and developer first. Never log or store patient data in readable form.
 
 ## Stack
 
 - `apps/web` — React 18 + TypeScript + Vite PWA, Tailwind v4 (`src/styles/index.css`), Radix UI, Dexie (IndexedDB), i18next (en/ar).
-- `apps/api` — Node + TypeScript, Hono, Cloudflare Workers, D1 (SQLite) via Drizzle, Zod validation.
+- `apps/api` — Node + TypeScript, Hono, Cloudflare Workers, D1 (SQLite) via Drizzle, Zod validation. No interactive transactions: every multi-step write goes through one guarded batch (`apps/api/src/db/atomic.ts`).
 - `packages/shared` — Zod schemas, types, licence/quota logic, API client, sync engine core.
 - `legacy/` — v1 single-file prototype. Reference only; do not edit.
 
 ## Discovery docs (source of truth)
 
-| Topic | File |
-|---|---|
-| Business requirements | `docs/discovery/business/business-requirements.md` |
-| User personas | `docs/discovery/business/user-personas.md` |
-| Domain glossary | `docs/discovery/domain/domain-glossary.md` |
-| Domain model | `docs/discovery/domain/domain-model.md` |
-| Current architecture | `docs/discovery/tech/current-architecture.md` |
-| Integrations | `docs/discovery/tech/integrations.md` |
-| Auth & identity rules | `docs/discovery/areas/identity-auth/rules-auth.md` |
-| Sign-in workflow | `docs/discovery/areas/identity-auth/workflow-sign-in.md` |
-| Quota & billing rules | `docs/discovery/areas/billing-subscriptions/rules-quota.md` |
-| Payment request workflow | `docs/discovery/areas/billing-subscriptions/workflow-payment-request.md` |
-| Sync & offline rules | `docs/discovery/areas/sync-usage/rules-sync.md` |
-| Admin console rules | `docs/discovery/areas/admin-console/rules-admin.md` |
-| Cases & export rules | `docs/discovery/areas/cases-export/rules-export.md` |
-| Open/resolved assumptions | `docs/discovery/_discovery/assumptions-register.md` |
-| Claim → evidence traceability | `docs/discovery/_discovery/traceability-index.md` |
+| Topic                         | File                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------ |
+| Business requirements         | `docs/discovery/business/business-requirements.md`                       |
+| User personas                 | `docs/discovery/business/user-personas.md`                               |
+| Domain glossary               | `docs/discovery/domain/domain-glossary.md`                               |
+| Domain model                  | `docs/discovery/domain/domain-model.md`                                  |
+| Current architecture          | `docs/discovery/tech/current-architecture.md`                            |
+| Integrations                  | `docs/discovery/tech/integrations.md`                                    |
+| Auth & identity rules         | `docs/discovery/areas/identity-auth/rules-auth.md`                       |
+| Sign-in workflow              | `docs/discovery/areas/identity-auth/workflow-sign-in.md`                 |
+| Quota & billing rules         | `docs/discovery/areas/billing-subscriptions/rules-quota.md`              |
+| Payment request workflow      | `docs/discovery/areas/billing-subscriptions/workflow-payment-request.md` |
+| Sync & offline rules          | `docs/discovery/areas/sync-usage/rules-sync.md`                          |
+| Admin console rules           | `docs/discovery/areas/admin-console/rules-admin.md`                      |
+| Cases & export rules          | `docs/discovery/areas/cases-export/rules-export.md`                      |
+| Open/resolved assumptions     | `docs/discovery/_discovery/assumptions-register.md`                      |
+| Claim → evidence traceability | `docs/discovery/_discovery/traceability-index.md`                        |
 
 ## Key code areas
 
@@ -65,6 +67,45 @@ API-only:
 npm run dev:api
 ```
 
+## Quality and security checks
+
+Install Gitleaks once (Windows):
+
+```powershell
+winget install --id Gitleaks.Gitleaks --exact --accept-package-agreements --accept-source-agreements
+```
+
+After cloning or after `npm install`, install the Git hooks:
+
+```bash
+npx lefthook install
+```
+
+Manual checks:
+
+```bash
+npm run check:secrets         # gitleaks — scans git history for secrets
+npm run check:unused          # knip — unused dependencies, exports, files
+npm run check:duplicates      # jscpd — copy/paste detection
+npm run check:architecture    # dependency-cruiser — enforces monorepo boundaries and detects circular imports
+```
+
+Report commands (outputs are gitignored):
+
+```bash
+npm run check:architecture:report  # err-html report of all violations
+npm run check:architecture:graph   # archi/dot high-level dependency graph
+```
+
+Local hooks:
+
+- `pre-commit`: runs Gitleaks on staged changes.
+- `pre-push`: runs Knip and jscpd in parallel.
+
+CI runs all five checks (Gitleaks, Knip, jscpd, OSV-Scanner, dependency-cruiser) on every pull request. OSV-Scanner also runs weekly and on pushes to `main`.
+
+> Current status: Gitleaks, Knip, jscpd, and dependency-cruiser report existing findings in the branch that are intentionally left for the repo review/cleanup phase. jscpd threshold is set to 0% so every clone fails the check.
+
 ## Coding conventions
 
 - Use design tokens from `src/styles/index.css`. No hard-coded colours or spacing.
@@ -83,9 +124,15 @@ npm run dev:api
 - The licence card controls offline access; clock rollback is detected.
 - There are 7 staff roles in the admin console; default permissions are in `packages/shared/src/admin.ts`.
 
+## Knowledge graph (.ua/)
+
+- A code knowledge graph lives at `.ua/knowledge-graph.json` (built by `/understand`, snapshot of a commit in `.ua/meta.json`) — currently on the `staging` branch, not on `main`. Onboarding guide: `docs/UA_ONBOARDING.md`.
+- Use it to orient before changes: query with `node -e` slices (`layers`, `tour`, per-node `summary`/`tags`, `imports` edges for impact radius, `tested_by` to find covering tests, fan-in for hub files). Do not feed the 9.9 MB file wholesale to a model.
+- After merging significant changes, re-run `/understand` (incremental by default) to refresh the graph; the guide's snapshot claim goes stale otherwise.
+
 ## Git
 
 - Conventional commits: `feat(auth): ...`, `fix(quota): ...`, `docs(readme): ...`
 - One branch per request.
-- Do not merge to `main` without the owner's explicit approval after manual testing.
+- Merges happen in GitHub by the developer or owner after review and manual testing. `main` is protected; never push to it directly except via a reviewed PR.
 - Provide a plain-language test checklist with every branch.
