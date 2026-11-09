@@ -64,14 +64,16 @@ environment branch (a push to `staging` deploys staging). Claude never commits o
 - Some checks may report known findings left for a cleanup phase; do not add new ones.
 
 ### Shared agent guide
-`AGENTS.md` (on `staging`) is the guide for other coding agents and the developer; keep it and this file consistent.
+`AGENTS.md` (repo root; kept current on `staging` until convergence) is the guide for other coding agents and the
+developer. Developer-side agents develop, review, merge and push as needed; the owner's agent follows the restricted
+workflow above. Keep it and this file consistent.
 It also documents the `.ua/` code knowledge graph (use it to orient before changes; do not feed the whole file to a model).
 
 ### Key code areas
 - Auth: `apps/api/src/routes/auth.ts`, `packages/shared/src/auth.ts`, `apps/web/src/features/auth`
 - Licence / offline: `packages/shared/src/licence.ts`, `apps/web/src/stores/sessionStore.ts`
-- Quota & wallet: `apps/api/src/services/quota.ts`, `packages/shared/src/wallet.ts`
-- Sync: `packages/shared/src/sync/`, `apps/api/src/routes/sync.ts`
+- Quota & wallet: `apps/api/src/services/quota.ts`, `packages/shared/src/wallet.ts`, `apps/api/src/routes/charges.ts`
+- Sync: `packages/shared/src/sync/`, `apps/web/src/stores/sync/`, `apps/api/src/routes/sync.ts`
 - Admin console: `apps/web/src/features/admin/`, `apps/api/src/routes/admin/`
 - Database schema: `apps/api/src/db/schema.ts`, `apps/api/drizzle/`
 
