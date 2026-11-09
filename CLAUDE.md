@@ -14,12 +14,9 @@ area-specific guides). The old `docs/PLAN.md` and static architecture HTML have 
 2. **Production quality only.** Typed code, tests, accessible & responsive UI (phone/tablet/desktop), English + Arabic
    (RTL), light + dark. Use the `ui-ux-pro-max` skill (and `craft`) for any UI work; follow
    `design-system/casecapture/DECISIONS.md` over the generated `MASTER.md` where they differ.
-3. **Model strategy.** Big requests: plan first (plan mode, Opus) and get approval. Small requests: think with Opus,
-   implement with a **Sonnet** sub-agent (`Agent` tool, `model: "sonnet"`), then review the diff with Opus before
-   reporting.
-4. **Git.** Claude owns the repo. Never commit to `main` directly (except the initial baseline). One branch per request:
-   `feat/…`, `fix/…`, `chore/…`, `docs/…`. Conventional commit messages (`feat(auth): …`). **Merge to `main` only when
-   the owner says so after manually testing.** Give the owner a plain-language test checklist per branch.
+3. **Plan big requests first.** Big requests: plan first (plan mode) and get approval before building.
+4. **Follow the owner + developer workflow below.** It replaces any older habit of committing straight to `main` or
+   merging on the owner's say-so.
 5. **Ask with pop-up choices.** Whenever the owner's answer is needed, use the AskUserQuestion pop-up with clear
    options (recommended first) — never open-ended questions in plain text.
 6. **Usage limit.** Check usage regularly and stop at a clean point before 80% of the 5-hour limit.
@@ -44,10 +41,62 @@ area-specific guides). The old `docs/PLAN.md` and static architecture HTML have 
    A sixth, stated way is the **patient page that brings patients back**: what a patient taps on their page ("I will come", "I feel fine", "Please call me", a star rating, a private note) is **locked on the patient's phone with the dentist's account key**; our server keeps only the locked text, the page's random id and the time (we cannot read it; 180 days). Patient answers are locked with the dentist's account key (a patient's own tick "may show my words" travels inside the same lock); the patient's phone push address is kept per page and removed with the page. A push to a patient or to the dentist carries no word about the patient, and which patients are due is decided on the dentist's device. The paragraph for the Privacy page is in `docs/privacy-patient-reminders-paragraph.md`.
    A seventh, stated way is **photo sorting**: a short numeric fingerprint of a photo (never the photo) with its kind and specialty is sent so the shared sorter learns; it carries no patient data, can be switched off in Settings, and is removed with the account. The paragraph for the Privacy page is in `docs/privacy-photo-sorter-paragraph.md`.
    An eighth, stated way is **chat link previews**: so that a chat app (WhatsApp, Telegram, iMessage ...) can show a card when a shared-case link or a patient-page link is pasted, the title (specialty, case type, the dentist's name), an optional patient **first name** the dentist switched on, and an optional **teeth-only photo** the dentist picked with the patient's tick (never a face) are kept **readable** on our server for the life of the link (a few text columns of the link's own row, migration 0056, and one small card picture in the file store); nothing else about the patient; removed with the link (stopped, ended, replaced) or when the dentist unticks the photo (a backstop expiry of 100 days covers a deleted account). A chat app's look at a link never counts as an open. The paragraph for the Privacy page is in `docs/privacy-chat-preview-paragraph.md`.
+   Any feature that would send patient-derived data (even encrypted or derived, e.g. a shared-link copy, a public page)
+   to our server is a privacy exception: it must be explicit, documented for the Privacy page, and agreed with the
+   owner and developer first. Never log or store patient data in readable form.
 
 8. **What's new.** There is no "What's new" list inside the app any more (anyone could copy it). A big feature a dentist should
    learn about gets a scene in the "How it works" story (`apps/web/src/features/howItWorks`, bump the story version; team-only
    things are marked team-only). Small changes are only recorded in that round's checklist under `docs/`.
+## Workflow: owner + developer (always follow)
+
+**Roles.** The owner (non-technical dentist) reports problems and asks for features in plain words. A technical
+**developer** is responsible for developing, reviewing, merging and maintaining the code.
+
+**Branches.** `main` is the **source of truth** (a push to `main` deploys production). `staging` is the staging
+environment branch (a push to `staging` deploys staging). Claude never commits or pushes directly to `main` or
+`staging`, and never merges a PR — the developer/owner does that in GitHub.
+
+### 1. Issues and bugs — Claude reports, does not fix
+1. The owner explains the problem and says whether to reproduce it **locally** (`npm run dev`) or on **prod**.
+2. Claude reproduces it that way. On prod: read-only, never change real data, never enter credentials.
+3. Claude opens a **GitHub issue** (`gh issue create`) for the developer containing: a short title; a plain-language
+   summary; exact steps to reproduce; expected vs actual result; environment (local/prod, device, browser, app
+   build/version); evidence (screenshots, console/network errors, with **no patient data**); and the suspected
+   area of code if known.
+4. Claude does not start a fix unless the owner explicitly asks for one; the developer picks the issue up.
+
+### 2. New features and requested changes — always via pull request
+1. `git checkout main && git pull` first (start from the latest `main`).
+2. Create one branch per request: `feat/…`, `fix/…`, `chore/…`, `docs/…`.
+3. Commit with Conventional Commits (`feat(auth): …`), push the branch, and **open a PR into `main`**. Never
+   commit or push to `main` directly.
+4. The PR description includes a plain-language summary and a **test checklist** the owner can follow by hand.
+5. Add tests for new routes, services and shared logic; run the checks below before opening the PR.
+6. Merging is the developer's/owner's decision after review and manual testing — Claude does not merge.
+
+### Quality and security checks
+- These tools are defined on `staging` (`package.json`, `lefthook.yml`, `.github/workflows/checks.yml`) and apply on
+  `main` once that work is merged; if a script is missing in your checkout, run `npm run lint`, `typecheck` and `npm test`.
+- Hooks (install once after cloning: `npx lefthook install`): pre-commit runs Gitleaks on staged changes;
+  pre-push runs Knip and jscpd.
+- Manual: `npm run check:secrets` (Gitleaks), `check:unused` (Knip), `check:duplicates` (jscpd),
+  `check:architecture` (dependency-cruiser, enforces monorepo boundaries). CI also runs OSV-Scanner on every PR.
+- Some checks may report known findings left for a cleanup phase; do not add new ones.
+
+### Shared agent guide
+`AGENTS.md` (repo root; kept current on `staging` until convergence) is the guide for other coding agents and the
+developer. Developer-side agents develop, review, merge and push as needed; the owner's agent follows the restricted
+workflow above. Keep it and this file consistent.
+It also documents the `.ua/` code knowledge graph (use it to orient before changes; do not feed the whole file to a model).
+
+### Key code areas
+- Auth: `apps/api/src/routes/auth.ts`, `packages/shared/src/auth.ts`, `apps/web/src/features/auth`
+- Licence / offline: `packages/shared/src/licence.ts`, `apps/web/src/stores/sessionStore.ts`
+- Quota & wallet: `apps/api/src/services/quota.ts`, `packages/shared/src/wallet.ts`, `apps/api/src/routes/charges.ts`
+- Sync: `packages/shared/src/sync/`, `apps/web/src/stores/sync/`, `apps/api/src/routes/sync.ts`
+- Admin console: `apps/web/src/features/admin/`, `apps/api/src/routes/admin/`
+- Database schema: `apps/api/src/db/schema.ts`, `apps/api/drizzle/`
 
 ## Stack
 
