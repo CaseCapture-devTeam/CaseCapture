@@ -21,7 +21,6 @@ interface BrainFile {
 const found = import.meta.glob<BrainFile>('./brain.json', { eager: true, import: 'default' });
 const BRAIN: BrainFile | null = (Object.values(found)[0] as BrainFile | undefined) ?? null;
 
-export const hasBrain = (): boolean => !!BRAIN;
 /** The kinds the shipped brain knows (empty without a brain). */
 export const brainKinds = (): readonly string[] => BRAIN?.classes ?? [];
 

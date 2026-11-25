@@ -6,7 +6,7 @@ import type { PhotoRecord } from '@/domain/types';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import type { FaceEvidence, ImageStats } from './classifier';
 import { compact, toB64 } from './sorter/embed';
-import { addPhotos, recategorize, setPhotoCategory } from './service';
+import { addPhotos, recategorize, resortPhotos, setPhotoCategory } from './service';
 import { hashBlob } from './dhash';
 
 vi.mock('@/features/sync/caseEvents', () => ({ trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackFeature: vi.fn(), trackStatusChanged: vi.fn() }));
@@ -182,5 +182,49 @@ describe('every choice teaches', () => {
     expect((await db.photos.get(p.id))!.unsure).toBe(true);
     await setPhotoCategory(p.id, 'intraoral');
     expect((await db.photos.get(p.id))!.unsure).toBeUndefined();
+  });
+});
+
+describe('"Sort again": only what the sorter placed is sorted again', () => {
+  it('a photo that waited in "Not sorted yet" is placed once the sorter can read it, and the count says so', async () => {
+    const { c, cats } = await newCase();
+    stats.set('IMG-20260804-WA0010.jpg', blank);
+    const [p] = await addPhotos(c.id, c.specialty, cats, [file('IMG-20260804-WA0010.jpg')]);
+    expect((await db.photos.get(p!.id))!.unsure).toBe(true);
+    // today the face check finds the face
+    stats.set('IMG-20260804-WA0010.jpg', { ...blank, skinFrac: 0.05 });
+    faces.set('IMG-20260804-WA0010.jpg', { found: true, score: 0.9, areaFrac: 0.2, sideways: false });
+    const r = await resortPhotos(c.id, c.specialty, cats);
+    const after = (await db.photos.get(p!.id))!;
+    expect(after.category).toBe('extraoral');
+    expect(after.unsure).toBeUndefined();
+    expect(after.autoCategory).toBe('extraoral');
+    expect(r.checked).toBe(1);
+    expect(r.moved + r.settled).toBe(1);
+  });
+
+  it('a photo the dentist moved by hand is never touched', async () => {
+    const { c, cats } = await newCase();
+    stats.set('IMG-20260804-WA0011.jpg', blank);
+    const [p] = await addPhotos(c.id, c.specialty, cats, [file('IMG-20260804-WA0011.jpg')]);
+    const other = cats.find((x) => x.id !== p!.category && x.id !== 'extraoral')!;
+    await setPhotoCategory(p!.id, other.id);
+    stats.set('IMG-20260804-WA0011.jpg', { ...blank, skinFrac: 0.05 });
+    faces.set('IMG-20260804-WA0011.jpg', { found: true, score: 0.9, areaFrac: 0.2, sideways: false });
+    const r = await resortPhotos(c.id, c.specialty, cats);
+    expect((await db.photos.get(p!.id))!.category).toBe(other.id);
+    expect(r.moved).toBe(0);
+  });
+
+  it('a photo that is already right stays as it is', async () => {
+    const { c, cats } = await newCase();
+    stats.set('IMG-20260804-WA0012.jpg', { ...blank, skinFrac: 0.05 });
+    faces.set('IMG-20260804-WA0012.jpg', { found: true, score: 0.9, areaFrac: 0.2, sideways: false });
+    const [p] = await addPhotos(c.id, c.specialty, cats, [file('IMG-20260804-WA0012.jpg')]);
+    const before = (await db.photos.get(p!.id))!;
+    const r = await resortPhotos(c.id, c.specialty, cats);
+    const after = (await db.photos.get(p!.id))!;
+    expect(r).toEqual({ checked: 1, moved: 0, settled: 0 });
+    expect(after.updatedAt).toBe(before.updatedAt);
   });
 });

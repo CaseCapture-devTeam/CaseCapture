@@ -216,7 +216,7 @@ export function analyzePixels(d: Uint8ClampedArray, S: number, w: number, h: num
 }
 
 /** A file name that says it is an intraoral SCAN (the scanner brands and their export words). */
-export const SCAN_NAME = /\bscan|\bstl\b|\bply\b|\bobj\b|3shape|trios|itero|medit|primescan|carestream|exocad|dentalwings|intra.?oral.?scan/i;
+const SCAN_NAME = /\bscan|\bstl\b|\bply\b|\bobj\b|3shape|trios|itero|medit|primescan|carestream|exocad|dentalwings|intra.?oral.?scan/i;
 
 /**
  * Is this picture an INTRAORAL SCAN (a 3D model rendered by the scanner's software) rather than a camera photo? Cheap clues only, no model:
