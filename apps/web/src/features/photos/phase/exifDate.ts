@@ -147,3 +147,63 @@ export async function readExifDate(source: Blob, now: number = Date.now()): Prom
     return null;
   }
 }
+
+/* ------------------------------ the camera (for the photo sorter) ------------------------------ */
+
+const TAG_MAKE = 0x010f;
+const TAG_MODEL = 0x0110;
+
+/** Where the TIFF block of a JPEG's EXIF segment starts (and the segment's end), or null. */
+function tiffOf(bytes: Uint8Array): { view: DataView; tiff: number } | null {
+  if (bytes.length < 12 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let p = 2;
+  while (p + 4 <= bytes.length) {
+    if (bytes[p] !== 0xff) return null;
+    let marker = bytes[p + 1]!;
+    while (marker === 0xff && p + 2 < bytes.length) {
+      p++;
+      marker = bytes[p + 1]!;
+    }
+    if (marker === 0xda || marker === 0xd9) return null;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      p += 2;
+      continue;
+    }
+    const len = view.getUint16(p + 2, false);
+    if (len < 2) return null;
+    if (marker === 0xe1 && p + 10 <= bytes.length && bytes[p + 4] === 0x45 && bytes[p + 5] === 0x78 && bytes[p + 6] === 0x69 && bytes[p + 7] === 0x66 && bytes[p + 8] === 0 && bytes[p + 9] === 0) {
+      return { view: new DataView(bytes.buffer, bytes.byteOffset, Math.min(bytes.length, p + 2 + len)), tiff: p + 10 };
+    }
+    p += 2 + len;
+  }
+  return null;
+}
+
+/**
+ * Did a CAMERA make this picture? True when the file names its maker or model (a phone, a DSLR, an intraoral camera); false for a JPEG whose EXIF names none;
+ * null when the file says nothing (a PNG, a screenshot, a scanner's export, a picture a chat app stripped). Only a clue for the sorter: a 3D scan exported from
+ * the scanner's software never has a camera; a WhatsApp photo has lost it too, so "no camera" alone never decides anything.
+ */
+export function parseExifCamera(bytes: Uint8Array): boolean | null {
+  const found = tiffOf(bytes);
+  if (!found) return null;
+  const { view, tiff } = found;
+  if (tiff + 8 > view.byteLength) return null;
+  const order = view.getUint16(tiff, false);
+  if (order !== 0x4949 && order !== 0x4d4d) return null;
+  const little = order === 0x4949;
+  if (view.getUint16(tiff + 2, little) !== 42) return null;
+  const tags = readAscii(view, tiff, view.getUint32(tiff + 4, little), little, [TAG_MAKE, TAG_MODEL]);
+  if (!tags) return false;
+  return tags.some((t) => t.text.trim().length > 0);
+}
+
+/** Whether a camera made this picture (see `parseExifCamera`). Never throws. */
+export async function readExifCamera(source: Blob): Promise<boolean | null> {
+  try {
+    return parseExifCamera(await head(source));
+  } catch {
+    return null;
+  }
+}

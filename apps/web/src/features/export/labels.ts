@@ -370,6 +370,7 @@ const PRESET_AR: Record<string, string> = {
   'Aligner plan': 'خطة المصففات',
   Diagnosis: 'التشخيص',
   'Diagnosis photos': 'صور التشخيص',
+  'Intraoral scans': 'المسح الضوئي داخل الفم',
   'Treatment sequence': 'تسلسل العلاج',
   'Diagnosis & findings': 'التشخيص والنتائج',
   'Treatment phases': 'مراحل العلاج',

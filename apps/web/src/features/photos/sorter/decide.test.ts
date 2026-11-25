@@ -49,8 +49,12 @@ describe('the decision, in order', () => {
 
   it('a gray picture of an ordinary shape is not sure by the rules; the dentist\'s own sorting then settles it', () => {
     const learned = [1, 2, 3, 4, 5].map((i) => row('ceph', i, 'ceph'));
-    expect(decide(input({ stats: gray(1200, 1000) })).sure).toBe(false);
-    expect(decide(input({ stats: gray(1200, 1000), embed: pic('ceph', 50), corrections: learned }))).toMatchObject({ category: 'ceph', kind: 'ceph', sure: true, source: 'personal' });
+    // a small film filled by the teeth (little black around them): a periapical or a skull film, the rules cannot tell
+    const small = { ...gray(1200, 1000), darkFrac: 0.13 };
+    expect(decide(input({ stats: small })).sure).toBe(false);
+    expect(decide(input({ stats: small, embed: pic('ceph', 50), corrections: learned }))).toMatchObject({ category: 'ceph', kind: 'ceph', sure: true, source: 'personal' });
+    // a landscape skull film on a big black background is a ceph by the rules
+    expect(decide(input({ stats: gray(1200, 1000) }))).toMatchObject({ kind: 'ceph', sure: true, source: 'xray' });
   });
 
   it('the dentist\'s own sorting beats the shared sorter, and the shared sorter beats the colour rules', () => {

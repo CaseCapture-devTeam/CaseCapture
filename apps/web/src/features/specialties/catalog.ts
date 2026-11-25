@@ -320,6 +320,12 @@ const CAT_STEPS: PhotoCategory = { id: 'steps', label: 'Treatment-step photos', 
 /** The photos taken for a diagnosis point (Camera or files, from the Diagnose chapter or the tooth pop-up); a photo only picked from the case stays in its own category. */
 const CAT_DIAGNOSIS: PhotoCategory = { id: 'diagnosis', label: 'Diagnosis photos', kind: 'diagnosis' };
 const CAT_UNUSED: PhotoCategory = { id: 'unused', label: "Don't use", kind: 'unused' };
+/**
+ * Intraoral SCANS (the 3D models a scanner's software renders), apart from the camera's intraoral photos. Its kind is "intra" (what every other part of the system already
+ * knows: slides, sync, the shared sorter), so only its own id tells it apart; the sorter files a picture here when it looks like a scan (see `looksLikeScan`).
+ */
+export const SCAN_CATEGORY_ID = 'scan';
+const CAT_SCAN: PhotoCategory = { id: SCAN_CATEGORY_ID, label: 'Intraoral scans', kind: 'intra' };
 
 function build(id: string): Specialty {
   const legacy = LEGACY_SPECIALTIES[id];
@@ -355,7 +361,10 @@ export const BUILT_IN_SPECIALTIES: Record<string, Specialty> = Object.fromEntrie
  * comes first). A specialty with no final category keeps them at the end, before "Don't use". Only the order of the list depends on this; nothing reads a position.
  */
 export function photoCategoriesFor(sp: Specialty): PhotoCategory[] {
-  const own = sp.photoCats.map((c) => ({ ...c }));
+  const own: PhotoCategory[] = sp.photoCats.map((c) => ({ ...c }));
+  // the scans sit right after the specialty's first intraoral category (after it, so "intra" still resolves to the camera photos)
+  const intra = own.findIndex((c) => c.kind === 'intra');
+  if (intra >= 0 && !own.some((c) => c.id === SCAN_CATEGORY_ID)) own.splice(intra + 1, 0, { ...CAT_SCAN });
   const final = own.findIndex((c) => c.kind === 'final');
   const at = final < 0 ? own.length : final;
   return [CAT_PROFILE, ...own.slice(0, at), CAT_DIAGNOSIS, CAT_STEPS, ...own.slice(at), CAT_UNUSED];

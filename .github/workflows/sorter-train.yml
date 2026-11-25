@@ -1,0 +1,97 @@
+name: Photo sorter - train and test the student
+
+# Teaches the photo sorter's small "student" brain on GitHub's machines (never on a dentist's device or the owner's PC):
+# downloads public CC BY picture sets, measures them with the app's own sorter code in a hidden browser, trains, tests on
+# held-back pictures, and only when the TRUST GATE passes opens a pull request with the new brain and its report.
+# Run by hand (Actions > this workflow > Run) or every Monday.
+
+on:
+  workflow_dispatch:
+    inputs:
+      faces:
+        description: Face pictures to use
+        default: '900'
+      cephs:
+        description: Ceph pictures to use
+        default: '700'
+  schedule:
+    - cron: '0 3 * * 1'
+  # the first runs, before this job is on the default branch: a push to the feature branch trains and, when the gate passes, adds the brain to that branch
+  push:
+    branches: [feat/smart-photo-sorter]
+    paths: [apps/web/scripts/sorter/**, apps/web/scripts/train-sorter.mjs, .github/workflows/sorter-train.yml]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sorter-train
+  cancel-in-progress: false
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DATA: /tmp/sorter-data
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: pip install pyarrow==17.0.0
+      - name: Download the public sets (CC BY 4.0)
+        run: python apps/web/scripts/sorter/fetch_public.py --data "$DATA" --faces "${{ github.event.inputs.faces || '900' }}" --cephs "${{ github.event.inputs.cephs || '700' }}" --out "$DATA/manifest.json"
+      - name: Start the app (its sorter code is what measures)
+        working-directory: apps/web
+        run: |
+          npx vite --port 5173 --strictPort > /tmp/vite.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:5173 > /dev/null && break; sleep 2; done
+      - run: npx playwright install --with-deps chromium
+      - name: Measure (numbers only)
+        working-directory: apps/web
+        run: node scripts/sorter/measure.mjs --manifest "$DATA/manifest.json" --out "$DATA/numbers.json"
+      - name: Train and test (trust gate)
+        id: train
+        working-directory: apps/web
+        continue-on-error: true
+        # bash with pipefail: the trainer's own answer (gate passed or not) is the step's result, not tee's
+        shell: bash
+        run: node scripts/train-sorter.mjs "$DATA/numbers.json" --out src/features/photos/sorter/brain.json | tee "$DATA/report.txt"
+      - name: Keep the report and the numbers
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sorter-training-report
+          path: |
+            ${{ env.DATA }}/report.txt
+            ${{ env.DATA }}/numbers.json
+          retention-days: 30
+      - name: Add the brain to this branch (a push run, only when the gate passed)
+        if: steps.train.outcome == 'success' && github.event_name == 'push'
+        run: |
+          git config user.name "sorter-train"
+          git config user.email "sorter-train@users.noreply.github.com"
+          git add apps/web/src/features/photos/sorter/brain.json
+          git commit -m "feat(photos): sorter brain from public sets (trust gate passed)"
+          git push origin HEAD:${{ github.ref_name }}
+      - name: Open a pull request with the new brain (only when the gate passed)
+        if: steps.train.outcome == 'success' && github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BR="sorter/brain-$(date +%Y%m%d-%H%M)"
+          git config user.name "sorter-train"
+          git config user.email "sorter-train@users.noreply.github.com"
+          git checkout -b "$BR"
+          git add apps/web/src/features/photos/sorter/brain.json
+          git commit -m "feat(photos): new sorter brain (trust gate passed)"
+          git push origin "$BR"
+          { echo "A new photo sorter brain passed the trust gate. Test report:"; echo; echo '```'; cat "$DATA/report.txt"; echo '```'; } > /tmp/body.md
+          gh pr create --base "${{ github.ref_name }}" --head "$BR" --title "Photo sorter: new brain (trust gate passed)" --body-file /tmp/body.md
