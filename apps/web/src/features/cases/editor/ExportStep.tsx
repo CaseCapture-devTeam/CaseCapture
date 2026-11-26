@@ -65,6 +65,7 @@ import { ChargeIssueCard, ExportChargeLine, ReuseDialog, useDuplicateAsNew, type
 import { trackCaseExported, trackFeature, trackStatusChanged } from '@/features/sync/caseEvents';
 import { Button, Card, Field, IconButton, Input, Segmented, SectionTitle, Switch, cx, inputCls } from '@/ui/primitives';
 import { showsFor } from '../journey';
+import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { changeShowFor } from './stepForActions';
 import { SectionFold } from '@/ui/fold';
 import { toast } from '@/ui/overlays';
@@ -545,6 +546,11 @@ export function ExportStep() {
             cycle,
           });
           if (wasDraft) void trackStatusChanged(saved, 'active');
+          // The silent "yes": the photos the sorter placed and the dentist left where they were teach the shared sorter that it was right (never the sample case's own pictures).
+          if (!isSample(saved)) {
+            const sortedCase = saved;
+            void import('@/features/photos/service').then((m) => m.confirmSortedPhotos(sortedCase.id, sortedCase.specialty, photoCategoriesFor(getSpecialty(sortedCase.specialty)))).catch(() => undefined);
+          }
           if (files.some((f) => f.format === 'html')) void trackFeature('html_export', saved.specialty);
           useLearning.getState().learnCase(c);
         } catch (bookkeepingError) {

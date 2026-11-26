@@ -7,6 +7,7 @@ import { isLearnableKind } from './decide';
 import { toB64 } from './embed';
 import { photoEmbedder } from './embedPhoto';
 import { enqueueExample } from './share';
+import { SCAN_CATEGORY_ID } from '@/features/specialties/catalog';
 
 /** The corrections kept per specialty (the newest). */
 const CORRECTIONS_PER_SPECIALTY = 300;
@@ -43,6 +44,7 @@ export async function recordChoice(photo: PhotoRecord, to: string, specialty: st
   const all = await db.corrections.where('specialty').equals(specialty).primaryKeys();
   if (all.length > CORRECTIONS_PER_SPECIALTY) await db.corrections.bulkDelete(all.slice(0, all.length - CORRECTIONS_PER_SPECIALTY));
   noteLibraryChange('learning');
-  if (embed) void enqueueExample({ kind: kind as SorterKind, specialty, vec: embed, source: confirmed ? 'auto_ok' : 'corrected' });
+  // an intraoral SCAN is filed under the intraoral kind but is not a camera photo: it never teaches the shared sorter as one
+  if (embed && to !== SCAN_CATEGORY_ID) void enqueueExample({ kind: kind as SorterKind, specialty, vec: embed, source: confirmed ? 'auto_ok' : 'corrected', ...(photo.extra ? { x: photo.extra } : {}) });
   return photo.embed ? undefined : embed;
 }

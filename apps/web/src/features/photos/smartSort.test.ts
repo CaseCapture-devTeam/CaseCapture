@@ -3,6 +3,10 @@ import { analyzePixels, looksLikeScan, type ImageStats } from './classifier';
 import { parseExifCamera } from './phase/exifDate';
 import { matchByLikeness } from './phase/pairs';
 import { toB64 } from './sorter/embed';
+import { decide } from './sorter/decide';
+import { BRAIN_DIM, type SorterBrain } from '@casecapture/shared';
+import { getSpecialty } from '@/app/stores';
+import { photoCategoriesFor } from '@/features/specialties/catalog';
 
 const S = 60;
 
@@ -132,18 +136,29 @@ describe('before and after by likeness', () => {
   });
 });
 
-describe('the trained brain', () => {
-  it('answers only above its confidence line, and the scan kind is kept apart', async () => {
-    const { askBrain, brainFeatures } = await import('./sorter/brain');
-    const stats = scanRender();
-    const embed = new Int8Array(64);
-    const D = brainFeatures({ embed, stats, w: 1200, h: 900, gray: false }).length;
-    const zeros = Array(D).fill(0);
-    // a toy brain: the 'scan' row wins through its bias alone
-    const brain = { version: 1, classes: ['face', 'scan'], tau: 0.9, mean: zeros, std: Array(D).fill(1), W: [zeros, zeros], b: [0, 5] };
-    expect(askBrain({ embed, stats, w: 1200, h: 900, gray: false }, brain)).toMatchObject({ kind: 'scan', sure: true });
-    expect(askBrain({ embed, stats, w: 1200, h: 900, gray: false }, { ...brain, b: [0, 1] })).toMatchObject({ kind: 'scan', sure: false });
-    // a brain made for other inputs is not used
-    expect(askBrain({ embed, stats, w: 1200, h: 900, gray: false }, { ...brain, mean: [0], std: [1] })).toBeNull();
+describe('the shared brain inside the sorter', () => {
+  // a toy brain: the 'face' row wins through its bias alone (no real picture involved)
+  const toyBrain = (on: ('face' | 'intra')[]): SorterBrain => ({
+    xv: 1,
+    classes: ['face', 'intra'],
+    on,
+    tau: 0.9,
+    mean: new Array(BRAIN_DIM).fill(0),
+    std: new Array(BRAIN_DIM).fill(1),
+    W: [new Array(BRAIN_DIM).fill(0), new Array(BRAIN_DIM).fill(0)],
+    b: [5, 0],
+  });
+  const stats: ImageStats = { gr: 1, redness: 0, oralFrac: 0.05, skinFrac: 0.02, whiteFrac: 0.1, colorFrac: 0.5, edgeFrac: 0.1, w: 1200, h: 900, teethFrac: 0, gumTeethFrac: 0, chroma: 40, skinCenterFrac: 0, grayChroma: 30, grayColorFrac: 0.5, darkFrac: 0.1 };
+  const cats = photoCategoriesFor(getSpecialty('ortho'));
+  const ask = (on: ('face' | 'intra')[]) =>
+    decide({ name: 'IMG-20260804-WA0001.jpg', stats, face: null, embed: new Int8Array(64), camera: true, corrections: [], shared: { version: 1, protos: {}, brain: toyBrain(on) }, specialty: 'ortho', cats });
+
+  it('a kind that passed the trust gate: the brain places the photo, sure', () => {
+    expect(ask(['face'])).toMatchObject({ kind: 'face', sure: true, source: 'brain' });
+  });
+
+  it('a kind that has not passed yet: the brain is not used, whatever it says', () => {
+    expect(ask([]).source).not.toBe('brain');
+    expect(ask(['intra']).source).not.toBe('brain');
   });
 });

@@ -12,7 +12,7 @@ import { SCAN_CATEGORY_ID, resolveKind, type PhotoCategory } from '@/features/sp
 import { classifyByName, correctedCategory, isGenericHint, isGrayscale, looksLikeScan, nameHint, sortPhoto, type FaceEvidence, type ImageStats } from '../classifier';
 import { fromB64 } from './embed';
 import { personalVote, sharedVote, type Example, type Prototypes } from './knn';
-import { askBrain, brainKinds } from './brain';
+import { askBrain, brainInput, extrasOf, type SorterBrain } from '@casecapture/shared';
 
 /** What a stored correction looks like to the sorter (the database row, see storage/db.ts). */
 export interface CorrectionRow {
@@ -31,6 +31,8 @@ export interface CorrectionRow {
 export interface SharedModelView {
   version: number;
   protos: Prototypes;
+  /** The shared brain, trained every night from every dentist's sorting; only its kinds that passed the trust gate are used. */
+  brain?: SorterBrain | null;
 }
 
 export interface DecideInput {
@@ -99,16 +101,16 @@ export function decide(input: DecideInput): Decision {
   const scan = valid.has(SCAN_CATEGORY_ID) ? looksLikeScan(input.name, input.stats, input.camera) : { scan: false, sure: false, why: '' };
   if (scan.scan && scan.sure && scan.why === 'file name of a scan') return done('intra', true, 'name', scan.why, SCAN_CATEGORY_ID);
   const rule = sortPhoto(input.name, input.stats, input.face);
-  // the trained brain, when the app ships one: it answers only above its confidence line, never for a gray picture of a kind it did not learn (it knows "ceph" but not a periapical)
+  // the shared brain: it answers only above its confidence line and only for a kind that passed the trust gate, never for a gray picture when it did not learn "other X-rays" (it may
+  // know "ceph" but not a periapical)
   const gray = !!input.stats && isGrayscale(input.stats);
-  const kinds = brainKinds();
-  const brain =
-    input.embed && input.stats && kinds.length && (!gray || kinds.includes('rad'))
-      ? askBrain({ embed: input.embed, stats: input.stats, face: input.face, w: input.w ?? input.stats.w, h: input.h ?? input.stats.h, camera: input.camera, gray })
-      : null;
+  const sb = input.shared?.brain;
+  const extra = input.stats ? extrasOf({ stats: input.stats, face: input.face, w: input.w ?? input.stats.w, h: input.h ?? input.stats.h, camera: input.camera, gray }) : null;
+  const asked = sb && input.embed && extra && (!gray || sb.classes.includes('rad')) ? askBrain(sb, brainInput(input.embed, extra)) : null;
+  const brain = asked?.usable ? asked : null;
   // a WEAK face the finder saw (lips and teeth fool it) does not outrank a sure brain
   const weakFaceRule = rule.source === 'face' && (input.face?.score ?? 0) < 0.8;
-  if (rule.sure && (rule.source === 'name' || (rule.source === 'face' && !(weakFaceRule && brain?.sure)))) return done(rule.kind, true, rule.source, rule.why);
+  if (rule.sure && (rule.source === 'name' || (rule.source === 'face' && !(weakFaceRule && brain)))) return done(rule.kind, true, rule.source, rule.why);
   // 3. a wide gray picture
   if (rule.sure && rule.source === 'xray') return done(rule.kind, true, 'xray', rule.why);
 
@@ -126,11 +128,8 @@ export function decide(input: DecideInput): Decision {
   // a scan the picture itself shows (neither the brain nor the shared sorter knows scans yet, so this comes before them)
   if (scan.scan && scan.sure) return done('intra', true, 'colour', scan.why, SCAN_CATEGORY_ID);
 
-  // the trained brain (only when the app ships one that passed its trust gate, and only above its confidence line)
-  if (brain?.sure) {
-    if (brain.kind === 'scan') return done('intra', true, 'brain', `the sorter's brain (${Math.round(brain.conf * 100)}%)`, valid.has(SCAN_CATEGORY_ID) ? SCAN_CATEGORY_ID : null);
-    return done(brain.kind, true, 'brain', `the sorter's brain (${Math.round(brain.conf * 100)}%)`);
-  }
+  // the shared brain (only a kind that passed its trust gate, only above its confidence line)
+  if (brain) return done(brain.kind, true, 'brain', `the shared sorter's brain (${Math.round(brain.conf * 100)}%)`);
 
   // 5. the shared sorter
   if (input.embed && input.shared) {
@@ -145,5 +144,3 @@ export function decide(input: DecideInput): Decision {
 
 /** A kind a photo can be filed under for learning (not the cover, a step photo, a diagnosis photo or "Don't use": those say nothing about what the picture shows). */
 export const isLearnableKind = (kind: string | null | undefined): kind is string => !!kind && ['face', 'intra', 'opg', 'ceph', 'rad', 'during', 'final', 'profile'].includes(kind);
-
-;

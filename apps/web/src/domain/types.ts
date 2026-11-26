@@ -553,6 +553,12 @@ export interface PhotoRecord {
   unsure?: boolean;
   /** The photo's fingerprint (64 numbers in text form; see features/photos/sorter/embed.ts), made on the device when the photo was added or first sorted by hand. Never the picture. */
   embed?: string;
+  /** The sorter's extra numbers for the shared brain (colour measurements, the face check's numbers, the frame's shape; see packages/shared/src/sorterBrain.ts `extrasOf`). Never the picture. */
+  extra?: number[];
+  /** This photo already taught the shared sorter that it was sorted right (a "silent yes" at export): it is not sent again. */
+  taught?: boolean;
+  /** The shared brain placed this photo: leaving it there does not teach the brain (it would only learn its own answers). */
+  autoByBrain?: boolean;
   driveFileId?: string | null;
   /** When this photo's details last changed (added, moved to another category, reordered, cover on/off, image replaced). Missing only on photos from before the v5 database upgrade, which fills it from `createdAt`. */
   updatedAt?: number;

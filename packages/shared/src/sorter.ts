@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SPECIALTY_ID_RE } from './profile.js';
+import { SORTER_EXTRA_VERSION, sorterBrainSchema, sorterExtraSchema, type BrainReport } from './sorterBrain.js';
 
 /**
  * THE SHARED PHOTO SORTER. Every dentist's sorting teaches one shared sorter, and nothing about a patient ever travels for it.
@@ -34,8 +35,8 @@ export const SORTER_RETENTION_DAYS = 365;
 /** Prototypes in the shared model per kind, and the fewest examples of a kind that make a model for it. */
 export const SORTER_PROTOS_PER_KIND = 8;
 export const SORTER_MIN_EXAMPLES_PER_KIND = 12;
-/** A device asks for the shared model at most this often (days), and the server lets caches keep it this long (seconds). */
-export const SORTER_MODEL_REFRESH_DAYS = 7;
+/** A device asks for the shared model at most this often (days: the brain is trained every night), and the server lets caches keep it this long (seconds). */
+export const SORTER_MODEL_REFRESH_DAYS = 1;
 export const SORTER_MODEL_CACHE_SECONDS = 6 * 60 * 60;
 
 const E = { invalid: 'sorter_invalid' } as const;
@@ -46,6 +47,8 @@ export const sorterExampleSchema = z.strictObject(
     specialty: z.string(E.invalid).regex(SPECIALTY_ID_RE, E.invalid),
     vec: z.string(E.invalid).regex(SORTER_VEC_RE, E.invalid),
     source: z.enum(SORTER_SOURCES, E.invalid),
+    /** The photo's extra numbers (see sorterBrain.ts `extrasOf`: colour measurements, the face check's numbers, the frame's shape, camera, gray). Never where a face is, never the picture. */
+    x: sorterExtraSchema.optional(),
   },
   E.invalid,
 );
@@ -55,6 +58,8 @@ export const postSorterExamplesSchema = z.strictObject(
   {
     /** The fingerprint version the examples were made with. */
     v: z.literal(SORTER_EMBED_VERSION, E.invalid),
+    /** The version of the extra numbers, when the examples carry them. */
+    xv: z.literal(SORTER_EXTRA_VERSION, E.invalid).optional(),
     examples: z.array(sorterExampleSchema, E.invalid).min(1, E.invalid).max(SORTER_BATCH_MAX, E.invalid),
   },
   E.invalid,
@@ -79,6 +84,8 @@ export const sorterModelSchema = z.strictObject(
       z.enum(SORTER_KINDS, E.invalid),
       z.strictObject({ protos: z.array(z.string().regex(SORTER_VEC_RE, E.invalid)).min(1).max(SORTER_PROTOS_PER_KIND), n: z.number().int().min(0) }, E.invalid),
     ),
+    /** The trained brain (see sorterBrain.ts), once there is one; a device uses only its kinds that passed the trust gate. */
+    brain: sorterBrainSchema.optional(),
   },
   E.invalid,
 );
@@ -96,5 +103,9 @@ export interface SorterOverview {
   model: { version: number; builtAt: number; kindsReady: string[]; prototypes: number };
   /** How the model does on examples it was not built from (null until it was built once). */
   accuracy: { heldOut: number; answered: number; correct: number } | null;
+  /** The trained brain's last test (null until it was trained once): per kind, how many dentists taught it, how right it is on dentists it never learned from, and whether it is on. */
+  brain: BrainReport | null;
+  /** Examples that carry the extra numbers (only these teach the brain). */
+  withExtras: number;
 }
 

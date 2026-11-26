@@ -39,7 +39,7 @@ describe('POST /v1/sorter/examples: what the dentists\' sorting teaches the shar
       expect(res.headers.get('cache-control')).toBe('no-store');
       const [row] = await rows('select * from sorter_examples');
       expect(row).toMatchObject({ user_id: dentist.id, kind: 'intra', specialty: 'ortho', source: 'auto_ok', vec: vec('intra', 3) });
-      expect(Object.keys(row!).sort()).toEqual(['created_at', 'id', 'kind', 'source', 'specialty', 'user_id', 'vec']);
+      expect(Object.keys(row!).sort()).toEqual(['created_at', 'extra', 'id', 'kind', 'source', 'specialty', 'user_id', 'vec']);
     });
 
     it('NO TEXT GUARD: refuses any field the shared format does not name (a file name, a case id, a note, a date), in the send and in every example', async () => {
@@ -81,14 +81,17 @@ describe('POST /v1/sorter/examples: what the dentists\' sorting teaches the shar
       expect([413, 422]).toContain((await post(dentist.token, big)).status);
     });
 
-    it('the same picture is one example per account: a later correction replaces the earlier, another account has its own', async () => {
+    it('the same picture is one example per account: a later correction replaces the earlier (a later silent "right" does not), another account has its own', async () => {
       const other = await makeUser(ctx);
       await post(dentist.token, body(example('face', 1, 'corrected')));
       await post(dentist.token, body({ ...example('face', 1), kind: 'rad', source: 'auto_ok' }));
       await post(other.token, body(example('face', 1)));
-      const all = await rows('select user_id, kind, source from sorter_examples order by user_id, kind');
+      let all = await rows('select user_id, kind, source from sorter_examples order by user_id, kind');
       expect(all).toHaveLength(2);
-      expect(all.find((r) => r.user_id === dentist.id)).toMatchObject({ kind: 'rad', source: 'auto_ok' });
+      expect(all.find((r) => r.user_id === dentist.id)).toMatchObject({ kind: 'face', source: 'corrected' });
+      await post(dentist.token, body({ ...example('face', 1), kind: 'rad', source: 'corrected' }));
+      all = await rows('select user_id, kind, source from sorter_examples order by user_id, kind');
+      expect(all.find((r) => r.user_id === dentist.id)).toMatchObject({ kind: 'rad', source: 'corrected' });
       // the same picture twice in ONE send is one example too
       await post(dentist.token, body(example('ceph', 9), example('ceph', 9)));
       expect(await rows(`select 1 from sorter_examples where user_id = '${dentist.id}'`)).toHaveLength(2);
@@ -109,7 +112,7 @@ describe('POST /v1/sorter/examples: what the dentists\' sorting teaches the shar
       expect(await json(await post(dentist.token, body(example('face', 1))))).toEqual({ accepted: 0, skipped: 1 });
       // a picture the account already has may still be replaced
       await ctx.db.run(sql.raw(`update sorter_examples set vec = '${vec('face', 7)}' where id = 'e1'`));
-      expect(await json(await post(dentist.token, body(example('face', 7, 'auto_ok'))))).toEqual({ accepted: 1, skipped: 0 });
+      expect(await json(await post(dentist.token, body(example('face', 7, 'corrected'))))).toEqual({ accepted: 1, skipped: 0 });
     });
 
     it('is rate limited per account', async () => {
