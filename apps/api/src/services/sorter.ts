@@ -32,7 +32,7 @@ const STATS_KEY = 'sorter.stats';
 
 /**
  * Stores a batch of examples in ONE batch: each insert is guarded by the account's daily cap and stored cap (the guards see the rows the earlier statements of the same batch inserted), so a
- * batch can never push an account over a limit. One row per fingerprint per account: a later correction of the same picture replaces the earlier. Returns how many were stored.
+ * batch can never push an account over a limit. One row per fingerprint per account: a later correction of the same picture replaces the earlier, and a later silent "right" never replaces a correction. Returns how many were stored.
  */
 export async function ingestSorterExamples(db: Db, userId: string, body: PostSorterExamplesBody, now: number): Promise<PostSorterExamplesAnswer> {
   const since = now - DAY_MS;

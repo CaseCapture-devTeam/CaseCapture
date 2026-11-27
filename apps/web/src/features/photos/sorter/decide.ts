@@ -1,12 +1,16 @@
 /**
  * The photo sorter's whole decision. Order (each step only when the one before it is not sure):
  *   1. the dentist's own descriptive file-name correction, then a descriptive file name ("final result", "ceph");
- *   2. a face the face check found;  3. a gray, wide picture (a panoramic X-ray);
- *   4. the dentist's own sorting (nearest photos they sorted before, by fingerprint; the old colour features when there is no fingerprint);
- *   5. the shared sorter (nearest prototype of the shared model, with a margin);
- *   6. the colour rules (mouth view, face by skin);
- *   7. otherwise NOT SURE: the photo waits in "Not sorted yet" and the best guess is only where it is filed until the dentist chooses.
- * A correction learned in one specialty never beats a face the check found (step 2 is before step 4), and a photo with colour is never an X-ray kind.
+ *   2. an intraoral scan named by its file name;
+ *   3. a face the face check found (a weak face in a mouth view does not beat a confident brain);
+ *   4. a gray, wide picture (a panoramic X-ray);
+ *   5. the dentist's own sorting (nearest photos they sorted before, by fingerprint; the old colour features when there is no fingerprint);
+ *   6. an intraoral scan the picture itself shows;
+ *   7. the shared brain (only kinds that passed the trust gate, and only above its confidence line);
+ *   8. the shared sorter (nearest prototype of the shared model, with a margin);
+ *   9. the colour rules (mouth view, face by skin);
+ *   10. otherwise NOT SURE: the photo waits in "Not sorted yet" and the best guess is only where it is filed until the dentist chooses.
+ * A correction learned in one specialty never beats a face the check found (step 3 is before step 5), and a photo with colour is never an X-ray kind.
  */
 import { SCAN_CATEGORY_ID, resolveKind, type PhotoCategory } from '@/features/specialties/catalog';
 import { classifyByName, correctedCategory, isGenericHint, isGrayscale, looksLikeScan, nameHint, sortPhoto, type FaceEvidence, type ImageStats } from '../classifier';
@@ -108,7 +112,7 @@ export function decide(input: DecideInput): Decision {
   const extra = input.stats ? extrasOf({ stats: input.stats, face: input.face, w: input.w ?? input.stats.w, h: input.h ?? input.stats.h, camera: input.camera, gray }) : null;
   const asked = sb && input.embed && extra && (!gray || sb.classes.includes('rad')) ? askBrain(sb, brainInput(input.embed, extra)) : null;
   const brain = asked?.usable ? asked : null;
-  // a WEAK face the finder saw (lips and teeth fool it) does not outrank a sure brain
+  // a WEAK face the finder saw (lips and teeth fool it) does not outrank a sure brain; 0.8 is the mouth-view guard from the rule set, stricter than sortPhoto's 0.55 sure threshold
   const weakFaceRule = rule.source === 'face' && (input.face?.score ?? 0) < 0.8;
   if (rule.sure && (rule.source === 'name' || (rule.source === 'face' && !(weakFaceRule && brain)))) return done(rule.kind, true, rule.source, rule.why);
   // 3. a wide gray picture

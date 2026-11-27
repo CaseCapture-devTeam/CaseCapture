@@ -29,6 +29,8 @@ export async function recordChoice(photo: PhotoRecord, to: string, specialty: st
     if (v) embed = toB64(v);
   }
   const hint = nameHint(photo.name);
+  // an intraoral SCAN is filed under the intraoral kind but is not a camera photo: it never teaches the local or shared sorter
+  if (to === SCAN_CATEGORY_ID) return photo.embed ? undefined : embed;
   await db.corrections.add({
     specialty,
     features: photo.features ?? [],

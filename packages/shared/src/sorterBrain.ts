@@ -87,21 +87,31 @@ export const BRAIN_DIM = 64 + SORTER_EXTRA_DIM;
 
 const E = { invalid: 'sorter_invalid' } as const;
 
-export const sorterBrainSchema = z.strictObject(
-  {
-    xv: z.literal(SORTER_EXTRA_VERSION, E.invalid),
-    classes: z.array(z.enum(BRAIN_KINDS, E.invalid)).min(2).max(BRAIN_KINDS.length),
-    /** The kinds that passed the trust gate: the only ones the device may take from the brain. */
-    on: z.array(z.enum(BRAIN_KINDS, E.invalid)).max(BRAIN_KINDS.length),
-    /** The confidence line. */
-    tau: z.number().min(0).max(1),
-    mean: z.array(z.number().finite()).length(BRAIN_DIM),
-    std: z.array(z.number().finite().positive()).length(BRAIN_DIM),
-    W: z.array(z.array(z.number().finite()).length(BRAIN_DIM)).min(2).max(BRAIN_KINDS.length),
-    b: z.array(z.number().finite()).min(2).max(BRAIN_KINDS.length),
-  },
-  E.invalid,
-);
+export const sorterBrainSchema = z
+  .strictObject(
+    {
+      xv: z.literal(SORTER_EXTRA_VERSION, E.invalid),
+      classes: z.array(z.enum(BRAIN_KINDS, E.invalid)).min(2).max(BRAIN_KINDS.length),
+      /** The kinds that passed the trust gate: the only ones the device may take from the brain. */
+      on: z.array(z.enum(BRAIN_KINDS, E.invalid)).max(BRAIN_KINDS.length),
+      /** The confidence line. */
+      tau: z.number().min(0).max(1),
+      mean: z.array(z.number().finite()).length(BRAIN_DIM),
+      std: z.array(z.number().finite().positive()).length(BRAIN_DIM),
+      W: z.array(z.array(z.number().finite()).length(BRAIN_DIM)).min(2).max(BRAIN_KINDS.length),
+      b: z.array(z.number().finite()).min(2).max(BRAIN_KINDS.length),
+    },
+    E.invalid,
+  )
+  .refine(
+    (brain) =>
+      brain.on.every((k) => brain.classes.includes(k)) &&
+      brain.W.length === brain.classes.length &&
+      brain.b.length === brain.classes.length &&
+      brain.W.every((w) => w.length === brain.mean.length) &&
+      brain.std.length === brain.mean.length,
+    E.invalid,
+  );
 export type SorterBrain = z.infer<typeof sorterBrainSchema>;
 
 /** What the brain says about one photo: the kind, how sure, and whether the app may take it (above the line AND a kind that passed the gate). */
