@@ -1,4 +1,4 @@
-import { SORTER_BATCH_MAX, SORTER_EMBED_VERSION, SORTER_MODEL_REFRESH_DAYS, sorterModelSchema, sorterExampleSchema, type PostSorterExamplesBody, type PostSorterExamplesAnswer, type SorterExample, type SorterModel } from '@casecapture/shared';
+import { SORTER_BATCH_MAX, SORTER_EMBED_VERSION, SORTER_EXTRA_VERSION, SORTER_MODEL_REFRESH_DAYS, sorterModelSchema, sorterExampleSchema, type PostSorterExamplesBody, type PostSorterExamplesAnswer, type SorterExample, type SorterModel } from '@casecapture/shared';
 import { api } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
 import { useSettings } from '@/app/stores';
@@ -8,10 +8,11 @@ import type { SharedModelView } from './decide';
 
 /**
  * THE SHARED SORTER, DEVICE SIDE. When the dentist sets or corrects a photo's category, the device may tell the shared sorter THREE things and nothing else:
- * a numeric fingerprint of the photo (64 numbers, made here; not the photo), the photo's kind (face / intra / ...), the specialty id, and whether the sorter was right or was corrected.
+ * a numeric fingerprint of the photo (64 numbers, made here; not the photo), the photo's extra numbers (its colour measurements, the face check's numbers, the frame's shape; see
+ * packages/shared/src/sorterBrain.ts), the photo's kind (face / intra / ...), the specialty id, and whether the sorter was right or was corrected.
  * Never the photo, a file name, a case id, a date or any text (the route refuses anything else). The switch "Help improve photo sorting" (Settings > Data > Privacy, on by default) stops it:
  * with it off nothing is queued, and what was waiting is thrown away.
- * The device also keeps the shared model (a few prototype fingerprints per kind), downloaded about once a week.
+ * The device also keeps the shared model (a few prototype fingerprints per kind, and the brain trained every night), downloaded about once a day.
  */
 
 const QUEUE_KEY = 'sorter.queue';
@@ -40,6 +41,7 @@ async function readQueue(): Promise<Queued[]> {
   return Array.isArray(raw) ? (raw as Queued[]).filter((r) => r && typeof r.queuedAt === 'number' && sorterExampleSchema.safeParse(strip(r)).success) : [];
 }
 const strip = ({ queuedAt: _q, ...ex }: Queued): SorterExample => ex;
+const withoutExtras = ({ x: _x, ...ex }: SorterExample): SorterExample => ex;
 
 /** Puts one example in the queue (after checking it fits the shared format). Nothing happens when the switch is off. Never throws. */
 export function enqueueExample(ex: SorterExample, now: number = Date.now()): Promise<boolean> {
@@ -100,7 +102,14 @@ async function doFlush(deps: ShareDeps): Promise<FlushResult> {
       }
       const batch = q.slice(0, SORTER_BATCH_MAX);
       try {
-        await deps.post({ v: SORTER_EMBED_VERSION, examples: batch.map(strip) });
+        const withExtras = batch.some((e) => e.x);
+        try {
+          await deps.post({ v: SORTER_EMBED_VERSION, ...(withExtras ? { xv: SORTER_EXTRA_VERSION } : {}), examples: batch.map(strip) });
+        } catch (e) {
+          // an older server refuses the extra numbers (422): the same examples, without them, still teach it
+          if (!withExtras || (e as { status?: number })?.status !== 422) throw e;
+          await deps.post({ v: SORTER_EMBED_VERSION, examples: batch.map((q) => withoutExtras(strip(q))) });
+        }
       } catch (e) {
         // a batch the server refuses for good (422: not in the shared format) is thrown away so it cannot block the queue
         if ((e as { status?: number })?.status === 422 || (e as { status?: number })?.status === 413) await serial(() => kvSet(QUEUE_KEY, q.slice(batch.length)));
@@ -140,7 +149,7 @@ export function viewOf(model: SorterModel): SharedModelView {
     const list = (entry?.protos ?? []).map((p) => fromB64(p)).filter((v): v is Int8Array => !!v);
     if (list.length) protos[kind] = list;
   }
-  return { version: model.version, protos };
+  return { version: model.version, protos, brain: model.brain ?? null };
 }
 
 export interface ModelDeps {
@@ -155,7 +164,7 @@ const realModelDeps: ModelDeps = { get: () => api.sorterModel(), online: realDep
 let memo: { view: SharedModelView | null } | null = null;
 let refreshing: Promise<void> | null = null;
 
-/** Downloads the shared model when the saved one is older than a week. Quiet: a failure just keeps the old one. */
+/** Downloads the shared model when the saved one is older than a day. Quiet: a failure just keeps the old one. */
 export function refreshSharedModel(deps: ModelDeps = realModelDeps): Promise<void> {
   if (refreshing) return refreshing;
   const p = (async () => {

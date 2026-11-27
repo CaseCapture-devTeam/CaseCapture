@@ -71,7 +71,8 @@ describe('the new sorter: faces', () => {
   });
 
   it('a face the check finds beats everything the colours say, but a tiny "face" inside a mouth view does not', async () => {
-    const f = (await fixtures()).find((x) => x.group === 'intra' && rulesOnly(x).sure && rulesOnly(x).kind === 'intra')!;
+    // a mouth view with some skin around it (lips, cheeks): a big face the check finds there is believed
+    const f = (await fixtures()).find((x) => x.group === 'intra' && rulesOnly(x).sure && rulesOnly(x).kind === 'intra' && x.stats.skinFrac >= 0.05)!;
     const tiny: FaceEvidence = { found: true, score: 0.9, areaFrac: 0.03, sideways: false };
     expect(sortPhoto(f.name, f.stats, tiny).kind).toBe('intra');
     const big: FaceEvidence = { found: true, score: 0.9, areaFrac: 0.3, sideways: false };
@@ -104,11 +105,12 @@ describe('the new sorter: faces', () => {
 });
 
 describe('the new sorter: X-rays and the rest', () => {
-  it('a wide gray picture is a panoramic X-ray with confidence; other gray pictures are only a best guess', async () => {
+  it('a wide gray picture is a panoramic X-ray and a landscape skull film a ceph, with confidence; other gray pictures are only a best guess', async () => {
     const fx = (await fixtures()).filter((f) => f.truth === 'opg');
     expect(fx.length).toBeGreaterThan(2);
     for (const f of fx) expect(rulesOnly(f), f.id).toMatchObject({ kind: 'opg', sure: true });
-    for (const f of (await fixtures()).filter((x) => x.truth === 'ceph' || x.truth === 'rad')) expect(rulesOnly(f).sure, f.id).toBe(false);
+    for (const f of (await fixtures()).filter((x) => x.truth === 'ceph')) expect(rulesOnly(f).kind, f.id).toBe('ceph');
+    for (const f of (await fixtures()).filter((x) => x.truth === 'rad')) expect(rulesOnly(f).sure, f.id).toBe(false);
   });
 
   it('an X-ray photographed from a tinted screen is still a gray picture', async () => {

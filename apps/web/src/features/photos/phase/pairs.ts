@@ -1,6 +1,7 @@
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { PhotoCategory, ShotSpec } from '@/features/specialties/catalog';
 import { takesPart } from './phases';
+import { cosine, fromB64 } from '../sorter/embed';
 
 /**
  * Before and after, matched by itself: the same view at the start and at the end. A "view" is a place in a category: the n-th start photo of a category pairs with the n-th final photo of it
@@ -33,6 +34,41 @@ export function viewLabel(shots: readonly ShotSpec[], cat: PhotoCategory, n: num
   return n === 0 ? cat.label : `${cat.label} ${n + 1}`;
 }
 
+/** How alike two photos look: the cosine of their fingerprints (see sorter/embed.ts), or null when one has none. */
+function likeness(a: Pick<PhotoRecord, 'embed'>, b: Pick<PhotoRecord, 'embed'>): number | null {
+  const x = fromB64(a.embed);
+  const y = fromB64(b.embed);
+  return x && y ? cosine(x, y) : null;
+}
+
+/**
+ * Which final photo goes with which start photo of the same category. The same VIEW at the start and at the end looks alike even when the teeth changed (the frame, the angle,
+ * the arch's shape): the most alike couples are taken first, each photo once. Photos with no fingerprint (an older photo) keep the old rule: in the order they stand.
+ * Returns [start index, final index] couples, in the order of the start photos.
+ */
+export function matchByLikeness(starts: readonly Pick<PhotoRecord, 'embed'>[], finals: readonly Pick<PhotoRecord, 'embed'>[]): Array<[number, number]> {
+  const scored: Array<{ i: number; j: number; s: number }> = [];
+  for (let i = 0; i < starts.length; i++) for (let j = 0; j < finals.length; j++) {
+    const s = likeness(starts[i]!, finals[j]!);
+    if (s !== null) scored.push({ i, j, s });
+  }
+  scored.sort((a, b) => b.s - a.s);
+  const usedS = new Set<number>();
+  const usedF = new Set<number>();
+  const out: Array<[number, number]> = [];
+  for (const c of scored) {
+    if (usedS.has(c.i) || usedF.has(c.j)) continue;
+    usedS.add(c.i);
+    usedF.add(c.j);
+    out.push([c.i, c.j]);
+  }
+  // what is left (no fingerprint): in the order they stand
+  const restS = starts.map((_, i) => i).filter((i) => !usedS.has(i));
+  const restF = finals.map((_, j) => j).filter((j) => !usedF.has(j));
+  for (let k = 0; k < Math.min(restS.length, restF.length); k++) out.push([restS[k]!, restF[k]!]);
+  return out.sort((a, b) => a[0] - b[0]);
+}
+
 /** Every pair of the case (confirmed or not), in the order of the specialty's categories. `shots` are the specialty's shots (they name the views). */
 export function pairsOf(photos: readonly PhotoRecord[], cats: readonly PhotoCategory[], shots: readonly ShotSpec[]): PhotoPair[] {
   const usable = photos.filter(takesPart);
@@ -42,9 +78,9 @@ export function pairsOf(photos: readonly PhotoRecord[], cats: readonly PhotoCate
     const inCat = usable.filter((p) => p.category === cat.id);
     const starts = inCat.filter((p) => p.phase === 's').sort(byOrder);
     const finals = inCat.filter((p) => p.phase === 'f').sort(byOrder);
-    for (let i = 0; i < Math.min(starts.length, finals.length); i++) {
+    for (const [i, j] of matchByLikeness(starts, finals)) {
       const start = starts[i]!;
-      const final = finals[i]!;
+      const final = finals[j]!;
       out.push({ key: `${cat.id}:${i}`, cat: cat.id, label: viewLabel(shots, cat, i), start, final, candidates: inCat.filter((p) => p.id !== start.id && p.phase).sort(byTime) });
     }
   }
