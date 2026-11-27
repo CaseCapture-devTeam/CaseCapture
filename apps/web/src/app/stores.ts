@@ -22,6 +22,37 @@ import { setReportsEnabled } from '@/features/diagnostics/session';
 import type { PatientReminders } from '@casecapture/shared';
 import { defaultReminders, normalizeReminders } from '@/features/patientPage/retention/prefs';
 
+const UNSAVED_KEY = (id: string) => `cc:unsaved:${id}`;
+
+function persistUnsaved(c: CaseRecord) {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.setItem(UNSAVED_KEY(c.id), JSON.stringify({ c, at: Date.now() }));
+  } catch {
+    /* storage may be full or blocked; fall back to the async flush below */
+  }
+}
+
+function clearUnsaved(id: string) {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.removeItem(UNSAVED_KEY(id));
+  } catch {
+    /* ignore */
+  }
+}
+
+function takeUnsaved(id: string): CaseRecord | null {
+  if (typeof sessionStorage === 'undefined') return null;
+  const raw = sessionStorage.getItem(UNSAVED_KEY(id));
+  if (!raw) return null;
+  try {
+    return (JSON.parse(raw) as { c: CaseRecord }).c;
+  } catch {
+    return null;
+  }
+}
+
 /* ---------------- App settings (profile, branding, defaults) ---------------- */
 export interface AppSettings {
   doctor: string;
@@ -359,13 +390,21 @@ export const useEditor = create<EditorState>((set, get) => {
       await get().flush();
       set({ loading: true, missing: false, gone: null, c: null, photos: [], past: [], future: [] });
       // The photos carry the small display copy of each thumbnail in memory (see withTiny); it is never written back.
-      const [c, photos] = await Promise.all([getCase(id), listPhotos(id).then(withTiny)]);
+      let c = await getCase(id);
+      const photos = await listPhotos(id).then(withTiny);
       if (!c) return set({ loading: false, missing: true });
       // Older cases get their anonymous sync id now, so the copy in memory always has the one saved in the database.
       c.syncId = await ensureSyncId(c);
       // The clinical tools of this case load now (its specialty's, the ones it holds data for, and the ones those read), so every
       // synchronous reader of a tool (steps, forms, slides, the preview) finds them. Other cases never pay for them.
       await ensureCaseToolsOf(c).catch((e: unknown) => console.error('clinical tools did not load', e));
+      const pending = takeUnsaved(id);
+      if (pending && pending.updatedAt >= c.updatedAt) {
+        c = withCurrentPage(c, pending);
+        await saveCase(c);
+        if (!isSample(c)) editorSaved(c.id);
+      }
+      clearUnsaved(id);
       set({ c: await withRowsUpgraded(c), photos, loading: false, save: 'saved', savedAt: c.updatedAt });
     },
 
@@ -433,6 +472,7 @@ export const useEditor = create<EditorState>((set, get) => {
         clearTimeout(saveTimer);
         saveTimer = null;
       }
+      clearUnsaved(id);
       // While the new copy is being read, a save asked from anywhere (the page going to the background, a step change) would write the OLD copy over it,
       // stamped as newer, and this device would then send it over the other device's work: `flush` saves nothing for this case until the load is over.
       reloadingId = id;
@@ -461,6 +501,7 @@ export const useEditor = create<EditorState>((set, get) => {
         clearTimeout(saveTimer);
         saveTimer = null;
       }
+      clearUnsaved(id);
       lastCoalesce = { key: '', at: 0 };
       // `save: 'idle'` and no case: `flush` has nothing to write, whatever asks for it.
       set({ c: null, photos: [], past: [], future: [], loading: false, missing: true, gone: why ?? null, save: 'idle' });
@@ -481,12 +522,14 @@ export const useEditor = create<EditorState>((set, get) => {
         const mark = editorFlushStart(c.id);
         await saveCase(c);
         editorFlushed(c.id, mark);
+        clearUnsaved(c.id);
         set({ save: 'saved', savedAt: Date.now() });
         // The dentist's own edit is on this device: the instant mirror may now carry it to the other devices (a copy that only arrived here never gets this far).
         // (The made-up sample case is never mirrored to another device.)
         if (!isSample(c)) editorSaved(c.id);
       } catch (e) {
         console.error(e);
+        if (c) persistUnsaved(c);
         set({ save: 'error' });
       }
     },
@@ -510,6 +553,15 @@ setEditorAccess({
 });
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', () => void useEditor.getState().flush());
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && void useEditor.getState().flush());
+  window.addEventListener('pagehide', () => {
+    const s = useEditor.getState();
+    if (s.save === 'saving' && s.c) persistUnsaved(s.c);
+    void s.flush();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden') return;
+    const s = useEditor.getState();
+    if (s.save === 'saving' && s.c) persistUnsaved(s.c);
+    void s.flush();
+  });
 }
