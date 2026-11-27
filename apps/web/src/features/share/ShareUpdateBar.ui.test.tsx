@@ -73,7 +73,7 @@ beforeEach(async () => {
   useSession.setState({ online: true, licence: null });
   useSettings.setState({ ...DEFAULT_SETTINGS, loaded: true });
   for (const m of Object.values(mocks)) m.mockReset();
-  mocks.update.mockResolvedValue({ kind: 'done', dto: {}, local: local() });
+  mocks.update.mockResolvedValue({ kind: 'done', dto: {}, local: local(), hasFacePhotos: false });
   useShareUpdatePrompt.setState({ caseId: null });
   usePatientBarShown.setState({ shown: false });
 });

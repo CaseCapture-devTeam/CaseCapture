@@ -24,7 +24,7 @@ export interface RenderInput {
   kind: ChatPreviewKind;
   lang: ChatPreviewLang;
   card: ChatPreviewCard;
-  /** The dentist's teeth-only photo, when picked; null = the branded card, with no photo at all. */
+  /** The dentist's picked photo, when picked; null = the branded card, with no photo at all. */
   photo: Blob | null;
 }
 

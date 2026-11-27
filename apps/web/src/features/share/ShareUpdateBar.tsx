@@ -34,6 +34,7 @@ export function useUpdateMessage() {
   return (o: Exclude<UpdateOutcome, { kind: 'done' }>): string => {
     if (o.kind === 'gone') return t('share.update.gone');
     if (o.kind === 'too_large') return t('share.update.tooLarge');
+    if (o.kind === 'aborted') return '';
     return o.error instanceof PicturesUnreadableError ? t('photoHealth.shareBlocked') : fullPhotosMessage(o.error, t);
   };
 }
@@ -84,14 +85,19 @@ export function ShareUpdateBar() {
   const update = async () => {
     setBusy(true);
     try {
-      // The patient promise is made once per account (sign-up); an older account is asked here, once.
-      if (!(await ensureAgreement(t))) return;
-      const out = await updateSharedCopy({ c: useEditor.getState().c ?? c, sp: getSpecialty(c.specialty), local, journey });
+      const out = await updateSharedCopy({
+        c: useEditor.getState().c ?? c,
+        sp: getSpecialty(c.specialty),
+        local,
+        journey,
+        beforeUpload: async (built) => !built.hasFacePhotos || (await ensureAgreement(t)),
+      });
       if (out.kind === 'done') {
         toast(t('share.update.done'), { tone: 'ok' });
         useShareUpdatePrompt.getState().disarm();
         return;
       }
+      if (out.kind === 'aborted') return;
       toast(message(out), { tone: 'error' });
       if (out.kind === 'gone') useShareUpdatePrompt.getState().disarm();
     } catch {

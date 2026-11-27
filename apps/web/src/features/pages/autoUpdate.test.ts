@@ -57,7 +57,7 @@ function kit(over: { case?: Partial<CaseRecord>; page?: Partial<NonNullable<Case
     reads: 0,
     photoReads: 0,
     patientError: null as unknown,
-    shareOutcome: { kind: 'done' } as UpdateOutcome,
+    shareOutcome: { kind: 'done', hasFacePhotos: false } as UpdateOutcome,
   };
   const deps: Partial<AutoDeps> = {
     now: () => Date.now(),
@@ -88,7 +88,7 @@ function kit(over: { case?: Partial<CaseRecord>; page?: Partial<NonNullable<Case
       if (state.shareOutcome.kind === 'done') {
         // the real update remembers the new fingerprint with the link
         state.link = { ...local, sharedAt: Date.now(), sharedSig: 'sig-after' };
-        return { kind: 'done', dto: {} as ShareDto, local: state.link };
+        return { kind: 'done', dto: {} as ShareDto, local: state.link, hasFacePhotos: false };
       }
       return state.shareOutcome;
     },
@@ -490,7 +490,7 @@ describe('the shared case', () => {
       sendShare: async (_c, local) => {
         state.shareSent.push(local.shareId);
         state.link = { ...local, sharedAt: Date.now(), card: true };
-        return { kind: 'done', dto: {} as ShareDto, local: state.link };
+        return { kind: 'done', dto: {} as ShareDto, local: state.link, hasFacePhotos: false };
       },
     });
 

@@ -9,7 +9,7 @@ import { NO_PREVIEW_PHOTO, cardOf, parsePreviewPhoto, previewLangOf, previewWord
 import { blobToBase64, renderPreviewJpeg } from './render';
 
 /**
- * Keep the case's chat-link-preview choice (the teeth-only photo and the patient's agreement) on the case and save it NOW. It is a decision, not an edit: it does not count as a change the dentist could undo.
+ * Keep the case's chat-link-preview choice (which photo, or no photo) on the case and save it NOW. It is a decision, not an edit: it does not count as a change the dentist could undo.
  * With the case open in the editor the editor's copy is changed (so the open screen shows it); otherwise the saved case is. `null` takes the choice away (no photo: the branded card).
  */
 export async function commitPreviewPhoto(caseId: string, choice: CasePreviewPhoto | null): Promise<void> {
@@ -49,8 +49,8 @@ export type SendPreviewResult = 'sent' | 'failed' | 'gone';
 
 /**
  * Send the link's chat-preview record: the words (built here, never anything but the dentist's own words, the case type and, when the dentist switched it on, the patient's FIRST name) and the card picture (drawn here:
- * the teeth-only photo only if the dentist picked it, else a branded card with no photo). Best effort by design: the link is made or updated either way, so this never throws; a failure (offline,
- * an older server) is tried again with the link's next update. A choice that no longer names a usable intra-oral photo is dropped from the case and the card is sent without a photo.
+ * the picked photo only if the dentist picked one, else a branded card with no photo). Best effort by design: the link is made or updated either way, so this never throws; a failure (offline,
+ * an older server) is tried again with the link's next update. A choice that no longer names a usable photo is dropped from the case and the card is sent without a photo.
  */
 export async function sendPreview(o: SendPreview): Promise<SendPreviewResult> {
   try {
@@ -65,7 +65,7 @@ export async function sendPreview(o: SendPreview): Promise<SendPreviewResult> {
       photos = await listPhotos(o.c.id);
       chosen = usablePreviewPhoto(base, o.sp, photos);
     }
-    // a saved choice that no longer holds (the photo was deleted, moved out of the intra-oral group, or the agreement is not on record) is taken off the case
+    // a saved choice that no longer holds (the photo was deleted or moved out of the usable set) is taken off the case
     if (o.choice === undefined && o.c.previewPhoto && o.c.previewPhoto.id !== NO_PREVIEW_PHOTO && !chosen) await commitPreviewPhoto(o.c.id, null).catch(() => undefined);
 
     let image: string | undefined;

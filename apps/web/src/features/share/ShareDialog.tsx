@@ -12,7 +12,7 @@ import { useSession } from '@/features/auth/session';
 import { useSettings } from '@/app/stores';
 import { ChatPreviewBlock } from '@/features/chatPreview/ChatPreviewBlock';
 import { ensureAgreement } from '@/features/agreement/agreement';
-import { choiceToKeep, initialPreviewPick, previewWords, teethPhotos } from '@/features/chatPreview/model';
+import { choiceToKeep, initialPreviewPick, previewWords, usablePreviewPhotos } from '@/features/chatPreview/model';
 import { commitPreviewPhoto, sendPreview } from '@/features/chatPreview/sync';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { listPhotos } from '@/features/cases/repo';
@@ -217,7 +217,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   const busy = phase.kind === 'busy';
   const settingsDoctor = useSettings((s) => s.doctor) ?? '';
   /** The choice as it will be kept on the case: a photo only with the patient's agreement. */
-  const previewChoice = choiceToKeep(previewPick, previewAgreedAt, teethPhotos(sp, photos).length);
+  const previewChoice = choiceToKeep(previewPick, previewAgreedAt, usablePreviewPhotos(sp, photos).length);
   /** The line that goes before the link in Copy, WhatsApp and Share (it never names the patient). */
   const previewMessage = useMemo(() => previewWords(c, sp, { kind: 'share', showName: false, settingsDoctor }).message, [c, sp, settingsDoctor]);
   // What the first link of a never-charged case uses (nothing for a charged case). A used-up free trial is a local stop; a used-up plan still asks the server.
@@ -468,12 +468,17 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
     if (!l.local) return;
     setUpdating(l.id);
     try {
-      if (!(await ensureAgreement(t))) return;
-      const out = await updateSharedCopy({ c, sp, local: l.local, journey });
+      const out = await updateSharedCopy({
+        c,
+        sp,
+        local: l.local,
+        journey,
+        beforeUpload: async (built) => !built.hasFacePhotos || (await ensureAgreement(t)),
+      });
       if (!alive.current) return;
       if (out.kind === 'done') toast(t('share.update.done'), { tone: 'ok' });
-      else toast(updateMessage(out), { tone: 'error' });
-      await refresh();
+      else if (out.kind !== 'aborted') toast(updateMessage(out), { tone: 'error' });
+      if (out.kind !== 'aborted') await refresh();
     } catch {
       if (alive.current) toast(t('share.update.failed'), { tone: 'error' });
     } finally {

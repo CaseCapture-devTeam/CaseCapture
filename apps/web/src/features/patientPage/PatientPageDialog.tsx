@@ -50,7 +50,7 @@ import { CaseEngineLine } from './retention/engineUi';
 import { isProDentist } from './retention/context';
 import { renderPatientPage } from './template';
 import { PatientPageChargeError, adoptKnownPage, commitPatientPage, createOrUpdate, loadPagePhotos, stop } from './service';
-import { choiceToKeep, initialPreviewPick, teethPhotos } from '@/features/chatPreview/model';
+import { choiceToKeep, initialPreviewPick, usablePreviewPhotos } from '@/features/chatPreview/model';
 
 
 const dirOf = (lang: PageLang): 'rtl' | 'ltr' => (lang === 'ar' ? 'rtl' : 'ltr');
@@ -457,7 +457,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     // The patient promise is made once per account (sign-up); an older account is asked here, once, when a face photo is on the page.
     if (faceTicked && !(await ensureAgreement(t))) return;
     // The chat preview's pick is kept on the case first, so the card sent with the page uses it (its time is stamped by the pick; the patient promise was made once, at sign-up).
-    const choice = choiceToKeep(previewPick, previewAgreedAt, teethPhotos(sp, photos).length);
+    const choice = choiceToKeep(previewPick, previewAgreedAt, usablePreviewPhotos(sp, photos).length);
     if (((useEditor.getState().c ?? c).previewPhoto?.id ?? null) !== (choice?.id ?? null)) await commitPreviewPhoto(c.id, choice).catch(() => undefined);
     const live = useEditor.getState().c ?? c;
     const hadPage = !!live.patientPage;

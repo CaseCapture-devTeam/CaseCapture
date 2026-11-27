@@ -104,7 +104,6 @@ import { ChargeIssueCard, ExportChargeLine, ReuseDialog, useDuplicateAsNew, type
 import { trackCaseExported, trackFeature, trackStatusChanged } from '@/features/sync/caseEvents';
 import { Button, Card, Field, IconButton, Input, Segmented, SectionTitle, Switch, cx, inputCls } from '@/ui/primitives';
 import { showsFor } from '../journey';
-import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { changeShowFor } from './stepForActions';
 import { SectionFold } from '@/ui/fold';
 import { toast } from '@/ui/overlays';
