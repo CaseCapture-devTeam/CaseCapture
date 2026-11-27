@@ -63,10 +63,16 @@ const toolResult = (sp: Specialty, c: Pick<CaseRecord, 'patient' | 'widgets'>, i
 /** The name without its explanation in brackets, for a button that must fit on one line: "Case complexity (based on the ABO Discrepancy Index)" becomes "Case complexity". */
 const shortName = (name: string): string => name.replace(/\s*[(（][^)）]*[)）]\s*$/, '').trim() || name;
 
-export function RecordsPanel() {
+export function RecordsPanel({ mode = 'all' }: { mode?: 'all' | 'chart' | 'others' } = {}) {
   const { t, c, sp, ids, removed, form, name, lang, editing, toggleEditing } = useClinicalTools();
   const all = [...ids, ...removed];
-  const chartFirst = all.includes(TEETH_TOOL) ? [TEETH_TOOL, ...all.filter((x) => x !== TEETH_TOOL)] : all;
+  const ordered = all.includes(TEETH_TOOL) ? [TEETH_TOOL, ...all.filter((x) => x !== TEETH_TOOL)] : all;
+  // PROTOTYPE (branch proto/diagnose-simple): the chart alone, or every record except the chart
+  if (mode === 'chart') {
+    return ordered.includes(TEETH_TOOL) ? <div data-record-chart className="chart-stacked">{form(TEETH_TOOL)}</div> : null;
+  }
+  const chartFirst = mode === 'others' ? ordered.filter((x) => x !== TEETH_TOOL) : ordered;
+  if (mode === 'others' && chartFirst.length === 0) return null;
   const isChart = (id: string) => id === TEETH_TOOL && !removed.includes(id);
   const words = {
     empty: t('cycle.recordsEmpty'),

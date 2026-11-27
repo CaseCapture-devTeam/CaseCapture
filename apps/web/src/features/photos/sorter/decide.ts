@@ -8,10 +8,11 @@
  *   7. otherwise NOT SURE: the photo waits in "Not sorted yet" and the best guess is only where it is filed until the dentist chooses.
  * A correction learned in one specialty never beats a face the check found (step 2 is before step 4), and a photo with colour is never an X-ray kind.
  */
-import { resolveKind, type PhotoCategory } from '@/features/specialties/catalog';
-import { classifyByName, correctedCategory, isGenericHint, nameHint, sortPhoto, type FaceEvidence, type ImageStats } from '../classifier';
+import { SCAN_CATEGORY_ID, resolveKind, type PhotoCategory } from '@/features/specialties/catalog';
+import { classifyByName, correctedCategory, isGenericHint, isGrayscale, looksLikeScan, nameHint, sortPhoto, type FaceEvidence, type ImageStats } from '../classifier';
 import { fromB64 } from './embed';
 import { personalVote, sharedVote, type Example, type Prototypes } from './knn';
+import { askBrain, brainInput, extrasOf, type SorterBrain } from '@casecapture/shared';
 
 /** What a stored correction looks like to the sorter (the database row, see storage/db.ts). */
 export interface CorrectionRow {
@@ -30,6 +31,8 @@ export interface CorrectionRow {
 export interface SharedModelView {
   version: number;
   protos: Prototypes;
+  /** The shared brain, trained every night from every dentist's sorting; only its kinds that passed the trust gate are used. */
+  brain?: SorterBrain | null;
 }
 
 export interface DecideInput {
@@ -37,6 +40,11 @@ export interface DecideInput {
   stats: ImageStats | null;
   face?: FaceEvidence | null;
   embed?: Int8Array | null;
+  /** A camera made the file (its EXIF names a maker or model); false: a JPEG with no camera; null/undefined: the file says nothing (see phase/exifDate.ts). */
+  camera?: boolean | null;
+  /** The picture's size (the brain reads the frame's shape). */
+  w?: number;
+  h?: number;
   features?: number[] | null;
   corrections: readonly CorrectionRow[];
   shared?: SharedModelView | null;
@@ -44,7 +52,7 @@ export interface DecideInput {
   cats: PhotoCategory[];
 }
 
-type DecisionSource = 'name' | 'face' | 'xray' | 'personal' | 'shared' | 'colour' | 'none';
+type DecisionSource = 'name' | 'face' | 'xray' | 'personal' | 'brain' | 'shared' | 'colour' | 'none';
 
 export interface Decision {
   /** Where the photo is filed (always one of the specialty's categories). */
@@ -89,8 +97,20 @@ export function decide(input: DecideInput): Decision {
     const same = input.corrections.filter((c) => c.nameHint === hint && c.specialty === specialty && valid.has(c.to));
     if (same.length) return done(kindOfCategory(cats, same[same.length - 1]!.to) ?? 'intra', true, 'personal', 'your earlier choice for this file name', same[same.length - 1]!.to);
   }
+  // an intraoral SCAN (a 3D render), told by its file name, or by a flat background, smooth surfaces and no camera: its own category when the specialty shows one
+  const scan = valid.has(SCAN_CATEGORY_ID) ? looksLikeScan(input.name, input.stats, input.camera) : { scan: false, sure: false, why: '' };
+  if (scan.scan && scan.sure && scan.why === 'file name of a scan') return done('intra', true, 'name', scan.why, SCAN_CATEGORY_ID);
   const rule = sortPhoto(input.name, input.stats, input.face);
-  if (rule.sure && (rule.source === 'name' || rule.source === 'face')) return done(rule.kind, true, rule.source, rule.why);
+  // the shared brain: it answers only above its confidence line and only for a kind that passed the trust gate, never for a gray picture when it did not learn "other X-rays" (it may
+  // know "ceph" but not a periapical)
+  const gray = !!input.stats && isGrayscale(input.stats);
+  const sb = input.shared?.brain;
+  const extra = input.stats ? extrasOf({ stats: input.stats, face: input.face, w: input.w ?? input.stats.w, h: input.h ?? input.stats.h, camera: input.camera, gray }) : null;
+  const asked = sb && input.embed && extra && (!gray || sb.classes.includes('rad')) ? askBrain(sb, brainInput(input.embed, extra)) : null;
+  const brain = asked?.usable ? asked : null;
+  // a WEAK face the finder saw (lips and teeth fool it) does not outrank a sure brain
+  const weakFaceRule = rule.source === 'face' && (input.face?.score ?? 0) < 0.8;
+  if (rule.sure && (rule.source === 'name' || (rule.source === 'face' && !(weakFaceRule && brain)))) return done(rule.kind, true, rule.source, rule.why);
   // 3. a wide gray picture
   if (rule.sure && rule.source === 'xray') return done(rule.kind, true, 'xray', rule.why);
 
@@ -105,17 +125,22 @@ export function decide(input: DecideInput): Decision {
     if (to && valid.has(to)) return done(kindOfCategory(cats, to) ?? 'intra', true, 'personal', 'looks like a photo you sorted before', to);
   }
 
+  // a scan the picture itself shows (neither the brain nor the shared sorter knows scans yet, so this comes before them)
+  if (scan.scan && scan.sure) return done('intra', true, 'colour', scan.why, SCAN_CATEGORY_ID);
+
+  // the shared brain (only a kind that passed its trust gate, only above its confidence line)
+  if (brain) return done(brain.kind, true, 'brain', `the shared sorter's brain (${Math.round(brain.conf * 100)}%)`);
+
   // 5. the shared sorter
   if (input.embed && input.shared) {
     const s = sharedVote(input.embed, input.shared.protos);
     if (s) return done(s.kind, true, 'shared', `the shared sorter (v${input.shared.version})`);
   }
 
-  // 6. the colour rules, 7. otherwise not sure
+  // 6. the colour rules, 7. otherwise not sure (a picture that may be a scan waits with "scan" as its best guess)
+  if (scan.scan) return done('intra', false, 'colour', scan.why, SCAN_CATEGORY_ID);
   return done(rule.kind, rule.sure, rule.source === 'colour' ? 'colour' : rule.sure ? rule.source : 'none', rule.why);
 }
 
 /** A kind a photo can be filed under for learning (not the cover, a step photo, a diagnosis photo or "Don't use": those say nothing about what the picture shows). */
 export const isLearnableKind = (kind: string | null | undefined): kind is string => !!kind && ['face', 'intra', 'opg', 'ceph', 'rad', 'during', 'final', 'profile'].includes(kind);
-
-;

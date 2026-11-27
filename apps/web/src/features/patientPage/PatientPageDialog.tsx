@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { Check, Clock, Eye, Info, Link2, LoaderCircle, Lock, Pencil, Power, RotateCcw, ShieldAlert, TriangleAlert, X } from 'lucide-react';
+import { Check, Clock, Eye, Info, Link2, LoaderCircle, Lock, Pencil, Power, RotateCcw, TriangleAlert, X } from 'lucide-react';
 import { cleanWhatsAppNumber, type ListPatientPagesResponse } from '@casecapture/shared';
 import { publicOrigin } from '@/app/publicAddress';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
@@ -28,6 +28,7 @@ import { useQuota } from '@/features/sync/useQuota';
 import { OutOfCasesCard } from '@/features/cases/editor/ExportCharge';
 import { NextVisitFields } from '@/features/cases/editor/NextVisitFields';
 import { ChatPreviewBlock } from '@/features/chatPreview/ChatPreviewBlock';
+import { ensureAgreement } from '@/features/agreement/agreement';
 import { commitPreviewPhoto } from '@/features/chatPreview/sync';
 import { PatientPageError, listPatientPages } from './api';
 import { useWhileOpen } from '@/lib/useWhileOpen';
@@ -49,17 +50,8 @@ import { CaseEngineLine } from './retention/engineUi';
 import { isProDentist } from './retention/context';
 import { renderPatientPage } from './template';
 import { PatientPageChargeError, adoptKnownPage, commitPatientPage, createOrUpdate, loadPagePhotos, stop } from './service';
+import { choiceToKeep, initialPreviewPick, teethPhotos } from '@/features/chatPreview/model';
 
-
-/** A checkbox row with a 44px tall tap area. */
-function CheckRow({ checked, onChange, children, testId }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; testId?: string }) {
-  return (
-    <label className="flex min-h-11 cursor-pointer select-none items-center gap-2.5 text-[14px] font-medium text-ink">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} data-testid={testId} className="size-[18px] shrink-0 rounded accent-[var(--accent)]" />
-      <span className="min-w-0">{children}</span>
-    </label>
-  );
-}
 
 const dirOf = (lang: PageLang): 'rtl' | 'ltr' => (lang === 'ar' ? 'rtl' : 'ltr');
 
@@ -207,7 +199,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
 
   // Which language's words the list shows and edits. A view only: it is not saved and the page has no language of its own.
   const [reviewLang, setReviewLang] = useState<PageLang>('en');
-  const [showName, setShowName] = useState(false);
+  const [showName, setShowName] = useState(true);
   const [showTeeth, setShowTeeth] = useState(true);
   const [showSpecialists, setShowSpecialists] = useState(false);
   // "Show the treatment team": off unless the dentist turned it on for this page (the files carry the team by default; the patient's page does not).
@@ -215,7 +207,6 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const roster = useLeadRoster(c.team);
   const [photoIds, setPhotoIds] = useState<string[]>([]);
   const [say, setSay] = useState<PageSay>(NO_SAY);
-  const [consent, setConsent] = useState(false);
   // The chat preview (the card a chat app shows): the teeth-only photo picked for it and the patient's agreement. Starts from what the case remembers; sent with Create / Update.
   const [previewPick, setPreviewPick] = useState<string | null>(null);
   const [previewAgreedAt, setPreviewAgreedAt] = useState<number | null>(null);
@@ -268,14 +259,15 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
     const p = c.patientPage;
     const exist = new Set(photos.map((x) => x.id));
     setReviewLang('en');
-    setShowName(p?.showName ?? false);
+    // a NEW page shows the patient's first name (owner's default, 2026-11-27); a page made before keeps what was chosen for it
+    setShowName(p ? (p.showName ?? false) : true);
     setShowTeeth(p?.teeth !== false);
     setShowSpecialists(p?.specialists === true);
     setShowTeam(p?.team === true);
     setPhotoIds(p ? p.photoIds.filter((id) => exist.has(id)) : defaultPhotoIds(c, sp, photos));
     setSay(p ? saysOf(p) : NO_SAY);
-    setConsent(false);
-    setPreviewPick(c.previewPhoto?.id ?? null);
+    // the most fitting photo is picked by itself (the dentist can change it, or choose none: that is remembered)
+    setPreviewPick(initialPreviewPick(c, sp, photos));
     setPreviewAgreedAt(c.previewPhoto?.at ?? null);
     setEditing(null);
     setPreviewOpen(false);
@@ -388,7 +380,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const mustPay = !page && cost.kind !== 'paid';
   const faceTicked = hasFacePhoto(photoIds, sp, photos);
   const busy = phase.kind === 'busy';
-  const canRun = online && !busy && word.status === 'ready' && (!faceTicked || consent) && !(mustPay && cost.kind === 'blocked');
+  const canRun = online && !busy && word.status === 'ready' && !(mustPay && cost.kind === 'blocked');
   const stale = usePatientPageStale();
   // "Keep this page up to date by itself": on unless the page says otherwise (every page, old and new). Changed at once, on the case; it is not one of the choices that wait for Update.
   const autoOn = page?.auto !== false;
@@ -428,11 +420,9 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
 
   /* ------------------------------ doing things ------------------------------ */
 
-  // The ticked photos in the order the patient sees them. A change of what is on the page asks the dentist's agreement for a face photo again.
+  // The ticked photos in the order the patient sees them.
   const choosePhotos = (ids: string[]) => {
-    const same = photoIds.length === ids.length && [...photoIds].sort().join() === [...ids].sort().join();
     setPhotoIds(ids);
-    if (!same) setConsent(false);
   };
 
   // An edit belongs to the language being reviewed: a line reworded in Arabic stays as it was in English.
@@ -464,8 +454,10 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
 
   const go = async (extra: { newLink?: true; adopt?: { id: string; key: string } } = {}) => {
     if (!canRun) return;
-    // The chat preview's pick is kept on the case first, so the card sent with the page uses it (a photo only with the patient's agreement).
-    const choice = previewPick && previewAgreedAt ? { id: previewPick, at: previewAgreedAt } : null;
+    // The patient promise is made once per account (sign-up); an older account is asked here, once, when a face photo is on the page.
+    if (faceTicked && !(await ensureAgreement(t))) return;
+    // The chat preview's pick is kept on the case first, so the card sent with the page uses it (its time is stamped by the pick; the patient promise was made once, at sign-up).
+    const choice = choiceToKeep(previewPick, previewAgreedAt, teethPhotos(sp, photos).length);
     if (((useEditor.getState().c ?? c).previewPhoto?.id ?? null) !== (choice?.id ?? null)) await commitPreviewPhoto(c.id, choice).catch(() => undefined);
     const live = useEditor.getState().c ?? c;
     const hadPage = !!live.patientPage;
@@ -491,7 +483,6 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
         setDone({ created: !hadPage || r.linkChanged, linkChanged: r.linkChanged });
       }
       setDropped(r.droppedPhotos);
-      setConsent(false);
     } catch (e) {
       const max = e instanceof PatientPageError && e.reason === 'limit' ? (await listPatientPages().catch(() => null))?.max : undefined;
       if (!alive.current) return;
@@ -886,18 +877,6 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
 
       {photoPicker}
 
-      {faceTicked && (
-        <div className="rounded-xl border border-warn/30 bg-warn-soft p-3" data-testid="pp-consent">
-          <p className="flex items-start gap-2 text-[13.5px] leading-snug text-ink-2">
-            <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
-            {t('exportStyle.consentBody')}
-          </p>
-          <CheckRow checked={consent} onChange={setConsent} testId="pp-consent-check">
-            {t('exportStyle.consentContinue')}
-          </CheckRow>
-        </div>
-      )}
-
       <ChatPreviewBlock
         kind="patient"
         c={c}
@@ -905,13 +884,11 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
         photos={photos}
         showName={showName}
         pick={previewPick}
-        consent={previewAgreedAt !== null}
         onPick={(id) => {
           setPreviewPick(id);
-          // a new photo needs its own agreement
-          if (id !== previewPick) setPreviewAgreedAt(null);
+          // picking a photo stamps the choice by itself (the patient promise was made once, at sign-up)
+          if (id !== previewPick) setPreviewAgreedAt(id ? Date.now() : null);
         }}
-        onConsent={(agreed) => setPreviewAgreedAt(agreed ? Date.now() : null)}
         disabled={busy}
         hint={t('chatPreview.waits')}
         idPrefix="pp-chat-preview"

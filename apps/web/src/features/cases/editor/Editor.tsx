@@ -1,4 +1,5 @@
-import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Fragment, Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { photoCategoriesFor, type Specialty } from '@/features/specialties/catalog';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'motion/react';
@@ -27,6 +28,8 @@ import { useGlobalFeatures } from '@/features/appconfig/store';
 import { PlanStep } from './PlanStep';
 import { PlanChapter } from './PlanChapter';
 import { DiagnoseStep } from './DiagnoseStep';
+import { GuideButton } from '@/features/guide/GuideButton';
+import { readDiagnoseProto, readProtoCalm, readProtoTabs } from '@/app/diagnoseProto';
 import { TrackStep } from './TrackStep';
 import { JustifyStep } from './JustifyStep';
 import { NotesStep } from './NotesStep';
@@ -56,7 +59,12 @@ export default function Editor() {
   const scroller = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery('(min-width: 1024px)');
   // From 640px up everything fits in one row; on a phone the secondary controls move to a second compact row.
-  const roomy = useMediaQuery('(min-width: 640px)');
+  const roomyReal = useMediaQuery('(min-width: 640px)');
+  // PROTOTYPE (branch proto/diagnose-simple): on a phone too, the secondary controls (saved time, support, sync, menu) sit in the ONE top row, not in a second row under it
+  const proto = !!readDiagnoseProto();
+  const roomy = roomyReal || proto;
+  const protoTabs = readProtoTabs() ?? (proto ? 'icons' : null);
+  const calm = readProtoCalm();
   const keyboardOpen = useKeyboardOpen();
   // The owner can switch the treatment journey off for everyone: the step is then today's plain list of phases, under its old name.
   const journeyOn = useGlobalFeatures().journey;
@@ -143,6 +151,7 @@ export default function Editor() {
       </div>
     );
 
+  const protoGuide = readDiagnoseProto() ? (['photos', 'patient', 'diagnose', 'plan', 'track', 'notes', 'export'] as const).find((g) => g === current) : undefined;
   const required = steps.filter((s) => !s.optional);
   const doneCount = required.filter((s) => s.done(c, photos)).length;
   const ar = i18n.language === 'ar';
@@ -166,7 +175,13 @@ export default function Editor() {
     justify: <JustifyStep />,
     steps: journeyOn ? <JourneyStep /> : <ColumnsStep kind="steps" />,
     clinical: clinicalNode,
-    diagnose: <DiagnoseStep clinical={hasClinical ? recordsNode : null} />,
+    diagnose: (
+      <DiagnoseStep
+        clinical={hasClinical ? recordsNode : null}
+        chart={hasClinical ? <Suspense fallback={null}><RecordsPanel mode="chart" /></Suspense> : null}
+        others={hasClinical ? <Suspense fallback={null}><RecordsPanel mode="others" /></Suspense> : null}
+      />
+    ),
     track: <TrackStep />,
     notes: <NotesStep />,
     export: <ExportStep />,
@@ -192,7 +207,7 @@ export default function Editor() {
             <ArrowLeft className="size-5 rtl:rotate-180" />
           </Link>
           <SpecialtyIcon id={sp.id} size="sm" className="hidden sm:grid" />
-          <div className="min-w-0 flex-1 max-sm:min-w-[40%]">
+          <div className={proto ? 'min-w-0 flex-1' : 'min-w-0 flex-1 max-sm:min-w-[40%]'}>
             <div data-patient-field title={c.patient.name || undefined} className="truncate text-[15.5px] font-bold leading-tight text-ink">{c.patient.name || t('editor.untitled')}</div>
             <div className="flex items-center gap-2 truncate text-[12.5px] text-ink-3">
               <span className="truncate">{dotted(ar ? sp.nameAr : sp.name, c.casetype)}</span>
@@ -202,15 +217,21 @@ export default function Editor() {
           </div>
           {roomy && (
             <>
-              <div className="flex items-center">
+              <div className="hidden items-center sm:flex">
                 <UndoRedo />
               </div>
               <HelpButton />
-              <SyncIndicator iconOnly={!wide} />
+              {/* PROTOTYPE: on a phone the saved time already says it, so the sync icon waits for a wider screen */}
+              <div className={proto ? 'hidden sm:block' : 'contents'}>
+                <SyncIndicator iconOnly={!wide} />
+              </div>
               <CaseMenu />
             </>
           )}
-          {current !== 'export' && (
+          {/* PROTOTYPE (branch proto/diagnose-simple): ONE Guide button in the top bar, above Export, that knows which screen it is on (the buttons inside the screens are gone) */}
+          {protoGuide && <GuideButton id={protoGuide} variant={roomyReal ? 'pill' : 'icon'} className="h-9 text-[13px]" />}
+          {/* PROTOTYPE: the top-bar Export button is gone from every screen (Review & export has its own Generate button); the Guide takes its place */}
+          {current !== 'export' && !readDiagnoseProto() && (
             <Button
               variant="primary"
               icon={<FileDown className="size-4" />}
@@ -243,7 +264,7 @@ export default function Editor() {
             <TeamSyncBar c={c} />
           </Suspense>
         )}
-        {sample && <SampleBanner step={current} specialty={c.specialty} />}
+        {sample && !readProtoCalm() && <SampleBanner step={current} specialty={c.specialty} />}
       </header>
 
       <div className="flex min-h-0 flex-1">
@@ -287,7 +308,53 @@ export default function Editor() {
 
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Step pills — tablet & phone */}
-          {!wide && (
+          {!wide && protoTabs === 'bar' && (
+            <nav className="flex shrink-0 flex-col gap-1.5 border-b border-line bg-surface px-3 py-2" aria-label={t('editor.steps')}>
+              <div className="flex items-center justify-between text-[13px] font-semibold">
+                <span className="text-ink">{stepName(current)}</span>
+                <span className="text-ink-3 tnum">
+                  {idx + 1}/{steps.length}
+                </span>
+              </div>
+              <div className="flex gap-1">
+                {steps.map((s) => {
+                  const done = s.done(c, photos);
+                  const on = s.id === current;
+                  return (
+                    <button key={s.id} type="button" onClick={() => go(s.id)} aria-label={stepName(s.id)} aria-current={on ? 'step' : undefined} className="group flex h-6 flex-1 items-center">
+                      <span className={cx('h-1.5 w-full rounded-full', on ? 'bg-accent' : done ? 'bg-ink-3/60' : 'bg-line')} />
+                    </button>
+                  );
+                })}
+              </div>
+            </nav>
+          )}
+          {!wide && protoTabs === 'icons' && (
+            <nav className="no-scrollbar flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-line bg-surface px-2 py-2" aria-label={t('editor.steps')}>
+              {steps.map((s) => {
+                const done = s.done(c, photos);
+                const on = s.id === current;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => go(s.id)}
+                    aria-label={stepName(s.id)}
+                    aria-current={on ? 'step' : undefined}
+                    className={cx(
+                      'relative inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold',
+                      on ? (calm ? 'bg-surface-2 px-3 text-ink ring-1 ring-line' : 'bg-accent px-3 text-on-accent') : 'w-9 text-ink-2 hover:bg-surface-2',
+                    )}
+                  >
+                    <s.icon className="size-[18px]" />
+                    {on && stepName(s.id)}
+                    {done && !on && <Check className="absolute -end-0.5 -top-0.5 size-3.5 rounded-full bg-surface text-ink-3" />}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+          {!wide && !protoTabs && (
             <nav className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto border-b border-line bg-surface px-3 py-2" aria-label={t('editor.steps')}>
               {steps.map((s) => {
                 const done = s.done(c, photos);
@@ -319,7 +386,7 @@ export default function Editor() {
                 {c.patient.name || t('editor.untitled')} — {stepName(current)}
               </h1>
               <PendingPhotosNotice />
-              {current !== 'photos' && current !== 'export' && <PhotoStrip />}
+              {current !== 'photos' && current !== 'export' && <PhotoStrip specialty={sp} step={current} />}
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={current}
@@ -357,14 +424,16 @@ export default function Editor() {
           <IconButton label={t('common.back')} variant="secondary" disabled={idx <= 0} onClick={() => move(-1)}>
             <ChevronLeft className="size-5 rtl:rotate-180" />
           </IconButton>
-          <div className="flex flex-1 items-center justify-center gap-1">
+          {/* PROTOTYPE: undo and redo live in ONE place: the top bar from 640 px up, this bar on a phone */}
+          <div className={proto ? 'flex flex-1 items-center justify-center gap-1 sm:hidden' : 'flex flex-1 items-center justify-center gap-1'}>
             <UndoRedo />
           </div>
+          {proto && <div className="hidden flex-1 sm:block" />}
           <div className="text-[12.5px] font-semibold text-ink-3 tnum">
             {idx + 1}/{steps.length}
           </div>
           {idx < steps.length - 1 ? (
-            <Button variant="primary" onClick={() => move(1)}>
+            <Button variant={calm ? 'secondary' : 'primary'} onClick={() => move(1)}>
               {t('common.next')}
               <ChevronRight className="size-4 rtl:rotate-180" />
             </Button>
@@ -456,9 +525,24 @@ function SaveStatus({ lead = true }: { lead?: boolean }) {
 }
 
 /** Sticky reference strip of the case photos while filling the other steps. */
-function PhotoStrip() {
+function PhotoStrip({ specialty, step }: { specialty: Specialty; step: StepId }) {
   const { t } = useTranslation();
-  const photos = useEditor((s) => s.photos).filter((p) => p.category !== 'unused');
+  const all = useEditor((s) => s.photos).filter((p) => p.category !== 'unused');
+  // PROTOTYPE (branch proto/diagnose-simple): the strip puts the photos this step needs first (Patient: the face; Diagnose and Plan: the mouth and the x-rays; Track: the treatment photos), with a thin line between kinds
+  const cats = photoCategoriesFor(specialty);
+  const kindOf = (p: (typeof all)[number]) => cats.find((x) => x.id === p.category)?.kind ?? 'other';
+  const smartOrder: Record<string, string[]> = {
+    patient: ['face', 'profile', 'intra'],
+    diagnose: ['intra', 'opg', 'ceph', 'rad', 'face'],
+    plan: ['intra', 'opg', 'ceph', 'rad', 'face'],
+    track: ['during', 'final', 'intra', 'face'],
+  };
+  const wanted = smartOrder[step] ?? [];
+  const rank = (p: (typeof all)[number]) => {
+    const i = wanted.indexOf(kindOf(p));
+    return i < 0 ? wanted.length : i;
+  };
+  const photos = readDiagnoseProto() ? [...all].sort((a, b) => rank(a) - rank(b)) : all;
   const openLb = useLightbox((s) => s.open);
   const strip = useRef<HTMLDivElement>(null);
   const shown = photos.length > 0;
@@ -483,16 +567,18 @@ function PhotoStrip() {
       <div className="no-scrollbar mx-auto flex max-w-[1100px] items-center gap-2 overflow-x-auto px-4 py-2 sm:px-6">
         <span className="shrink-0 text-[12px] font-semibold text-ink-3">{t('editor.reference')}</span>
         {photos.map((p, i) => (
-          <button
-            key={p.id}
-            type="button"
-            onClick={() => openLb(items, i)}
-            title={t('editor.referenceHint')}
-            className="relative size-12 shrink-0 overflow-hidden rounded-lg border border-line bg-surface-2 transition-transform duration-150 hover:scale-105"
-          >
-            <img data-patient-photo src={thumbUrl(p)} alt="" className="size-full object-cover" loading="lazy" />
-            {p.pending && <PendingBadge />}
-          </button>
+          <Fragment key={p.id}>
+            {readDiagnoseProto() && i > 0 && kindOf(p) !== kindOf(photos[i - 1]!) && <span aria-hidden className="h-8 w-px shrink-0 bg-line" />}
+            <button
+              type="button"
+              onClick={() => openLb(items, i)}
+              title={t('editor.referenceHint')}
+              className="relative size-12 shrink-0 overflow-hidden rounded-lg border border-line bg-surface-2 transition-transform duration-150 hover:scale-105"
+            >
+              <img data-patient-photo src={thumbUrl(p)} alt="" className="size-full object-cover" loading="lazy" />
+              {p.pending && <PendingBadge />}
+            </button>
+          </Fragment>
         ))}
       </div>
     </div>

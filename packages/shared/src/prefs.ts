@@ -153,6 +153,11 @@ export const PREF_SCHEMAS = {
   /** When (ms) the dentist answered or skipped the "about your practice" questions, so they are asked once per account and not once per device. */
   profilePromptAt: z.number('pref_invalid').int('pref_invalid').nonnegative('pref_invalid'),
   /**
+   * When (ms) the dentist confirmed, ONCE for the account (at sign-up; an older account is asked once, the first time it shares), that they will only share a patient's photos with the patient's
+   * agreement. It replaces every per-case "my patient agreed" tick. Stored here so every device agrees and the time is kept as the dentist's record. Never anything about a patient.
+   */
+  patientAgreementAt: z.number('pref_invalid').int('pref_invalid').positive('pref_invalid'),
+  /**
    * When the dentist saw the quick tour of a shared team case, once per account: `colleague` = as a colleague who was invited (contributor or viewer),
    * `lead` = as the lead of a shared case. Each key is an ISO time and is set only when that tour was finished or skipped.
    */

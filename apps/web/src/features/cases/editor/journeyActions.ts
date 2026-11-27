@@ -44,6 +44,9 @@ import { toothJourney } from '../toothJourney';
 import type { Specialty } from '@/features/specialties/catalog';
 import type { Lang } from '@/features/specialties/widgets/schema';
 import i18n from '@/i18n';
+import { moveStep } from '../planDecide';
+import { readProtoCalm } from '@/app/diagnoseProto';
+import { isGrouped } from '../journey';
 import { applyPlanStep, dismissPlanStep, planStepGone, planStepItems, removePlanStep, restorePlanStep, writePlanStepCase, type PlanStepOptions } from '../planSteps';
 
 /**
@@ -199,7 +202,13 @@ export function addOwnStage(title: string, from: Specialty | null): string | nul
   if (!name) return null;
   const c = current();
   const sp = from ?? { id: 'general', name: 'General dentistry' };
-  editor().update((d) => writeJourney(d, addStage(d.journey, sp, { title: name, suggest: from ? undefined : false })));
+  // PROTOTYPE (simple steps): while the steps are ONE flat list, the template's phases are only hidden bookkeeping. The first stage the dentist adds must not bring them out as three
+  // stages of their own: every step gathers into the first phase that holds steps, the other (now empty) phases go off this case, and only then the new stage is added. One update, one Undo.
+  const flat = readProtoCalm() && !isGrouped(viewOf(c));
+  editor().update((d) => {
+    if (flat) gatherFlatSteps(d);
+    writeJourney(d, addStage(d.journey, sp, { title: name, suggest: from ? undefined : false }));
+  });
   void trackJourneyStageAdd(c);
   return lastAddedId(current().journey);
 }
@@ -215,6 +224,26 @@ export function renameStage(stageId: string, title: string): void {
   const clear = !typed || typed === standard;
   editor().update((d) => writeJourney(d, setStageTitle(d.journey, stageId, clear ? '' : typed)));
   if (!clear) void trackJourneyStageRename(c);
+}
+
+/** A draft inside an editor update: all steps of the template's phases go into the first phase that holds steps; the other phases are taken out of this case (see addOwnStage). */
+function gatherFlatSteps(d: CaseRecord): void {
+  const sp = getSpecialty(d.specialty);
+  const tree = treeFor(d);
+  const view = deriveJourney(d, sp);
+  const phases = view.stages.filter((s) => s.kind === 'phase');
+  const target = phases.find((s) => s.steps.length) ?? phases[0];
+  if (!target) return;
+  let acc: CaseRecord = d;
+  for (const s of phases) {
+    if (s.id === target.id) continue;
+    for (const st of s.steps) acc = moveStep(acc, sp, tree, { stageId: s.id, text: st.text }, target.id, { closed: true });
+  }
+  if (acc !== d) writePlanStepCase(d, acc);
+  for (const s of phases) {
+    if (s.id === target.id) continue;
+    writeJourney(d, removeStage(d.journey, s.id));
+  }
 }
 
 /**

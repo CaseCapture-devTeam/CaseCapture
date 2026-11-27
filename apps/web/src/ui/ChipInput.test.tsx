@@ -885,3 +885,41 @@ describe('ChipInput: the print of the suggestion chips follows labelOf', () => {
     expect(['Roth', 'Damon']).toContain(latest[0]!.text);
   });
 });
+
+describe('no ready-made chips (autocomplete only): the usual suggestions open as soon as the field is tapped', () => {
+  function Bare({ initial = [] as ChipValue[] }) {
+    const [values, setValues] = useState<ChipValue[]>(initial);
+    latest = values;
+    return <ChipInput field="test|bare" presets={['Bond upper & lower', 'Levelling & alignment', 'Hawley retainer']} values={values} onChange={setValues} noChips />;
+  }
+  const options = (el: HTMLElement) => [...el.querySelectorAll('[role=option]')].map((o) => o.textContent?.trim());
+
+  it('tapping the empty field shows the usual steps (no chips under it), and the ones already added are left out', () => {
+    const el = mount(<Bare initial={[{ text: 'Hawley retainer' }]} />);
+    const input = el.querySelector('input')!;
+    // nothing of the usual list is on screen before the field is tapped (no ready-made chips)
+    expect(el.textContent).not.toContain('Bond upper & lower');
+    act(() => input.focus());
+    expect(options(el)).toEqual(['Bond upper & lower', 'Levelling & alignment']);
+  });
+
+  it('Enter on the empty field adds nothing; arrow keys then Enter add the chosen one', () => {
+    const el = mount(<Bare />);
+    const input = el.querySelector('input')!;
+    act(() => input.focus());
+    const key = (k: string) => act(() => input.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })));
+    key('Enter');
+    expect(latest).toEqual([]);
+    key('ArrowDown');
+    key('Enter');
+    expect(latest.map((v) => v.text)).toEqual(['Levelling & alignment']);
+  });
+
+  it('typing narrows the list to what matches', () => {
+    const el = mount(<Bare />);
+    const input = el.querySelector('input')!;
+    act(() => input.focus());
+    type(input, 'ret');
+    expect(options(el)).toEqual(['Hawley retainer']);
+  });
+});

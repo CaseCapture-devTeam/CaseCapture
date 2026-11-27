@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, Circle, X } from 'lucide-react';
 import { Button, cx } from '@/ui/primitives';
 import { Dialog } from '@/ui/overlays';
+import { readProtoCalm } from '@/app/diagnoseProto';
 import { STEP_FOR_WHOLE, markKey, type StepView } from '../journey';
 import type { CoverageRow } from './coverage';
 import { ProblemMark } from './ProblemDot';
@@ -197,6 +198,8 @@ export function StepForRow({ stageId, step }: { stageId: string; step: StepView 
   if (link) return <ForLine link={link} ctx={ctx} className="pb-2 ps-[3.25rem] pe-3" />;
   const { actions } = ctx;
   if (!actions || !ctx.rows.length || step.status !== 'planned' || step.forKeys?.length === 0) return null;
+  // PROTOTYPE (simple Track): no box and no line under each step; ONE "Review links" line at the top of Track does it for all (see LinkReview.tsx). The step's "…" menu still has "Link to a problem".
+  if (readProtoCalm()) return null;
   if (ctx.boxes.has(key)) return <LinkAsk step={step} stageId={stageId} ctx={{ ...ctx, actions }} className="mx-2 mb-2" />;
   return (
     <button

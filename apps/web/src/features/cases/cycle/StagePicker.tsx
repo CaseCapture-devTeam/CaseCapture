@@ -3,7 +3,8 @@ import { Check, ChevronDown, TriangleAlert } from 'lucide-react';
 import { Menu, type MenuItem } from '@/ui/overlays';
 import { cx } from '@/ui/primitives';
 import { useEditorWords } from '../editor/useEditorWords';
-import type { StageView } from '../journey';
+import { isGrouped, type StageView } from '../journey';
+import { readProtoCalm } from '@/app/diagnoseProto';
 import type { TreatmentStep } from '../planDecide';
 
 /** "3 · Definitive prosthetics": the stage's place in the journey, then its name. */
@@ -17,6 +18,8 @@ const stageText = (stage: Pick<StageView, 'title'>, index: number): string => `$
 export function StagePicker({ step, stages, onPick, className }: { step: TreatmentStep; stages: readonly StageView[]; onPick: (stageId: string) => void; className?: string }) {
   const { t } = useTranslation();
   const { say } = useEditorWords();
+  // PROTOTYPE (flat steps): no stages are shown until the dentist groups his steps
+  if (readProtoCalm() && !isGrouped({ stages })) return null;
   const at = stages.findIndex((s) => s.id === step.stageId);
   const stage = at >= 0 ? stageText(stages[at]!, at) : step.stageTitle;
   const check = step.guess;

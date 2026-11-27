@@ -1,4 +1,5 @@
 import { deckPhotoCats } from '@/features/specialties/catalog';
+import { readProtoCalm } from '@/app/diagnoseProto';
 import { justifyKey } from '@/domain/types';
 import type { DeckContext } from './context';
 import { catPhotos, galleryPhotos } from './context';
@@ -25,6 +26,8 @@ export interface SlideEntry {
   pages: number;
   /** Short description for the review list. */
   note?: string;
+  /** PROTOTYPE (smart slide list): the slide has nothing to show yet, so it is left out unless the dentist put it back (`+<id>` in `slides.hidden`). */
+  auto?: true;
 }
 
 function hasRationale(ctx: DeckContext) {
@@ -159,9 +162,15 @@ export function slidePlan(ctx: DeckContext): SlideEntry[] {
   const byId = new Map(defs.map((d) => [d.id, d]));
   const order = orderIds(defs.map((d) => d.id), ctx.c.slides.order);
   const hidden = new Set(ctx.c.slides.hidden);
+  const calm = readProtoCalm();
+  const noPlan = !ctx.c.plan.some((r) => r.values.length > 0);
+  const noSteps = !ctx.phases.some((p) => p.items.length > 0);
   return order.map((id) => {
     const d = byId.get(id)!;
     const custom = ctx.c.slides.titles[id]?.trim();
-    return { ...d, title: custom || d.defaultTitle, hidden: id !== 'cover' && hidden.has(id) };
+    // PROTOTYPE (smart slide list): an empty slide (blank photo frames, a plan or steps slide with nothing written) is left out, and the list says so; a tap puts it back
+    const empty = calm && id !== 'cover' && (d.note === 'Click-to-add frames' || (id === 'plan' && noPlan) || (id === 'steps' && noSteps));
+    const left = empty && !hidden.has(`+${id}`);
+    return { ...d, title: custom || d.defaultTitle, hidden: id !== 'cover' && (hidden.has(id) || left), ...(empty ? { auto: true as const } : {}) };
   });
 }

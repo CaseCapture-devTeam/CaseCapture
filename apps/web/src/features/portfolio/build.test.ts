@@ -77,7 +77,7 @@ describe('the patient never travels', () => {
     (f.c.notes as unknown as Record<string, unknown>).text = 'Ask Mona about the 84217 invoice';
     const wording = await loadPageWording(f.c);
     const draft = draftOf(f.c, f.sp, wording, f.photos, { caseRef: f.c.syncId!, before: f.photos[0]!.id, after: f.photos[1]!.id });
-    const body = caseBodyOf(draft, ['before', 'after'], f.c.patient, true);
+    const body = caseBodyOf(draft, ['before', 'after'], f.c.patient);
     const sent = JSON.stringify(body);
     for (const secret of PATIENT_TEXT) expect(sent, secret).not.toContain(secret);
     expect(Object.keys(body).sort()).toEqual(['caseRef', 'consent', 'highlights', 'month', 'pictures', 'specialty', 'title']);
@@ -94,17 +94,17 @@ describe('the patient never travels', () => {
     const f = finished();
     const wording = await loadPageWording(f.c);
     const draft = draftOf(f.c, f.sp, wording, f.photos, { caseRef: f.c.syncId!, before: f.photos[0]!.id, after: f.photos[1]!.id });
-    expect(() => caseBodyOf({ ...draft, title: 'Mona smile' }, ['before', 'after'], f.c.patient, true)).toThrow('portfolio_title_names_patient');
+    expect(() => caseBodyOf({ ...draft, title: 'Mona smile' }, ['before', 'after'], f.c.patient)).toThrow('portfolio_title_names_patient');
     const poisoned = { ...draft, done: [...draft.done, { typed: true, en: 'Mona came twice', ar: 'x', on: true, blocked: false }] };
-    const sent = JSON.stringify(caseBodyOf(poisoned, ['before', 'after'], f.c.patient, true));
+    const sent = JSON.stringify(caseBodyOf(poisoned, ['before', 'after'], f.c.patient));
     expect(sent).not.toContain('Mona');
   });
 
-  it('nothing is built without the patient agreement', async () => {
+  it('needs no per-case tick: the patient promise is made once, at sign-up', async () => {
     const f = finished();
     const wording = await loadPageWording(f.c);
     const draft = draftOf(f.c, f.sp, wording, f.photos, { caseRef: f.c.syncId!, before: f.photos[0]!.id, after: f.photos[1]!.id });
-    expect(() => caseBodyOf(draft, ['before', 'after'], f.c.patient, false)).toThrow('portfolio_consent_required');
+    expect(caseBodyOf(draft, ['before', 'after'], f.c.patient).consent).toBe(true);
   });
 
   it('lines the dentist typed himself start off', async () => {

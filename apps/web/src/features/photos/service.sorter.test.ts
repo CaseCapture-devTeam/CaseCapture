@@ -6,7 +6,7 @@ import type { PhotoRecord } from '@/domain/types';
 import { closeUserDb, db, deleteUserDb, openUserDb } from '@/storage/db';
 import type { FaceEvidence, ImageStats } from './classifier';
 import { compact, toB64 } from './sorter/embed';
-import { addPhotos, recategorize, setPhotoCategory } from './service';
+import { addPhotos, confirmSortedPhotos, recategorize, resortPhotos, setPhotoCategory } from './service';
 import { hashBlob } from './dhash';
 
 vi.mock('@/features/sync/caseEvents', () => ({ trackCaseCreated: vi.fn(), trackCaseDeleted: vi.fn(), trackFeature: vi.fn(), trackStatusChanged: vi.fn() }));
@@ -22,7 +22,8 @@ vi.mock('./sorter/faceDetect', () => ({ faceCheck: () => ({ check: async (b: { t
 const prints = new Map<string, Int8Array | null>();
 vi.mock('./sorter/embedPhoto', () => ({ photoEmbedder: () => ({ embed: async (b: { thumb?: string }) => prints.get(b.thumb ?? 'blob') ?? null }) }));
 const enqueue = vi.fn(async () => true);
-vi.mock('./sorter/share', () => ({ loadSharedModel: vi.fn(async () => null), enqueueExample: (...a: unknown[]) => (enqueue as (...x: unknown[]) => unknown)(...a) }));
+vi.mock('./sorter/share', () => ({ loadSharedModel: vi.fn(async () => null), sorterShareEnabled: () => shareOn.value, enqueueExample: (...a: unknown[]) => (enqueue as (...x: unknown[]) => unknown)(...a) }));
+const shareOn = vi.hoisted(() => ({ value: true }));
 
 const blank: ImageStats = { gr: 1, redness: 0, oralFrac: 0, skinFrac: 0, whiteFrac: 0, colorFrac: 0.5, edgeFrac: 0.1, w: 600, h: 800, teethFrac: 0, gumTeethFrac: 0, chroma: 40, skinCenterFrac: 0, grayChroma: 30, grayColorFrac: 0.5, darkFrac: 0 };
 const file = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
@@ -41,6 +42,7 @@ beforeEach(async () => {
   faces.clear();
   prints.clear();
   enqueue.mockClear();
+  shareOn.value = true;
   vi.mocked(hashBlob).mockResolvedValue(null);
 });
 afterEach(async () => {
@@ -182,5 +184,119 @@ describe('every choice teaches', () => {
     expect((await db.photos.get(p.id))!.unsure).toBe(true);
     await setPhotoCategory(p.id, 'intraoral');
     expect((await db.photos.get(p.id))!.unsure).toBeUndefined();
+  });
+});
+
+describe('"Sort again": only what the sorter placed is sorted again', () => {
+  it('a photo that waited in "Not sorted yet" is placed once the sorter can read it, and the count says so', async () => {
+    const { c, cats } = await newCase();
+    stats.set('IMG-20260804-WA0010.jpg', blank);
+    const [p] = await addPhotos(c.id, c.specialty, cats, [file('IMG-20260804-WA0010.jpg')]);
+    expect((await db.photos.get(p!.id))!.unsure).toBe(true);
+    // today the face check finds the face
+    stats.set('IMG-20260804-WA0010.jpg', { ...blank, skinFrac: 0.05 });
+    faces.set('IMG-20260804-WA0010.jpg', { found: true, score: 0.9, areaFrac: 0.2, sideways: false });
+    const r = await resortPhotos(c.id, c.specialty, cats);
+    const after = (await db.photos.get(p!.id))!;
+    expect(after.category).toBe('extraoral');
+    expect(after.unsure).toBeUndefined();
+    expect(after.autoCategory).toBe('extraoral');
+    expect(r.checked).toBe(1);
+    expect(r.moved + r.settled).toBe(1);
+  });
+
+  it('a photo the dentist moved by hand is never touched', async () => {
+    const { c, cats } = await newCase();
+    stats.set('IMG-20260804-WA0011.jpg', blank);
+    const [p] = await addPhotos(c.id, c.specialty, cats, [file('IMG-20260804-WA0011.jpg')]);
+    const other = cats.find((x) => x.id !== p!.category && x.id !== 'extraoral')!;
+    await setPhotoCategory(p!.id, other.id);
+    stats.set('IMG-20260804-WA0011.jpg', { ...blank, skinFrac: 0.05 });
+    faces.set('IMG-20260804-WA0011.jpg', { found: true, score: 0.9, areaFrac: 0.2, sideways: false });
+    const r = await resortPhotos(c.id, c.specialty, cats);
+    expect((await db.photos.get(p!.id))!.category).toBe(other.id);
+    expect(r.moved).toBe(0);
+  });
+
+  it('a photo that is already right stays as it is', async () => {
+    const { c, cats } = await newCase();
+    stats.set('IMG-20260804-WA0012.jpg', { ...blank, skinFrac: 0.05 });
+    faces.set('IMG-20260804-WA0012.jpg', { found: true, score: 0.9, areaFrac: 0.2, sideways: false });
+    const [p] = await addPhotos(c.id, c.specialty, cats, [file('IMG-20260804-WA0012.jpg')]);
+    const before = (await db.photos.get(p!.id))!;
+    const r = await resortPhotos(c.id, c.specialty, cats);
+    const after = (await db.photos.get(p!.id))!;
+    expect(r).toEqual({ checked: 1, moved: 0, settled: 0 });
+    expect(after.updatedAt).toBe(before.updatedAt);
+  });
+});
+
+describe('the silent "yes" at export: photos left where the sorter put them teach the shared sorter, once', () => {
+  const sureFace = (name: string, seed: number) => {
+    stats.set(name, { ...blank, skinFrac: 0.05 });
+    faces.set(name, { found: true, score: 0.9, areaFrac: 0.2, sideways: false });
+    prints.set(name, fingerprint(seed));
+  };
+
+  it('a photo the sorter placed and the dentist left is sent as "right", with its extra numbers, and never twice', async () => {
+    const { c, cats } = await newCase();
+    sureFace('IMG-20260804-WA0020.jpg', 20);
+    const [p] = await addPhotos(c.id, c.specialty, cats, [file('IMG-20260804-WA0020.jpg')]);
+    expect((await db.photos.get(p!.id))!.extra).toHaveLength(21);
+    enqueue.mockClear();
+    expect(await confirmSortedPhotos(c.id, c.specialty, cats)).toBe(1);
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    const sent = (enqueue.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+    expect(sent).toMatchObject({ kind: 'face', specialty: 'ortho', source: 'auto_ok' });
+    expect((sent.x as number[]).length).toBe(21);
+    expect(Object.keys(sent).sort()).toEqual(['kind', 'source', 'specialty', 'vec', 'x']);
+    expect((await db.photos.get(p!.id))!.taught).toBe(true);
+    // the second export of the same case sends nothing more
+    expect(await confirmSortedPhotos(c.id, c.specialty, cats)).toBe(0);
+  });
+
+  it('a photo moved by hand, one still waiting in "Not sorted yet", and one added to a category directly are not sent', async () => {
+    const { c, cats } = await newCase();
+    sureFace('IMG-20260804-WA0021.jpg', 21);
+    stats.set('IMG-20260804-WA0022.jpg', blank);
+    prints.set('IMG-20260804-WA0022.jpg', fingerprint(22));
+    const [moved, waiting] = await addPhotos(c.id, c.specialty, cats, [file('IMG-20260804-WA0021.jpg'), file('IMG-20260804-WA0022.jpg')]);
+    expect((await db.photos.get(waiting!.id))!.unsure).toBe(true);
+    const intra = cats.find((x) => x.kind === 'intra')!;
+    await recategorize((await db.photos.get(moved!.id))!, intra.id, c.specialty, cats);
+    enqueue.mockClear();
+    expect(await confirmSortedPhotos(c.id, c.specialty, cats)).toBe(0);
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it('with "Help improve photo sorting" off, nothing is sent and nothing is marked', async () => {
+    const { c, cats } = await newCase();
+    sureFace('IMG-20260804-WA0023.jpg', 23);
+    const [p] = await addPhotos(c.id, c.specialty, cats, [file('IMG-20260804-WA0023.jpg')]);
+    shareOn.value = false;
+    enqueue.mockClear();
+    expect(await confirmSortedPhotos(c.id, c.specialty, cats)).toBe(0);
+    expect(enqueue).not.toHaveBeenCalled();
+    expect((await db.photos.get(p!.id))!.taught).toBeUndefined();
+  });
+});
+
+describe('the silent "yes" never teaches what it should not', () => {
+  it('a photo filed in "Intraoral scans" is not sent as an intraoral photo, and one the shared brain placed is not sent at all', async () => {
+    const { c, cats } = await newCase('ortho');
+    stats.set('IMG-20260804-WA0030.jpg', { ...blank, skinFrac: 0.05 });
+    faces.set('IMG-20260804-WA0030.jpg', { found: true, score: 0.9, areaFrac: 0.2, sideways: false });
+    prints.set('IMG-20260804-WA0030.jpg', fingerprint(30));
+    const [p] = await addPhotos(c.id, c.specialty, cats, [file('IMG-20260804-WA0030.jpg')]);
+    const scan = cats.find((x) => x.id === 'scan');
+    if (scan) {
+      await db.photos.update(p!.id, { category: scan.id, autoCategory: scan.id });
+      enqueue.mockClear();
+      expect(await confirmSortedPhotos(c.id, c.specialty, cats)).toBe(0);
+    }
+    await db.photos.update(p!.id, { category: 'extraoral', autoCategory: 'extraoral', autoByBrain: true });
+    enqueue.mockClear();
+    expect(await confirmSortedPhotos(c.id, c.specialty, cats)).toBe(0);
+    expect(enqueue).not.toHaveBeenCalled();
   });
 });

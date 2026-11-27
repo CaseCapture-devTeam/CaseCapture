@@ -1,4 +1,5 @@
 import { GuideButton } from '@/features/guide/GuideButton';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
 import type { GuideId } from '@/features/guide/guides';
 
 export type HelpChapter = Extract<GuideId, 'diagnose' | 'plan' | 'track'>;
@@ -9,5 +10,7 @@ export type HelpChapter = Extract<GuideId, 'diagnose' | 'plan' | 'track'>;
  * and keeps the `data-chapter-help` mark that tests and tours look for.
  */
 export function ChapterHelp({ chapter }: { chapter: HelpChapter }) {
+  // PROTOTYPE (branch proto/diagnose-simple): the one Guide button lives in the top bar
+  if (readDiagnoseProto()) return null;
   return <GuideButton id={chapter} data-chapter-help={chapter} />;
 }

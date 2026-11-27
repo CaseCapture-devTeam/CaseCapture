@@ -29,6 +29,7 @@ import { casesTabsI18n } from '@/features/cases/tabs.i18n';
 import { rewardsI18n } from '@/features/hero/i18n';
 import { shareI18n } from '@/features/share/i18n';
 import { chatPreviewI18n } from '@/features/chatPreview/i18n';
+import { agreementI18n } from '@/features/agreement/i18n';
 import { portfolioI18n } from '@/features/portfolio/i18n';
 import { feedbackI18n } from '@/features/feedback/i18n';
 import { caseVideoI18n } from '@/features/caseVideo/i18n';
@@ -518,6 +519,9 @@ const ar = {
     journal: 'مجلة / تقرير حالة', journalDesc: 'صفحات بيضاء وخط بسيط رسمي (سيريف) وأقسام مرقّمة وتعليقات على الأشكال وشريحة للمراجع.',
     patient: 'مناسب للمريض', patientDesc: 'صور «قبل» و«بعد» كبيرة وكلمات قليلة. تُحذف الجداول السريرية.',
     social: 'قصص التواصل الاجتماعي', socialDesc: 'شرائح مناسبة للمريض، مع صور رأسية 1080 × 1920 للقصص.',
+    pearl: 'لؤلؤ', pearlDesc: 'عاجي هادئ وأخضر خفيف مع عناوين بخط رسمي. دافئ ولطيف، للمرضى والزملاء.',
+    atelier: 'أتيليه', atelierDesc: 'أبيض وأسود بأسلوب المجلات مع لمسة مرجانية واحدة وخط كبير. جريء، للمحاضرات والتواصل الاجتماعي.',
+    navy: 'أزرق العيادة', navyDesc: 'شرائح فاتحة نظيفة بالأزرق الداكن والسماوي. حادّ ومهني، لتقارير الحالات.',
     thumbAlt: 'نموذج لنمط {{name}}',
     noLogo: 'أضف شعار عيادتك من الإعدادات لاستخدام ألوانه. إلى ذلك الحين تُستخدم الألوان الافتراضية.',
     readingLogo: 'جارٍ قراءة ألوان شعارك…', logoColours: 'ألوان مأخوذة من شعارك',
@@ -528,7 +532,6 @@ const ar = {
     storiesLabel: 'صور القصص', storiesMaking: 'جارٍ صنع صور القصص…', storiesTitle: 'صور القصص',
     storiesCount_zero: 'لا توجد صور رأسية', storiesCount_one: 'صورة رأسية واحدة، 1080 × 1920', storiesCount_two: 'صورتان رأسيتان، 1080 × 1920', storiesCount_few: '{{count}} صور رأسية، 1080 × 1920', storiesCount_many: '{{count}} صورة رأسية، 1080 × 1920', storiesCount_other: '{{count}} صورة رأسية، 1080 × 1920',
     storiesShare: 'مشاركة الكل', storiesDownload: 'تنزيل الكل', storiesFolder: 'حفظ الكل في مجلد', storyAlt: 'صورة القصة {{n}}',
-    consentTitle: 'قبل أن تشارك', consentBody: 'تأكد من موافقة مريضك قبل مشاركة صوره.', consentContinue: 'وافق مريضي', consentCancel: 'إلغاء',
   },
   settings: {
     title: 'الإعدادات', account: 'الحساب', profile: 'الملف والهوية', defaults: 'الافتراضيات', learning: 'ما تعلّمه كيس كابتشر', reminders: 'تذكيرات المرضى', appearance: 'المظهر', data: 'البيانات والخصوصية', templates: 'قوالب تخصصي',
@@ -653,6 +656,7 @@ const ar = {
   rewards: rewardsI18n.ar,
   share: shareI18n.ar,
   chatPreview: chatPreviewI18n.ar,
+  agreement: agreementI18n.ar,
   portfolio: portfolioI18n.ar,
   feedback: feedbackI18n.ar,
   caseVideo: caseVideoI18n.ar,

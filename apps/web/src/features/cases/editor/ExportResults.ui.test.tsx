@@ -6,6 +6,7 @@ import { liveUrlCount, releaseAll, type DeliverEnv } from '@/features/export/del
 import type { GeneratedFile } from '@/features/export/generate';
 import type { StoryFile } from '@/features/export/stories/makeStories';
 const track = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('@/features/agreement/agreement', () => ({ ensureAgreement: async () => true, recordAgreement: async () => undefined }));
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: track }));
 
 import { makeCase } from '@/features/drive/fakeDrive';
@@ -258,10 +259,8 @@ describe('story pictures', () => {
     await show(<StoryResults stories={stories} onShared={onShared} env={fake({ ua: UA.desktopFirefox })} />);
     expect(btn('Share all')).toBeUndefined();
     await click(btn('Download all'));
-    // the consent reminder first (one picture shows the patient)
-    expect(consent()!.textContent).toContain('Make sure your patient agreed');
-    expect(clicked).toEqual([]);
-    await act(async () => void [...consent()!.querySelectorAll('button')].find((b) => b.textContent === 'My patient agreed')!.click());
+    // no per-case reminder (the promise was made once, at sign-up)
+    expect(consent()).toBeNull();
     await settle(300);
     expect(clicked).toEqual(['Jane_stories.zip']);
     expect(host!.querySelector('[data-testid="story-results"] p[role="status"]')!.textContent).toContain('Downloaded');
@@ -275,7 +274,7 @@ describe('story pictures', () => {
     await click(btn('Share all'));
     expect(share).toHaveBeenCalledTimes(1);
     expect(share.mock.calls[0]![0].files).toHaveLength(2);
-    expect(consent()).toBeNull(); // no picture shows the patient: no reminder
+    expect(consent()).toBeNull(); // no dialog at all
     expect(host!.querySelector('[data-testid="story-results"] p[role="status"]')!.textContent).toBe('Shared.');
     expect(onShared).toHaveBeenCalledTimes(1);
   });

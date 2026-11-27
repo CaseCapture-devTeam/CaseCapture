@@ -163,9 +163,9 @@ describe('the shared model on the device', () => {
     expect(view!.protos['face']).toHaveLength(2);
   });
 
-  it('is asked for again only after a week, and an older model never replaces a newer one', async () => {
+  it('is asked for again only after the refresh time (a day: the brain is trained every night), and an older model never replaces a newer one', async () => {
     await refreshSharedModel(mdeps());
-    clock += (SORTER_MODEL_REFRESH_DAYS - 1) * DAY;
+    clock += SORTER_MODEL_REFRESH_DAYS * DAY - 3_600_000;
     await refreshSharedModel(mdeps());
     expect(fetched).toBe(1);
     clock += 2 * DAY;
@@ -207,5 +207,22 @@ describe('the shared model on the device', () => {
 
   it('turns prototypes into fingerprints', () => {
     expect(Object.keys(viewOf(model(3)).protos)).toEqual(['face', 'intra']);
+  });
+});
+
+describe('an older server that does not know the extra numbers', () => {
+  it('refuses them (422): the same examples are sent again without them, and the queue empties', async () => {
+    const bodies: PostSorterExamplesBody[] = [];
+    postImpl = async (b) => {
+      bodies.push(b);
+      if (b.xv) throw Object.assign(new Error('refused'), { status: 422 });
+      return { accepted: b.examples.length, skipped: 0 };
+    };
+    await enqueueExample({ ...ex(1), x: new Array(21).fill(0) }, clock);
+    expect(await flushExamples(deps())).toBe('sent');
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]!.xv).toBeUndefined();
+    expect(bodies[1]!.examples[0]).not.toHaveProperty('x');
+    expect(await kvGet('sorter.queue', null)).toEqual([]);
   });
 });

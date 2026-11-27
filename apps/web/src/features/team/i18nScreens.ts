@@ -43,9 +43,6 @@ const en = {
     showPatientOnConfirm: 'Show details',
     allowExport: 'Colleagues may export this case (they pay with their own case)',
     allowExportHint: 'On: a colleague can make a PowerPoint, PDF or web page from their copy. It uses one of their own cases.',
-    consentBody: "This case has photos of a patient's face. Make sure your patient agreed to share them with colleagues.",
-    consentCheck: 'My patient agreed to share these photos with colleagues',
-    needConsent: 'Tick the box to confirm your patient agreed.',
     shareButton: 'Share this case with colleagues',
     needsConnection: 'Sharing a case needs a connection the first time.',
     progress: {
@@ -364,9 +361,6 @@ const ar = {
     showPatientOnConfirm: 'إظهار البيانات',
     allowExport: 'يمكن للزملاء تصدير هذه الحالة (ويدفعون من حالاتهم)',
     allowExportHint: 'تشغيل: يستطيع الزميل إنشاء عرض PowerPoint أو PDF أو صفحة ويب من نسخته. ويستهلك حالة واحدة من حالاته.',
-    consentBody: 'في هذه الحالة صور لوجه المريض. تأكد من موافقة مريضك على مشاركتها مع الزملاء.',
-    consentCheck: 'وافق مريضي على مشاركة هذه الصور مع الزملاء',
-    needConsent: 'ضع علامة للتأكيد أن مريضك وافق.',
     shareButton: 'شارك هذه الحالة مع الزملاء',
     needsConnection: 'مشاركة الحالة تحتاج إلى اتصال في المرة الأولى.',
     progress: {

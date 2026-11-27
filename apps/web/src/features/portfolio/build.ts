@@ -156,12 +156,10 @@ const lineOut = (l: DraftLine): PortfolioLine => ({ ...(l.en ? { en: l.en } : {}
 
 /**
  * THE ALLOW-LIST. Everything that goes to the server for one case is made here from the draft the dentist reviewed: the case's sync id, the title, the specialty, month and
- * year, the lines that are ON (and not blocked), the roles of the pictures and the consent. Throws when the dentist's title or lines would say the patient, or when the
+ * year, the lines that are ON (and not blocked), the roles of the pictures (the server's schema still wants `consent: true`; the real promise is the account's, made once at sign-up). Throws when the dentist's title or lines would say the patient, or when the
  * result is not what the server accepts (the schema is the same one the server checks).
  */
-export function caseBodyOf(draft: PortfolioDraft, roles: readonly ('before' | 'after' | 'other')[], patient: Patient, consent: boolean): PortfolioCaseBody {
-  // Nothing is built without the tick: the consent is the dentist's, per case.
-  if (!consent) throw new Error('portfolio_consent_required');
+export function caseBodyOf(draft: PortfolioDraft, roles: readonly ('before' | 'after' | 'other')[], patient: Patient): PortfolioCaseBody {
   if (titleProblem(draft.title, patient) === 'patient') throw new Error('portfolio_title_names_patient');
   const keep = (lines: readonly DraftLine[]) => lines.filter((l) => l.on && !l.blocked && !leaksPatient(l.en, patient) && !leaksPatient(l.ar, patient)).map(lineOut);
   return portfolioCaseBodySchema.parse({

@@ -25,10 +25,11 @@ import type { VideoHelloRow } from '@/storage/db';
 import { helloSeconds } from '@/features/export/video/hello';
 import { dropHello, keepHello, loadHello, clipOfRow } from '../hello/store';
 import { choicesOf, sameChoices, studioOf, type StudioChoices } from './choices';
+import { ensureAgreement } from '@/features/agreement/agreement';
 
 /**
  * The state of the case video STUDIO for one case: the dentist's choices (kept on the case, so reopening shows the same studio on every device), the film those choices
- * make (the storyboard, its list of lines, how long it runs), what it will cost, and the steps of making it (a consent reminder for faces, the charge for the video, the
+ * make (the storyboard, its list of lines, how long it runs), what it will cost, and the steps of making it (the one-time promise for faces, the charge for the video, the
  * charge for removing the CaseCapture line, the pictures, the film, the finished file). The engine is loaded with `import()` only when the studio is opened.
  */
 
@@ -55,8 +56,6 @@ function errorDetail(e: unknown): string {
 
 export type VideoState =
   | { kind: 'idle' }
-  /** A face photo may be in the film: the consent reminder is open. */
-  | { kind: 'consent' }
   | { kind: 'working'; phase: 'checking' | 'prepare' | 'record' | 'finish'; fraction: number; secondsLeft: number | null; paused: boolean }
   | { kind: 'done'; url: string; file: DeliverFile; seconds: number; format: StudioChoices['format']; container: 'mp4' | 'webm'; music: boolean; way: 'webcodecs' | 'recorder'; bitrate: number }
   | { kind: 'problem'; problem: VideoProblem }
@@ -94,7 +93,7 @@ function newAudio(): AudioContext | null {
 const SAVE_AFTER_MS = 600;
 
 export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly PhotoRecord[]) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const lang: 'en' | 'ar' = i18n.language === 'ar' ? 'ar' : 'en';
   const claims = useSession((s) => s.licence);
   const [state, setState] = useState<VideoState>({ kind: 'idle' });
@@ -359,20 +358,16 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
     }
   }, [choices, flush, hello, lang, sample, sp]);
 
-  /** The "Make the video" tap: a face photo in the film asks for the consent reminder first. */
+  /** The "Make the video" tap: a face photo in the film asks an older account (one that never made the one-time promise at sign-up) once. */
   const start = useCallback(() => {
     if (!canMake) return;
     if (ready.hasFace && !isSample(caseRef.current)) {
-      setState({ kind: 'consent' });
+      void ensureAgreement(t).then((ok) => { if (ok) void run(); });
       return;
     }
     void run();
-  }, [canMake, ready.hasFace, run]);
+  }, [canMake, ready.hasFace, run, t]);
 
-  const confirmConsent = useCallback(() => {
-    void run();
-  }, [run]);
-  const closeConsent = useCallback(() => setState({ kind: 'idle' }), []);
   const cancel = useCallback(() => abort.current?.abort(), []);
   /** Back to the studio with every choice kept ("Make another version"). */
   const reset = useCallback(() => {
@@ -396,7 +391,7 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
   const platform = useMemo(() => detectPlatform(), []);
   const canShare = state.kind === 'done' && platform.canShareFile(state.file.mime, state.file.name);
 
-  return { state, ready, cost, clean, sample, choices, update, hello, keepHello: keepHelloClip, removeHello: removeHelloClip, story, film, suggested: suggested && choices.length === 'story', online, canMake, needsCharge, needsClean, start, confirmConsent, closeConsent, cancel, reset, reload, deliver, canShare, line, lang, flush };
+  return { state, ready, cost, clean, sample, choices, update, hello, keepHello: keepHelloClip, removeHello: removeHelloClip, story, film, suggested: suggested && choices.length === 'story', online, canMake, needsCharge, needsClean, start, cancel, reset, reload, deliver, canShare, line, lang, flush };
 }
 
 type VideoStudio = ReturnType<typeof useVideoStudio>;

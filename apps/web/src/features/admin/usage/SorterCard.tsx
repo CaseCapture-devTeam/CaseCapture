@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { ScanSearch } from 'lucide-react';
-import type { SorterOverview } from '@casecapture/shared';
+import { BRAIN_GATE, BRAIN_KINDS, type SorterOverview } from '@casecapture/shared';
 import { Card, cx } from '@/ui/primitives';
 import { formatDay, formatNumber } from '../format';
 import { ErrorState, LoadingBlock } from '../ui/States';
@@ -43,6 +43,7 @@ export function SorterCard() {
             {kinds.map(([k, c]) => `${t(`console.usage.sorter.kind.${k}`, { defaultValue: k })} ${n(c)}`).join(' · ')}
           </p>
         )}
+        <BrainKinds report={data.brain} n={n} />
       </>
     );
   }
@@ -63,5 +64,45 @@ function Stat({ label, value }: { label: string; value: string }) {
       <dt className="text-[12px] font-semibold text-ink-3">{label}</dt>
       <dd className="m-0 text-[15px] font-bold text-ink tnum">{value}</dd>
     </div>
+  );
+}
+
+/** One row per kind of photo: does the shared brain sort it by itself yet, and if not, what it still waits for (in plain words). */
+function BrainKinds({ report, n }: { report: SorterOverview['brain']; n: (v: number) => string }) {
+  const { t } = useTranslation();
+  const rows = BRAIN_KINDS.map((k) => [k, report?.kinds[k]] as const).filter(([, r]) => !!r);
+  const pct = (v: number | null) => n(Math.round((v ?? 0) * 100));
+  return (
+    <section className="mt-4 border-t border-line pt-3" aria-labelledby="sorter-brain-title" data-sorter-brain>
+      <h3 id="sorter-brain-title" className="m-0 mb-2 text-[13.5px] font-bold text-ink">
+        {t('console.usage.sorter.brain.title')}
+      </h3>
+      {rows.length === 0 ? (
+        <p className="m-0 text-[13px] text-ink-3">{t('console.usage.sorter.brain.none')}</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {rows.map(([k, r]) => (
+            <li key={k} className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5" data-sorter-brain-kind={k} data-on={r!.on ? 'yes' : 'no'}>
+              <span className="text-[13.5px] font-semibold text-ink">{t(`console.usage.sorter.kind.${k}`)}</span>
+              <span className={cx('rounded-full px-2 py-0.5 text-[11.5px] font-semibold', r!.on ? 'bg-ok-soft text-ok' : 'bg-surface-2 text-ink-3')}>
+                {r!.on ? t('console.usage.sorter.brain.on') : t('console.usage.sorter.brain.learning')}
+              </span>
+              <span className="basis-full text-[12.5px] text-ink-3">
+                {r!.on
+                  ? t('console.usage.sorter.brain.onValue', { p: pct(r!.precision), n: n(r!.dentists) })
+                  : r!.waiting === 'dentists'
+                    ? t('console.usage.sorter.brain.why.dentists', { n: n(r!.dentists), need: n(BRAIN_GATE.minDentists) })
+                    : r!.waiting === 'examples'
+                      ? t('console.usage.sorter.brain.why.examples', { n: n(r!.examples), need: n(BRAIN_GATE.minExamples) })
+                      : r!.waiting === 'accuracy'
+                        ? t('console.usage.sorter.brain.why.accuracy', { p: pct(r!.precision), need: n(Math.round(BRAIN_GATE.precision * 100)) })
+                        : t('console.usage.sorter.brain.why.test')}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!!report?.doubtful && <p className="m-0 mt-2 text-[12.5px] text-ink-3">{t('console.usage.sorter.brain.doubtful', { count: report.doubtful, n: n(report.doubtful) })}</p>}
+    </section>
   );
 }

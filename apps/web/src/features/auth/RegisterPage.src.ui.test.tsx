@@ -54,7 +54,7 @@ async function fillAndSubmit() {
   await type('phone', '01012345678');
   await type('email', 'sara@example.com');
   await type('password', 'a-long-password-1');
-  await act(async () => host!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await act(async () => host!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((b) => b.click()));
   await act(async () => host!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
 }
 

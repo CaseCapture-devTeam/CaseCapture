@@ -1,7 +1,7 @@
 import { dateText } from '@/lib/dates';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Clock, LoaderCircle, ShieldAlert, TriangleAlert } from 'lucide-react';
+import { Clock, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { SHARE_MAX_BYTES, shareSlugFrom, type ShareDto } from '@casecapture/shared';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
@@ -11,7 +11,8 @@ import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import { useSession } from '@/features/auth/session';
 import { useSettings } from '@/app/stores';
 import { ChatPreviewBlock } from '@/features/chatPreview/ChatPreviewBlock';
-import { previewWords } from '@/features/chatPreview/model';
+import { ensureAgreement } from '@/features/agreement/agreement';
+import { choiceToKeep, initialPreviewPick, previewWords, teethPhotos } from '@/features/chatPreview/model';
 import { commitPreviewPhoto, sendPreview } from '@/features/chatPreview/sync';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { listPhotos } from '@/features/cases/repo';
@@ -50,7 +51,7 @@ const ENCRYPTION_OVERHEAD = 32;
 
 type Step = 'photos' | 'building' | 'encrypting' | 'charging' | 'uploading' | 'options' | 'pdf';
 type Phase = { kind: 'form' } | { kind: 'busy'; step: Step; progress?: string } | { kind: 'done'; share: ShareLocal; dto: ShareDto; saved: boolean };
-type Problem = { kind: 'too_large'; size?: number } | { kind: 'limit_active' } | { kind: 'limit_daily' } | { kind: 'crypto' } | { kind: 'consent' } | { kind: 'photos'; message: string } | { kind: 'failed' }
+type Problem = { kind: 'too_large'; size?: number } | { kind: 'limit_active' } | { kind: 'limit_daily' } | { kind: 'crypto' } | { kind: 'photos'; message: string } | { kind: 'failed' }
   /** The case's first link could not be paid for (nothing was charged, nothing was uploaded): no connection, a server problem, or nothing left to pay with. */
   | { kind: 'charge_offline' } | { kind: 'charge_error' } | { kind: 'blocked'; reason: BlockReason };
 type Preview = { status: 'building' } | { status: 'ready'; bytes: number; hasFacePhotos: boolean } | { status: 'error' };
@@ -93,8 +94,6 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   const [phase, setPhase] = useState<Phase>({ kind: 'form' });
   const [scope, setScope] = useState<ShareScope>('highlights');
   const [showPatient, setShowPatient] = useState(false);
-  const [consent, setConsent] = useState(false);
-  const [needConsent, setNeedConsent] = useState(false);
   const [keepOld, setKeepOld] = useState(false);
   // The chat preview (the card a chat app shows): the teeth-only photo picked for it and the patient's agreement. Starts from what the case remembers.
   const [previewPick, setPreviewPick] = useState<string | null>(null);
@@ -195,10 +194,9 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
     setPhase({ kind: 'form' });
     setScope('highlights');
     setShowPatient(false);
-    setConsent(false);
-    setNeedConsent(false);
     setKeepOld(false);
-    setPreviewPick(c.previewPhoto?.id ?? null);
+    // the most fitting photo is picked by itself (the dentist can change it, or choose none: that is remembered)
+    setPreviewPick(initialPreviewPick(c, sp, photos));
     setPreviewAgreedAt(c.previewPhoto?.at ?? null);
     setPreviewSaving(false);
     setProblem(null);
@@ -219,18 +217,15 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   const busy = phase.kind === 'busy';
   const settingsDoctor = useSettings((s) => s.doctor) ?? '';
   /** The choice as it will be kept on the case: a photo only with the patient's agreement. */
-  const previewChoice = previewPick && previewAgreedAt ? { id: previewPick, at: previewAgreedAt } : null;
+  const previewChoice = choiceToKeep(previewPick, previewAgreedAt, teethPhotos(sp, photos).length);
   /** The line that goes before the link in Copy, WhatsApp and Share (it never names the patient). */
   const previewMessage = useMemo(() => previewWords(c, sp, { kind: 'share', showName: false, settingsDoctor }).message, [c, sp, settingsDoctor]);
-  const selected = previews[scope];
-  const facesKnown = selected?.status === 'ready' && selected.hasFacePhotos;
-  const showConsent = facesKnown || needConsent;
   // What the first link of a never-charged case uses (nothing for a charged case). A used-up free trial is a local stop; a used-up plan still asks the server.
   const cost = useShareCost(c);
   // A link of this case that is waiting on another device must be shown BEFORE a new one can be made, so nothing is offered while the case is being looked up.
   // The places are used up when the links that stay (the case's own link is replaced by a new one unless the old one is kept) fill what the plan and the paid extras hold.
   const full = !!limits && limits.active - (keepOld ? 0 : links.length) >= limits.max;
-  const canCreate = online && !busy && !linksLoading && !full && (!showConsent || consent) && passwordOk(options) && !(cost.kind === 'blocked' && cost.reason === 'trial_exhausted');
+  const canCreate = online && !busy && !linksLoading && !full && passwordOk(options) && !(cost.kind === 'blocked' && cost.reason === 'trial_exhausted');
 
   const handleOpenChange = (o: boolean) => {
     // Closing while the page is being made stops it; once the upload has started it cannot be taken back (see `create`).
@@ -240,8 +235,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
 
   const pickScope = (s: ShareScope) => {
     setScope(s);
-    setNeedConsent(false);
-    setProblem((p) => (p?.kind === 'too_large' || p?.kind === 'consent' ? null : p));
+    setProblem((p) => (p?.kind === 'too_large' ? null : p));
     startPreview(s);
   };
 
@@ -289,7 +283,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
     const guard = () => {
       if (mine.cancelled || !alive.current) throw new Cancelled();
     };
-    const back = (p: Problem) => {
+    const back = (p: Problem | null) => {
       if (!alive.current || mine.cancelled) return;
       setProblem(p);
       setPhase({ kind: 'form' });
@@ -316,10 +310,8 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       const builtAt = Date.now();
       const built = await buildShareHtml(c, sp, fresh, { hidePatient: !showPatient, scope, ...extras() });
       guard();
-      if (built.hasFacePhotos && !consent) {
-        setNeedConsent(true);
-        return back({ kind: 'consent' });
-      }
+      // The patient promise is made once per account (sign-up); an older account is asked here, once.
+      if (built.hasFacePhotos && !(await ensureAgreement(t))) return back(null);
       const total = built.bytes + ENCRYPTION_OVERHEAD;
       if (total > SHARE_MAX_BYTES) return back({ kind: 'too_large', size: total });
 
@@ -361,7 +353,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       // The card a chat app shows for the new link (best effort: the link exists either way, and the card is sent again with every update of the link).
       if (!sameChoice(c.previewPhoto, previewChoice)) await commitPreviewPhoto(c.id, previewChoice).catch(() => undefined);
       await sendPreview({ kind: 'share', id: dto.id, c, sp, showName: showPatient, photos: fresh, choice: previewChoice });
-      const share: ShareLocal = { shareId: dto.id, caseId: c.id, key: keyB64, hidePatient: !showPatient, scope, createdAt: dto.createdAt, diesAt: dto.diesAt, sharedAt: builtAt, sharedSig: caseSignature(c, fresh), ...(built.card ? { card: true as const } : {}), ...(built.hasFacePhotos ? { faceOk: true as const } : {}) };
+      const share: ShareLocal = { shareId: dto.id, caseId: c.id, key: keyB64, hidePatient: !showPatient, scope, createdAt: dto.createdAt, diesAt: dto.diesAt, sharedAt: builtAt, sharedSig: caseSignature(c, fresh), ...(built.card ? { card: true as const } : {}) };
       let saved = true;
       try {
         await rememberShare(share);
@@ -472,17 +464,13 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   };
 
   /** "Update the shared copy": the same link and key, a new page. Asks first when a face photo is now on the page. */
-  const updateCopy = async (l: CaseLink, faceOk = false): Promise<void> => {
+  const updateCopy = async (l: CaseLink): Promise<void> => {
     if (!l.local) return;
     setUpdating(l.id);
     try {
-      const out = await updateSharedCopy({ c, sp, local: l.local, journey, faceOk });
+      if (!(await ensureAgreement(t))) return;
+      const out = await updateSharedCopy({ c, sp, local: l.local, journey });
       if (!alive.current) return;
-      if (out.kind === 'consent') {
-        const ok = await confirmDialog({ title: t('share.update.consentTitle'), body: t('exportStyle.consentBody'), confirmLabel: t('exportStyle.consentContinue') });
-        if (ok && alive.current) await updateCopy(l, true);
-        return;
-      }
       if (out.kind === 'done') toast(t('share.update.done'), { tone: 'ok' });
       else toast(updateMessage(out), { tone: 'error' });
       await refresh();
@@ -548,7 +536,6 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
           {problem.kind === 'limit_active' && t('share.error.limitActive', { count: limits?.max ?? limits?.active ?? 0 })}
           {problem.kind === 'limit_daily' && t('share.error.limitDaily')}
           {problem.kind === 'crypto' && t('share.error.crypto')}
-          {problem.kind === 'consent' && t('share.error.consent')}
           {problem.kind === 'photos' && problem.message}
           {problem.kind === 'failed' && t('share.error.failed')}
           {problem.kind === 'charge_offline' && t('share.cost.offlineBlock')}
@@ -696,13 +683,11 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
           photos={photos}
           showName={showPatient}
           pick={previewPick}
-          consent={previewAgreedAt !== null}
           onPick={(id) => {
             setPreviewPick(id);
-            // a new photo needs its own agreement
-            if (id !== previewPick) setPreviewAgreedAt(null);
+            // picking a photo stamps the choice by itself (the patient promise was made once, at sign-up)
+            if (id !== previewPick) setPreviewAgreedAt(id ? Date.now() : null);
           }}
-          onConsent={(agreed) => setPreviewAgreedAt(agreed ? Date.now() : null)}
           disabled={busy}
           onSave={links.some((l) => l.dto) && online ? () => void savePreview() : undefined}
           saving={previewSaving}
@@ -710,18 +695,6 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
         />
 
         <ShareOptionsPanel value={options} onChange={setOptions} pro={pro} disabled={busy} hasHandle={ownHandle === undefined ? undefined : ownHandle !== null} onHandle={setOwnHandle} />
-
-        {showConsent && (
-          <div className="rounded-xl border border-warn/30 bg-warn-soft p-3" data-testid="share-consent">
-            <p className="flex items-start gap-2 text-[13.5px] leading-snug text-ink-2">
-              <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
-              {t('exportStyle.consentBody')}
-            </p>
-            <CheckRow checked={consent} onChange={setConsent} testId="share-consent-check">
-              {t('exportStyle.consentContinue')}
-            </CheckRow>
-          </div>
-        )}
 
         {/* What the first link of this case uses, right above the button (nothing is said for a case that is already charged). The "nothing left" card is not shown twice. */}
         {problem?.kind !== 'blocked' && !busy && <ShareCostLine plan={cost} />}

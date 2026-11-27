@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   sendPreview: vi.fn(async (_o: unknown) => 'sent'),
 }));
 vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), createPatientPage: mocks.create, updatePatientPage: mocks.update, listPatientPages: mocks.list, stopPatientPage: mocks.stop, pageForCase: mocks.known }));
+vi.mock('@/features/agreement/agreement', () => ({ ensureAgreement: async () => true, recordAgreement: async () => undefined }));
 vi.mock('@/features/drive/fullPhotos', async (orig) => ({ ...(await orig<typeof import('@/features/drive/fullPhotos')>()), ensureFullPhotos: async () => undefined }));
 vi.mock('@/features/chatPreview/sync', async (orig) => ({ ...(await orig<typeof import('@/features/chatPreview/sync')>()), sendPreview: mocks.sendPreview }));
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: mocks.track }));
@@ -41,6 +42,7 @@ vi.mock('@/features/export/deliver', async (orig) => ({ ...(await orig<typeof im
 
 import { PatientPageDialog } from './PatientPageDialog';
 import { PatientPageError } from './api';
+import { NO_PREVIEW_PHOTO } from '@/features/chatPreview/model';
 
 vi.setConfig({ testTimeout: 30000 });
 
@@ -131,7 +133,7 @@ beforeEach(async () => {
   const cats = photoCategoriesFor(f.sp);
   const cat = (kind: string) => cats.find((x) => x.kind === kind)!.id;
   photos = f.photos;
-  photos[0]!.category = cat('intra'); // not a face photo: a new page ticks every photo, and a face photo asks for the patient's agreement first (the face tests make it one)
+  photos[0]!.category = cat('intra'); // not a face photo: a new page ticks every photo (the face tests make it one)
   photos[1]!.category = cat('intra');
   photos[1]!.cover = true;
   photos[2]!.category = cat('final');
@@ -179,7 +181,7 @@ describe('Patient page: the choices for a new page', () => {
     expect(q('[data-testid="pp-review-lang"]')!.textContent).toContain('Show the words in');
   });
 
-  it('opens in English, without the name, with every photo of the case ticked', async () => {
+  it('opens in English, WITH the first name (the owner\'s default for a new page), with every photo of the case ticked', async () => {
     await render();
     expect(body()).toContain("Your patient's page");
     // English is the language shown first in the list of words
@@ -188,7 +190,7 @@ describe('Patient page: the choices for a new page', () => {
       ['English', 'true'],
       ['العربية', 'false'],
     ]);
-    expect(q('#pp-show-name')!.getAttribute('aria-checked')).toBe('false');
+    expect(q('#pp-show-name')!.getAttribute('aria-checked')).toBe('true');
     expect(pressed()).toEqual(photos.map((p) => p.id));
     expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('5 photos on the page');
     expect(body()).toContain('A photo linked to a problem or a step shows with it. The others show first, in this order.');
@@ -345,26 +347,19 @@ describe('Patient page: the choices for a new page', () => {
     expect(doc).toContain('التنفس يكون غالبًا من الفم بدل الأنف');
     expect(doc).toMatch(/breathe through your mouth/);
     expect(doc).not.toMatch(/<script/i);
-    expect(doc).not.toContain('Mona');
+    // the first name only, never the family name
+    expect(doc).toContain('Mona');
+    expect(doc).not.toContain('Hassan Ali');
     await click(q('[data-testid="pp-preview-toggle"]'));
     expect(q('[data-testid="pp-preview-frame"]')).toBeNull();
   });
 
-  it('a face photo asks for the patient\'s agreement before the page can be made', async () => {
+  it('a face photo needs no per-case tick: the page can be made at once', async () => {
     photos[0]!.category = photoCategoriesFor(getSpecialty('ortho')).find((x) => x.kind === 'face')!.id; // every photo is ticked, so the face photo is ticked from the start
     await render();
-    expect(q('[data-testid="pp-consent"]')).not.toBeNull();
-    expect(body()).toContain('Make sure your patient agreed before sharing their photos.');
-    expect(create().disabled).toBe(true);
-    await click(q('[data-testid="pp-consent-check"]'));
-    expect(create().disabled).toBe(false);
-    // taking the face off removes the question
-    await click(q(`[data-photo-id="${photos[0]!.id}"]`));
     expect(q('[data-testid="pp-consent"]')).toBeNull();
-    // putting it back asks again
-    await click(q(`[data-photo-id="${photos[0]!.id}"]`));
-    expect(q('[data-testid="pp-consent"]')).not.toBeNull();
-    expect(create().disabled).toBe(true);
+    expect(body()).not.toContain('Make sure your patient agreed');
+    expect(create().disabled).toBe(false);
   });
 
   it('the next visit is bound to the case', async () => {
@@ -386,33 +381,45 @@ describe('Patient page: the choices for a new page', () => {
 });
 
 describe('Patient page: the chat preview (the card a chat app shows)', () => {
-  it('offers the mouth photos only, with "No photo" chosen; a picked photo asks for the patient\'s agreement', async () => {
+  it('offers every photo of the case, with the most fitting one already picked by itself; "No photo" can still be chosen', async () => {
     await render();
     expect(q('[data-testid="chat-preview-block"]')).not.toBeNull();
     const offered = all('[data-testid="chat-preview-photo"]').map((e) => e.getAttribute('data-photo-id'));
-    // the three intra-oral photos of the case; the final photo and the X-ray are not offered
-    expect(offered).toEqual([photos[0]!.id, photos[1]!.id, photos[3]!.id]);
-    expect(q('[data-testid="chat-preview-none"]')!.getAttribute('aria-pressed')).toBe('true');
+    // all five photos of the case, the final photo and the X-ray too
+    expect(offered).toEqual(photos.map((p) => p.id));
+    // a photo is picked by itself (the owner's default, 2026-11-27), not "No photo"
+    expect(q('[data-testid="chat-preview-none"]')!.getAttribute('aria-pressed')).toBe('false');
+    expect(all('[data-testid="chat-preview-photo"][aria-pressed="true"]')).toHaveLength(1);
     expect(q('[data-testid="chat-preview-consent"]')).toBeNull();
+    await click(q('[data-testid="chat-preview-none"]'));
+    expect(q('[data-testid="chat-preview-none"]')!.getAttribute('aria-pressed')).toBe('true');
     await click(q('[data-testid="chat-preview-photo"]'));
-    expect(q('[data-testid="chat-preview-consent"]')).not.toBeNull();
-    expect((q('[data-testid="chat-preview-consent-check"]') as HTMLInputElement).checked).toBe(false);
+    expect(q('[data-testid="chat-preview-consent"]')).toBeNull();
     expect(body()).toContain('Your choice is used the next time you create or update the link.');
   });
 
-  it('Create keeps the pick and the agreement on the case and sends the card with the page; without the tick no photo is kept', async () => {
+  it('Create keeps the automatic pick on the case and sends the card with the page; "No photo" is kept as a choice and never picked over again', async () => {
     await render();
     await click(create());
     await settle(200);
     expect(mocks.sendPreview).toHaveBeenCalledTimes(1);
-    expect(mocks.sendPreview).toHaveBeenCalledWith(expect.objectContaining({ kind: 'patient', id: ID, showName: false }));
-    expect(useEditor.getState().c!.previewPhoto).toBeUndefined();
+    expect(mocks.sendPreview).toHaveBeenCalledWith(expect.objectContaining({ kind: 'patient', id: ID, showName: true }));
+    expect(photos.map((p) => p.id)).toContain(useEditor.getState().c!.previewPhoto!.id);
   });
 
-  it('a pick with the tick is kept on the case (the photo and when the patient agreed) before the page is sent', async () => {
+  it('after the dentist chose "No photo", the dialog opens with no photo again (his choice is not overruled)', async () => {
+    await render();
+    await click(q('[data-testid="chat-preview-none"]'));
+    await click(create());
+    await settle(200);
+    expect(useEditor.getState().c!.previewPhoto!.id).toBe(NO_PREVIEW_PHOTO);
+    await render();
+    expect(q('[data-testid="chat-preview-none"]')!.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('a pick is kept on the case (the photo and when it was picked, no tick) before the page is sent', async () => {
     await render();
     await click(q('[data-testid="chat-preview-photo"]'));
-    await click(q('[data-testid="chat-preview-consent-check"]'));
     await click(create());
     await settle(200);
     const kept = useEditor.getState().c!.previewPhoto;
@@ -422,22 +429,16 @@ describe('Patient page: the chat preview (the card a chat app shows)', () => {
     expect(sent.c.previewPhoto).toEqual(kept);
   });
 
-  it('a pick without the tick is not kept: the card stays branded', async () => {
-    await render();
-    await click(q('[data-testid="chat-preview-photo"]'));
-    await click(create());
-    await settle(200);
-    expect(useEditor.getState().c!.previewPhoto).toBeUndefined();
-  });
 
   it('the first name is in the card words only when the page shows the name', async () => {
     await render();
-    await click(q('#pp-show-name'));
-    // (on a patient page the name is in the ribbon on the picture and in the message that goes with the link)
+    // shown by default: (on a patient page the name is in the ribbon on the picture and in the message that goes with the link)
     expect(q('[data-testid="chat-preview-message"]')!.textContent).toContain('Hi Mona,');
     expect(q('[data-testid="chat-preview-block"]')!.textContent).not.toContain('Hassan Ali');
     await click(q('#pp-show-name'));
     expect(q('[data-testid="chat-preview-block"]')!.textContent).not.toContain('Mona');
+    await click(q('#pp-show-name'));
+    expect(q('[data-testid="chat-preview-message"]')!.textContent).toContain('Hi Mona,');
   });
 });
 
@@ -501,13 +502,15 @@ describe('Patient page: making and sending it', () => {
     for (const secret of ['<html', 'Mouth breather', 'Typed by the dentist only', 'Mona', 'Smile Clinic', 'wa.me']) expect(Buffer.from(bytes).includes(Buffer.from(secret))).toBe(false);
     const page = useEditor.getState().c!.patientPage!;
     // the page has no language of its own now: `lang` is only kept for an older app version, and the wording is kept per language
-    expect(page).toMatchObject({ id: ID, lang: 'en', showName: false, say: {}, sayBy: { en: {}, ar: {} } });
+    expect(page).toMatchObject({ id: ID, lang: 'en', showName: true, say: {}, sayBy: { en: {}, ar: {} } });
     expect(page.photoIds).toHaveLength(5);
     // with the key the bytes open into the page, which is built with English checked (the viewer moves the mark to the language it was sent in) and holds the Arabic copy too
     const html = await decryptHtml(bytes, await importKey(page.key));
     expect(html).toContain('<html lang="en" dir="ltr">');
     expect(html).toContain('<div class="L L-ar" lang="ar" dir="rtl">');
-    expect(html).not.toContain('Mona');
+    // the first name is inside the ENCRYPTED page (the uploaded bytes above never carry it), the family name never
+    expect(html).toContain('Mona');
+    expect(html).not.toContain('Hassan Ali');
     // the link card
     expect(body()).toContain("The patient's page is ready");
     const url = q('[data-testid="pp-url"]') as HTMLInputElement;
@@ -682,9 +685,9 @@ describe('Patient page: a page that exists', () => {
     await settle(30);
     expect(q('[data-testid="pp-changes"]')!.textContent).toContain('Sending…');
     expect(q('[data-testid="patient-auto-status"]')!.textContent).toBe('Updates by itself · sending…');
-    useAutoStatus.getState().setKind('patient', caseId, { s: 'blocked', why: 'consent' });
+    useAutoStatus.getState().setKind('patient', caseId, { s: 'blocked', why: 'too_large' });
     await settle(30);
-    expect(q('[data-testid="patient-auto-status"]')!.textContent).toContain('Needs your OK');
+    expect(q('[data-testid="patient-auto-status"]')!.textContent).toContain('too big');
     useAutoStatus.getState().clear();
   });
 
@@ -828,13 +831,13 @@ describe('Patient page: photos put on steps', () => {
   it('a new page starts with every photo ticked, the one taken during a step too', async () => {
     const extra = await onSteps();
     await render();
-    const ticked = all('[data-photo-id][aria-pressed="true"]').map((b) => b.dataset.photoId);
+    const ticked = all('[data-photo-id][aria-pressed="true"]:not([data-testid="chat-preview-photo"])').map((b) => b.dataset.photoId);
     expect(ticked).toEqual(photos.map((p) => p.id));
     expect(ticked).toContain(extra[0]!.id);
     expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('7 photos on the page');
     // a tap unticks the one taken during the step
-    await click(q(`[data-photo-id="${extra[0]!.id}"]`));
-    expect(q(`[data-photo-id="${extra[0]!.id}"]`)!.getAttribute('aria-pressed')).toBe('false');
+    await click(q(`[data-photo-id="${extra[0]!.id}"]:not([data-testid="chat-preview-photo"])`));
+    expect(q(`[data-photo-id="${extra[0]!.id}"]:not([data-testid="chat-preview-photo"])`)!.getAttribute('aria-pressed')).toBe('false');
     expect(q('[data-testid="pp-photo-count"]')!.textContent).toBe('6 photos on the page');
   });
 
@@ -870,7 +873,7 @@ describe('Patient page: photos put on steps', () => {
     c.patientPage = { id: ID, key: 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8', lang: 'ar', photoIds: [photos[1]!.id], showName: false, say: {}, createdAt: 1, updatedAt: 2, hash: 'h' };
     await saveCase(c);
     await render();
-    const ticked = all('[data-photo-id][aria-pressed="true"]').map((b) => b.dataset.photoId);
+    const ticked = all('[data-photo-id][aria-pressed="true"]:not([data-testid="chat-preview-photo"])').map((b) => b.dataset.photoId);
     expect(ticked).toEqual([photos[1]!.id]);
     expect(ticked).not.toContain(extra[1]!.id);
   });
@@ -1210,16 +1213,12 @@ describe('Patient page: photos of the findings', () => {
     expect(tile(photos[0]!.id).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('a face photo among them asks for the patient\'s agreement, like any other', async () => {
+  it('a face photo among them needs no tick, like any other', async () => {
     photos[0]!.category = photoCategoriesFor(getSpecialty('ortho')).find((x) => x.kind === 'face')!.id;
     await withFindings();
     await render();
-    expect(q('[data-testid="pp-consent"]')).not.toBeNull();
-    expect(create().disabled).toBe(true);
-    await click(q('[data-testid="pp-consent-check"]'));
-    expect(create().disabled).toBe(false);
-    await click(tile(photos[0]!.id));
     expect(q('[data-testid="pp-consent"]')).toBeNull();
+    expect(create().disabled).toBe(false);
   });
 
   it('reads in Arabic, right to left, with no raw key on the screen', async () => {

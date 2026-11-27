@@ -5,6 +5,8 @@ import { getSpecialty, useEditor } from '@/app/stores';
 import { useLearning } from '@/features/learning/engine';
 import { Button, IconButton, Input, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
+import { pt } from '@/lib/protoText';
 import { sameChip } from '@/lib/chipAlias';
 import { changeReasons, changeStepStage, changeStepsStage, remakeStepsNow, undoIfLast } from '../editor/decideActions';
 import { cleanReason, reasonChips } from '../planTreatments';
@@ -41,7 +43,7 @@ interface Props {
  * this session made, in one undo. The choice keeps its order while the block is shown, so a tap never moves the other button. With one step per tooth, the stage and the reason
  * apply to all the steps of the session at once (the block says how many), rather than stepping through the teeth.
  */
-export function DecideBlock({ chosen, made, scopeKey }: Props) {
+export function DecideBlock({ chosen, made, teeth, scopeKey }: Props) {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c);
   const view = useTreatments();
@@ -56,8 +58,7 @@ export function DecideBlock({ chosen, made, scopeKey }: Props) {
   const field = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
 
-  const list = view ? chosen.filter((item) => view.treatments.some((x) => x.item === item)) : [];
-  // a treatment taken off the teeth and chosen again starts its choice afresh (the order is fixed only while the treatment stays chosen)
+  const list = view ? chosen.filter((item) => view.treatments.some((x) => x.item === item)) : [];  // a treatment taken off the teeth and chosen again starts its choice afresh (the order is fixed only while the treatment stays chosen)
   for (const k of [...wayOrder.current.keys()]) if (!list.some((item) => k === `${scopeKey}|${item}`)) wayOrder.current.delete(k);
   const shown = stepped && stepped.scope === scopeKey && stepped.count === chosen.length && list.includes(stepped.item) ? stepped.item : (list[list.length - 1] ?? null);
   const tr = view && shown ? view.treatments.find((x) => x.item === shown) : undefined;
@@ -70,8 +71,9 @@ export function DecideBlock({ chosen, made, scopeKey }: Props) {
 
   if (!c || !view || !tr) {
     return (
-      <section data-decide data-decide-empty className={cx('flex items-center justify-center rounded-xl border border-dashed border-line px-4 py-3 text-center text-[13px] leading-snug text-ink-3', BLOCK_H)}>
-        {t('cycle.decide.placeholder')}
+      <section data-decide data-decide-empty className={cx('flex items-center justify-center rounded-xl border border-dashed border-line px-4 py-3 text-center text-[13px] leading-snug text-ink-3', readDiagnoseProto() ? 'min-h-[3.5rem]' : BLOCK_H)}>
+        {/* PROTOTYPE: a tooth that already has a treatment must not say "Choose a treatment above" */}
+        {readDiagnoseProto() && view?.treatments.some((x) => x.teeth.some((f) => teeth.includes(f))) ? pt('Already in your plan. Tap another treatment to add one.', 'موجود في خطتك بالفعل. اضغط على علاج آخر لإضافته.') : t('cycle.decide.placeholder')}
       </section>
     );
   }
@@ -135,18 +137,20 @@ export function DecideBlock({ chosen, made, scopeKey }: Props) {
   const at = list.indexOf(tr.item);
   const several = list.length > 1;
   const go = (by: -1 | 1) => setStepped({ scope: scopeKey, count: chosen.length, item: list[(at + by + list.length) % list.length]! });
+  // PROTOTYPE (simple pop-up): the answer is one sentence; the stage of the step and the reason are behind one optional line
+  const simple = !!readDiagnoseProto();
 
   return (
-    <section data-decide data-decide-item={tr.item} aria-live="polite" className={cx('flex flex-col gap-2 rounded-xl border border-accent/40 bg-accent-soft/30 p-3', BLOCK_H)}>
+    <section data-decide data-decide-item={tr.item} aria-live="polite" className={cx('flex flex-col gap-2 rounded-xl border border-accent/40 bg-accent-soft/30 p-3', simple ? 'min-h-[4.5rem]' : BLOCK_H)}>
       <div className="flex min-h-11 items-center gap-2">
         <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-ok-soft text-ok">
           <Check className="size-4" />
         </span>
-        <p data-decide-title className="line-clamp-2 min-w-0 flex-1 text-[13px] leading-snug text-ink-2">
+        <p data-decide-title className={cx('min-w-0 flex-1 text-[13px] leading-snug text-ink-2', !simple && 'line-clamp-2')}>
           <bdi className="font-bold text-ink">{title}</bdi> {t(tr.item === 'other' ? 'cycle.decide.nowPlan' : 'cycle.decide.now')}
         </p>
         {/* the switcher keeps its place whether or not there is anything to switch to */}
-        <div dir="ltr" role="group" aria-label={t('cycle.decide.switchLabel')} data-decide-switch className={cx('flex shrink-0 items-center', !several && 'invisible')} aria-hidden={!several || undefined}>
+        <div dir="ltr" role="group" aria-label={t('cycle.decide.switchLabel')} data-decide-switch className={cx('flex shrink-0 items-center', !several && (simple ? 'hidden' : 'invisible'))} aria-hidden={!several || undefined}>
           <IconButton label={t('cycle.decide.prevTreatment')} className="!size-11" onClick={() => go(-1)} tabIndex={several ? undefined : -1}>
             <ChevronLeft className="size-5" aria-hidden />
           </IconButton>
@@ -157,6 +161,7 @@ export function DecideBlock({ chosen, made, scopeKey }: Props) {
         </div>
       </div>
 
+      <Rest simple={simple} label={pt('More: which stage, and why (optional)', 'المزيد: المرحلة والسبب (اختياري)')}>
       {/* the choice keeps its place whether or not there is anything to choose (a single tooth, or "Other") */}
       <div role="group" aria-label={t('cycle.decide.wayLabel')} data-decide-way className={cx('grid min-h-11 grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1', !showWay && 'invisible')} aria-hidden={!showWay || undefined}>
         {order.map((w) => (
@@ -262,6 +267,21 @@ export function DecideBlock({ chosen, made, scopeKey }: Props) {
           </button>
         </div>
       )}
+      </Rest>
     </section>
+  );
+}
+
+/**
+ * PROTOTYPE (simple pop-up): the stage of the step and the reason sit behind one optional line. A component of its own (defined once, outside the block): a wrapper made anew on
+ * every render would be a new kind of element each time, so everything inside it would start over (the open field, the focus, what is being typed).
+ */
+function Rest({ simple, label, children }: { simple: boolean; label: string; children: React.ReactNode }) {
+  if (!simple) return <>{children}</>;
+  return (
+    <details className="rounded-xl border border-line bg-surface p-2" data-decide-more>
+      <summary className="min-h-11 cursor-pointer list-none py-2.5 text-[13px] font-semibold text-ink-2">{label}</summary>
+      <div className="flex flex-col gap-2">{children}</div>
+    </details>
   );
 }

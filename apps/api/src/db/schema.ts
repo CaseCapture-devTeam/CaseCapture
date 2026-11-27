@@ -2319,6 +2319,8 @@ export const sorterExamples = sqliteTable(
     specialty: text('specialty').notNull(),
     vec: text('vec').notNull(),
     source: text('source').notNull(),
+    /** The photo's extra numbers as a JSON array (see packages/shared/src/sorterBrain.ts); null for older examples. */
+    extra: text('extra'),
     createdAt: tsRequired('created_at'),
   },
   (table) => [

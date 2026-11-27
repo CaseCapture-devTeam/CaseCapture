@@ -300,11 +300,11 @@ export interface CasePatientPage {
  * has not yet been registered with the server: the next page made for it asks the server to swap one of the account's "grandfathered" tokens for it.
  * No money is stored here, only that it was paid.
  */
-/** The photo the dentist picked for the chat link card, and the moment of the patient's agreement (ms). See `CaseRecord.previewPhoto`. */
+/** The photo the dentist picked for the chat link card, and the moment it was picked (ms; stamped automatically, no per-case tick). See `CaseRecord.previewPhoto`. */
 export interface CasePreviewPhoto {
   /** The id of one of this case's photos (an intra-oral one). */
   id: string;
-  /** When the dentist ticked that the patient agreed. */
+  /** When the photo was picked. */
   at: number;
 }
 
@@ -478,7 +478,7 @@ export interface CaseRecord {
   shareAuto?: false;
   /**
    * CHAT LINK PREVIEW (the eighth stated exception in CLAUDE.md rule 7): the teeth-only photo (an intra-oral photo of this case) the dentist picked for the card a chat app shows when the case's shared link or patient page is pasted into a chat,
-   * and when the dentist ticked "The patient agreed to show this photo in the link preview". Absent = no photo: the cards are branded, with no photo at all. A copy of the case never carries it (the patient's consent belongs to this case).
+   * and when it was picked (older cases carry the time of the old tick). Absent = no photo: the cards are branded, with no photo at all. A copy of the case never carries it (the patient's consent belongs to this case).
    */
   previewPhoto?: CasePreviewPhoto;
   /** Whether this case's patient page has been charged (see `CasePatientPageCharge`). Missing = never made, or made before pages cost a case (then `patientPage` exists). */
@@ -553,6 +553,12 @@ export interface PhotoRecord {
   unsure?: boolean;
   /** The photo's fingerprint (64 numbers in text form; see features/photos/sorter/embed.ts), made on the device when the photo was added or first sorted by hand. Never the picture. */
   embed?: string;
+  /** The sorter's extra numbers for the shared brain (colour measurements, the face check's numbers, the frame's shape; see packages/shared/src/sorterBrain.ts `extrasOf`). Never the picture. */
+  extra?: number[];
+  /** This photo already taught the shared sorter that it was sorted right (a "silent yes" at export): it is not sent again. */
+  taught?: boolean;
+  /** The shared brain placed this photo: leaving it there does not teach the brain (it would only learn its own answers). */
+  autoByBrain?: boolean;
   driveFileId?: string | null;
   /** When this photo's details last changed (added, moved to another category, reordered, cover on/off, image replaced). Missing only on photos from before the v5 database upgrade, which fills it from `createdAt`. */
   updatedAt?: number;

@@ -4,7 +4,8 @@ import { RefreshCw } from 'lucide-react';
 import { create } from 'zustand';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { Button } from '@/ui/primitives';
-import { confirmDialog, toast } from '@/ui/overlays';
+import { toast } from '@/ui/overlays';
+import { ensureAgreement } from '@/features/agreement/agreement';
 import { useSession } from '@/features/auth/session';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { fullPhotosMessage } from '@/features/drive/photosMessage';
@@ -30,7 +31,7 @@ function useIsFirstBar(): boolean {
 /** Say what an update that did not finish means, in a toast (the dialog says the same through `outcomeMessage`). */
 export function useUpdateMessage() {
   const { t } = useTranslation();
-  return (o: Exclude<UpdateOutcome, { kind: 'done' } | { kind: 'consent' }>): string => {
+  return (o: Exclude<UpdateOutcome, { kind: 'done' }>): string => {
     if (o.kind === 'gone') return t('share.update.gone');
     if (o.kind === 'too_large') return t('share.update.tooLarge');
     return o.error instanceof PicturesUnreadableError ? t('photoHealth.shareBlocked') : fullPhotosMessage(o.error, t);
@@ -80,15 +81,12 @@ export function ShareUpdateBar() {
   const local = link?.local ?? null;
   if (!c || !armed || !first || patientBar || byItself || isSample(c) || !local || !shareIsStale(c, local)) return null;
 
-  const update = async (faceOk = false) => {
+  const update = async () => {
     setBusy(true);
     try {
-      const out = await updateSharedCopy({ c: useEditor.getState().c ?? c, sp: getSpecialty(c.specialty), local, journey, faceOk });
-      if (out.kind === 'consent') {
-        const ok = await confirmDialog({ title: t('share.update.consentTitle'), body: t('exportStyle.consentBody'), confirmLabel: t('exportStyle.consentContinue') });
-        if (ok) await update(true);
-        return;
-      }
+      // The patient promise is made once per account (sign-up); an older account is asked here, once.
+      if (!(await ensureAgreement(t))) return;
+      const out = await updateSharedCopy({ c: useEditor.getState().c ?? c, sp: getSpecialty(c.specialty), local, journey });
       if (out.kind === 'done') {
         toast(t('share.update.done'), { tone: 'ok' });
         useShareUpdatePrompt.getState().disarm();

@@ -17,6 +17,7 @@ import { captureShareFrom, captureSignupSource, clearStoredSignupSource } from '
 import { captureSignupSpecialty } from './signupSpecialty';
 import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 import { readVisitorId } from '@/features/share/visit';
+import { recordAgreement } from '@/features/agreement/agreement';
 
 /** Live password rules — the same two rules the server enforces (8+ characters, not only digits). */
 function PasswordRules({ password }: { password: string }) {
@@ -51,6 +52,9 @@ export default function RegisterPage() {
   const [busy, setBusy] = useState(false);
   const [agree, setAgree] = useState(false);
   const [agreeError, setAgreeError] = useState(false);
+  // The one-time promise about patients' photos (it replaces every per-case "my patient agreed" tick); the time is kept as an account preference.
+  const [promise, setPromise] = useState(false);
+  const [promiseError, setPromiseError] = useState(false);
   const config = useAppConfig((s) => s.config);
   const loc = useLocation();
   // An invite link (/register?ref=CODE) is remembered for this tab until the account is created.
@@ -73,14 +77,16 @@ export default function RegisterPage() {
     e.preventDefault();
     if (busy) return;
     const parsed = registerSchema.safeParse(form);
-    if (!parsed.success || !agree) {
+    if (!parsed.success || !agree || !promise) {
       setErrors(parsed.success ? {} : zodFieldErrors(parsed.error.issues));
       setAgreeError(!agree);
+      setPromiseError(!promise);
       setFormError(t('auth.fixTheseFields'));
       focusFirstInvalid(formRef.current);
       return;
     }
     setAgreeError(false);
+    setPromiseError(false);
     setErrors({});
     setFormError(null);
     setBusy(true);
@@ -90,6 +96,8 @@ export default function RegisterPage() {
       await register({ ...parsed.data, ...(ref ? { ref } : {}), ...(src ? { src } : {}), ...(visitor ? { visitor } : {}), ...(visitor && shareFrom ? { shareFrom } : {}) });
       clearStoredReferralCode();
       clearStoredSignupSource();
+      // the account exists and is signed in: the promise and its time are kept on the account
+      await recordAgreement().catch(() => undefined);
     } catch (e2) {
       const fields = fieldErrorsFor(e2);
       setErrors(fields);
@@ -227,6 +235,28 @@ export default function RegisterPage() {
           {agreeError && (
             <p id="agree-err" role="alert" className="mt-1.5 ps-8 text-[12.5px] font-medium text-danger">
               {t('auth.register.agreeRequired')}
+            </p>
+          )}
+        </div>
+        <div>
+          <label className="flex cursor-pointer items-start gap-3 text-[13.5px] leading-snug text-ink-2">
+            <input
+              type="checkbox"
+              checked={promise}
+              onChange={(e) => {
+                setPromise(e.target.checked);
+                if (e.target.checked) setPromiseError(false);
+              }}
+              aria-invalid={promiseError || undefined}
+              aria-describedby={promiseError ? 'promise-err' : undefined}
+              data-testid="register-patient-promise"
+              className="mt-0.5 size-5 shrink-0 accent-[var(--accent)]"
+            />
+            <span>{t('agreement.signup')}</span>
+          </label>
+          {promiseError && (
+            <p id="promise-err" role="alert" className="mt-1.5 ps-8 text-[12.5px] font-medium text-danger">
+              {t('agreement.signupNeeded')}
             </p>
           )}
         </div>

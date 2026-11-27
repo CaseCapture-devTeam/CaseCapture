@@ -31,6 +31,10 @@ export interface ImageStats {
   grayColorFrac?: number;
   /** Share of very dark pixels (the black of a film). */
   darkFrac?: number;
+  /** Share of the frame's border pixels that have the border's own most common colour: a 3D scan render sits on one flat background, a photo's border is cheek, lips, a retractor, a wall. */
+  borderUniform?: number;
+  /** Share of neighbouring pixel pairs inside the picture that are nearly equal: a rendered scan's surfaces are plastic-smooth, a photo has texture and grain. */
+  smoothFrac?: number;
 }
 
 export function statsToFeatures(s: ImageStats): number[] {
@@ -159,7 +163,39 @@ export function analyzePixels(d: Uint8ClampedArray, S: number, w: number, h: num
       const gy = y < S - 1 ? Math.abs(gl(i) - gl(i + S * 4)) : 0;
       if (gx + gy > 55) edges++;
     }
+  // the border: how much of it is ONE colour (quantised to 16 levels per channel, the most common bin and its neighbours count)
+  const bins = new Map<number, number>();
+  let borderN = 0;
+  const binOf = (i: number) => ((d[i]! >> 4) << 8) | ((d[i + 1]! >> 4) << 4) | (d[i + 2]! >> 4);
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) {
+      if (x > 1 && x < S - 2 && y > 1 && y < S - 2) continue;
+      const k = binOf((y * S + x) * 4);
+      bins.set(k, (bins.get(k) ?? 0) + 1);
+      borderN++;
+    }
+  let topBin = -1;
+  let topCount = 0;
+  for (const [k, v] of bins) if (v > topCount) [topBin, topCount] = [k, v];
+  let near = 0;
+  if (topBin >= 0)
+    for (const [k, v] of bins) {
+      const dr = Math.abs((k >> 8) - (topBin >> 8)), dg = Math.abs(((k >> 4) & 15) - ((topBin >> 4) & 15)), db = Math.abs((k & 15) - (topBin & 15));
+      if (dr <= 1 && dg <= 1 && db <= 1) near += v;
+    }
+  // smoothness inside the frame: neighbouring pixels within 2 levels of each other, among those that are not on an edge
+  let pairs = 0, flat = 0;
+  for (let y = 2; y < S - 2; y++)
+    for (let x = 2; x < S - 3; x++) {
+      const i = (y * S + x) * 4;
+      const dl = Math.abs(gl(i) - gl(i + 4));
+      if (dl > 20) continue;
+      pairs++;
+      if (dl <= 2) flat++;
+    }
   return {
+    borderUniform: borderN ? near / borderN : 0,
+    smoothFrac: pairs ? flat / pairs : 0,
     gr: sg / n / (sr / n || 1),
     redness: (sr - (sg + sb) / 2) / n,
     oralFrac: oral / n,
@@ -177,6 +213,27 @@ export function analyzePixels(d: Uint8ClampedArray, S: number, w: number, h: num
     grayColorFrac: grayColored / n,
     darkFrac: dark / n,
   };
+}
+
+/** A file name that says it is an intraoral SCAN (the scanner brands and their export words). */
+const SCAN_NAME = /\bscan|\bstl\b|\bply\b|\bobj\b|3shape|trios|itero|medit|primescan|carestream|exocad|dentalwings|intra.?oral.?scan/i;
+
+/**
+ * Is this picture an INTRAORAL SCAN (a 3D model rendered by the scanner's software) rather than a camera photo? Cheap clues only, no model:
+ *   - colour (a scan is never gray), no skin, some tooth or gum colour;
+ *   - the border is one flat background (renders sit on black, white, gray or a soft gradient), most of the frame is plastic-smooth;
+ *   - no camera in the file (the scanner software exports with no maker; a phone photo names its maker, and then it is never a scan).
+ * `sure` only when the clues are strong; a WhatsApp photo has lost its camera too, so a missing camera never decides alone.
+ */
+export function looksLikeScan(name: string, stats: ImageStats | null, camera: boolean | null | undefined): { scan: boolean; sure: boolean; why: string } {
+  if (SCAN_NAME.test(name || '') && !/scan(ned)?[ _-]?(doc|page|report|letter)/i.test(name || '')) return { scan: true, sure: true, why: 'file name of a scan' };
+  const no = { scan: false, sure: false, why: '' };
+  if (!stats || camera === true || isGrayscale(stats) || stats.skinFrac >= 0.04) return no;
+  const tissue = (stats.teethFrac ?? 0) + stats.oralFrac + stats.whiteFrac;
+  const border = stats.borderUniform ?? 0;
+  const smooth = stats.smoothFrac ?? 0;
+  if (border >= 0.75 && smooth >= 0.55 && tissue >= 0.08) return { scan: true, sure: border >= 0.85 && smooth >= 0.65, why: 'flat background, smooth surfaces, no camera' };
+  return no;
 }
 
 /** Strong filename hints only (null when the name isn't descriptive). */
@@ -229,7 +286,11 @@ export function isGrayscale(s: ImageStats): boolean {
  */
 export function sortPhoto(name: string, stats: ImageStats | null, face?: FaceEvidence | null): Verdict {
   const byName = classifyByName(name);
-  if (byName) return { kind: byName, sure: true, why: 'file name', source: 'name' };
+  // an X-ray word in the name of a COLOUR photo is a coincidence (a "PA" in a patient's initials, "lateral" for a side view): the colours win, a photo with colour is never an X-ray
+  const xrayName = byName === 'opg' || byName === 'ceph' || byName === 'rad';
+  // (a coloured ceph tracing keeps its name: only a picture that clearly shows a mouth or a face is a photo)
+  const clearlyColour = !!stats && !isGrayscale(stats) && stats.oralFrac + stats.skinFrac >= 0.15;
+  if (byName && !(xrayName && clearlyColour)) return { kind: byName, sure: true, why: 'file name', source: 'name' };
   if (!stats) return face?.found ? { kind: 'face', sure: true, why: 'face found', source: 'face' } : { kind: 'face', sure: false, why: 'pixels unreadable', source: 'none' };
   const ar = stats.w / stats.h;
   const skin = stats.skinFrac;
@@ -243,19 +304,32 @@ export function sortPhoto(name: string, stats: ImageStats | null, face?: FaceEvi
   // no skin at all is a mouth view, whatever the face finder thought it saw in the teeth (a real face has a little lip and a lot of skin). With no skin to confirm it, a face needs a high score.
   const mouthTissueOnly = oral >= 0.2 && skin < 0.05;
   const confirmed = skin >= 0.02 || (face?.score ?? 0) >= 0.8;
-  if (face?.found && face.score >= 0.55 && face.areaFrac >= (mouthFrame ? 0.08 : 0.02) && !mouthTissueOnly && confirmed && !isGrayscale(stats)) {
+  // a weak "face" in a LANDSCAPE mouth view is the mouth itself (lips and teeth fool the finder): it fills most of the frame or is a small blob. Real faces score high, or sit in a
+  // portrait-like frame at a face's size. (Measured on real photos: faces 0.84-0.95; mouths taken for faces 0.53-0.63, covering 0.67-0.71 or 0.13 of a landscape frame.)
+  const weakFace = !!face && face.score < 0.75;
+  const mouthLike = weakFace && mouthFrame && ar >= 1.25 && (face!.areaFrac >= 0.55 || face!.areaFrac < 0.18);
+  if (face?.found && face.score >= 0.55 && face.areaFrac >= (mouthFrame ? 0.08 : 0.02) && !mouthTissueOnly && !mouthLike && confirmed && !isGrayscale(stats)) {
     return { kind: 'face', sure: true, why: face.sideways ? 'face found (side view)' : 'face found', source: 'face' };
   }
 
   if (isGrayscale(stats)) {
     if (ar >= 1.7) return { kind: 'opg', sure: true, why: 'gray and wide', source: 'xray' };
-    // a lateral skull film, a periapical and a bite-wing are all gray with a similar shape: the picture alone cannot tell them apart
+    // a lateral skull film, upright or landscape, with a big black background around the skull (a periapical or a bite-wing is filled by the teeth, with little black)
+    if (ar >= 1.1 && ar < 1.7 && (stats.darkFrac ?? 0) >= 0.28) return { kind: 'ceph', sure: true, why: 'gray, a skull-film shape on a dark background', source: 'xray' };
+    // otherwise a lateral skull film, a periapical and a bite-wing look alike: the picture alone cannot tell them apart
     if (ar >= 1.05) return { kind: 'ceph', sure: false, why: 'gray, the shape fits a skull film or a small film', source: 'xray' };
     return { kind: 'rad', sure: false, why: 'gray and tall', source: 'xray' };
   }
 
   if (mouthFrame && (skin < 0.12 || oral >= skin * 1.5)) return { kind: 'intra', sure: true, why: 'gum and teeth fill the frame', source: 'colour' };
+  // a landscape mouth view with no real face: an intraoral photo, even when warm flash light makes the teeth read as skin
+  if (mouthFrame && ar >= 1.25 && !(face?.found && face.score >= 0.75)) return { kind: 'intra', sure: true, why: 'landscape mouth view, no face', source: 'colour' };
   if (mouthFrame) return { kind: 'intra', sure: false, why: 'mouth view with a lot of skin (a close-up smile?)', source: 'colour' };
+  // mouth tissue (gum, palate, tongue, cheek inside) fills most of the frame and clearly beats the skin (lips, a finger, a retractor read as skin), and no face was found:
+  // an intraoral photo, even when the teeth are hard to read (shadow, flash, an occlusal mirror view)
+  const faceSeen = !!face?.found && face.score >= 0.7;
+  if (oral >= 0.35 && oral >= skin * 2 && !faceSeen) return { kind: 'intra', sure: true, why: 'mouth tissue fills the frame, no face', source: 'colour' };
+  if (oral >= 0.3 && oral >= skin * 1.5 && !faceSeen) return { kind: 'intra', sure: false, why: 'mostly mouth tissue', source: 'colour' };
   const centred = (stats.skinCenterFrac ?? 1) >= 0.2;
   // a working face check that saw NO face disagrees with "skin means face" (a desk, a hand, a plaster model): then the colour alone is not enough
   const noFace = !!face && !face.found;

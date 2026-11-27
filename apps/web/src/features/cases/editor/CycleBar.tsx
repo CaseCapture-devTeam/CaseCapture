@@ -6,6 +6,7 @@ import { useEditor } from '@/app/stores';
 import { SectionTitle, cx } from '@/ui/primitives';
 import { useCycleView } from '../cycle/useCycleView';
 import { ChapterHelp } from './ChapterHelp';
+import { readProtoClean } from '@/app/diagnoseProto';
 
 export type Chapter = 'diagnose' | 'plan' | 'track';
 const CHAPTERS: readonly Chapter[] = ['diagnose', 'plan', 'track'];
@@ -16,6 +17,8 @@ const CHAPTERS: readonly Chapter[] = ['diagnose', 'plan', 'track'];
  */
 export function ChapterHeader({ chapter, children }: { chapter: Chapter; children?: ReactNode }) {
   const { t } = useTranslation();
+  // PROTOTYPE (clean): the tab already names the chapter, so no second title and no chain
+  if (readProtoClean()) return null;
   return (
     <div data-chapter-header className="flex flex-col gap-1">
       <SectionTitle

@@ -1,7 +1,8 @@
 import { formatDateOnly, plainToothOption, rootOf, type PatientReminders } from '@casecapture/shared';
 import type { CaseRecord, Tag } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
-import { STEP_FOR_WHOLE, deriveJourney, showsFor, stepWhen, toDateInput, visitDate, type JourneyView, type StageView } from '@/features/cases/journey';
+import { readProtoCalm } from '@/app/diagnoseProto';
+import { STEP_FOR_WHOLE, deriveJourney, isGrouped, showsFor, stepWhen, toDateInput, visitDate, type JourneyView, type StageView } from '@/features/cases/journey';
 import { coverageOf } from '@/features/cases/cycle/coverage';
 import { problemRows, stepProblems } from '@/features/cases/cycle/stepLinks';
 import { NO_APP_WORDS, buildAppWords, type AppWords } from '@/features/cases/appWords';
@@ -156,6 +157,8 @@ export interface PageStage {
   state: 'done' | 'current' | 'todo';
   /** Only the steps the patient sees: a skipped step is left out. */
   steps: PageStep[];
+  /** PROTOTYPE (flat steps): the case's steps are one list with no stage heading; this one stage holds them all and the page prints no title for it. */
+  flat?: true;
 }
 
 export type Milestone = 'ready' | 'started' | 'half' | 'almost' | 'complete';
@@ -596,6 +599,12 @@ export function patientPageContent(c: CaseRecord, sp: Specialty, wording: PageWo
     }
     if (!steps.length) continue;
     stages.push({ id: s.id, title: stageTitle(c, s, stages.length + 1, lang, wording, say, opts.specialtyName), owner: opts.showSpecialists ? s.owner : null, state: s.state, steps });
+  }
+  // PROTOTYPE (flat steps): a case the dentist never grouped is ONE list of steps for the patient too (no "Initial / In progress" headings, no "stage finished" news)
+  if (readProtoCalm() && !isGrouped(view) && stages.length > 0) {
+    const steps = stages.flatMap((s) => s.steps);
+    const state: PageStage['state'] = steps.every((x) => x.status === 'done') ? 'done' : 'current';
+    stages.splice(0, stages.length, { id: stages[0]!.id, title: stages[0]!.title, owner: null, state, steps, flat: true });
   }
 
   // The diagnosis photos the dentist ticked (linked to a point of the diagnosis): each is under THE LINE of its point, and also in the sheet of its tooth or group when that has one.

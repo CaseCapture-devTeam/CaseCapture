@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
 import { Button } from '@/ui/primitives';
 import { FoldToggle } from '@/ui/fold';
-import type { StageView } from '../journey';
+import { isGrouped, type StageView } from '../journey';
+import { readProtoCalm } from '@/app/diagnoseProto';
 import type { TreatmentStep } from '../planDecide';
 import type { Treatment, TreatmentGroup } from '../planTreatments';
 import { useEditorWords } from '../editor/useEditorWords';
@@ -88,13 +89,15 @@ function GroupLines({ g, stages, onStage, stepMenu }: { g: TreatmentGroup } & Pi
   const { t } = useTranslation();
   const { say } = useEditorWords();
   if (!g.steps.length && !g.reasons.length) return null;
+  // PROTOTYPE (simple Plan): a planned problem is one quiet line (its treatment); its steps are in Track and its reason is in "Why this plan"
+  if (readProtoCalm()) return null;
   return (
     <div data-row-group={g.key} className="flex flex-col gap-1">
       {g.steps.map((step) => (
         <div key={`${step.stageId}|${step.text}`} data-row-step className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2">
           <span className="shrink-0 text-ink-3">{t('cycle.decide.rowStep')}</span>
           <bdi className="min-w-0 break-words font-bold text-ink">{say(step.text)}</bdi>
-          <span className="shrink-0 text-ink-3">{t('cycle.decide.rowIn')}</span>
+          {!(readProtoCalm() && !isGrouped({ stages })) && <span className="shrink-0 text-ink-3">{t('cycle.decide.rowIn')}</span>}
           <StagePicker step={step} stages={stages} onPick={(id) => onStage(step, id)} />
           {stepMenu?.(step)}
         </div>

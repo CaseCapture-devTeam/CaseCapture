@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, ImageOff, MessageCircle, ShieldAlert } from 'lucide-react';
+import { Check, ImageOff, MessageCircle } from 'lucide-react';
 import type { ChatPreviewKind } from '@casecapture/shared';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
@@ -11,19 +11,9 @@ import { ChatPreviewCard } from './ChatPreviewCard';
 import { cardOf, previewLangOf, previewWords, teethPhotos } from './model';
 import { renderPreviewJpeg } from './render';
 
-/** A checkbox row with a 44px tall tap area (the same as the one the other dialogs use for the patient's agreement). */
-function CheckRow({ checked, onChange, children, testId }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; testId?: string }) {
-  return (
-    <label className="flex min-h-11 cursor-pointer select-none items-center gap-2.5 text-[14px] font-medium text-ink">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} data-testid={testId} className="size-[18px] shrink-0 rounded accent-[var(--accent)]" />
-      <span className="min-w-0">{children}</span>
-    </label>
-  );
-}
-
 /**
  * "Chat preview": what the dentist sees and decides about the card a chat app shows when this link is pasted into it. A live card (the very picture and words that will be sent), the teeth-only photo picker
- * ("No photo" = a branded card), the patient's agreement tick and one plain sentence about what is readable by whom. Controlled: the dialog keeps the pick and the tick and sends them with the link.
+ * ("No photo" = a branded card), and one plain sentence about what is readable by whom. Controlled: the dialog keeps the pick and sends it with the link.
  * One component for the shared-case dialog and the patient-page dialog (`kind` decides the words).
  */
 export function ChatPreviewBlock({
@@ -33,9 +23,7 @@ export function ChatPreviewBlock({
   photos,
   showName,
   pick,
-  consent,
   onPick,
-  onConsent,
   disabled,
   onSave,
   saving,
@@ -50,10 +38,7 @@ export function ChatPreviewBlock({
   showName: boolean;
   /** The picked photo's id, or null for "No photo". */
   pick: string | null;
-  /** The patient agreed to show the picked photo in the preview. */
-  consent: boolean;
   onPick: (id: string | null) => void;
-  onConsent: (agreed: boolean) => void;
   disabled?: boolean;
   /** Apply the choice to the link that exists now (a button is shown). Left out where the choice waits for the dialog's main button. */
   onSave?: () => void;
@@ -68,8 +53,8 @@ export function ChatPreviewBlock({
   const words = useMemo(() => previewWords(c, sp, { kind, showName, settingsDoctor }), [c, sp, kind, showName, settingsDoctor]);
   const offered = useMemo(() => teethPhotos(sp, photos), [sp, photos]);
   const picked = pick ? offered.find((p) => p.id === pick) ?? null : null;
-  // The photo is on the card only with the patient's agreement; without the tick the card is the branded one.
-  const shown = picked && consent ? picked : null;
+  // The patient promise is made once per account (sign-up), so a picked photo is simply shown.
+  const shown = picked;
 
   // The card, drawn on this device exactly as it will be sent. Drawn again (after a short pause) whenever the words or the photo change.
   const [image, setImage] = useState<{ url: string | null; failed: boolean; busy: boolean }>({ url: null, failed: false, busy: true });
@@ -155,19 +140,6 @@ export function ChatPreviewBlock({
           ))}
         </ul>
       </fieldset>
-
-      {picked && (
-        <div className="rounded-xl border border-warn/30 bg-warn-soft p-3" data-testid="chat-preview-consent">
-          <p className="flex items-start gap-2 text-[13.5px] leading-snug text-ink-2">
-            <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
-            {t('chatPreview.consentBody')}
-          </p>
-          <CheckRow checked={consent} onChange={onConsent} testId="chat-preview-consent-check">
-            {t('chatPreview.consent')}
-          </CheckRow>
-          {!consent && <p className="text-[12.5px] leading-snug text-ink-3">{t('chatPreview.consentNeeded')}</p>}
-        </div>
-      )}
 
       <p className="text-[12.5px] leading-snug text-ink-3" data-testid="chat-preview-explain">
         {t(kind === 'share' ? 'chatPreview.explain' : 'chatPreview.explainPage')}

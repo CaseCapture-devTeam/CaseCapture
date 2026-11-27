@@ -472,9 +472,9 @@ describe('the shared case', () => {
     expect(state.shareSent).toEqual([]);
   });
 
-  it('a face photo the dentist has not confirmed asks the dentist (the bar), and is not retried by itself', async () => {
+  it('a page that cannot be sent by itself (too big) asks the dentist (the bar), and is not retried by itself', async () => {
     const { state, deps } = kit({ page: null });
-    state.shareOutcome = { kind: 'consent' };
+    state.shareOutcome = { kind: 'too_large' };
     startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
     noteChange('c1');
     await settle(QUIET_MS + 1);
@@ -626,13 +626,13 @@ describe('what the dialogs are told (autoStatus)', () => {
     expect(state.patientSent).toEqual(['c1']);
   });
 
-  it('a face photo to confirm (shared case) and a page that is not this device’s are told with their reason', async () => {
+  it('a shared case that is too big and a page that is not this device’s are told with their reason', async () => {
     const a = kit({ page: null });
-    a.state.shareOutcome = { kind: 'consent' };
+    a.state.shareOutcome = { kind: 'too_large' };
     startAutoUpdate(() => undefined, { ...a.deps, caseIds: async () => [] });
     noteChange('c1');
     await settle(QUIET_MS + 1);
-    expect(st().kinds['share:c1']).toEqual({ s: 'blocked', why: 'consent' });
+    expect(st().kinds['share:c1']).toEqual({ s: 'blocked', why: 'too_large' });
 
     resetAutoUpdateForTests();
     const b = kit({ link: null });

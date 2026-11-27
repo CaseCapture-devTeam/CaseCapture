@@ -38,6 +38,22 @@ const en = {
     p3: 'Hold a step, then drag to reorder it.',
     p4: 'Drop it in another stage to move it.',
   },
+  patient: {
+    p1: 'Type the name, age and what the patient says.',
+    p2: 'Tap "Read details from…" to fill them from an X-ray.',
+    p3: 'Add a photo beside the name for the cover slide.',
+  },
+  notes: {
+    p1: 'Write any notes about the case.',
+    p2: 'Check how they look on the notes page of your files.',
+    p3: 'Leave it empty when you have nothing to add.',
+  },
+  export: {
+    p1: 'Check the slides. Hide the ones you do not need.',
+    p2: 'Pick the formats: PowerPoint, PDF, web page or video.',
+    p3: 'Pick a style, then tap Generate.',
+    p4: 'Save the files or share a link.',
+  },
 };
 
 const ar: typeof en = {
@@ -72,6 +88,22 @@ const ar: typeof en = {
     p2: 'شاهد الفم وصفحة المريض وفريقك يتبعونك.',
     p3: 'اضغط مطولًا على الخطوة ثم اسحبها لتغيير ترتيبها.',
     p4: 'اتركها في مرحلة أخرى لنقلها إليها.',
+  },
+  patient: {
+    p1: 'اكتب الاسم والعمر وما يقوله المريض.',
+    p2: 'اضغط «قراءة البيانات من…» لتعبئتها من أشعة.',
+    p3: 'أضف صورة بجانب الاسم لشريحة الغلاف.',
+  },
+  notes: {
+    p1: 'اكتب أي ملاحظات عن الحالة.',
+    p2: 'راجع شكلها في صفحة الملاحظات بملفاتك.',
+    p3: 'اتركها فارغة إن لم يكن لديك ما تضيفه.',
+  },
+  export: {
+    p1: 'راجع الشرائح. أخفِ ما لا تحتاجه.',
+    p2: 'اختر الصيغ: باوربوينت أو PDF أو صفحة ويب أو فيديو.',
+    p3: 'اختر نمطًا ثم اضغط إنشاء.',
+    p4: 'احفظ الملفات أو شارك رابطًا.',
   },
 };
 

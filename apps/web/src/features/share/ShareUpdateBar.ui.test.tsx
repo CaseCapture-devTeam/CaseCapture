@@ -13,6 +13,7 @@ import { setToothFinished, tapStep } from '@/features/cases/editor/journeyAction
 const mocks = vi.hoisted(() => ({ links: vi.fn(), update: vi.fn(), toast: vi.fn() }));
 vi.mock('./known', async (orig) => ({ ...(await orig<typeof import('./known')>()), syncCaseLinks: mocks.links }));
 vi.mock('./update', async (orig) => ({ ...(await orig<typeof import('./update')>()), updateSharedCopy: mocks.update }));
+vi.mock('@/features/agreement/agreement', () => ({ ensureAgreement: async () => true, recordAgreement: async () => undefined }));
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<object>()), trackFeature: vi.fn(), trackJourneyMark: vi.fn(), trackJourneyCompleted: vi.fn() }));
 vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast }));
 

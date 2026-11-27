@@ -49,7 +49,7 @@ describe('phaseOf (the truth of the moment)', () => {
     expect(phaseOf({ ...base, due: { c: T0 + 9_000 }, kinds: { 'patient:c': { s: 'sending' } } }, 'patient', 'c', T0)).toEqual({ phase: 'sending' });
     expect(phaseOf({ ...base, kinds: { 'patient:c': { s: 'sent', at: T0 } } }, 'patient', 'c', T0)).toEqual({ phase: 'sent', at: T0 });
     expect(phaseOf({ ...base, due: { c: T0 + 9_000 }, kinds: { 'patient:c': { s: 'sent', at: T0 } } }, 'patient', 'c', T0)).toEqual({ phase: 'waiting', secs: 9 });
-    expect(phaseOf({ ...base, kinds: { 'patient:c': { s: 'blocked', why: 'consent' } } }, 'patient', 'c', T0)).toEqual({ phase: 'blocked', why: 'consent' });
+    expect(phaseOf({ ...base, kinds: { 'patient:c': { s: 'blocked', why: 'too_large' } } }, 'patient', 'c', T0)).toEqual({ phase: 'blocked', why: 'too_large' });
     expect(phaseOf({ ...base, offline: { c: true } }, 'share', 'c', T0)).toEqual({ phase: 'offline' });
     // another page of the same case is not affected
     expect(phaseOf({ ...base, kinds: { 'share:c': { s: 'sending' } } }, 'patient', 'c', T0)).toEqual({ phase: 'idle' });
@@ -90,16 +90,14 @@ describe('the status line under the switch', () => {
     expect(q('[data-testid="patient-auto-status"]')!.getAttribute('data-phase')).toBe('idle');
   });
 
-  it('says why it cannot: offline, a face photo to confirm, too big, ended', async () => {
+  it('says why it cannot: offline, too big, ended', async () => {
     await render(sw());
     await set(() => useAutoStatus.getState().setOffline('c1', true));
     expect(q('[data-testid="patient-auto-status"]')!.textContent).toContain('Waiting for a connection');
     await set(() => {
       useAutoStatus.getState().setOffline('c1', false);
-      useAutoStatus.getState().setKind('patient', 'c1', { s: 'blocked', why: 'consent' });
+      useAutoStatus.getState().setKind('patient', 'c1', { s: 'blocked', why: 'too_large' });
     });
-    expect(q('[data-testid="patient-auto-status"]')!.textContent).toContain('Needs your OK');
-    await set(() => useAutoStatus.getState().setKind('patient', 'c1', { s: 'blocked', why: 'too_large' }));
     expect(q('[data-testid="patient-auto-status"]')!.textContent).toContain('too big');
     await set(() => useAutoStatus.getState().setKind('patient', 'c1', { s: 'blocked', why: 'ended' }));
     expect(q('[data-testid="patient-auto-status"]')!.textContent).toContain('has ended');
@@ -111,9 +109,9 @@ describe('the status line under the switch', () => {
     expect(q('[data-testid="share-auto-status"]')!.textContent).toBe('Updates by itself · sending in 8 s…');
     await set(() => {
       useAutoStatus.getState().setDue('c1', null);
-      useAutoStatus.getState().setKind('share', 'c1', { s: 'blocked', why: 'consent' });
+      useAutoStatus.getState().setKind('share', 'c1', { s: 'blocked', why: 'too_large' });
     });
-    expect(q('[data-testid="share-auto-status"]')!.textContent).toContain('Update the shared copy');
+    expect(q('[data-testid="share-auto-status"]')!.textContent).toContain('Try Highlights');
   });
 
   it('switched off: the off line, whatever the updater says', async () => {
@@ -134,8 +132,8 @@ describe('the status line under the switch', () => {
     expect(q('[data-testid="patient-auto-status"]')!.textContent).toBe('تتحدّث تلقائيًا · جارٍ الإرسال…');
     await set(() => useAutoStatus.getState().setKind('patient', 'c1', { s: 'sent', at: Date.now() }));
     expect(q('[data-testid="patient-auto-status"]')!.textContent).toContain('أُرسلت');
-    await set(() => useAutoStatus.getState().setKind('patient', 'c1', { s: 'blocked', why: 'consent' }));
-    expect(q('[data-testid="patient-auto-status"]')!.textContent).toContain('تحتاج موافقتك');
+    await set(() => useAutoStatus.getState().setKind('patient', 'c1', { s: 'blocked', why: 'too_large' }));
+    expect(q('[data-testid="patient-auto-status"]')!.textContent).toContain('كبيرة جدًا');
   });
 });
 
@@ -150,8 +148,8 @@ describe('the "case changed" note', () => {
       useAutoStatus.getState().setKind('patient', 'c1', { s: 'sending' });
     });
     expect(q('[data-testid="note"]')!.textContent).toBe('Sending…');
-    await set(() => useAutoStatus.getState().setKind('patient', 'c1', { s: 'blocked', why: 'consent' }));
-    expect(q('[data-testid="note"]')!.textContent).toContain('Needs your OK');
+    await set(() => useAutoStatus.getState().setKind('patient', 'c1', { s: 'blocked', why: 'too_large' }));
+    expect(q('[data-testid="note"]')!.textContent).toContain('too big');
     expect(q('[data-testid="note"]')!.textContent).not.toContain('minute');
   });
 

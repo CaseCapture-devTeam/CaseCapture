@@ -17,6 +17,7 @@ import { useTranslation } from 'react-i18next';
 import * as Popover from '@radix-ui/react-popover';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { Button, IconButton, cx } from '@/ui/primitives';
+import { readDiagnoseProto, readProtoCalm } from '@/app/diagnoseProto';
 import { Dialog } from '@/ui/overlays';
 import { pointSheetIsOpen } from '@/features/cases/editor/pointSheetFlag';
 import { ChartPanel, usePanelHeading, type ChartPanelProps } from './ChartPanel';
@@ -114,12 +115,15 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
           {footnote}
         </p>
       )}
-      <Button variant="secondary" icon={<Plus className="size-4" aria-hidden />} onClick={onAddMore} data-add-more className="pointer-coarse:min-h-11">
-        {t('widgets.teeth.popup.addMore')}
-      </Button>
+      {/* PROTOTYPE (branch proto/diagnose-simple): the findings pop-up has one button, Done (tap another tooth on the chart, or use the arrows, to go on) */}
+      {!(readDiagnoseProto() && !panel.host) && (
+        <Button variant="secondary" icon={<Plus className="size-4" aria-hidden />} onClick={onAddMore} data-add-more className="pointer-coarse:min-h-11">
+          {t('widgets.teeth.popup.addMore')}
+        </Button>
+      )}
       {/* the planning chart's "Next problem". On a phone it has a row of its own that is there whether or not there is a next problem, so the footer never changes height under a finger. */}
       {panel.nextProblem !== undefined || panel.decide ? (
-        <div className="max-sm:min-h-11 max-sm:basis-full sm:contents" data-next-slot>
+        <div className={cx('max-sm:min-h-11 sm:contents', readDiagnoseProto() && !panel.host ? 'max-sm:min-w-0 max-sm:flex-1' : 'max-sm:basis-full')} data-next-slot>
           {next && (
             <Button
               variant="secondary"
@@ -276,7 +280,7 @@ export function ProblemPopup({ title, description, body, onClose, compact }: { t
         if (pickerIsDeep(inside.current)) e.preventDefault();
       }}
     >
-      <div ref={inside} data-problem-popup data-other-dialog className={cx('flex flex-col gap-3 pt-1', compact ? 'h-[min(60dvh,38rem)]' : 'h-[min(76dvh,42rem)]')}>
+      <div ref={inside} data-problem-popup data-other-dialog className={cx('flex flex-col gap-3 pt-1', readProtoCalm() && !compact ? 'min-h-[min(60dvh,30rem)]' : compact ? 'h-[min(60dvh,38rem)]' : 'h-[min(76dvh,42rem)]')}>
         {body}
       </div>
     </Dialog>

@@ -393,6 +393,20 @@
       "when": 1792718000000,
       "tag": "0056_chat_link_preview",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "6",
+      "when": 1792721600000,
+      "tag": "0057_maintenance_jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "6",
+      "when": 1792725200000,
+      "tag": "0058_sorter_extras",
+      "breakpoints": true
     }
   ]
 }

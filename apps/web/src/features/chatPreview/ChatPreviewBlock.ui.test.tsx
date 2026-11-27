@@ -29,9 +29,7 @@ interface Props {
   photos?: PhotoRecord[];
   showName?: boolean;
   pick?: string | null;
-  consent?: boolean;
   onPick?: (id: string | null) => void;
-  onConsent?: (v: boolean) => void;
   onSave?: () => void;
 }
 async function render(p: Props = {}) {
@@ -40,7 +38,7 @@ async function render(p: Props = {}) {
   root = createRoot(host);
   await act(async () =>
     root!.render(
-      <ChatPreviewBlock kind={p.kind ?? 'share'} c={c} sp={sp} photos={p.photos ?? []} showName={p.showName ?? false} pick={p.pick ?? null} consent={p.consent ?? false} onPick={p.onPick ?? (() => undefined)} onConsent={p.onConsent ?? (() => undefined)} onSave={p.onSave} idPrefix="t" />,
+      <ChatPreviewBlock kind={p.kind ?? 'share'} c={c} sp={sp} photos={p.photos ?? []} showName={p.showName ?? false} pick={p.pick ?? null} onPick={p.onPick ?? (() => undefined)} onSave={p.onSave} idPrefix="t" />,
     ),
   );
   await settle();
@@ -86,37 +84,37 @@ describe('Chat preview', () => {
     expect(document.body.textContent).not.toContain('Hassan');
   });
 
-  it('offers the mouth photos and nothing else: no face, no profile, no X-ray; and "No photo"', async () => {
+  it('offers every photo of the case (mouth, face, profile, X-ray) in the case\'s order, and "No photo"', async () => {
     await render({ photos: [rec('mouthA', mouth, 0), rec('faceA', face, 1), rec('profileA', profile, 2), rec('opgA', opg, 3), rec('mouthB', mouth, 4)] });
-    expect(all('[data-testid="chat-preview-photo"]').map((e) => e.getAttribute('data-photo-id'))).toEqual(['mouthA', 'mouthB']);
+    expect(all('[data-testid="chat-preview-photo"]').map((e) => e.getAttribute('data-photo-id'))).toEqual(['mouthA', 'faceA', 'profileA', 'opgA', 'mouthB']);
     expect(q('[data-testid="chat-preview-none"]')!.getAttribute('aria-pressed')).toBe('true');
-    expect(document.body.textContent).toContain('Only photos of the teeth are offered here, never a face.');
+    expect(document.body.textContent).toContain('Choose any photo of this case.');
     for (const b of [q('[data-testid="chat-preview-none"]'), ...all('[data-testid="chat-preview-photo"]')]) expect(b!.className).toContain('min-h-11'); // a tap target of 44 px
   });
 
-  it('says so when the case has no mouth photo, and never offers a face instead', async () => {
+  it('offers a face photo when that is the only photo, and says so when the case has no photos at all', async () => {
     await render({ photos: [rec('faceA', face, 0)] });
+    expect(all('[data-testid="chat-preview-photo"]').map((e) => e.getAttribute('data-photo-id'))).toEqual(['faceA']);
+    await act(async () => root!.unmount());
+    host!.remove();
+    document.body.innerHTML = '';
+    await render({ photos: [] });
     expect(all('[data-testid="chat-preview-photo"]')).toHaveLength(0);
-    expect(document.body.textContent).toContain('This case has no mouth photos yet, so the card is branded.');
+    expect(document.body.textContent).toContain('This case has no photos yet, so the card is branded.');
   });
 
-  it('a picked photo asks for the patient\'s agreement; the tick and the picks are the dialog\'s to keep', async () => {
+  it('a picked photo needs no per-case tick; the picks are the dialog owns the picks', async () => {
     const picks: (string | null)[] = [];
-    const ticks: boolean[] = [];
-    await render({ photos: [rec('mouthA', mouth, 0)], pick: null, onPick: (id) => picks.push(id), onConsent: (v) => ticks.push(v) });
-    expect(q('[data-testid="chat-preview-consent"]')).toBeNull(); // nothing picked, nothing to agree to
+    await render({ photos: [rec('mouthA', mouth, 0)], pick: null, onPick: (id) => picks.push(id) });
     await click(q('[data-testid="chat-preview-photo"]'));
     expect(picks).toEqual(['mouthA']);
     await act(async () => root!.unmount());
     host!.remove();
     document.body.innerHTML = '';
-    await render({ photos: [rec('mouthA', mouth, 0)], pick: 'mouthA', consent: false, onConsent: (v) => ticks.push(v) });
-    expect(q('[data-testid="chat-preview-consent"]')).not.toBeNull();
-    expect(document.body.textContent).toContain('The patient agreed to show this photo in the link preview');
-    expect(document.body.textContent).toContain('Tick the box to use this photo. Until then the card has no photo.');
-    expect((q('[data-testid="chat-preview-consent-check"]') as HTMLInputElement).checked).toBe(false);
-    await click(q('[data-testid="chat-preview-consent-check"]'));
-    expect(ticks).toEqual([true]);
+    await render({ photos: [rec('mouthA', mouth, 0)], pick: 'mouthA' });
+    expect(q('[data-testid="chat-preview-consent"]')).toBeNull();
+    expect(q('[data-testid="chat-preview-consent-check"]')).toBeNull();
+    expect(document.body.textContent).not.toContain('The patient agreed');
   });
 
   it('a patient page card is in the case\'s language, right to left for Arabic, and explains its own switch', async () => {
@@ -134,7 +132,7 @@ describe('Chat preview', () => {
     await render();
     expect(document.body.textContent).toContain('معاينة الرابط في المحادثة');
     expect(document.body.textContent).toContain('بدون صورة');
-    expect(document.body.textContent).toContain('لا توجد صور للفم');
+    expect(document.body.textContent).toContain('لا توجد صور في هذه الحالة');
   });
 
   it('shows the button that updates a link that exists only when the dialog gives one', async () => {

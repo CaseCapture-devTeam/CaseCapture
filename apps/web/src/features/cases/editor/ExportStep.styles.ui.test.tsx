@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   downloadBlob: vi.fn(),
   toast: vi.fn(),
 }));
+vi.mock('@/features/agreement/agreement', () => ({ ensureAgreement: async () => true, recordAgreement: async () => undefined }));
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackCaseExported: vi.fn(async () => undefined), trackStatusChanged: vi.fn(async () => undefined) }));
 vi.mock('@/features/export/generate', async (orig) => ({ ...(await orig<typeof import('@/features/export/generate')>()), generateFiles: mocks.generateFiles, downloadBlob: mocks.downloadBlob }));
 vi.mock('@/features/sync/onlineCharge', () => ({ authoriseExport: mocks.authorise }));
@@ -100,11 +101,11 @@ describe('Export step: the Style picker', () => {
   it('shows "My own look" and the five styles, each with a sample of the dentist’s own case', async () => {
     const f = await show();
     expect(host!.querySelector('[data-testid="style-picker"]')).toBeTruthy();
-    expect([...host!.querySelectorAll('[data-style-id]')].map((b) => b.getAttribute('data-style-id'))).toEqual(['custom', 'brand', 'dark', 'journal', 'patient', 'social']);
-    await waitFor(() => host!.querySelectorAll('[data-style-thumb] svg').length === 6);
+    expect([...host!.querySelectorAll('[data-style-id]')].map((b) => b.getAttribute('data-style-id'))).toEqual(['custom', 'brand', 'dark', 'journal', 'patient', 'social', 'pearl', 'atelier', 'navy']);
+    await waitFor(() => host!.querySelectorAll('[data-style-thumb] svg').length === 9);
     // the samples are the real cover slide: the patient name is in the SVG (the story sample, by design, never carries the name)
     const withName = [...host!.querySelectorAll('[data-style-id]')].filter((b) => b.querySelector('svg')?.textContent?.includes(f.c.patient.name)).map((b) => b.getAttribute('data-style-id'));
-    expect(withName).toEqual(['custom', 'brand', 'dark', 'journal', 'patient']);
+    expect(withName).toEqual(['custom', 'brand', 'dark', 'journal', 'patient', 'pearl', 'atelier', 'navy']);
     expect(card('social').querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 7.5 13.333');
     expect(card('dark').querySelector('svg rect[data-part="background"]')?.getAttribute('fill')).toBe('#0A0B0D');
     // "My own look" is selected for a case with no style (every older case)
@@ -258,7 +259,7 @@ describe('Export step: story pictures', () => {
   });
   const withStories = (stories: StoryFile[]) => mocks.generateFiles.mockImplementation(async () => ({ files: [file('pptx')], errors: [], stories }));
 
-  it('shows the story pictures after a social export, with a consent reminder before anything is shared', async () => {
+  it('shows the story pictures after a social export, with no per-case reminder', async () => {
     withStories([story('cover', true), story('whatWeDid', false), story('clinic', false)]);
     await show({ style: 'social' });
     await generateNow();
@@ -266,15 +267,8 @@ describe('Export step: story pictures', () => {
     expect(results.textContent).toContain('3 vertical pictures, 1080 x 1920');
     expect(results.querySelectorAll('img')).toHaveLength(3);
     await act(async () => button('Download all', results)!.click());
-    // the reminder comes first: nothing was downloaded yet
-    const dialog = document.querySelector('[role="dialog"]')!;
-    expect(dialog.textContent).toContain('Make sure your patient agreed before sharing their photos.');
-    expect(mocks.downloadBlob).not.toHaveBeenCalled();
-    await act(async () => button('Cancel', dialog)!.click());
-    await settle(600);
-    expect(mocks.downloadBlob).not.toHaveBeenCalled();
-    await act(async () => button('Download all', results)!.click());
-    await act(async () => button('My patient agreed', document.querySelector('[role="dialog"]')!)!.click());
+    // no reminder dialog: the one-time promise was made at sign-up
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     await settle(1500);
     // ONE zip with all three pictures, not three timed downloads
     expect(mocks.downloadBlob).not.toHaveBeenCalled();

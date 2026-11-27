@@ -33,7 +33,7 @@ export interface ShareLocal {
    * (features/pages) sends the page again only when the case's fingerprint moved. Links made before it existed have none (their `sharedAt` stands in once).
    */
   sharedSig?: string;
-  /** The dentist said the patient agreed to the face photos on this page (when the link was made, or at an update): the automatic update may then send the page again with face photos. Never set otherwise. */
+  /** Old links only: the dentist ticked that the patient agreed to the face photos. No longer set or read (the promise is made once, at sign-up). */
   faceOk?: true;
   /** The link asks for a password (Pro): its address is given WITHOUT the key part, the viewer types the password. Kept so an offline device still copies the right address. */
   pw?: true;

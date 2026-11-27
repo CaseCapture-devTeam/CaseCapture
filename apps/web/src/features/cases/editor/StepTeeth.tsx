@@ -42,6 +42,42 @@ const nowStep = (steps: readonly StepView[]): StepView | undefined => steps.find
 /** "16, 26" in the given numbering (the digits and letters of a tooth number never mirror: the caller sets `dir="ltr"`). */
 export const teethText = (fdis: readonly string[], system: NumberingSystem): string => fdis.map((f) => toothText(f, system)).join(', ');
 
+/** The order the teeth stand in each arch, from the patient's right to left (FDI, permanent then primary). */
+const ARCHES: readonly (readonly string[])[] = [
+  ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28'],
+  ['48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38'],
+  ['55', '54', '53', '52', '51', '61', '62', '63', '64', '65'],
+  ['85', '84', '83', '82', '81', '71', '72', '73', '74', '75'],
+];
+
+/**
+ * PROTOTYPE (calm Track): the teeth of a step as short runs along each arch: "13–23 · 43–33" instead of twelve numbers. Teeth next to each other in the arch become one run;
+ * the arches are kept apart. A tooth that is in no arch list is added as it is.
+ */
+export function teethRange(fdis: readonly string[], system: NumberingSystem): string {
+  const set = new Set(fdis);
+  const parts: string[] = [];
+  for (const arch of ARCHES) {
+    // the teeth of this arch by their place in it; a run may jump over ONE missing tooth (an extracted premolar): "16–26" still says where the braces go
+    const at = arch.map((f, i) => (set.has(f) ? i : -1)).filter((i) => i >= 0);
+    const groups: number[][] = [];
+    for (const i of at) {
+      const g = groups[groups.length - 1];
+      if (g && i - g[g.length - 1]! <= 2) g.push(i);
+      else groups.push([i]);
+    }
+    const runs = groups.map((g) => (g.length > 2 ? `${toothText(arch[g[0]!]!, system)}–${toothText(arch[g[g.length - 1]!]!, system)}` : g.map((i) => toothText(arch[i]!, system)).join(', ')));
+    if (runs.length) parts.push(runs.join(', '));
+  }
+  const known = new Set(ARCHES.flat());
+  const rest = fdis.filter((f) => !known.has(f));
+  if (rest.length) parts.push(teethText(rest, system));
+  return parts.join(' · ');
+}
+
+/** PROTOTYPE (calm Track): the step's name without the tooth numbers at its end ("Tooth movement · space closure: 13, 12, 11" reads "Tooth movement · space closure"); the badge says the teeth. */
+export const nameWithoutTeeth = (name: string): string => name.replace(/:\s*[0-9A-Za-z]{1,3}(?:\s*,\s*[0-9A-Za-z]{1,3})+\s*$|:\s*\d{2}\s*$/, '').trim() || name;
+
 /**
  * Does the step's name already say its teeth (a step made from the plan is called "Extraction: 16", or "Crown: full mouth" when the teeth are a group)? Then they need not
  * be said again next to it.

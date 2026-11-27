@@ -18,11 +18,12 @@ import { caseBodyOf, draftOf, titleProblem, type DraftLine, type PortfolioDraft 
 import { loadCandidates, type Candidate } from './candidates';
 import type { NotReady } from './eligibility';
 import { PictureError, reencodeInBrowser } from './pictures';
+import { ensureAgreement } from '@/features/agreement/agreement';
 import { usePortfolio } from './store';
 
 /**
  * "Add cases": the picker (finished cases are tickable, the others are greyed with the plain reason beside them), then a short review for each case the dentist chose:
- * which pictures, a short title, what the public will read (every line can be switched off or changed), and the patient's agreement. Nothing is sent before Publish.
+ * which pictures, a short title, what the public will read (every line can be switched off or changed), (the patient promise was made once, at sign-up). Nothing is sent before Publish.
  */
 
 function Thumb({ id, className }: { id: string; className?: string }) {
@@ -146,21 +147,19 @@ function LinesEditor({ title, lines, lang, onChange }: { title: string; lines: D
   );
 }
 
-function Review({ cand, step, total, busy, error, onBack, onPublish }: { cand: Candidate; step: number; total: number; busy: boolean; error: string | null; onBack: () => void; onPublish: (r: Loaded, d: PortfolioDraft, pictureIds: string[], consent: boolean) => void }) {
+function Review({ cand, step, total, busy, error, onBack, onPublish }: { cand: Candidate; step: number; total: number; busy: boolean; error: string | null; onBack: () => void; onPublish: (r: Loaded, d: PortfolioDraft, pictureIds: string[]) => void }) {
   const { t, i18n } = useTranslation();
   const lang: 'en' | 'ar' = i18n.language.startsWith('ar') ? 'ar' : 'en';
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
   const [draft, setDraft] = useState<PortfolioDraft | null>(null);
   const [extra, setExtra] = useState<string[]>([]);
-  const [consent, setConsent] = useState(false);
 
   useEffect(() => {
     let live = true;
     setLoaded(null);
     setDraft(null);
     setExtra([]);
-    setConsent(false);
     setFailed(false);
     loadReview(cand).then(
       (r) => live && (setLoaded(r), setDraft(r.draft)),
@@ -178,7 +177,7 @@ function Review({ cand, step, total, busy, error, onBack, onPublish }: { cand: C
   const problem = titleProblem(draft.title, loaded.c.patient);
   const ids = [...draft.pictureIds, ...extra];
   const toggle = (id: string) => setExtra((e) => (e.includes(id) ? e.filter((x) => x !== id) : ids.length < PORTFOLIO_MAX_PICTURES ? [...e, id] : e));
-  const ready = !problem && consent && !busy;
+  const ready = !problem && !busy;
 
   return (
     <div data-testid="portfolio-review">
@@ -229,14 +228,6 @@ function Review({ cand, step, total, busy, error, onBack, onPublish }: { cand: C
       <LinesEditor title={t('portfolio.planLines')} lines={draft.plan} lang={lang} onChange={(plan) => setDraft({ ...draft, plan })} />
       <LinesEditor title={t('portfolio.doneLines')} lines={draft.done} lang={lang} onChange={(done) => setDraft({ ...draft, done })} />
 
-      <label className="mt-5 flex cursor-pointer items-start gap-3 rounded-xl bg-accent-soft p-3" data-testid="portfolio-consent">
-        <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 size-[22px] shrink-0 accent-[var(--accent)]" />
-        <span>
-          <span className="block text-[14.5px] font-semibold text-ink">{t('portfolio.consent')}</span>
-          <span className="block text-[12.5px] text-ink-3">{t('portfolio.consentHint')}</span>
-        </span>
-      </label>
-
       {error && (
         <p role="alert" className="m-0 mt-3 flex items-start gap-2 text-[13.5px] text-danger">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -249,7 +240,7 @@ function Review({ cand, step, total, busy, error, onBack, onPublish }: { cand: C
             {t('portfolio.reviewBack')}
           </Button>
         )}
-        <Button variant="primary" className="flex-1" disabled={!ready} loading={busy} data-testid="portfolio-publish" onClick={() => onPublish(loaded, draft, ids, consent)}>
+        <Button variant="primary" className="flex-1" disabled={!ready} loading={busy} data-testid="portfolio-publish" onClick={() => onPublish(loaded, draft, ids)}>
           {busy ? t('portfolio.publishing', { n: step, total }) : t('portfolio.publishCase')}
         </Button>
       </div>
@@ -299,13 +290,15 @@ export function AddCasesDialog({ open, onOpenChange, addedRefs, count, pageBody,
     return code === null ? t('portfolio.offlineChange') : t('portfolio.failed');
   };
 
-  const publish = async (r: Loaded, d: PortfolioDraft, ids: string[], consent: boolean) => {
+  const publish = async (r: Loaded, d: PortfolioDraft, ids: string[]) => {
+    // The patient promise is made once per account (sign-up); an older account is asked here, once.
+    if (!(await ensureAgreement(t))) return;
     setBusy(true);
     setError(null);
     try {
       const byId = new Map(r.photos.map((p) => [p.id, p]));
       const roles = ids.map((_, i) => (i === 0 ? ('before' as const) : i === 1 ? ('after' as const) : ('other' as const)));
-      const body = caseBodyOf(d, roles, r.c.patient, consent);
+      const body = caseBodyOf(d, roles, r.c.patient);
       const blobs: Blob[] = [];
       for (const id of ids) {
         const p = byId.get(id);
@@ -355,7 +348,7 @@ export function AddCasesDialog({ open, onOpenChange, addedRefs, count, pageBody,
       }
     >
       {reviewing && current ? (
-        <Review cand={current} step={at + 1} total={reviewing.length} busy={busy} error={error} onBack={() => setAt(Math.max(0, at - 1))} onPublish={(r, d, ids, consent) => void publish(r, d, ids, consent)} />
+        <Review cand={current} step={at + 1} total={reviewing.length} busy={busy} error={error} onBack={() => setAt(Math.max(0, at - 1))} onPublish={(r, d, ids) => void publish(r, d, ids)} />
       ) : (
         <Picker
           candidates={candidates}

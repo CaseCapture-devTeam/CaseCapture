@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Lock } from 'lucide-react';
 import { useEditor } from '@/app/stores';
@@ -15,6 +15,8 @@ import { STORY_H_IN, STORY_W_IN } from '@/features/export/stories/storySlides';
 import { STYLE_IDS, isStyleId, styleSwatch, type StyleId } from '@/features/export/looks/exportStyles';
 import type { BrandPalette } from '@/features/export/looks/brandPalette';
 import { Card, Field, SectionTitle, cx, inputCls } from '@/ui/primitives';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
+import { pt } from '@/lib/protoText';
 
 /** The portrait picture of a story cover, drawn like a slide but 9:16. */
 function StoryThumb({ cover, label }: { cover: StyleCover; label: string }) {
@@ -63,7 +65,13 @@ export function StylePicker({
   hasLogo,
   paletteReady,
   palette,
+  previewOverride,
+  previewTop,
 }: {
+  /** PROTOTYPE: what sits right above the preview (the Slides | Web page tabs when both are ticked). */
+  previewTop?: ReactNode;
+  /** PROTOTYPE: what stands in the preview place instead of the slide picture (the web page, when only the web page is chosen). */
+  previewOverride?: ReactNode;
   c: CaseRecord;
   sp: Specialty;
   photos: PhotoRecord[];
@@ -76,10 +84,12 @@ export function StylePicker({
   const access = useDesignAccess();
   const ref = useRef<HTMLDivElement>(null);
   const visible = useInView(ref, { rootMargin: '300px' });
-  const ids = useMemo(() => [CUSTOM_STYLE, ...STYLE_IDS], []);
+  const current = isStyleId(c.output.style) ? c.output.style : CUSTOM_STYLE;
+  // PROTOTYPE (simple screens): one drop-down list and ONE large preview of the chosen look, instead of a grid of nine cards
+  const dropdown = !!readDiagnoseProto();
+  const ids = useMemo(() => (dropdown ? [current] : [CUSTOM_STYLE, ...STYLE_IDS]), [dropdown, current]);
   const journey = useGlobalFeatures().journey;
   const { covers, loading } = useStyleCovers({ c, sp, photos, brand, ids, enabled: visible, journey });
-  const current = isStyleId(c.output.style) ? c.output.style : CUSTOM_STYLE;
 
   const choose = (id: string) =>
     useEditor.getState().update((d) => {
@@ -90,10 +100,38 @@ export function StylePicker({
   const lockedLabel = t('exportPage.lockedDesign');
   const cards = [CUSTOM_STYLE, ...STYLE_IDS] as (typeof CUSTOM_STYLE | StyleId)[];
 
+  const swatch = current === CUSTOM_STYLE ? { bg: 'E2E8F0', accent: '94A3B8' } : styleSwatch(current, palette);
   return (
     <Card className="p-4 sm:p-5" data-testid="style-picker">
-      <SectionTitle title={t('exportStyle.title')} subtitle={t('exportStyle.hint')} />
-      <div ref={ref} className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2.5">
+      {dropdown ? (
+        <>
+          <Field label={t('exportStyle.title')} htmlFor="export-style-select" hint={current === CUSTOM_STYLE ? pt('The colours and layout you pick below.', 'الألوان والتنسيق الذي تختاره بالأسفل.') : t(`exportStyle.${current}Desc`)}>
+            <div className="flex items-center gap-2">
+              <span aria-hidden className="flex size-10 shrink-0 overflow-hidden rounded-lg border border-line">
+                <span className="w-1/2" style={{ background: `#${swatch.bg}` }} />
+                <span className="w-1/2" style={{ background: `#${swatch.accent}` }} />
+              </span>
+              <select id="export-style-select" value={current} onChange={(e) => choose(e.target.value)} className={cx(inputCls, 'h-11 min-w-0 flex-1')}>
+                {cards.map((id) => {
+                  const locked = id !== CUSTOM_STYLE && !access.allows('style', id);
+                  return (
+                    <option key={id} value={id} disabled={locked}>
+                      {locked ? `${t(`exportStyle.${id}`)} — ${lockedLabel}` : t(`exportStyle.${id}`)}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          </Field>
+          <div ref={ref} className="mt-3 max-w-[32rem]">
+            {previewTop}
+            {previewOverride ?? <Thumb cover={covers.get(current)} loading={loading} swatch={swatch} label={t('exportStyle.thumbAlt', { name: t(`exportStyle.${current}`) })} />}
+          </div>
+        </>
+      ) : (
+        <SectionTitle title={t('exportStyle.title')} subtitle={t('exportStyle.hint')} />
+      )}
+      <div ref={dropdown ? undefined : ref} className={dropdown ? 'hidden' : 'grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2.5'}>
         {cards.map((id) => {
           const locked = id !== CUSTOM_STYLE && !access.allows('style', id);
           const selected = current === id;

@@ -58,6 +58,8 @@ const ORTHO: readonly StarterProblem[] = [
   { match: ['gummy smile', 'ابتسامة لثوية'], growing: ['incisorIntrusion', 'gingivectomy'], adult: ['incisorIntrusion', 'gingivectomy', 'orthognathic'] },
   { match: ['mouth breather', 'mouth breathing', 'تنفس من الفم'], growing: ['ent', 'rme', 'myo'], adult: ['ent', 'myo'] },
   { match: ['bimaxillary', 'convex profile', 'proclined incisors', 'وجه محدب'], growing: ['fours', 'maximum'], adult: ['fours', 'maximum', 'tad', 'enMasse'] },
+  // the cephalometric readings name each arch ("Proclined upper incisors", "Protrusive lower lip"): the same usual treatments as bimaxillary protrusion
+  { match: ['proclined upper incisors', 'proclined lower incisors', 'proclined incisor', 'proclination', 'protrusive upper lip', 'protrusive lower lip', 'protrusive lips', 'بروز القواطع العلوية', 'بروز القواطع السفلية', 'بروز الشفاه'], growing: ['fours', 'maximum', 'enMasse'], adult: ['fours', 'tad', 'enMasse', 'maximum'] },
   { match: ['increased fma', 'high fma', 'high angle', 'hyperdivergent', 'vertical growth', 'vertical pattern: high', 'large gonial', 'open gonial', 'increased sn-mp', 'زاوية عالية'], keys: ['|jarabaksum'], growing: ['highPull', 'biteBlocks', 'molarIntrusion'], adult: ['molarIntrusion', 'biteBlocks'] },
   { match: ['decreased fma', 'low fma', 'low angle', 'hypodivergent', 'small gonial', 'closed gonial', 'counter-clockwise', 'horizontal growth', 'horizontal pattern', 'زاوية منخفضة'], ...same('none', 'postExtrusion', 'turbos') },
   { match: ['concave profile', 'وجه مقعر'], growing: ['faceMask'], adult: ['orthognathic'] },

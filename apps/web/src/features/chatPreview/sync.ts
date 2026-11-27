@@ -5,7 +5,7 @@ import { getCase, listPhotos, saveCase } from '@/features/cases/repo';
 import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import type { Specialty } from '@/features/specialties/catalog';
 import { putPreview } from './api';
-import { cardOf, parsePreviewPhoto, previewLangOf, previewWords, usablePreviewPhoto } from './model';
+import { NO_PREVIEW_PHOTO, cardOf, parsePreviewPhoto, previewLangOf, previewWords, usablePreviewPhoto } from './model';
 import { blobToBase64, renderPreviewJpeg } from './render';
 
 /**
@@ -49,7 +49,7 @@ export type SendPreviewResult = 'sent' | 'failed' | 'gone';
 
 /**
  * Send the link's chat-preview record: the words (built here, never anything but the dentist's own words, the case type and, when the dentist switched it on, the patient's FIRST name) and the card picture (drawn here:
- * the teeth-only photo only if the dentist picked it and the patient agreed, else a branded card with no photo). Best effort by design: the link is made or updated either way, so this never throws; a failure (offline,
+ * the teeth-only photo only if the dentist picked it, else a branded card with no photo). Best effort by design: the link is made or updated either way, so this never throws; a failure (offline,
  * an older server) is tried again with the link's next update. A choice that no longer names a usable intra-oral photo is dropped from the case and the card is sent without a photo.
  */
 export async function sendPreview(o: SendPreview): Promise<SendPreviewResult> {
@@ -66,7 +66,7 @@ export async function sendPreview(o: SendPreview): Promise<SendPreviewResult> {
       chosen = usablePreviewPhoto(base, o.sp, photos);
     }
     // a saved choice that no longer holds (the photo was deleted, moved out of the intra-oral group, or the agreement is not on record) is taken off the case
-    if (o.choice === undefined && o.c.previewPhoto && !chosen) await commitPreviewPhoto(o.c.id, null).catch(() => undefined);
+    if (o.choice === undefined && o.c.previewPhoto && o.c.previewPhoto.id !== NO_PREVIEW_PHOTO && !chosen) await commitPreviewPhoto(o.c.id, null).catch(() => undefined);
 
     let image: string | undefined;
     try {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Download, Image as ImageIcon, ImagePlus, LoaderCircle, Pencil, Share2, ShieldAlert, Wand2 } from 'lucide-react';
+import { Copy, Download, Image as ImageIcon, ImagePlus, LoaderCircle, Pencil, Share2, Wand2 } from 'lucide-react';
 import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { useEditor, useSettings } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
@@ -11,7 +11,7 @@ import { resolveLook } from '@/features/export/looks/exportStyles';
 import { useBrandPalette } from '@/features/export/looks/brandPalette';
 import { madeWith, madeWithEnabled } from '@/features/export/madeWith';
 import { placePhoto, socialLayout, type Box, type SocialShape } from '@/features/export/social/socialLayout';
-import { casePair, chosenPair, pickablePhotos, showsFace, socialNeed } from '@/features/export/social/socialPhotos';
+import { casePair, chosenPair, pickablePhotos, socialNeed } from '@/features/export/social/socialPhotos';
 import type { SocialPicture } from '@/features/export/social/makeSocialPicture';
 import { PhotoPickerDialog } from '@/features/photos/PhotoPickerDialog';
 import { thumbUrl } from '@/features/photos/thumbUrl';
@@ -19,7 +19,7 @@ import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { osAsksForLess } from '@/features/motion/motion';
 import { Button, Card, Textarea, cx } from '@/ui/primitives';
-import { Dialog } from '@/ui/overlays';
+import { ensureAgreement } from '@/features/agreement/agreement';
 
 /** The card's anchor: "Share your work" on the card after the fifth case scrolls here. */
 const SOCIAL_CARD_ID = 'social-picture-card';
@@ -130,7 +130,6 @@ export function SocialPictureCard({
   const [shape, setShape] = useState<SocialShape>('square');
   const [picks, setPicks] = useState<{ before?: string; after?: string }>({});
   const [picking, setPicking] = useState<'before' | 'after' | null>(null);
-  const [consent, setConsent] = useState(false);
   const [phase, setPhase] = useState<'idle' | 'making' | 'failed'>('idle');
   const [result, setResult] = useState<{ pic: SocialPicture; url: string } | null>(null);
   const [caption, setCaption] = useState('');
@@ -140,7 +139,6 @@ export function SocialPictureCard({
 
   const chosen = chosenPair(pair, picks, photos);
   const need = socialNeed(chosen, pickable.length);
-  const face = showsFace([chosen.beforeId, chosen.afterId], photos, sp);
   const byId = (id: string | null) => photos.find((p) => p.id === id);
   const beforePhoto = byId(chosen.beforeId);
   const afterPhoto = byId(chosen.afterId);
@@ -201,9 +199,9 @@ export function SocialPictureCard({
       if (alive.current) setPhase('failed');
     }
   };
-  /** The consent reminder comes before the picture is made. */
+  /** The patient promise is made once per account (sign-up); an older account is asked here, once, before the picture is made. */
   const tapMake = () => {
-    setConsent(true);
+    void ensureAgreement(t).then((ok) => { if (ok) void make(); });
   };
 
   const say = (r: DeliverResult) => {
@@ -320,7 +318,6 @@ export function SocialPictureCard({
           >
             {phase === 'making' ? t('socialPicture.making') : t('socialPicture.make')}
           </Button>
-          {face && !result && <p className="mt-2 text-[12.5px] leading-snug text-ink-3">{t('socialPicture.faceNote')}</p>}
           {phase === 'failed' && (
             <p className="mt-2 text-[13px] leading-snug text-warn" role="alert" data-testid="social-failed">
               {t('socialPicture.failed')}
@@ -398,35 +395,6 @@ export function SocialPictureCard({
         hint={t('socialPicture.pickHint')}
       />
 
-      <Dialog
-        open={consent}
-        onOpenChange={setConsent}
-        title={t('exportStyle.consentTitle')}
-        size="sm"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setConsent(false)}>
-              {t('exportStyle.consentCancel')}
-            </Button>
-            <Button
-              variant="primary"
-              autoFocus
-              data-testid="social-consent-confirm"
-              onClick={() => {
-                setConsent(false);
-                void make();
-              }}
-            >
-              {t('exportStyle.consentContinue')}
-            </Button>
-          </>
-        }
-      >
-        <p className="flex items-start gap-2 pt-1 text-[14.5px] leading-relaxed text-ink-2">
-          <ShieldAlert className="mt-0.5 size-5 shrink-0 text-warn" aria-hidden />
-          {t('exportStyle.consentBody')}
-        </p>
-      </Dialog>
     </Card>
   );
 }

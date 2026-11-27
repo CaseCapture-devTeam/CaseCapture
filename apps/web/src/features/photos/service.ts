@@ -1,15 +1,15 @@
 import { beginBusy } from '@/app/busy';
 import { db } from '@/storage/db';
-import type { CompositeInfo, EditRecipe } from '@casecapture/shared';
+import { BRAIN_KINDS, extrasOf, type CompositeInfo, type EditRecipe, type SorterKind } from '@casecapture/shared';
 import { tombstoneId, type PhotoRecord } from '@/domain/types';
 import { uid } from '@/lib/text';
-import type { PhotoCategory } from '@/features/specialties/catalog';
+import { SCAN_CATEGORY_ID, type PhotoCategory } from '@/features/specialties/catalog';
 import { classifyByName, isGenericHint, isGrayscale } from './classifier';
 import { decide } from './sorter/decide';
 import { toB64 } from './sorter/embed';
 import { photoEmbedder } from './sorter/embedPhoto';
 import { faceCheck } from './sorter/faceDetect';
-import { loadSharedModel } from './sorter/share';
+import { enqueueExample, loadSharedModel, sorterShareEnabled } from './sorter/share';
 import { recordChoice } from './sorter/learn';
 import { hashBlob } from './dhash';
 import { processInBackground } from './pipeline';
@@ -18,7 +18,7 @@ import { tinyFields } from './tinyBuild';
 import { dropTiny, putTiny } from './tinyStore';
 import { putPhotos } from '@/storage/photoSync';
 import { assertReadable } from './health/guard';
-import { readExifDate } from './phase/exifDate';
+import { readExifCamera, readExifDate } from './phase/exifDate';
 import { placeContextOf, placer, type Place, type PlaceContext } from './phase/phases';
 
 const IMAGE_TYPES = /^image\/(jpeg|png|webp|gif|bmp|avif|heic|heif)$/i;
@@ -110,13 +110,15 @@ async function importPhotos(
         const p = await processInBackground(file);
         // A photo added for a treatment step goes to that category as it is: the sorter has no say, and learns nothing from it.
         let embed: string | undefined;
+        let extra: number[] | null = null;
         let decision: ReturnType<typeof decide> | null = null;
         if (!forced) {
           // The looks the sorter reads: a face check (not for a gray X-ray or a file named by its content) and the photo's fingerprint. Both run on this device; either may be unavailable (then null).
           const named = classifyByName(file.name) !== null;
-          const [face, fp] = await Promise.all([named || (p.stats && isGrayscale(p.stats)) ? null : faceCheck().check(p.thumb), photoEmbedder().embed(p.thumb)]);
+          const [face, fp, camera] = await Promise.all([named || (p.stats && isGrayscale(p.stats)) ? null : faceCheck().check(p.thumb), photoEmbedder().embed(p.thumb), readExifCamera(file)]);
           embed = fp ? toB64(fp) : undefined;
-          decision = decide({ name: file.name, stats: p.stats, face, embed: fp, features: p.features, corrections, shared, specialty, cats });
+          extra = extrasOf({ stats: p.stats, face, w: p.w, h: p.h, camera, gray: !!p.stats && isGrayscale(p.stats) });
+          decision = decide({ name: file.name, stats: p.stats, face, embed: fp, camera, w: p.w, h: p.h, features: p.features, corrections, shared, specialty, cats });
         }
         const category = forced ?? decision!.category;
         // The fingerprint of the original thumbnail is worked out once, here, and kept with the photo (null = this browser cannot read it).
@@ -142,6 +144,8 @@ async function importPhotos(
           // Not sure where it goes: it waits in "Not sorted yet" until the dentist chooses (the category above is only where it is filed meanwhile).
           ...(decision && !decision.sure ? { unsure: true } : {}),
           ...(embed ? { embed } : {}),
+          ...(extra ? { extra } : {}),
+          ...(decision?.source === 'brain' ? { autoByBrain: true } : {}),
           ...(hash ? { hash } : {}),
         };
         const place = placeOne?.({ id: rec.id, takenAt: taken[i] ?? null, kind: kindOf.get(category) });
@@ -208,8 +212,49 @@ export async function recategorize(photo: PhotoRecord, to: string, specialty: st
   // A photo the sorter was unsure about, put where the sorter guessed, confirms the guess; any other choice corrects the sorter (or simply tells it, for a photo it never sorted).
   const confirmed = wasUnsure && photo.category === to;
   const embed = await recordChoice(photo, to, specialty, kind, confirmed).catch(() => undefined);
-  if (embed) await db.photos.update(photo.id, { embed }).catch(() => undefined);
+  // the choice has taught the sorter: a later export does not send this photo again as a "silent yes"
+  await db.photos.update(photo.id, { ...(embed ? { embed } : {}), taught: true }).catch(() => undefined);
 }
+
+/** The most photos one export confirms (a dentist's daily share of the shared sorter is limited anyway). */
+const SILENT_YES_MAX = 60;
+
+/**
+ * THE SILENT "YES". When a case is exported, the dentist has looked at its photos: every photo the SORTER placed and the dentist left where it was is a correct answer, and teaches the
+ * shared sorter as one (`auto_ok`), with no tap. Only photos the sorter placed by itself (never one added to a category directly, a before/after picture, one still waiting in "Not sorted
+ * yet", one moved by hand: a move already taught), only kinds about looks, and each photo only once. With "Help improve photo sorting" off nothing is sent (see sorter/share.ts).
+ * Returns how many were sent. Never throws.
+ */
+export async function confirmSortedPhotos(caseId: string, specialty: string, cats: PhotoCategory[]): Promise<number> {
+  try {
+    if (!sorterShareEnabled()) return 0;
+    const kindOf = new Map(cats.map((c) => [c.id, c.kind]));
+    const photos = (await db.photos.where('caseId').equals(caseId).toArray()).filter(
+      (p) =>
+        !p.composite &&
+        !p.unsure &&
+        !p.taught &&
+        !p.autoByBrain &&
+        !!p.autoCategory &&
+        p.category === p.autoCategory &&
+        p.category !== SCAN_CATEGORY_ID &&
+        !!p.embed &&
+        isBrainKind(kindOf.get(p.category)),
+    );
+    let sent = 0;
+    for (const p of photos.slice(0, SILENT_YES_MAX)) {
+      const ok = await enqueueExample({ kind: kindOf.get(p.category) as SorterKind, specialty, vec: p.embed!, source: 'auto_ok', ...(p.extra ? { x: p.extra } : {}) });
+      if (!ok) continue;
+      sent++;
+      await db.photos.update(p.id, { taught: true }).catch(() => undefined);
+    }
+    return sent;
+  } catch {
+    return 0;
+  }
+}
+
+const isBrainKind = (k: string | undefined): boolean => !!k && (BRAIN_KINDS as readonly string[]).includes(k);
 
 /** Change one photo's category (no learning: see `recategorize` for a choice made by the dentist). The photo is no longer "not sorted yet". */
 export async function setPhotoCategory(id: string, category: string, opts: { keepUnsure?: boolean } = {}) {
@@ -220,6 +265,66 @@ export async function setPhotoCategory(id: string, category: string, opts: { kee
     await db.photos.update(id, { category, updatedAt: now, ...(opts.keepUnsure ? {} : { unsure: undefined }) });
     await touchCase(p.caseId, now);
   });
+}
+
+/** The categories a re-sort never takes a photo out of: what the dentist put there on purpose (a step's photo, a diagnosis photo, "Don't use", the cover photo). */
+const KEEP_ON_RESORT: ReadonlySet<string> = new Set(['steps', 'diagnosis', 'unused', 'profile']);
+
+/**
+ * "Sort again": the photos of a case the SORTER placed are sorted again with today's rules (a better sorter, or what the dentist taught it since). A photo the dentist placed
+ * himself is never touched: one he moved (its category is not the one the sorter gave it), one added straight to a category (a step's photo), a before/after picture he made,
+ * one in a category kept on purpose. Each photo is read again on this device (its colours, a face, its fingerprint, the camera in the file); nothing is sent anywhere.
+ * Returns how many photos were looked at and how many moved.
+ */
+export async function resortPhotos(caseId: string, specialty: string, cats: PhotoCategory[]): Promise<{ checked: number; moved: number; settled: number }> {
+  const endBusy = beginBusy('photos');
+  try {
+    const corrections = await loadCorrections();
+    const shared = await loadSharedModel();
+    const photos = (await db.photos.where('caseId').equals(caseId).toArray()).filter(
+      (p) => !p.composite && !KEEP_ON_RESORT.has(p.category) && !!p.autoCategory && (p.category === p.autoCategory || !!p.unsure),
+    );
+    let moved = 0;
+    let settled = 0;
+    for (const photo of photos) {
+      try {
+        const source = new File([photo.blob], photo.name, { type: photo.mime || 'image/jpeg' });
+        const p = await processInBackground(source);
+        const named = classifyByName(photo.name) !== null;
+        const [face, fp, camera] = await Promise.all([named || (p.stats && isGrayscale(p.stats)) ? null : faceCheck().check(p.thumb), photoEmbedder().embed(p.thumb), readExifCamera(photo.blob)]);
+        const decision = decide({ name: photo.name, stats: p.stats, face, embed: fp, camera, w: p.w, h: p.h, features: p.features, corrections, shared, specialty, cats });
+        const extra = extrasOf({ stats: p.stats, face, w: p.w, h: p.h, camera, gray: !!p.stats && isGrayscale(p.stats) });
+        const unsure = !decision.sure;
+        if (decision.category === photo.category && unsure === !!photo.unsure) {
+          // nothing moves; a photo from before keeps its numbers for the shared brain from now on (no new stamp: the case did not change)
+          if (extra && !photo.extra) await db.photos.update(photo.id, { extra }).catch(() => undefined);
+          continue;
+        }
+        const now = Date.now();
+        await db.transaction('rw', db.photos, db.cases, async () => {
+          await db.photos.update(photo.id, {
+            category: decision.category,
+            autoCategory: decision.category,
+            unsure: unsure ? true : undefined,
+            updatedAt: now,
+            ...(fp && !photo.embed ? { embed: toB64(fp) } : {}),
+            ...(extra ? { extra } : {}),
+            // placed again by the sorter: a later export may confirm it again (not when the brain itself placed it)
+            taught: undefined,
+            autoByBrain: decision.source === 'brain' ? true : undefined,
+          });
+          await touchCase(caseId, now);
+        });
+        if (decision.category !== photo.category) moved++;
+        else if (photo.unsure && !unsure) settled++;
+      } catch (e) {
+        console.error('Could not sort a photo again', e);
+      }
+    }
+    return { checked: photos.length, moved, settled };
+  } finally {
+    endBusy();
+  }
 }
 
 /** Mark a photo as a cover photo, or not. */

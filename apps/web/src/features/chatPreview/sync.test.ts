@@ -69,9 +69,9 @@ describe('sending the card of a link', () => {
     await sendPreview({ kind: 'share', id: 'SHAREIDSHAREID01', c: { ...c, previewPhoto: { id: 'mouth', at: 5 } }, sp, showName: false, photos });
     expect((mocks.render.mock.calls[0]![0] as { photo: Blob }).photo).toBe(photos[0]!.blob);
     mocks.render.mockClear();
-    // a face photo is never drawn, even when a case somehow names it
+    // a face photo may be drawn too (the owner's decision), still only with the agreement on record
     await sendPreview({ kind: 'share', id: 'SHAREIDSHAREID01', c: { ...c, previewPhoto: { id: 'face', at: 5 } }, sp, showName: false, photos });
-    expect(mocks.render.mock.calls[0]![0]).toMatchObject({ photo: null });
+    expect((mocks.render.mock.calls[0]![0] as { photo: Blob }).photo).toBe(photos[1]!.blob);
   });
 
   it('the dialog\'s choice (not yet saved on the case) wins; `null` means no photo', async () => {

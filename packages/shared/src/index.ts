@@ -55,6 +55,7 @@ export * from './portfolio.js';
 export * from './caseVideo.js';
 export * from './issues.js';
 export * from './sorter.js';
+export * from './sorterBrain.js';
 export * from './teamLink.js';
 export * from './dates.js';
 export * from './timeZone.js';

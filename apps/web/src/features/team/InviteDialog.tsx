@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { TeamEmailInviteDto } from '@casecapture/shared';
-import { CircleCheck, CloudOff, LoaderCircle, RotateCw, ShieldAlert, TriangleAlert, Users } from 'lucide-react';
+import { CircleCheck, CloudOff, LoaderCircle, RotateCw, TriangleAlert, Users } from 'lucide-react';
 import { getSpecialty } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
 import { useSession } from '@/features/auth/session';
@@ -15,7 +15,8 @@ import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { useQuota } from '@/features/sync/useQuota';
 import { useRelativeTime } from '@/lib/hooks';
 import { db } from '@/storage/db';
-import { Button, Checkbox } from '@/ui/primitives';
+import { ensureAgreement } from '@/features/agreement/agreement';
+import { Button } from '@/ui/primitives';
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import { PushCard } from '@/features/push/PushCard';
 import { InviteForm, InviteLinkCard } from './dialog/InviteForm';
@@ -90,9 +91,9 @@ function InviteDialogOf({ open, onOpenChange, c, forUser, stageId, forEmail, sug
   const mode: 'share' | 'hub' = team && !sharing ? 'hub' : 'share';
 
   /* ---- the share step ---- */
-  const [showPatient, setShowPatient] = useState(false);
-  const [allowExport, setAllowExport] = useState(true);
-  const [consent, setConsent] = useState(false);
+  // Owner's defaults (2026-11-27): colleagues see the patient's name and details (the shared copy is end-to-end encrypted), and exporting stays the lead's unless he allows it
+  const [showPatient, setShowPatient] = useState(true);
+  const [allowExport, setAllowExport] = useState(false);
   const [faces, setFaces] = useState(false);
   useEffect(() => {
     if (!open || mode !== 'share') return;
@@ -114,11 +115,12 @@ function InviteDialogOf({ open, onOpenChange, c, forUser, stageId, forEmail, sug
   const plan = useMemo(() => planTeamCost(claims, cur, Date.now(), pending), [claims, cur, pending]);
   const mustPay = plan.kind !== 'paid';
   const upload = useUploadProgress((s) => s.cases[c.id]);
-  const needConsent = faces && !consent;
-  const canShare = online && !sharing && !(mustPay && plan.kind === 'blocked') && !needConsent;
+  const canShare = online && !sharing && !(mustPay && plan.kind === 'blocked');
 
   const run = async (opts: ShareOptions, after?: () => void) => {
     setProblem(null);
+    // The patient promise is made once per account (sign-up); an older account is asked here, once, when a face photo is in the case.
+    if (faces && !(await ensureAgreement(t))) return;
     setSharing(true);
     try {
       await store.share(c.id, opts);
@@ -138,9 +140,8 @@ function InviteDialogOf({ open, onOpenChange, c, forUser, stageId, forEmail, sug
   useEffect(() => {
     if (!open) return;
     setProblem(null);
-    setConsent(false);
-    setShowPatient(false);
-    setAllowExport(true);
+    setShowPatient(true);
+    setAllowExport(false);
   }, [open]);
 
   /* ---- the hub ---- */
@@ -328,7 +329,6 @@ function InviteDialogOf({ open, onOpenChange, c, forUser, stageId, forEmail, sug
       toast(t('team.error.write'), { tone: 'error' });
       return;
     }
-    setConsent(true);
     await run(opts, () => toast(t('team.dialog.relocked'), { tone: 'ok' }));
   };
 
@@ -420,20 +420,6 @@ function InviteDialogOf({ open, onOpenChange, c, forUser, stageId, forEmail, sug
             disabled={sharing}
           />
           <SwitchRow id="team-allow-export" checked={allowExport} onChange={setAllowExport} label={t('team.dialog.allowExport')} hint={t('team.dialog.allowExportHint')} disabled={sharing} />
-          {faces && (
-            <div className="rounded-xl border border-warn/30 bg-warn-soft p-3" data-testid="team-consent">
-              <p className="flex items-start gap-2 text-[13.5px] leading-snug text-ink">
-                <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
-                {t('team.dialog.consentBody')}
-              </p>
-              <div className="mt-1">
-                <Checkbox checked={consent} onChange={setConsent}>
-                  {t('team.dialog.consentCheck')}
-                </Checkbox>
-              </div>
-              {needConsent && <p className="mt-1 text-[12.5px] text-ink-2">{t('team.dialog.needConsent')}</p>}
-            </div>
-          )}
           <TruthList items={[t('team.dialog.lock'), t('team.dialog.typed'), t('team.dialog.removalTruth'), t('team.dialog.expiry')]} />
           {problemBox}
           {sharing && (
