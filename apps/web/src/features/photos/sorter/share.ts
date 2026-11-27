@@ -164,7 +164,7 @@ const realModelDeps: ModelDeps = { get: () => api.sorterModel(), online: realDep
 let memo: { view: SharedModelView | null } | null = null;
 let refreshing: Promise<void> | null = null;
 
-/** Downloads the shared model when the saved one is older than a week. Quiet: a failure just keeps the old one. */
+/** Downloads the shared model when the saved one is older than a day. Quiet: a failure just keeps the old one. */
 export function refreshSharedModel(deps: ModelDeps = realModelDeps): Promise<void> {
   if (refreshing) return refreshing;
   const p = (async () => {

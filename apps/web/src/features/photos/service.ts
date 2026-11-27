@@ -246,6 +246,7 @@ export async function confirmSortedPhotos(caseId: string, specialty: string, cat
       const ok = await enqueueExample({ kind: kindOf.get(p.category) as SorterKind, specialty, vec: p.embed!, source: 'auto_ok', ...(p.extra ? { x: p.extra } : {}) });
       if (!ok) continue;
       sent++;
+      // at-most-once: mark taught after enqueue so a lost queue does not send this photo again. If the queue is lost before flush, the example is gone with it.
       await db.photos.update(p.id, { taught: true }).catch(() => undefined);
     }
     return sent;
