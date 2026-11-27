@@ -1,9 +1,47 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
+import { pt } from '@/lib/protoText';
+
+/** PROTOTYPE (simple screens): the look is the third thing on the page, a drop-down list with one preview (see StylePicker). */
+function StyleFold({ simple, children }: { simple: boolean; children: ReactNode }) {
+  if (!simple) return <>{children}</>;
+  return (
+    <div style={{ order: -2 }} data-style-fold>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * PROTOTYPE (simple screens): the style and the finer options of the files are ONE thing, one block right under the choice of files (language, colours when the style is "My own look",
+ * the web page's options when the web page is chosen). The older screen keeps them in a fold called "Fine-tune".
+ */
+function FineTune({ simple, title, hint, testId, children }: { simple: boolean; title: string; hint: string; testId: string; children: ReactNode }) {
+  if (simple) {
+    return (
+      <div style={{ order: -2 }} className="flex flex-col gap-5" data-testid={testId}>
+        {children}
+      </div>
+    );
+  }
+  return (
+    <SectionFold variant="plain" keepMounted="always" title={title} titleClassName="text-[14px] font-semibold text-ink" buttonClassName="rounded-xl border border-line bg-surface px-4 py-2 hover:border-line-strong" bodyClassName="mt-5 flex flex-col gap-5" data={{ root: { 'data-testid': testId } }}>
+      <p className="-mt-2 text-[12.5px] leading-snug text-ink-3">{hint}</p>
+      {children}
+    </SectionFold>
+  );
+}
+
+/** PROTOTYPE (simple screens): the slide list folds under one line, so Generate is not pushed far down the page. */
+function SlidesWrap({ simple, children }: { simple: boolean; children: ReactNode }) {
+  return simple ? <details data-slides-fold>{children}</details> : <>{children}</>;
+}
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAutoFocus } from '@/lib/hooks';
 import {
   ArrowRight,
+  Check,
   ChevronDown,
   ChevronUp,
   EyeOff,
@@ -28,6 +66,7 @@ import { leadRoster } from '@/features/team/creditRoster';
 import { useLeadRoster } from '@/features/team/useLeadRoster';
 import { generateFiles, sampleMark, type GeneratedFile } from '@/features/export/generate';
 import { isSample } from '@/features/sample/flag';
+import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { SampleNote } from '@/features/sample/SampleNote';
 import { useSampleExportShown } from '@/features/sample/SampleBanner';
 import { beginBusy } from '@/app/busy';
@@ -65,7 +104,6 @@ import { ChargeIssueCard, ExportChargeLine, ReuseDialog, useDuplicateAsNew, type
 import { trackCaseExported, trackFeature, trackStatusChanged } from '@/features/sync/caseEvents';
 import { Button, Card, Field, IconButton, Input, Segmented, SectionTitle, Switch, cx, inputCls } from '@/ui/primitives';
 import { showsFor } from '../journey';
-import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { changeShowFor } from './stepForActions';
 import { SectionFold } from '@/ui/fold';
 import { toast } from '@/ui/overlays';
@@ -76,13 +114,14 @@ import { StylePicker } from './StylePicker';
 import { StoryResults } from './StoryResults';
 import { CaseVideoStudio, VideoTile } from '@/features/caseVideo/CaseVideoStudio';
 import { ExportResults } from './ExportResults';
+import { WebPagePreview, WebPageThumb } from './WebPagePreview';
 import { SocialPictureCard, focusSocialCard } from './SocialPictureCard';
 import { ShareDialog } from '@/features/share/ShareDialog';
 import { ShareUpdateBar } from '@/features/share/ShareUpdateBar';
 import { armShareUpdate } from '@/features/share/updatePrompt';
 import { InAppGuard } from './InAppGuard';
 import { useBrandPalette } from '@/features/export/looks/brandPalette';
-import { STYLE_IDS } from '@/features/export/looks/exportStyles';
+import { STYLE_IDS, isStyleId } from '@/features/export/looks/exportStyles';
 import type { StoryFile } from '@/features/export/stories/makeStories';
 import { stepFor, type StepId } from './steps';
 import { staleConfirmations } from '@/features/specialties/widgets/registry';
@@ -309,10 +348,12 @@ export function ExportStep() {
 
   const toggleHidden = (id: string) => {
     if (id === 'cover') return;
+    // an empty slide that was left out automatically is put back (or left out again) with a `+id` mark
+    const key = plan.find((s) => s.id === id)?.auto ? `+${id}` : id;
     useEditor.getState().update((d) => {
       const hidden = new Set(d.slides.hidden);
-      if (hidden.has(id)) hidden.delete(id);
-      else hidden.add(id);
+      if (hidden.has(key)) hidden.delete(key);
+      else hidden.add(key);
       d.slides.hidden = [...hidden];
     });
   };
@@ -631,27 +672,83 @@ export function ExportStep() {
   }, [sample, results, setFilesShown]);
 
   const openDriveFolder = (link: string) => window.open(link, '_blank', 'noopener');
+  const simple = !!readDiagnoseProto();
+  // PROTOTYPE: only the interactive web page is chosen: the list is the page's sections (not slides), its preview is the page, and the slide-only things (thumbnails, order, notes) are not shown
+  // With slides (PowerPoint / PDF) AND the web page ticked, two small tabs choose which one the preview and the list show
+  const hasSlides = selectedFormats.some((f) => f !== 'html');
+  const hasWeb = selectedFormats.includes('html');
+  const mixed = simple && hasSlides && hasWeb;
+  const [lookTab, setLookTab] = useState<'slides' | 'web'>('slides');
+  // `webOnly`: what is on screen is the web page (only the web page is ticked, or its tab is open)
+  const webOnly = simple && hasWeb && (!hasSlides || lookTab === 'web');
+  const lookTabs = mixed ? (
+    <div role="tablist" aria-label={pt('Preview', 'معاينة')} data-look-tabs className="mb-3 inline-flex rounded-full border border-line bg-surface-2 p-1">
+      {(
+        [
+          ['slides', selectedFormats.includes('pptx') && selectedFormats.includes('pdf') ? pt('Slides · PowerPoint, PDF', 'الشرائح · PowerPoint و PDF') : selectedFormats.includes('pdf') ? pt('Slides · PDF', 'الشرائح · PDF') : pt('Slides · PowerPoint', 'الشرائح · PowerPoint')],
+          ['web', pt('Web page', 'صفحة الويب')],
+        ] as const
+      ).map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={lookTab === id}
+          onClick={() => setLookTab(id)}
+          className={cx('min-h-10 rounded-full px-3.5 text-[13.5px] font-semibold transition-colors', lookTab === id ? 'bg-surface text-ink shadow-sm' : 'text-ink-3 hover:text-ink-2')}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  ) : null;
+  const SLIDE_ONLY = ['notes', 'justify', 'references'];
+  const listed = webOnly ? plan.filter((s) => !SLIDE_ONLY.includes(s.id)) : plan;
+  const listedPages = webOnly ? listed.filter((s) => !s.hidden).length : totalPages;
+  const [webPreviewOpen, setWebPreviewOpen] = useState(false);
+  const makeWebPreview = async () => {
+    const { files } = await generateFiles(previewCase, sp, photos, { formats: ['html'], team: null, journey: globalFeatures.journey, brand: licenceFeatures?.branding === false ? undefined : { clinic, logoDataUrl }, watermark: previewWatermark, madeWith: null });
+    const f = files.find((x) => x.format === 'html');
+    if (!f) throw new Error('no page');
+    return (f.data as Blob).text();
+  };
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionTitle title={t('exportPage.title')} subtitle={t('exportPage.subtitle')} aside={
-          sample ? undefined : (
-            <div className="flex flex-wrap items-center gap-2">
-              <QuotaChip />
-              <WalletChip />
-            </div>
-          )
-        }
-      />
+      {/* PROTOTYPE (simple screens): no repeated title; the chips (cases left, wallet) stay */}
+      {simple ? (
+        !sample && (
+          <div className="flex flex-wrap items-center gap-2">
+            <QuotaChip />
+            <WalletChip />
+          </div>
+        )
+      ) : (
+        <SectionTitle title={t('exportPage.title')} subtitle={t('exportPage.subtitle')} aside={
+            sample ? undefined : (
+              <div className="flex flex-wrap items-center gap-2">
+                <QuotaChip />
+                <WalletChip />
+              </div>
+            )
+          }
+        />
+      )}
 
       {/* Inside another app's browser files usually cannot be saved: say so before anything is charged. */}
       {guarded && <InAppGuard platform={platform} onProceed={() => setInAppOk(true)} />}
 
-      <div className="lg:grid lg:grid-cols-[1.2fr_0.8fr] lg:items-start lg:gap-6">
-        {/* Left column */}
-        <div className="flex min-w-0 flex-col gap-5">
+      <div className={cx('lg:grid lg:grid-cols-[1.2fr_0.8fr] lg:items-start lg:gap-6', simple && 'max-lg:flex max-lg:flex-col max-lg:gap-5')}>
+        {/* Left column (on a phone the formats and Generate come first, the long slide list after) */}
+        <div className={cx('flex min-w-0 flex-col gap-5', simple && 'max-lg:contents')}>
+          {/* PROTOTYPE (simple screens): the first line says whether the case is ready, and each issue has its own fix button */}
+          {simple && warnings.length === 0 && (
+            <p style={{ order: -4 }} className="flex items-center gap-2 text-[13.5px] font-semibold text-ok" data-export-ready>
+              <Check className="size-4" aria-hidden /> {pt('Ready to export', 'جاهز للتصدير')}
+            </p>
+          )}
           {warnings.length > 0 && (
-            <Card className="border-warn/30 bg-warn-soft p-4">
+            <Card style={simple ? { order: -4 } : undefined} className="border-warn/30 bg-warn-soft p-4">
               <div className="mb-2 flex items-center gap-2 text-[13px] font-semibold text-warn">
                 <TriangleAlert className="size-4" /> {t('exportPage.missing')}
               </div>
@@ -672,22 +769,31 @@ export function ExportStep() {
             </Card>
           )}
 
-          <Card className="p-4 sm:p-5">
+          <Card style={simple ? { order: -1 } : undefined} className="p-4 sm:p-5">
+            <SlidesWrap simple={simple}>
+            {simple && (
+              <summary className="min-h-11 cursor-pointer py-2.5 text-[14px] font-semibold text-ink-2">
+                {webOnly ? pt(`Page sections: ${listedPages} · tap to show or hide`, `أقسام الصفحة: ${listedPages} · اضغط للإظهار أو الإخفاء`) : pt(`Slides: ${totalPages} · tap to reorder, hide or rename`, `الشرائح: ${totalPages} · اضغط للترتيب أو الإخفاء أو تغيير الاسم`)}
+              </summary>
+            )}
+            {lookTabs}
             <SectionTitle
-              title={t('exportPage.slides')}
-              subtitle={t('exportPage.slidesHint')}
+              title={webOnly ? pt('Page sections', 'أقسام الصفحة') : t('exportPage.slides')}
+              subtitle={webOnly ? pt('Untick the eye to leave a section out of the web page.', 'اضغط على العين لإخفاء أي قسم من صفحة الويب.') : t('exportPage.slidesHint')}
               aside={
                 <div className="flex flex-wrap items-center gap-1">
-                  <Button size="sm" variant="secondary" icon={<MonitorPlay className="size-4" />} onClick={() => openPreview(null)}>
-                    {t('exportPage.preview')}
+                  <Button size="sm" variant="secondary" icon={<MonitorPlay className="size-4" />} onClick={() => (webOnly ? setWebPreviewOpen(true) : openPreview(null))}>
+                    {webOnly ? pt('Preview the page', 'معاينة الصفحة') : t('exportPage.preview')}
                   </Button>
-                  <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} onClick={resetOrder}>
-                    {t('exportPage.resetOrder')}
-                  </Button>
+                  {!webOnly && (
+                    <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} onClick={resetOrder}>
+                      {t('exportPage.resetOrder')}
+                    </Button>
+                  )}
                 </div>
               }
             />
-            <p className="mb-3 text-[12.5px] font-semibold text-ink-3">{t('exportPage.pages', { count: totalPages })}</p>
+            {!webOnly && <p className="mb-3 text-[12.5px] font-semibold text-ink-3">{t('exportPage.pages', { count: totalPages })}</p>}
             {globalFeatures.journey && ctx.journey.stepsTotal > 0 && (
               <div data-show-for className="mb-3 flex flex-col gap-1">
                 <Switch id="export-show-for" checked={showsFor(c.journey)} onChange={changeShowFor} label={t('stepFor.show')} />
@@ -695,14 +801,22 @@ export function ExportStep() {
               </div>
             )}
             {preview.status === 'error' && <ErrorLine retry={preview.retry} className="mb-3" />}
+            {/* PROTOTYPE: with only the web page chosen, the page itself is drawn next to its sections (above them on a phone), and follows every section shown or hidden */}
+            <div className={webOnly ? 'grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-start' : undefined}>
+            {webOnly && (
+              <div className="md:sticky md:top-4">
+                <WebPageThumb make={makeWebPreview} version={previewCase} height={360} onOpen={() => setWebPreviewOpen(true)} />
+                <p className="mt-1.5 text-[12px] text-ink-3">{pt('Tap the picture to open the whole page.', 'اضغط على الصورة لفتح الصفحة كاملة.')}</p>
+              </div>
+            )}
             <ul ref={slidesCardRef} className="flex flex-col gap-1.5">
-              {plan.map((entry, i) => {
+              {listed.map((entry, i) => {
                 const isCover = entry.id === 'cover';
                 const editing = editingId === entry.id;
                 return (
                   <li
                     key={entry.id}
-                    draggable={!isCover}
+                    draggable={!isCover && !webOnly}
                     onDragStart={() => setDragId(entry.id)}
                     onDragOver={(e) => {
                       if (!isCover) e.preventDefault();
@@ -724,11 +838,12 @@ export function ExportStep() {
                         !isCover && 'cursor-grab active:cursor-grabbing',
                       )}
                     >
-                      {!isCover && <GripVertical className="size-4" />}
+                      {!isCover && !webOnly && <GripVertical className="size-4" />}
                     </span>
                     <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface-2 text-[12px] font-bold text-ink-3 tnum">
                       {i + 1}
                     </span>
+                    {!webOnly && (
                     <button
                       type="button"
                       data-testid="slide-thumb-button"
@@ -739,6 +854,7 @@ export function ExportStep() {
                     >
                       <SlideThumb section={sectionById.get(entry.id)} loading={preview.status === 'loading'} label={entry.title} />
                     </button>
+                    )}
                     <div className="min-w-0 flex-1 basis-28">
                       {editing ? (
                         <Input
@@ -762,23 +878,27 @@ export function ExportStep() {
                         </button>
                       )}
                       <div className="mt-0.5 truncate text-[12px] text-ink-3">
-                        {entry.note && `${entry.note} · `}
-                        {t('exportPage.pages', { count: entry.pages })}
+                        {entry.note && `${entry.note}${webOnly ? '' : ' · '}`}
+                        {!webOnly && t('exportPage.pages', { count: entry.pages })}
                         {entry.hidden && (
                           <>
-                            {' · '}
-                            <span className="font-semibold text-ink-2">{t('exportPage.hidden')}</span>
+                            {!webOnly || entry.note ? ' · ' : ''}
+                            <span className="font-semibold text-ink-2">{entry.auto ? pt('Empty: left out (tap the eye to add it)', 'فارغ: غير مضاف (اضغط على العين لإضافته)') : t('exportPage.hidden')}</span>
                           </>
                         )}
                       </div>
                     </div>
                     <div className="ms-auto flex shrink-0 items-center gap-0.5">
-                      <IconButton size="sm" label={t('photos.earlier')} disabled={i <= 1} onClick={() => moveBy(entry.id, -1)}>
-                        <ChevronUp className="size-4" />
-                      </IconButton>
-                      <IconButton size="sm" label={t('photos.later')} disabled={i >= plan.length - 1} onClick={() => moveBy(entry.id, 1)}>
-                        <ChevronDown className="size-4" />
-                      </IconButton>
+                      {!webOnly && (
+                        <>
+                          <IconButton size="sm" label={t('photos.earlier')} disabled={i <= 1} onClick={() => moveBy(entry.id, -1)}>
+                            <ChevronUp className="size-4" />
+                          </IconButton>
+                          <IconButton size="sm" label={t('photos.later')} disabled={i >= plan.length - 1} onClick={() => moveBy(entry.id, 1)}>
+                            <ChevronDown className="size-4" />
+                          </IconButton>
+                        </>
+                      )}
                       {!isCover && (
                         <IconButton
                           size="sm"
@@ -793,14 +913,53 @@ export function ExportStep() {
                 );
               })}
             </ul>
-            <p className="mt-3 text-[12.5px] leading-snug text-ink-3" data-testid="preview-note">
-              {t('exportPage.previewNote')}
-            </p>
+            </div>
+            {!webOnly && (
+              <p className="mt-3 text-[12.5px] leading-snug text-ink-3" data-testid="preview-note">
+                {t('exportPage.previewNote')}
+              </p>
+            )}
+            </SlidesWrap>
           </Card>
         </div>
 
         {/* Right column */}
-        <div className="mt-6 flex min-w-0 flex-col gap-5 lg:sticky lg:top-6 lg:mt-0">
+        <div className={cx('flex min-w-0 flex-col gap-5 lg:sticky lg:top-6 lg:mt-0', simple ? 'max-lg:contents' : 'mt-6')}>
+          {/* PROTOTYPE (simple screens): the files to make are one row of chips (a choice of three, not a page of cards) */}
+          {simple && (
+            <section style={{ order: -3 }} aria-labelledby="files-h" className="flex flex-col gap-2" data-export-files>
+              <h2 id="files-h" className="text-[15px] font-bold text-ink">
+                {pt('What do you want to make?', 'ماذا تريد أن تصنع؟')}
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                {(['pptx', 'pdf', 'html'] as OutputFormat[]).map((f) => {
+                  const Icon = FORMAT_ICON[f];
+                  const locked = !allowed.includes(f);
+                  const selected = !locked && c.output.formats.includes(f);
+                  return (
+                    <button
+                      key={f}
+                      type="button"
+                      aria-pressed={locked ? undefined : selected}
+                      aria-disabled={locked || undefined}
+                      onClick={() => !locked && toggleFormat(f)}
+                      className={cx(
+                        'inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-[14px] font-semibold transition-[border-color,background-color] duration-150',
+                        locked ? 'cursor-not-allowed border-dashed border-line bg-surface-2/60 text-ink-3' : selected ? 'border-accent bg-accent-soft text-accent-text' : 'border-line bg-surface text-ink-2 hover:border-line-strong',
+                      )}
+                    >
+                      {locked ? <Lock className="size-4" aria-hidden /> : selected ? <Check className="size-4" aria-hidden /> : <Icon className="size-4" aria-hidden />}
+                      {t(`exportPage.${f}`)}
+                    </button>
+                  );
+                })}
+                <button type="button" onClick={() => setVideoOpen(true)} className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-[14px] font-semibold text-accent-text hover:underline">
+                  <MonitorPlay className="size-4" aria-hidden /> {pt('Make a video', 'إنشاء فيديو')}
+                </button>
+              </div>
+            </section>
+          )}
+          {!simple && (
           <Card className="p-4 sm:p-5">
             <SectionTitle title={t('exportPage.formats')} />
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-1">
@@ -851,31 +1010,36 @@ export function ExportStep() {
               <VideoTile onOpen={() => setVideoOpen(true)} />
             </div>
           </Card>
+          )}
 
-          <StylePicker
-            c={previewCase}
-            sp={sp}
-            photos={photos}
-            brand={previewBrand}
-            hasLogo={!!previewBrand?.logoDataUrl}
-            paletteReady={logoColours.ready}
-            palette={logoColours.palette}
-          />
+          {/* PROTOTYPE (simple screens): six style cards fold under one line, so Generate is not pushed down */}
+          <StyleFold simple={simple}>
+            <StylePicker
+              c={previewCase}
+              sp={sp}
+              photos={photos}
+              brand={previewBrand}
+              hasLogo={!!previewBrand?.logoDataUrl}
+              paletteReady={logoColours.ready}
+              palette={logoColours.palette}
+              previewTop={lookTabs}
+              previewOverride={webOnly ? <WebPageThumb make={makeWebPreview} version={previewCase} height={300} onOpen={() => setWebPreviewOpen(true)} /> : undefined}
+            />
+          </StyleFold>
 
           {/* The older colour, layout and web-page pickers: they apply when no style is chosen ("my own look"). */}
-          <SectionFold
-            variant="plain"
-            keepMounted="always"
+          <FineTune
+            simple={simple}
             title={t('exportStyle.fineTune')}
-            titleClassName="text-[14px] font-semibold text-ink"
-            buttonClassName="rounded-xl border border-line bg-surface px-4 py-2 hover:border-line-strong"
-            bodyClassName="mt-5 flex flex-col gap-5"
-            data={{ root: { 'data-testid': 'fine-tune' } }}
+            hint={t('exportStyle.fineTuneHint')}
+            testId="fine-tune"
           >
-            <p className="-mt-2 text-[12.5px] leading-snug text-ink-3">{t('exportStyle.fineTuneHint')}</p>
+          {(!simple || selectedFormats.includes('pptx') || selectedFormats.includes('pdf') || !selectedFormats.includes('html')) && (
           <Card className="p-4 sm:p-5">
-            <SectionTitle title={t('exportPage.deckDesign')} />
+            <SectionTitle title={simple ? pt('Slides · PowerPoint and PDF', 'الشرائح · PowerPoint و PDF') : t('exportPage.deckDesign')} />
             <div className="flex flex-col gap-4">
+              {(!simple || !isStyleId(c.output.style)) && (
+              <>
               <Field label={t('exportPage.theme')}>
                 <div className="grid grid-cols-5 gap-2 sm:grid-cols-6 lg:grid-cols-5">
                   {Object.entries(THEMES).map(([id, th]) => {
@@ -938,6 +1102,8 @@ export function ExportStep() {
                   ))}
                 </select>
               </Field>
+              </>
+              )}
               <Field label={t('exportPage.outputLang')}>
                 <Segmented
                   value={c.output.lang}
@@ -951,10 +1117,11 @@ export function ExportStep() {
               {anyLocked(DECK_KEYS) && <LockedHint text={t('exportPage.lockedDesignsHint')} />}
             </div>
           </Card>
+          )}
 
           {selectedFormats.includes('html') && (
             <Card className="p-4 sm:p-5">
-              <SectionTitle title={t('exportPage.webDesign')} />
+              <SectionTitle title={simple ? pt('Interactive web page', 'صفحة ويب تفاعلية') : t('exportPage.webDesign')} />
               <div className="flex flex-col gap-4">
                 <Field label={t('exportPage.webStyle')} htmlFor="export-istyle">
                   <div className="flex items-center gap-2">
@@ -1016,9 +1183,21 @@ export function ExportStep() {
               </div>
             </Card>
           )}
-          </SectionFold>
+          </FineTune>
 
-          {sample ? <SampleNote kind="export" /> : <ExportChargeLine plan={exportPlan} checking={checkingCredit} />}
+          {/* PROTOTYPE (simple screens): the cost and the Generate button stay in view at the bottom of the screen */}
+          {simple ? (
+            <div className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-3" data-generate-bar>
+              {sample ? <SampleNote kind="export" /> : <ExportChargeLine plan={exportPlan} checking={checkingCredit} />}
+              <Button variant="primary" size="lg" className="h-auto min-h-12 w-full whitespace-normal py-2.5 text-center leading-tight" loading={busy} disabled={guarded} icon={!busy ? <FileDown className="size-5 shrink-0" /> : undefined} onClick={() => void handleGenerate()}>
+                {busy ? (stepLabel ?? t('exportPage.generating')) : `${t('exportPage.generate')}: ${selectedFormats.length > 2 ? pt(`${selectedFormats.length} files`, `${selectedFormats.length} ملفات`) : selectedFormats.map((f) => (f === 'html' ? pt('Web page', 'صفحة الويب') : FORMAT_LABEL[f])).join(' + ')}`}
+              </Button>
+            </div>
+          ) : sample ? (
+            <SampleNote kind="export" />
+          ) : (
+            <ExportChargeLine plan={exportPlan} checking={checkingCredit} />
+          )}
           {chargeIssue && <ChargeIssueCard issue={chargeIssue} busy={busy} onRetry={() => void handleGenerate()} />}
           <ReuseDialog plan={reuse?.plan ?? null} onChoose={(v) => reuse?.resolve(v)} />
           <SlidePreviewDialog
@@ -1030,19 +1209,21 @@ export function ExportStep() {
             startEntryId={previewStart}
           />
 
-          <Button
-            variant="primary"
-            size="lg"
-            className="w-full"
-            loading={busy}
-            disabled={guarded}
-            icon={!busy ? <FileDown className="size-5" /> : undefined}
-            onClick={() => void handleGenerate()}
-          >
-            {busy ? (stepLabel ?? t('exportPage.generating')) : t('exportPage.generate')}
-          </Button>
+          {!simple && (
+            <Button
+              variant="primary"
+              size="lg"
+              className="w-full"
+              loading={busy}
+              disabled={guarded}
+              icon={!busy ? <FileDown className="size-5" /> : undefined}
+              onClick={() => void handleGenerate()}
+            >
+              {busy ? (stepLabel ?? t('exportPage.generating')) : t('exportPage.generate')}
+            </Button>
+          )}
           {/* The invite offer sits right under Generate: the moment a dentist is about to use a case. */}
-          <div className="flex justify-center empty:hidden">{!sample && <InviteChip />}</div>
+          <div className="flex justify-center empty:hidden">{(!sample || simple) && <InviteChip />}</div>
           {/* This case already has a folder in Google Drive from an earlier save. */}
           {!sample && driveAvailable && (driveFolderLink || driveConnected) && !results && (
             <div className="flex flex-wrap items-center justify-center gap-1 self-center">
@@ -1084,7 +1265,7 @@ export function ExportStep() {
               restored={restoredFiles}
               stale={resultsStale}
               memoryOnly={keptInMemoryOnly}
-              inviteOffer={!sample}
+              inviteOffer={!sample || simple /* PROTOTYPE: shown in a sample too, so it can be seen */}
               onShareLink={shareOffered ? () => setShareOpen(true) : undefined}
               social={socialOffered ? <SocialPictureCard c={c} sp={sp} photos={photos} onDelivered={markShared} onOpenPhotos={() => nav(`/cases/${c.id}/photos`)} /> : undefined}
               onShareWork={socialOffered ? focusSocialCard : undefined}
@@ -1095,6 +1276,7 @@ export function ExportStep() {
         </div>
       </div>
       <ShareUpdateBar />
+      {simple && selectedFormats.includes('html') && <WebPagePreview open={webPreviewOpen} onClose={() => setWebPreviewOpen(false)} make={makeWebPreview} />}
       {shareOffered && <ShareDialog open={shareOpen} onOpenChange={setShareOpen} c={c} sp={sp} photos={photos} />}
       {/* The case video studio: a film of the case for social media, made on this device (a sample makes it free and marked SAMPLE). */}
       <CaseVideoStudio open={videoOpen} onOpenChange={setVideoOpen} c={c} sp={sp} photos={photos} />

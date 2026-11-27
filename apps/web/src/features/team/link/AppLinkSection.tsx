@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AppWindow, Copy, ExternalLink, LoaderCircle, Lock, RefreshCw, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react';
+import { ensureAgreement } from '@/features/agreement/agreement';
+import { AppWindow, Copy, ExternalLink, LoaderCircle, Lock, RefreshCw, Trash2, TriangleAlert } from 'lucide-react';
 import { getSpecialty } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
 import { isApiError } from '@/features/auth/api';
@@ -63,7 +64,6 @@ function Section({ c }: { c: CaseRecord }) {
   const [state, setState] = useState<LinkState | 'loading'>('loading');
   const [busy, setBusy] = useState<'make' | 'stop' | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [consent, setConsent] = useState(false);
   const [faces, setFaces] = useState(false);
   const [remaking, setRemaking] = useState(false);
 
@@ -100,11 +100,12 @@ function Section({ c }: { c: CaseRecord }) {
 
   const plan = useMemo(() => planTeamCost(claims, cur, Date.now(), pending), [claims, cur, pending]);
   const mustPay = plan.kind !== 'paid';
-  const needConsent = faces && !team && !consent;
-  const canMake = online && !busy && !needConsent && !(mustPay && plan.kind === 'blocked');
+  const canMake = online && !busy && !(mustPay && plan.kind === 'blocked');
 
   const make = async () => {
     setProblem(null);
+    // The patient promise is made once per account (sign-up); an older account is asked here, once, when a face photo is in the case.
+    if (faces && !team && !(await ensureAgreement(t))) return;
     setBusy('make');
     try {
       // 1. The case must be shared (quietly). The patient's name is part of what the link shows, so the shared copy carries it.
@@ -162,15 +163,6 @@ function Section({ c }: { c: CaseRecord }) {
   const maker = (
     <div className="flex flex-col gap-3" data-testid="applink-maker">
       {remaking && <p className="text-[12.5px] leading-snug text-ink-3">{t('team.link.lead.renewNote')}</p>}
-      {faces && !team && (
-        <label className="flex min-h-11 cursor-pointer select-none items-start gap-2.5 rounded-xl border border-warn/30 bg-warn-soft p-3 text-[13.5px] leading-snug text-ink">
-          <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 size-[18px] shrink-0 rounded accent-[var(--accent)]" data-testid="applink-consent" />
-          <span className="flex items-start gap-2">
-            <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
-            {t('exportStyle.consentContinue')}
-          </span>
-        </label>
-      )}
       {!(typeof problem === 'object' && problem !== null) && <TeamCostLine plan={plan} online={online} shared={!!team} />}
       {problemBox}
       <div className="flex flex-wrap gap-2">

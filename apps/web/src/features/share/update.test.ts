@@ -46,7 +46,7 @@ afterEach(async () => {
   await deleteUserDb(userId);
 });
 
-const run = (over: { faceOk?: boolean } = {}) => updateSharedCopy({ c: { ...blankCase(sp), id: caseId }, sp, local, journey: true, ...over });
+const run = () => updateSharedCopy({ c: { ...blankCase(sp), id: caseId }, sp, local, journey: true });
 
 describe('Update the shared copy', () => {
   it('sends the chat preview card again with the page: the same link, and only the first name of the patient, and only when the link shows the name', async () => {
@@ -64,9 +64,7 @@ describe('Update the shared copy', () => {
     expect((await run()).kind).toBe('done');
   });
 
-  it('does not send the card when the page itself was not updated (a face to confirm, too large, gone)', async () => {
-    mocks.build.mockResolvedValue({ html: '<html></html>', bytes: 21, hasFacePhotos: true });
-    expect((await run()).kind).toBe('consent');
+  it('does not send the card when the page itself was not updated (too large, gone)', async () => {
     mocks.build.mockResolvedValue({ html: '<html></html>', bytes: SHARE_MAX_BYTES, hasFacePhotos: false });
     expect((await run()).kind).toBe('too_large');
     expect(mocks.sendPreview).not.toHaveBeenCalled();
@@ -99,11 +97,10 @@ describe('Update the shared copy', () => {
     expect((await loadShares(caseId))[0]!.card).toBeUndefined();
   });
 
-  it('asks about a new face photo before anything is sent, and goes on once the dentist says yes', async () => {
+  it('a new face photo needs no per-case question: the update goes straight on', async () => {
     mocks.build.mockResolvedValue({ html: 'x', bytes: 1, hasFacePhotos: true });
-    expect((await run()).kind).toBe('consent');
-    expect(mocks.put).not.toHaveBeenCalled();
-    expect((await run({ faceOk: true })).kind).toBe('done');
+    expect((await run()).kind).toBe('done');
+    expect(mocks.put).toHaveBeenCalledTimes(1);
   });
 
   it('a page that is now too big is not sent', async () => {

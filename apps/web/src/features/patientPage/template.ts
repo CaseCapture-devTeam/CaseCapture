@@ -135,6 +135,8 @@ figcaption{margin-block-start:6px;font-size:16px;color:var(--ink2);text-align:ce
 .stage:last-child{padding-block-end:0}
 .stage::before{content:"";position:absolute;inset-inline-start:13px;inset-block-start:38px;inset-block-end:-4px;width:2px;background:var(--line)}
 .stage:last-child::before{display:none}
+.stage.flat{padding-inline-start:0}
+.stage.flat::before{display:none}
 .mark{position:absolute;inset-inline-start:0;inset-block-start:10px;width:28px;height:28px;border-radius:50%;border:3px solid var(--line);background:var(--card)}
 .is-done>.mark{background:var(--ok);border-color:var(--ok)}
 .is-done>.mark::after{content:"";position:absolute;inset:6px 5px;background:var(--card);clip-path:var(--tick)}
@@ -516,6 +518,8 @@ function stepHtml(s: PageStep, w: PageWords, shared: Shared, badges: ReadonlyMap
 /** One stage of the timeline: a closed or open `<details>` whose summary is the stage's title, its word and how many steps it has. */
 function stageHtml(s: PageStage, open: boolean, shared: Shared, badges: ReadonlyMap<string, About[]>, k: Copy): string {
   const { w } = k;
+  // PROTOTYPE (flat steps): no heading, no fold: the steps are the list
+  if (s.flat) return `<li class="stage flat is-${s.state}"><ul class="steps">${s.steps.map((x) => stepHtml(x, w, shared, badges, k)).join('')}</ul></li>`;
   const word = s.state === 'done' ? w.stage.done : s.state === 'current' ? w.stage.current : w.stage.todo;
   // A folded stage still shows its ticked photos: the count and a strip of thumbnails on the closed line (both are hidden / harmless once the stage is open).
   const pics = open ? [] : [...new Set(s.steps.flatMap((x) => (x.photos ?? []).map((p) => p.id)))].filter((id) => shared.has(id));

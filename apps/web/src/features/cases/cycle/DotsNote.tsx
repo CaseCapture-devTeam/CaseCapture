@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { useTranslation } from 'react-i18next';
 import { Info, X } from 'lucide-react';
 import { cx } from '@/ui/primitives';
+import { readProtoCalm } from '@/app/diagnoseProto';
 
 /**
  * One quiet line that says what the coloured dots are, shown where they first appear (the Plan chapter's problem rows and Track's steps): "Each problem has its own colour. A step wears the colour of
@@ -36,9 +37,12 @@ export function DotsNote({ show, className }: { show: boolean; className?: strin
   const dismiss = useDotsNote((s) => s.dismiss);
   if (!show || dismissed) return null;
   return (
-    <p data-dots-note role="note" className={cx('flex items-center gap-2 rounded-xl bg-surface-2 py-1 ps-3 pe-1 text-[12.5px] leading-snug text-ink-3', className)}>
+    <p data-dots-note role="note" className={cx('flex items-center gap-2 rounded-xl bg-surface-2 py-0.5 ps-3 pe-1 text-[12.5px] leading-snug text-ink-3', className)}>
       <Info aria-hidden className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1 py-1.5">{t('stepFor.dotsNote')}</span>
+      {/* PROTOTYPE (calm): one line, the full words on hover / to a screen reader */}
+      <span className={cx('min-w-0 flex-1 py-1.5', readProtoCalm() && 'truncate')} title={t('stepFor.dotsNote')}>
+        {t('stepFor.dotsNote')}
+      </span>
       <button
         type="button"
         data-dots-note-close

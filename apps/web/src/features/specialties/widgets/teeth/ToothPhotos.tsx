@@ -24,6 +24,49 @@ import type { Lang } from '../schema';
  * the row (which scrolls sideways when it is full); a finding taken off removes its button, and an empty row says so in words in the same height. So a tap on an
  * option below never pushes it up or down.
  */
+/**
+ * PROTOTYPE (branch proto/diagnose-simple): the camera of a finding as a small round button ON the finding's own chip, instead of a separate "Photos of the findings" block.
+ * `cameraOf(option)` is the button (or null when the tooth does not hold that finding); `sheet` is the one "Add a photo to ..." sheet they open.
+ */
+export function useToothCameras({ teeth, held, nodes, labels, lang, chart: given }: { teeth: readonly string[]; held: readonly string[]; nodes: readonly ToothOption[]; labels?: ToothOptionLabels; lang: Lang; chart?: ToothChartData }) {
+  const { t } = useTranslation();
+  const c = useEditor((s) => s.c);
+  const photos = useEditor((s) => s.photos);
+  const [target, setTarget] = useState<PointTarget | null>(null);
+  const tree = useToothTree(c?.specialty);
+  const stored = useMemo(() => parseToothChart(c?.widgets?.[TEETH_TOOL], tree), [c?.widgets, tree]);
+  const chart = given ?? stored;
+  const cameraOf = (option: string) => {
+    if (!c || rootOf(option) === 'other' || !held.includes(option)) return null;
+    const usable = usablePhotoIds(photos, c.specialty);
+    const rows = optionRows(chart, option, recordedTeeth(chart).filter((f) => chart.teeth[f]?.status.includes(option)));
+    const touched = rows.filter((r) => r.some((f) => teeth.includes(f)));
+    const row = (touched.length ? touched : rows.slice(0, 1))[0];
+    if (!row) return null;
+    const key = pointKeyOfItem({ tool: TEETH_TOOL, id: rowIdOf(option, row, rows.length) });
+    const label = plainOptionLabel(nodes, labels, option, lang);
+    const n = (c.pointPhotos?.points[key] ?? []).filter((x) => usable.has(x.id)).length;
+    const about = teeth.length === 1 ? teeth[0] : row.length === 1 ? row[0] : undefined;
+    return (
+      <button
+        type="button"
+        data-tooth-photo={option}
+        data-count={n}
+        aria-label={n ? t('pointPhotos.toothChipCount', { finding: label, count: n }) : t('pointPhotos.toothChip', { finding: label })}
+        onClick={() => setTarget({ key, label, ...(about ? { tooth: about } : {}) })}
+        className={cx(
+          'relative grid min-h-11 w-11 shrink-0 place-items-center rounded-lg border outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-accent/50',
+          n ? 'border-accent/50 bg-accent-soft text-accent-text' : 'border-line bg-surface text-ink-2 hover:bg-surface-2',
+        )}
+      >
+        <Camera className="size-4" aria-hidden />
+        {n > 0 && <span aria-hidden className="absolute -end-1 -top-1 min-w-4 rounded-full bg-accent px-1 text-center text-[10.5px] font-bold leading-4 text-on-accent tnum">{n}</span>}
+      </button>
+    );
+  };
+  return { cameraOf, sheet: <PointPhotoSheet target={target} onClose={() => setTarget(null)} /> };
+}
+
 export function ToothPhotos({ teeth, held, nodes, labels, lang, chart: given }: { teeth: readonly string[]; held: readonly string[]; nodes: readonly ToothOption[]; labels?: ToothOptionLabels; lang: Lang; chart?: ToothChartData }) {
   const { t } = useTranslation();
   const c = useEditor((s) => s.c);

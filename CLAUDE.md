@@ -46,6 +46,9 @@ area-specific guides). The old `docs/PLAN.md` and static architecture HTML have 
    Any feature that would send patient-derived data (even encrypted or derived, e.g. a shared-link copy, a public page)
    to our server is a privacy exception: it must be explicit, documented for the Privacy page, and agreed with the
    owner and developer first. Never log or store patient data in readable form.
+   - Per-case "my patient agreed" ticks and confirmations were replaced by ONE agreement taken at account sign-up
+     (`patientAgreementAt` account pref; older accounts are asked once by `ensureAgreement`). Decided by the owner
+     2026-11-25; the developer must review this change.
 
 ## Workflow: owner + developer (always follow)
 

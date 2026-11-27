@@ -34,7 +34,7 @@ import { useAutoStatus, type AutoBlock } from './autoStatus';
  *  - Never offline (it is tried again when the connection returns), never two uploads of one page at once (a Web Lock per page, shared with the buttons), at most one upload per page per
  *    MIN_GAP_MS, and a longer pause after every failure.
  *  - What it is doing is told to `autoStatus.ts`, so the dialogs can say "Sending in 12 s…", "Sending…", "Sent 8:06 PM" (or why it cannot) instead of guessing.
- *  - It never makes a page, never charges, never changes a link: `onlyUpdate`. A page it cannot send (a face photo to confirm, too big, ended) is put in `useAutoTrouble`, so the bar asks the dentist.
+ *  - It never makes a page, never charges, never changes a link: `onlyUpdate`. A page it cannot send (too big, ended) is put in `useAutoTrouble`, so the bar asks the dentist.
  */
 
 /** The pause after the last real change before the pages are sent. */
@@ -431,8 +431,8 @@ async function tryShare(c: CaseRecord, photosOf: () => Promise<PhotoRecord[]>): 
         status.setKind('share', c.id, null);
         continue;
       } else {
-        // a face photo the dentist has not confirmed, a case too big for a link, pictures that cannot be read: the bar asks
-        needsDentist(key, c.id, 'share', out.kind === 'consent' ? 'consent' : out.kind === 'too_large' ? 'too_large' : 'photos');
+        // a case too big for a link, pictures that cannot be read: the bar asks
+        needsDentist(key, c.id, 'share', out.kind === 'too_large' ? 'too_large' : 'photos');
       }
     } catch {
       backOff(key, c.id, 'share');
@@ -507,7 +507,7 @@ function realDeps(toastFor: (what: 'patient' | 'share') => void): AutoDeps {
     },
     readShares: (id) => loadShares(id),
     cardWanted: () => proCardWanted(),
-    sendShare: (c, local) => updateSharedCopyUnlocked({ c, sp: getSpecialty(c.specialty), local, journey: currentGlobalFeatures().journey, faceOk: local.faceOk === true }),
+    sendShare: (c, local) => updateSharedCopyUnlocked({ c, sp: getSpecialty(c.specialty), local, journey: currentGlobalFeatures().journey }),
     caseIds: async () => {
       const ids = new Set<string>();
       for (const s of await allLocalShares()) ids.add(s.caseId);

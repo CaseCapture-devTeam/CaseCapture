@@ -57,7 +57,7 @@ function kit(over: { case?: Partial<CaseRecord>; page?: Partial<NonNullable<Case
     reads: 0,
     photoReads: 0,
     patientError: null as unknown,
-    shareOutcome: { kind: 'done' } as UpdateOutcome,
+    shareOutcome: { kind: 'done', hasFacePhotos: false } as UpdateOutcome,
   };
   const deps: Partial<AutoDeps> = {
     now: () => Date.now(),
@@ -88,7 +88,7 @@ function kit(over: { case?: Partial<CaseRecord>; page?: Partial<NonNullable<Case
       if (state.shareOutcome.kind === 'done') {
         // the real update remembers the new fingerprint with the link
         state.link = { ...local, sharedAt: Date.now(), sharedSig: 'sig-after' };
-        return { kind: 'done', dto: {} as ShareDto, local: state.link };
+        return { kind: 'done', dto: {} as ShareDto, local: state.link, hasFacePhotos: false };
       }
       return state.shareOutcome;
     },
@@ -472,9 +472,9 @@ describe('the shared case', () => {
     expect(state.shareSent).toEqual([]);
   });
 
-  it('a face photo the dentist has not confirmed asks the dentist (the bar), and is not retried by itself', async () => {
+  it('a page that cannot be sent by itself (too big) asks the dentist (the bar), and is not retried by itself', async () => {
     const { state, deps } = kit({ page: null });
-    state.shareOutcome = { kind: 'consent' };
+    state.shareOutcome = { kind: 'too_large' };
     startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
     noteChange('c1');
     await settle(QUIET_MS + 1);
@@ -490,7 +490,7 @@ describe('the shared case', () => {
       sendShare: async (_c, local) => {
         state.shareSent.push(local.shareId);
         state.link = { ...local, sharedAt: Date.now(), card: true };
-        return { kind: 'done', dto: {} as ShareDto, local: state.link };
+        return { kind: 'done', dto: {} as ShareDto, local: state.link, hasFacePhotos: false };
       },
     });
 
@@ -626,13 +626,13 @@ describe('what the dialogs are told (autoStatus)', () => {
     expect(state.patientSent).toEqual(['c1']);
   });
 
-  it('a face photo to confirm (shared case) and a page that is not this device’s are told with their reason', async () => {
+  it('a shared case that is too big and a page that is not this device’s are told with their reason', async () => {
     const a = kit({ page: null });
-    a.state.shareOutcome = { kind: 'consent' };
+    a.state.shareOutcome = { kind: 'too_large' };
     startAutoUpdate(() => undefined, { ...a.deps, caseIds: async () => [] });
     noteChange('c1');
     await settle(QUIET_MS + 1);
-    expect(st().kinds['share:c1']).toEqual({ s: 'blocked', why: 'consent' });
+    expect(st().kinds['share:c1']).toEqual({ s: 'blocked', why: 'too_large' });
 
     resetAutoUpdateForTests();
     const b = kit({ link: null });

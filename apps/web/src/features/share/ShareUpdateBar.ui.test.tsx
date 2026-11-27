@@ -13,6 +13,7 @@ import { setToothFinished, tapStep } from '@/features/cases/editor/journeyAction
 const mocks = vi.hoisted(() => ({ links: vi.fn(), update: vi.fn(), toast: vi.fn() }));
 vi.mock('./known', async (orig) => ({ ...(await orig<typeof import('./known')>()), syncCaseLinks: mocks.links }));
 vi.mock('./update', async (orig) => ({ ...(await orig<typeof import('./update')>()), updateSharedCopy: mocks.update }));
+vi.mock('@/features/agreement/agreement', () => ({ ensureAgreement: async () => true, recordAgreement: async () => undefined }));
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<object>()), trackFeature: vi.fn(), trackJourneyMark: vi.fn(), trackJourneyCompleted: vi.fn() }));
 vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast }));
 
@@ -72,7 +73,7 @@ beforeEach(async () => {
   useSession.setState({ online: true, licence: null });
   useSettings.setState({ ...DEFAULT_SETTINGS, loaded: true });
   for (const m of Object.values(mocks)) m.mockReset();
-  mocks.update.mockResolvedValue({ kind: 'done', dto: {}, local: local() });
+  mocks.update.mockResolvedValue({ kind: 'done', dto: {}, local: local(), hasFacePhotos: false });
   useShareUpdatePrompt.setState({ caseId: null });
   usePatientBarShown.setState({ shown: false });
 });

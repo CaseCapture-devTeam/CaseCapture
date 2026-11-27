@@ -1,6 +1,7 @@
 import { Children, cloneElement, isValidElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Check, ChevronDown } from 'lucide-react';
+import { readProtoCalm } from '@/app/diagnoseProto';
 import { cx } from './primitives';
 import { scrollBehavior } from '@/features/motion/motion';
 
@@ -733,7 +734,8 @@ export function StepList({ children, label, surface = 'page', plain = false, pro
   const total = counted.length;
   return (
     <div role={label ? 'group' : undefined} aria-label={label} className={cx('flex flex-col gap-3', className)}>
-      {progress && !plain && total > 0 && (
+      {/* PROTOTYPE (calm): every part already shows its own tick, so "0 of 3 done" is a second, unexplained count */}
+      {progress && !plain && total > 0 && !readProtoCalm() && (
         <div data-fold-progress className="flex items-center gap-3">
           <p className="tnum shrink-0 text-[12.5px] font-semibold text-ink-2">{word(doneCount, total)}</p>
           <div role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={doneCount} aria-label={word(doneCount, total)} className="flex min-w-16 flex-1 gap-1">

@@ -315,7 +315,13 @@ export function writeJourney(d: Pick<CaseRecord, 'journey'>, j: CaseJourney | un
 }
 
 /** What is typed for a stage, raw (the owner box needs the text exactly as typed, including a trailing space). */
-export const stageSettings = (j: CaseJourney | undefined, id: string): { owner: string; note: string; specialist: StageSpecialist | null } => ({
+/**
+ * PROTOTYPE (simple steps): the case shows its steps as ONE flat list until the dentist groups them: a stage he named or added, or one that has an owner or a note.
+ * Nothing is stored for this; it is read from what the journey already holds, so every device agrees.
+ */
+export const isGrouped = (v: { stages: readonly StageView[] }): boolean => v.stages.some((s) => s.renamed || s.kind === 'added' || !!s.owner || !!s.note);
+
+export const stageSettings =(j: CaseJourney | undefined, id: string): { owner: string; note: string; specialist: StageSpecialist | null } => ({
   owner: j?.stages?.[id]?.owner ?? '',
   note: j?.stages?.[id]?.note ?? '',
   specialist: j?.stages?.[id]?.specialist ?? null,

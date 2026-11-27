@@ -303,27 +303,6 @@ export default function StudioDialog({ open, onOpenChange, c, sp, photos }: { op
           <div className="min-w-0 pt-3 lg:pt-1">{body}</div>
         </div>
       </Dialog>
-      <Dialog
-        open={state.kind === 'consent'}
-        onOpenChange={(o) => !o && v.closeConsent()}
-        title={t('exportStyle.consentTitle')}
-        size="sm"
-        footer={
-          <>
-            <Button variant="ghost" onClick={v.closeConsent}>
-              {t('exportStyle.consentCancel')}
-            </Button>
-            <Button variant="primary" autoFocus onClick={v.confirmConsent} data-testid="cv-consent-continue">
-              {t('exportStyle.consentContinue')}
-            </Button>
-          </>
-        }
-      >
-        <p className="flex items-start gap-2 pt-1 text-[14.5px] leading-relaxed text-ink-2">
-          <ShieldAlert className="mt-0.5 size-5 shrink-0 text-warn" aria-hidden />
-          {t('exportStyle.consentBody')}
-        </p>
-      </Dialog>
     </>
   );
 }

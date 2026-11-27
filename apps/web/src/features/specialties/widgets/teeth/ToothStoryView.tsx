@@ -26,7 +26,10 @@ export function ToothStoryView({
   className,
   waiting,
   oneLineSteps = false,
+  compact = false,
 }: {
+  /** PROTOTYPE (simpler pop-up): only what was found and what is planned; the steps and the state are told under the choices. */
+  compact?: boolean;
   entry: ToothJourneyEntry;
   lang: Lang;
   keep?: 'found' | 'plan';
@@ -74,7 +77,7 @@ export function ToothStoryView({
           </span>
         </p>
       )}
-      {oneLineSteps && (
+      {oneLineSteps && !compact && (
         <p className={row} data-story-steps-line>
           <ListChecks className={mark} aria-hidden />
           <span className="min-w-0 flex-1 truncate" title={entry.steps.map((s) => s.stepText).join(', ')}>
@@ -108,7 +111,7 @@ export function ToothStoryView({
           </div>
         </div>
       )}
-      {(entry.state !== 'none' || keep === 'plan') && (
+      {!compact && (entry.state !== 'none' || keep === 'plan') && (
         <div className="flex min-h-6 flex-wrap items-center gap-2 pt-0.5" data-story-state={entry.state}>
           <Badge tone={entry.state === 'done' ? 'ok' : entry.state === 'now' ? 'accent' : 'neutral'}>{t(`widgets.teeth.story.state.${entry.state}`)}</Badge>
         </div>

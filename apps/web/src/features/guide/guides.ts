@@ -25,9 +25,12 @@ const points = (id: string, n: number): string[] => Array.from({ length: n }, (_
 
 export const GUIDES = {
   photos: { titleKey: 'steps.photos', points: points('photos', 4), scene: { part: 1, scene: 1 }, more: { part: 1 } },
+  patient: { titleKey: 'steps.patient', points: points('patient', 3), scene: { part: 1, scene: 2 }, more: { part: 1 } },
   diagnose: { titleKey: 'cycle.diagnose', points: points('diagnose', 5), ordered: true, scene: { part: 1, scene: 3 }, more: { part: 1 } },
   plan: { titleKey: 'cycle.plan', points: points('plan', 5), ordered: true, scene: { part: 1, scene: 4 }, more: { part: 1 } },
   track: { titleKey: 'cycle.track', points: points('track', 4), scene: { part: 1, scene: 5 }, more: { part: 1 } },
+  notes: { titleKey: 'steps.notes', points: points('notes', 3), more: { part: 1 } },
+  export: { titleKey: 'steps.export', points: points('export', 4), scene: { part: 1, scene: 8 }, more: { part: 1 } },
 } as const satisfies Record<string, GuideDef>;
 
 export type GuideId = keyof typeof GUIDES;

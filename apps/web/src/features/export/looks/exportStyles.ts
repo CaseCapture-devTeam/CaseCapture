@@ -10,7 +10,7 @@ import { TEXT_CONTRAST, contrastRatio, ensureContrast, hexToHsl, hslToHex } from
  * `resolveLook` is the single place that turns a case's output settings into the colours, layout and flags the engines draw with.
  */
 
-export const STYLE_IDS = ['brand', 'dark', 'journal', 'patient', 'social'] as const;
+export const STYLE_IDS = ['brand', 'dark', 'journal', 'patient', 'social', 'pearl', 'atelier', 'navy'] as const;
 export type StyleId = (typeof STYLE_IDS)[number];
 export const isStyleId = (v: unknown): v is StyleId => typeof v === 'string' && (STYLE_IDS as readonly string[]).includes(v);
 
@@ -96,6 +96,60 @@ export const PATIENT_WEB: WebStyle = {
   name: 'Patient-friendly', bg: 'FFFBF5', ink: '1F2937', mut: '4B5563', card: 'rgba(15,118,110,.06)', line: 'rgba(15,118,110,.20)', a: '0F766E', ad: '115E59',
   a2: '0F766E', gold: 'B45309', nameFrom: '#134E4A', nameTo: '#0F766E', light: true, font: IF_ROUND, script: IF_SCRIPT, align: 'center', caps: false,
   tw: 800, pre: 'italic', titleFont: 'outfit', ona: 'FFFFFF',
+};
+
+/* ------------------------------------------------------------------ pearl: calm ivory and sage, serif headings */
+
+const PEARL_THEME: DeckTheme = {
+  name: 'Pearl', sw: '4F7A68', accent: '4F7A68', accentD: '3C6152', accent2: 'CFE0D6', ink: '24302B', dark: '2F4A3F',
+  muted: '5F6F67', line: 'E4E8DF', soft: 'F4F3EC', red: 'B4533C', white: 'FFFFFF', headHi: 'F1F5EF', headLo: 'A9BDB2',
+  chipText: 'FFFFFF', heroBox: '35574A', body: '33423B',
+  pill: 'E8F0EA', pillLine: 'B7CDBF', pillText: '2F4A3F', phase: ['3C6152', '4F7A68', '8A6E3A'], onPhase: 'FFFFFF',
+};
+const PEARL_DESIGN: DeckDesign = {
+  name: 'Pearl', bg: 'FBFAF5', header: 'rule', titleFS: 28, thFill: 'accentD', thText: 'FFFFFF', line: 'line', lineW: 1, zebra: false, soft: 'F4F3EC',
+  frame: 'accent', frameW: 1, inset: 0.06,
+};
+const PEARL_WEB: WebStyle = {
+  name: 'Pearl', bg: 'FBFAF5', ink: '24302B', mut: '5F6F67', card: 'rgba(47,74,63,.05)', line: 'rgba(47,74,63,.16)', a: '4F7A68', ad: '3C6152',
+  a2: '4F7A68', gold: '8A6E3A', nameFrom: '#24302b', nameTo: '#4f7a68', light: true, font: IF_SERIF, script: IF_SCRIPT, align: 'center', caps: false,
+  tw: 400, pre: 'italic', titleFont: 'fraunces', ona: 'FFFFFF',
+};
+
+/* ------------------------------------------------------------------ atelier: editorial black and white with one coral accent */
+
+const ATELIER_THEME: DeckTheme = {
+  name: 'Atelier', sw: 'C8431F', accent: 'C8431F', accentD: 'A6351A', accent2: 'F6B8A4', ink: '111111', dark: '111111',
+  muted: '5A5A5A', line: 'DDDDDD', soft: 'F4F4F2', red: 'B3261E', white: 'FFFFFF', headHi: 'F4F4F2', headLo: 'B5B5B5',
+  chipText: 'FFFFFF', heroBox: '1C1C1C', body: '262626',
+  pill: 'FBE9E3', pillLine: 'F0B8A5', pillText: 'A6351A', phase: ['111111', 'C8431F', '5A5A5A'], onPhase: 'FFFFFF',
+};
+const ATELIER_DESIGN: DeckDesign = {
+  name: 'Atelier', bg: 'FFFFFF', header: 'rule', titleFS: 32, thFill: 'dark', thText: 'FFFFFF', line: 'DDDDDD', lineW: 1, zebra: false, soft: 'F4F4F2',
+  frame: '111111', frameW: 1.5, inset: 0.05,
+};
+const ATELIER_WEB: WebStyle = {
+  name: 'Atelier', bg: 'FFFFFF', ink: '111111', mut: '5A5A5A', card: 'rgba(0,0,0,.03)', line: 'rgba(0,0,0,.14)', a: 'C8431F', ad: 'A6351A',
+  a2: 'C8431F', gold: '111111', nameFrom: '#111111', nameTo: '#c8431f', light: true, font: IF_SANS, script: IF_SCRIPT, align: 'left', caps: true,
+  tw: 800, pre: 'label', titleFont: 'bigsh', ona: 'FFFFFF',
+};
+
+/* ------------------------------------------------------------------ clinic navy: clean light slides, deep navy and cyan */
+
+const NAVY_THEME: DeckTheme = {
+  name: 'Clinic Navy', sw: '0B6E99', accent: '0B6E99', accentD: '0A3D62', accent2: 'A5E3F5', ink: '0B1F33', dark: '0A2540',
+  muted: '51647A', line: 'DCE6EF', soft: 'F2F7FB', red: 'C62828', white: 'FFFFFF', headHi: 'EAF4FA', headLo: '8FB0C8',
+  chipText: 'FFFFFF', heroBox: '10304F', body: '1E3347',
+  pill: 'E3F1F8', pillLine: '9CCBE0', pillText: '0A3D62', phase: ['0A3D62', '0B6E99', '0E7490'], onPhase: 'FFFFFF', th: '0A3D62', onTh: 'FFFFFF',
+};
+const NAVY_DESIGN: DeckDesign = {
+  name: 'Clinic Navy', bg: 'FFFFFF', header: 'bar', barH: 0.95, titleFS: 24, thFill: 'accentD', thText: 'FFFFFF', line: 'line', lineW: 1, zebra: true, soft: 'F2F7FB',
+  frame: 'line', frameW: 1, inset: 0.06,
+};
+const NAVY_WEB: WebStyle = {
+  name: 'Clinic Navy', bg: 'F2F7FB', ink: '0B1F33', mut: '51647A', card: 'rgba(10,37,64,.04)', line: 'rgba(10,37,64,.14)', a: '0B6E99', ad: '0A3D62',
+  a2: '0B6E99', gold: '0E7490', nameFrom: '#0a2540', nameTo: '#0b6e99', light: true, font: IF_SANS, script: IF_SCRIPT, align: 'left', caps: false,
+  tw: 700, pre: 'label', titleFont: 'jura', ona: 'FFFFFF',
 };
 
 /* ------------------------------------------------------------------ clinic brand (colours from the logo) */
@@ -212,6 +266,12 @@ export function resolveLook(output: OutputSettings, brand?: { palette?: BrandPal
       return { C: { ...DARK_THEME }, D: { ...DARK_DESIGN }, web: DARK_WEB, look: { ...baseLook, styleId: id, kind: 'dark', dark: true, webFont: 'outfit' } };
     case 'journal':
       return { C: { ...JOURNAL_THEME }, D: { ...JOURNAL_DESIGN }, web: JOURNAL_WEB, look: { ...baseLook, styleId: id, kind: 'journal', journal: true, fontFace: SERIF_FACE, webFont: 'crimson' } };
+    case 'pearl':
+      return { C: { ...PEARL_THEME }, D: { ...PEARL_DESIGN }, web: PEARL_WEB, look: { ...baseLook, styleId: id, webFont: 'fraunces' } };
+    case 'atelier':
+      return { C: { ...ATELIER_THEME }, D: { ...ATELIER_DESIGN }, web: ATELIER_WEB, look: { ...baseLook, styleId: id, webFont: 'bigsh' } };
+    case 'navy':
+      return { C: { ...NAVY_THEME }, D: { ...NAVY_DESIGN }, web: NAVY_WEB, look: { ...baseLook, styleId: id, webFont: 'jura' } };
     case 'patient':
     case 'social':
       return {
@@ -234,6 +294,12 @@ export function styleSwatch(id: StyleId, brand?: BrandPalette | null): { bg: str
       return { bg: DARK_THEME.dark, accent: DARK_THEME.accent };
     case 'journal':
       return { bg: 'FFFFFF', accent: JOURNAL_THEME.accent };
+    case 'pearl':
+      return { bg: PEARL_DESIGN.bg, accent: PEARL_THEME.accent };
+    case 'atelier':
+      return { bg: ATELIER_DESIGN.bg, accent: ATELIER_THEME.accent };
+    case 'navy':
+      return { bg: NAVY_DESIGN.bg, accent: NAVY_THEME.accent };
     default:
       return { bg: PATIENT_DESIGN.bg, accent: PATIENT_THEME.accent };
   }

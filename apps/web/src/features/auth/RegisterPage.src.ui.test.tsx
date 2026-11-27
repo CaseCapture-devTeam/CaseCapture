@@ -8,8 +8,10 @@ const reg = vi.hoisted(() => ({ register: vi.fn() }));
 vi.mock('./session', () => ({
   useSession: (sel: (s: unknown) => unknown) => sel({ register: reg.register, notice: null, clearNotice: () => undefined }),
 }));
+vi.mock('@/features/agreement/agreement', () => ({ recordAgreement: vi.fn() }));
 
 import RegisterPage from './RegisterPage';
+import { recordAgreement } from '@/features/agreement/agreement';
 import { clearStoredReferralCode } from '@/features/referral/refCode';
 import { clearStoredSignupSource } from './signupSource';
 
@@ -54,7 +56,7 @@ async function fillAndSubmit() {
   await type('phone', '01012345678');
   await type('email', 'sara@example.com');
   await type('password', 'a-long-password-1');
-  await act(async () => host!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await act(async () => host!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((b) => b.click()));
   await act(async () => host!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
 }
 
@@ -195,5 +197,37 @@ describe('Register page: the specialty picked under the home page film (?sp=)', 
     await open('?sp=nonsense');
     expect(document.querySelector('[data-testid="register-specialty"]')).toBeNull();
     expect(sessionStorage.getItem('cc.sp')).toBeNull();
+  });
+});
+
+describe('Register page: patient-photo promise', () => {
+  beforeEach(() => {
+    vi.mocked(recordAgreement).mockReset().mockResolvedValue(undefined);
+  });
+
+  it('requires the patient-photo promise checkbox before it submits', async () => {
+    await open('');
+    await type('name', 'Dr Sara Hassan');
+    await type('phone', '01012345678');
+    await type('email', 'sara@example.com');
+    await type('password', 'a-long-password-1');
+    // terms only, not the patient-photo promise
+    await act(async () => host!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')[0]!.click());
+    await act(async () => host!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(reg.register).not.toHaveBeenCalled();
+    expect(recordAgreement).not.toHaveBeenCalled();
+
+    // now promise too
+    await act(async () => host!.querySelector<HTMLInputElement>('[data-testid="register-patient-promise"]')!.click());
+    await act(async () => host!.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(reg.register).toHaveBeenCalledTimes(1);
+    expect(recordAgreement).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not record the promise when registration fails', async () => {
+    reg.register.mockRejectedValueOnce(new Error('nope'));
+    await open('');
+    await fillAndSubmit();
+    expect(recordAgreement).not.toHaveBeenCalled();
   });
 });

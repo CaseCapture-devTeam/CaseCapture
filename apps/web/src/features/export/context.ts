@@ -8,7 +8,8 @@ import { blobToDataUrl } from '@/features/photos/service';
 import { shrinkImage } from '@/features/photos/shrink';
 import { formatAge, formatDoctor } from '@/lib/text';
 import { slotKey } from '@/features/templates/identity';
-import { deriveJourney, type JourneyView, type StageState, type StepView } from '@/features/cases/journey';
+import { readProtoCalm } from '@/app/diagnoseProto';
+import { deriveJourney, isGrouped, type JourneyView, type StageState, type StepView } from '@/features/cases/journey';
 import { deckLabels, presetAr, type DeckLabels } from './labels';
 import { widgetImagesPng, widgetImagesSync, type WidgetImage } from '@/features/specialties/widgets/images';
 import { ensureCaseTools } from '@/features/specialties/widgets/registry';
@@ -367,6 +368,30 @@ export function phasesFor(c: CaseRecord, sp: Specialty, journey: JourneyView, fo
     skipped: s.skipped,
     steps: s.steps,
   });
+  // PROTOTYPE (flat steps): a case the dentist never grouped prints its steps as ONE list with no stage heading (a blank label: the slide's own title says what they are)
+  if (readProtoCalm() && !isGrouped(journey)) {
+    const own = journey.stages.filter((s) => s.steps.length > 0);
+    if (own.length) {
+      const merged = own.map(view);
+      const steps = own.flatMap((s) => s.steps);
+      const doneAll = steps.length > 0 && steps.every((x) => x.status !== 'planned');
+      return [
+        {
+          label: '​',
+          items: merged.flatMap((p) => p.items),
+          id: merged[0]!.id,
+          kind: 'phase',
+          state: doneAll ? 'done' : 'current',
+          owner: null,
+          done: merged.reduce((n, p) => n + p.done, 0),
+          total: merged.reduce((n, p) => n + p.total, 0),
+          skipped: merged.reduce((n, p) => n + p.skipped, 0),
+          steps,
+          ...(merged.some((p) => p.forText) ? { forText: Object.assign({}, ...merged.map((p) => p.forText ?? {})) } : {}),
+        },
+      ];
+    }
+  }
   if (journey.started) return journey.stages.filter((s) => s.title).map(view);
   const byId = new Map(journey.stages.map((s) => [s.id, s]));
   return sp.steps

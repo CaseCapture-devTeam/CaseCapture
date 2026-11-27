@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   track: vi.fn(),
 }));
 vi.mock('./api', async (orig) => ({ ...(await orig<typeof import('./api')>()), getMine: mocks.getMine, savePage: mocks.savePage, addCase: mocks.addCase, patchCase: mocks.patchCase, removeCase: mocks.removeCase, deletePage: mocks.deletePage, checkHandle: mocks.checkHandle }));
+vi.mock('@/features/agreement/agreement', () => ({ ensureAgreement: async () => true, recordAgreement: async () => undefined }));
 vi.mock('./pictures', async (orig) => ({ ...(await orig<typeof import('./pictures')>()), reencodeInBrowser: mocks.reencode }));
 vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), confirmDialog: mocks.confirm }));
 vi.mock('@/features/photos/thumbUrl', () => ({ thumbUrl: () => 'blob:test' }));
@@ -306,12 +307,11 @@ describe('adding cases', () => {
     await click(readyRow.querySelector('input[type="checkbox"]'));
     await click($('portfolio-pick-add'));
     await settle(300);
-    // The review: pictures, title, lines, and no Publish until the patient agreed.
+    // The review: pictures, title, lines; no per-case tick (the promise was made once, at sign-up).
     expect($('portfolio-review')).not.toBeNull();
     expect((document.querySelector('#portfolio-title') as HTMLInputElement).value.length).toBeGreaterThan(1);
     const publish = $('portfolio-publish') as HTMLButtonElement;
-    expect(publish.disabled).toBe(true);
-    await click($('portfolio-consent')!.querySelector('input'));
+    expect($('portfolio-consent')).toBeNull();
     expect(publish.disabled).toBe(false);
     await click(publish);
     await settle(200);
@@ -342,7 +342,6 @@ describe('adding cases', () => {
     await click(document.querySelector('[data-case-row][data-ready] input[type="checkbox"]'));
     await click($('portfolio-pick-add'));
     await settle(300);
-    await click($('portfolio-consent')!.querySelector('input'));
     await click($('portfolio-publish'));
     await settle(150);
     expect(document.body.textContent).toContain('Your page is full.');

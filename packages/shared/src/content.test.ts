@@ -54,7 +54,7 @@ describe('the built-in content', () => {
   });
 
   it('opens every export style to every plan, and a document saved before the styles existed still parses (styles open to all)', () => {
-    expect(Object.keys(clone().exportAccess.exportStyles).sort()).toEqual(['brand', 'dark', 'journal', 'patient', 'social']);
+    expect(Object.keys(clone().exportAccess.exportStyles).sort()).toEqual(['atelier', 'brand', 'dark', 'journal', 'navy', 'patient', 'pearl', 'social']);
     const old = JSON.parse(JSON.stringify(clone())) as { exportAccess: Record<string, unknown> };
     delete old.exportAccess.exportStyles;
     const r = parseContent(old);

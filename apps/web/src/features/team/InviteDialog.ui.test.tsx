@@ -9,6 +9,7 @@ import type { CaseRecord } from '@/domain/types';
 const mocks = vi.hoisted(() => ({ toast: vi.fn(), confirm: vi.fn(async (_o?: unknown) => true) }));
 vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast, confirmDialog: mocks.confirm }));
 const clip = vi.hoisted(() => ({ copy: vi.fn(async (_t: string) => true) }));
+vi.mock('@/features/agreement/agreement', () => ({ ensureAgreement: async () => true, recordAgreement: async () => undefined }));
 vi.mock('@/features/export/deliver', async (orig) => ({ ...(await orig<typeof import('@/features/export/deliver')>()), copyText: clip.copy }));
 
 const colleagues = vi.hoisted(() => ({ searchDentists: vi.fn(), sendStageNotice: vi.fn() }));
@@ -98,27 +99,24 @@ describe('sharing a case: the first step', () => {
     expect(h.q('[data-testid="team-share"]')!.textContent).toBe('Share this case with colleagues');
   });
 
-  it('starts with the patient\'s details OFF and colleague export ON, and the switches work', async () => {
+  it('starts with the patient\'s details ON and colleague export OFF (the owner\'s defaults), and the switches work', async () => {
     const { c } = await leadWorld().then((x) => ((w = x.w), x));
     await open(c);
-    expect(sw('team-show-patient').getAttribute('aria-checked')).toBe('false');
-    expect(sw('team-allow-export').getAttribute('aria-checked')).toBe('true');
+    expect(sw('team-show-patient').getAttribute('aria-checked')).toBe('true');
+    expect(sw('team-allow-export').getAttribute('aria-checked')).toBe('false');
     expect(text()).toContain("Show the patient's name and details");
     expect(text()).toContain('Colleagues may export this case (they pay with their own case)');
     await h.click(sw('team-show-patient'));
-    expect(sw('team-show-patient').getAttribute('aria-checked')).toBe('true');
+    expect(sw('team-show-patient').getAttribute('aria-checked')).toBe('false');
   });
 
-  it('asks the lead to confirm that the patient agreed when the case has a face photo, and holds the button until then', async () => {
+  it('a face photo needs no per-case tick: the button stays ready (the promise was made once, at sign-up)', async () => {
     const { c } = await leadWorld().then((x) => ((w = x.w), x));
     const face = photoCategoriesFor(getSpecialty(c.specialty)).find((x) => x.kind === 'face' || x.kind === 'profile')!;
     const [first] = await db.photos.where('caseId').equals(c.id).toArray();
     await db.photos.update(first!.id, { category: face.id });
     await open(c);
-    expect(h.q('[data-testid="team-consent"]')).not.toBeNull();
-    expect((h.q('[data-testid="team-share"]') as HTMLButtonElement).disabled).toBe(true);
-    const box = h.q('[data-testid="team-consent"] input[type="checkbox"]') as HTMLInputElement;
-    await h.click(box);
+    expect(h.q('[data-testid="team-consent"]')).toBeNull();
     expect((h.q('[data-testid="team-share"]') as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -196,8 +194,8 @@ describe('sharing a case: the first step', () => {
     expect(h.q('[role="dialog"] h2')!.textContent).toBe('Team on this case');
     const saved = await db.cases.get(c.id);
     expect(saved!.team).toBeDefined();
-    expect(saved!.team!.showPatient).toBe(false);
-    expect(saved!.team!.allowExport).toBe(true);
+    expect(saved!.team!.showPatient).toBe(true);
+    expect(saved!.team!.allowExport).toBe(false);
     expect(mocks.toast.mock.calls.some((x) => String(x[0]).includes('Case shared'))).toBe(true);
     // Nothing readable left the device: no request carries the patient's name.
     expect(lead.calls.some((x) => x.text.includes(NAME_MARKER))).toBe(false);

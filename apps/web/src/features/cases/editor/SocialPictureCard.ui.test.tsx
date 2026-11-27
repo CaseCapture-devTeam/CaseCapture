@@ -11,7 +11,8 @@ import { photoCategoriesFor } from '@/features/specialties/catalog';
 import type { SocialPicture } from '@/features/export/social/makeSocialPicture';
 import type { LicenceClaims } from '@casecapture/shared';
 
-const mocks = vi.hoisted(() => ({ make: vi.fn(), track: vi.fn(async () => undefined) }));
+const mocks = vi.hoisted(() => ({ make: vi.fn(), track: vi.fn(async () => undefined), agree: vi.fn(async (_t?: unknown) => true) }));
+vi.mock('@/features/agreement/agreement', () => ({ ensureAgreement: mocks.agree, recordAgreement: async () => undefined }));
 vi.mock('@/features/export/social/makeSocialPicture', () => ({ makeSocialPicture: mocks.make }));
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: mocks.track }));
 
@@ -84,8 +85,6 @@ const buttonWith = (text: string | RegExp, scope: ParentNode = document) =>
   [...scope.querySelectorAll('button')].find((b) => (typeof text === 'string' ? (b.textContent ?? '').includes(text) : text.test(b.textContent ?? ''))) as HTMLButtonElement | undefined;
 const makePicture = async () => {
   await click(buttonWith('Make the picture'));
-  const confirm = document.querySelector('[data-testid="social-consent-confirm"]');
-  if (confirm) await click(confirm);
 };
 const faceCategory = (f: Fx) => photoCategoriesFor(f.sp).find((c) => c.kind === 'face')!.id;
 const mouthCategory = (f: Fx) => photoCategoriesFor(f.sp).find((c) => c.kind === 'intra')!.id;
@@ -105,6 +104,8 @@ beforeEach(async () => {
   n = 0;
   clicked = [];
   mocks.make.mockReset();
+  mocks.agree.mockReset();
+  mocks.agree.mockResolvedValue(true);
   mocks.make.mockImplementation(async (_c: unknown, _sp: unknown, _p: unknown, o: { shape: 'square' | 'story' }) => picture(o.shape).pic);
   mocks.track.mockClear();
   useSession.setState({ licence: null, online: true });
@@ -146,7 +147,7 @@ describe('the card', () => {
     expect(host!.textContent).not.toContain('—');
   });
 
-  it('makes the square post from the case pair after consent, with the dentist\'s branding and the Made-with line', async () => {
+  it('makes the square post from the case pair with the dentist\'s branding and the Made-with line', async () => {
     const f = await show({ mutate: mouthPair });
     await makePicture();
     expect(mocks.make).toHaveBeenCalledTimes(1);
@@ -280,55 +281,27 @@ describe('which photos', () => {
   });
 });
 
-describe('the consent reminder for a face', () => {
+describe('a face photo (no per-case reminder)', () => {
   const withFace = (x: Fx) => {
     x.photos[0].category = faceCategory(x);
     x.photos[3].category = mouthCategory(x);
     x.c.beforeIds = [x.photos[0].id];
     x.c.afterIds = [x.photos[3].id];
   };
-  it('comes BEFORE the picture is made; cancelling makes nothing', async () => {
+  it('makes the picture at once: no reminder note, no dialog', async () => {
     await show({ mutate: withFace });
-    expect(host!.textContent).toContain('Shows a patient’s face? We remind you about consent before it is made.');
+    expect(host!.textContent).not.toContain('consent');
     await click(buttonWith('Make the picture'));
-    expect(mocks.make).not.toHaveBeenCalled();
-    const dialog = document.querySelector('[role="dialog"]')!;
-    expect(dialog.textContent).toContain('Before you share');
-    expect(dialog.textContent).toContain('Make sure your patient agreed before sharing their photos.');
-    await click(buttonWith('Cancel', dialog));
-    expect(mocks.make).not.toHaveBeenCalled();
-    expect($('social-image')).toBeNull();
-  });
-  it('"My patient agreed" makes the picture', async () => {
-    await show({ mutate: withFace });
-    await click(buttonWith('Make the picture'));
-    await click(buttonWith('My patient agreed', document.querySelector('[role="dialog"]')!));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(mocks.make).toHaveBeenCalledTimes(1);
     expect($('social-image')).toBeTruthy();
   });
-  it('either photo being a face is enough (the after photo too)', async () => {
-    await show({
-      mutate: (x) => {
-        x.photos[0].category = mouthCategory(x);
-        x.photos[3].category = faceCategory(x);
-        x.c.beforeIds = [x.photos[0].id];
-        x.c.afterIds = [x.photos[3].id];
-      },
-    });
+  it('an older account that says no to the one-time promise gets no picture', async () => {
+    mocks.agree.mockResolvedValueOnce(false);
+    await show({ mutate: withFace });
     await click(buttonWith('Make the picture'));
-    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
     expect(mocks.make).not.toHaveBeenCalled();
-  });
-  it('two mouth photos also need confirmation before they can be made', async () => {
-    await show({ mutate: mouthPair });
-    await click(buttonWith('Make the picture'));
-    const dialog = document.querySelector('[role="dialog"]')!;
-    expect(dialog.textContent).toContain('Make sure your patient agreed before sharing their photos.');
-    await click(buttonWith('Cancel', dialog));
-    expect(mocks.make).not.toHaveBeenCalled();
-    await click(buttonWith('Make the picture'));
-    await click(buttonWith('My patient agreed', document.querySelector('[role="dialog"]')!));
-    expect(mocks.make).toHaveBeenCalledTimes(1);
+    expect($('social-image')).toBeNull();
   });
 });
 
@@ -410,8 +383,6 @@ describe('Arabic', () => {
     expect(t).not.toContain('Picture for social media');
     expect(t).not.toContain('—');
     await click(buttonWith('إنشاء الصورة'));
-    const confirm = document.querySelector('[data-testid="social-consent-confirm"]');
-    if (confirm) await click(confirm);
     expect(mocks.make.mock.calls[0][3].madeWith.line).toContain('CaseCapture');
     expect(mocks.make.mock.calls[0][3].madeWith.line).not.toBe('Made with CaseCapture'); // the Arabic line
     expect(host!.textContent).toContain('صورتك جاهزة.');

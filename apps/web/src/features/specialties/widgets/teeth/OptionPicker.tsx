@@ -29,6 +29,8 @@
  */
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { readDiagnoseProto, readProtoCalm } from '@/app/diagnoseProto';
+import { pt } from '@/lib/protoText';
 import { Check, ChevronLeft, ChevronRight, LayoutGrid, Pencil, Plus, Search, Sparkles, Star, UserRound } from 'lucide-react';
 import { ancestorsOf, optionScope, pathLabel, plainOptionLabel, rootOf, segmentLabel, type ToothOption, type ToothOptionLabels, type ToothOptionSide } from '@casecapture/shared';
 import { Button, Input, cx } from '@/ui/primitives';
@@ -124,6 +126,8 @@ export interface OptionPickerProps {
   noteAsk?: MutableRefObject<boolean>;
   /** The picker of the problems that are not on a tooth (see `MouthMode`). */
   mouth?: MouthMode;
+  /** PROTOTYPE (branch proto/diagnose-simple): the short findings pop-up: ONE list of chips (what the tooth holds, then the common findings), the camera on the chip of a finding, `extra` under the list. */
+  short?: { cameraOf: (id: string) => ReactNode; extra?: ReactNode };
 }
 
 /** What the first screen showed when the first chip of b or c was tapped, and which options were tapped there since. */
@@ -149,7 +153,7 @@ const RESULT_MAX = 8;
 
 const isInput = (el: EventTarget | null) => el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable);
 
-export function OptionPicker({ nodes, labels, lang, side, specialty, main, suggestions = [], usage = {}, teethCount = 1, held, disabled, onToggle: chartToggle, swatch, dataAttr, columns = 'grid-cols-2', onDepthChange, scopeKey = '', note, noteAsk, mouth }: OptionPickerProps) {
+export function OptionPicker({ nodes, labels, lang, side, specialty, main, suggestions = [], usage = {}, teethCount = 1, held, disabled, onToggle: chartToggle, swatch, dataAttr, columns = 'grid-cols-2', onDepthChange, scopeKey = '', note, noteAsk, mouth, short }: OptionPickerProps) {
   const { t } = useTranslation();
   const uid = useId();
   const ns = side === 'plan' ? 'toothPlan' : 'widgets.teeth';
@@ -852,9 +856,11 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
       ? mouth.used.map((u) => u.id).filter((id) => !branchHeld(id) && !taken.has(id)).slice(0, BLOCK_MAX)
       : topUsed(usage, { skip: taken, offered: (id) => offered(id) && !branchHeld(id), limit: BLOCK_MAX });
   shown.current = { suggest: suggestItems, common: commonItems, used: usedIds };
-  const usedBlock = usedIds.length ? (
+  // PROTOTYPE (simple pop-up): when the app already suggests treatments for this problem, the "You use most" list is left out (an orthodontic movement offered for a missing tooth only makes the dentist doubt)
+  const usedBlock = usedIds.length && !(readDiagnoseProto() && suggestBlock && !(mouth && readProtoCalm())) ? (
     <section className="flex flex-col gap-1.5" data-block="used" aria-label={t('toothOptions.usedTitle')}>
-      {heading(<Star className="size-4 text-accent-text" aria-hidden />, t('toothOptions.usedTitle'))}
+      {/* PROTOTYPE: in the problem pop-up these are the usual treatments for THIS problem (the app's rules) together with his own habits, so the heading says so */}
+      {heading(<Star className="size-4 text-accent-text" aria-hidden />, mouth && readProtoCalm() ? (teethCount > 1 ? pt('Suggested for these problems', 'مقترح لهذه المشكلات') : pt('Suggested for this problem', 'مقترح لهذه المشكلة')) : t('toothOptions.usedTitle'))}
       <div className={cx('grid gap-1.5', columns)}>
         {usedIds.map((id) => {
           const asked = mouth?.used.find((u) => u.id === id);
@@ -902,6 +908,82 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
       </div>
     </section>
   ) : null;
+
+  // PROTOTYPE (branch proto/diagnose-simple): the short findings pop-up: search first, "Browse all" and "Add your own" right under it, then what the tooth holds, then "Common in ...".
+  if (short) {
+    // ONE list: what the tooth already holds (ticked, with its camera), then the common findings (a ticked one stays where it was tapped). The camera sits on the chip, not in a block of its own.
+    const heldChip = (id: string) => (
+      <div key={`h|${id}`} className="flex min-w-0 items-stretch gap-1.5">
+        <button type="button" disabled={disabled} data-held-chip={id} {...chipProps(id)} aria-pressed onClick={() => removeFromHeld(id)} className={cx(optionButton(true, disabled), 'min-w-0 flex-1')}>
+          {swatch(id)}
+          <span className="min-w-0 flex-1 leading-tight">{say(id)}</span>
+          <Check className="size-4 shrink-0" aria-hidden />
+        </button>
+        {short.cameraOf(id)}
+      </div>
+    );
+    const commonChip = (id: string) =>
+      id === BRIDGE ? (
+        bridgeChip()
+      ) : (
+        <div key={`c|${id}`} className="flex min-w-0 items-stretch gap-1.5">
+          <div className="min-w-0 flex-1 [&>button]:w-full">{quickChip(id, { text: labelOf(id) })}</div>
+          {short.cameraOf(id)}
+        </div>
+      );
+    return (
+      <div ref={box} data-picker-depth={0} tabIndex={-1} className="flex flex-col gap-3 outline-none">
+        <div data-search-slot="">{searchField}</div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Button variant="ghost" size="sm" data-browse="" icon={<LayoutGrid className="size-4" aria-hidden />} onClick={() => open({ t: 'tiles' }, '[data-browse]')} disabled={disabled} className="min-h-11">
+            {lang === 'ar' ? t('toothOptions.browse') : 'Browse all'}
+          </Button>
+          {addOwnButton()}
+        </div>
+        {query ? (
+          resultList
+        ) : (
+          // one column on a phone: with the camera beside it a chip is too narrow, and its tick touched the word
+          <div className="grid grid-cols-1 gap-1.5 min-[460px]:grid-cols-2">
+            {heldNow.map(heldChip)}
+            {commonItems.map((id) => commonChip(id))}
+            {suggestItems.map((x) => quickChip(x.id, { text: x.label }))}
+          </div>
+        )}
+        {short.extra}
+      </div>
+    );
+  }
+
+  // PROTOTYPE (guided Plan, the problem pop-up): ONE bar on top: the search field with "Browse all" and "Add your own" as two small buttons in the same row; under it the quick
+  // choices (what the app suggests, then what he uses most), then what the problem already holds.
+  if (mouth && readProtoCalm()) {
+    const iconBtn = 'grid size-11 shrink-0 place-items-center rounded-xl border border-line bg-surface text-ink-2 outline-none transition-colors hover:border-accent hover:text-accent-text focus-visible:ring-[3px] focus-visible:ring-accent/50';
+    return (
+      <div ref={box} data-picker-depth={0} tabIndex={-1} className="flex flex-col gap-3 outline-none">
+        <div className="flex items-center gap-2" data-search-row>
+          <div data-search-slot="" className="min-w-0 flex-1">
+            {searchField}
+          </div>
+          <button type="button" data-browse="" aria-label={t('toothOptions.browse')} title={t('toothOptions.browse')} disabled={disabled} onClick={() => open({ t: 'tiles' }, '[data-browse]')} className={iconBtn}>
+            <LayoutGrid className="size-5" aria-hidden />
+          </button>
+          <button type="button" data-add-own="" aria-label={t('toothOptions.own.add')} title={t('toothOptions.own.add')} disabled={disabled} onClick={() => open({ t: 'own' }, '[data-add-own]')} className={iconBtn}>
+            <Plus className="size-5" aria-hidden />
+          </button>
+        </div>
+        {query ? (
+          resultList
+        ) : (
+          <>
+            {suggestBlock}
+            {usedBlock}
+            {heldBlock}
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div ref={box} data-picker-depth={0} tabIndex={-1} className="flex flex-col gap-3 outline-none">

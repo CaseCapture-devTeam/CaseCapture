@@ -75,7 +75,7 @@ describe('Register page: "Did you mean gmail.com?"', () => {
     typeInto(host!.querySelector<HTMLInputElement>('input[name="phone"]')!, '01012345678');
     typeInto(email(), 'mona@gmial.com');
     typeInto(host!.querySelector<HTMLInputElement>('input[name="password"]')!, 'goodpass1');
-    act(() => host!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    act(() => host!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]').forEach((b) => b.click()));
     expect(suggestion()).not.toBeNull();
     await act(async () => {
       host!.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));

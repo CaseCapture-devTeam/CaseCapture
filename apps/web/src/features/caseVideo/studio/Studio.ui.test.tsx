@@ -41,8 +41,10 @@ const mocks = vi.hoisted(() => ({
   keepHello: vi.fn(),
   dropHello: vi.fn(),
   canShare: { value: false },
+  agree: vi.fn(async (_t?: unknown) => true),
 }));
 vi.mock('@/features/sync/onlineCharge', () => ({ ensureVideoCharged: mocks.charge, ensureVideoCleanCharged: mocks.clean }));
+vi.mock('@/features/agreement/agreement', () => ({ ensureAgreement: mocks.agree, recordAgreement: async () => undefined }));
 vi.mock('../hello/store', () => ({ loadHello: mocks.loadHello, keepHello: mocks.keepHello, dropHello: mocks.dropHello, clipOfRow: (r: unknown) => r }));
 vi.mock('../commit', () => ({ commitVideoCharge: mocks.commit, commitVideoCleanCharge: mocks.commitClean, commitVideoStudio: mocks.commitStudio }));
 vi.mock('../make', async (orig) => ({ ...(await orig<typeof import('../make')>()), loadStoryKit: mocks.kit, makeVideoOfCase: mocks.make }));
@@ -127,6 +129,8 @@ beforeEach(async () => {
   vi.stubGlobal('requestAnimationFrame', () => 0);
   await i18n.changeLanguage('en');
   for (const m of [mocks.charge, mocks.clean, mocks.commit, mocks.commitClean, mocks.commitStudio, mocks.make, mocks.kit, mocks.track, mocks.full, mocks.unreadable, mocks.run, mocks.show, mocks.paint, mocks.synth, mocks.loadHello, mocks.keepHello, mocks.dropHello]) m.mockReset();
+  mocks.agree.mockReset();
+  mocks.agree.mockResolvedValue(true);
   mocks.loadHello.mockResolvedValue(null);
   mocks.keepHello.mockResolvedValue(true);
   mocks.dropHello.mockResolvedValue(undefined);
@@ -952,19 +956,25 @@ describe('making the video', () => {
     expect(make()!.disabled).toBe(true);
   });
 
-  it('a face photo asks for the consent reminder first; Cancel leaves everything as it was; Continue makes the video', async () => {
+  it('a face photo needs no per-case question; an older account that never made the one-time promise is asked once, and a no makes nothing', async () => {
     const { c, photos } = seed({}, [faceCat, intraCat]);
     await render(c, photos);
     await click(make());
-    expect(document.body.querySelector('[role="dialog"] [data-testid="cv-consent-continue"]')).not.toBeNull();
-    expect(text()).toContain('Make sure your patient agreed before sharing their photos.');
-    expect(mocks.charge).not.toHaveBeenCalled();
-    await click(all('[role="dialog"] button').find((b) => b.textContent === 'Cancel')!);
-    expect(mocks.make).not.toHaveBeenCalled();
-    await click(make());
-    await click(q('cv-consent-continue'));
     await settle();
+    expect(document.body.querySelector('[data-testid="cv-consent-continue"]')).toBeNull();
+    expect(mocks.agree).toHaveBeenCalled();
     expect(mocks.make).toHaveBeenCalledTimes(1);
+    await act(async () => root!.unmount());
+    root = null;
+    document.body.innerHTML = '';
+    mocks.make.mockClear();
+    mocks.charge.mockClear();
+    mocks.agree.mockResolvedValueOnce(false);
+    await render(c, photos);
+    await click(make());
+    await settle();
+    expect(mocks.make).not.toHaveBeenCalled();
+    expect(mocks.charge).not.toHaveBeenCalled();
   });
 
   it('problems are said in plain words: offline at the count, nothing left, a server problem, a film that fails after counting, a browser that cannot record, pictures that cannot be read', async () => {

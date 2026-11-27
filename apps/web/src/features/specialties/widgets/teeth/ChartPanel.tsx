@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, Trash2 } from 'lucide-react';
 import type { ToothOptionTree } from '@casecapture/shared';
 import { useEditor } from '@/app/stores';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
 import { toothJourney, type ToothJourneyEntry } from '@/features/cases/toothJourney';
 import { undoHandFinished } from '@/features/cases/editor/journeyActions';
 import { useJourneyView } from '@/features/cases/useJourneyView';
@@ -24,7 +25,7 @@ import { toothName, toothText, type NumberingSystem } from './numbering';
 import { parseToothPlan, toothOverride } from './planModel';
 import type { ChartHost } from './host';
 import type { ToothChartData } from './model';
-import { ToothPhotos } from './ToothPhotos';
+import { ToothPhotos, useToothCameras } from './ToothPhotos';
 import { ToothStoryView } from './ToothStoryView';
 import { groupWords, type ToothGroup } from './toothGroups';
 import { useUsage } from './usage';
@@ -85,7 +86,7 @@ function useToothEntry(fdi: string, tree: ToothOptionTree): ToothJourneyEntry | 
 }
 
 /** A tooth with no story yet still gets its (quiet, empty) box, so the first option the dentist taps changes words and never adds a box. */
-function ToothStory({ fdi, tree, lang, kind, host, oneLineSteps }: { fdi: string; tree: ToothOptionTree; lang: Lang; kind: ChartPanelProps['kind']; host?: ChartHost; oneLineSteps?: boolean }) {
+function ToothStory({ fdi, tree, lang, kind, host, oneLineSteps, compact }: { fdi: string; tree: ToothOptionTree; lang: Lang; kind: ChartPanelProps['kind']; host?: ChartHost; oneLineSteps?: boolean; compact?: boolean }) {
   const entry = useToothEntry(fdi, tree);
   const open = useEditor((s) => !!s.c);
   const empty = { fdi, findings: [], plan: [], steps: [], state: 'none' as const, auto: 'none' as const };
@@ -93,7 +94,7 @@ function ToothStory({ fdi, tree, lang, kind, host, oneLineSteps }: { fdi: string
   const shown = host ? (host.story?.(fdi) ?? empty) : (entry ?? (open ? empty : null));
   const w = host?.waiting?.[fdi];
   const waiting = host?.words ? { title: host.words.waitingTitle, none: host.words.waitingNone, ...(w ? { text: w.line } : {}) } : undefined;
-  return shown ? <ToothStoryView entry={shown} lang={lang} keep={kind === 'plan' ? 'plan' : 'found'} {...(waiting ? { waiting } : {})} {...(oneLineSteps ? { oneLineSteps } : {})} /> : null;
+  return shown ? <ToothStoryView entry={shown} lang={lang} keep={kind === 'plan' ? 'plan' : 'found'} {...(waiting ? { waiting } : {})} {...(oneLineSteps ? { oneLineSteps } : {})} {...(compact ? { compact } : {})} /> : null;
 }
 
 /** The heading of the pop-up: one tooth by number and name, a group (Full mouth, an arch, a quarter) by its name, or the numbers of several teeth. */
@@ -137,34 +138,42 @@ export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last,
     if (cleared.length) toast(t('widgets.teeth.popup.handUndone', { count: cleared.length, n: toothText(cleared[0]!, system) }));
   };
 
+  const cams = useToothCameras({ teeth, held, nodes: picker.nodes, labels: picker.labels, lang, ...(chart ? { chart } : {}) });
   if (!teeth.length) return null;
+  const repeatButton = repeat ? (
+    <button
+      type="button"
+      data-same-as-last={repeat.id}
+      aria-pressed={repeatOn}
+      onClick={() => {
+        if (repeat.id === 'other' && note && !held.includes('other')) noteAsk.current = true;
+        onToggle(repeat.id);
+      }}
+      className={cx(
+        'flex min-h-11 items-center gap-2 self-start rounded-full border px-3 py-1 text-[13px] font-semibold outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-accent/50',
+        repeatOn ? 'border-accent bg-accent-soft text-accent-text' : 'border-line bg-surface text-ink hover:bg-surface-2',
+      )}
+    >
+      {picker.swatch(repeat.id)}
+      <span>{t('widgets.teeth.popup.sameAsLast', { name: repeat.label })}</span>
+      {repeatOn && <Check className="size-4 shrink-0" aria-hidden />}
+    </button>
+  ) : null;
+  const photosNode = kind === 'findings' && !host ? <ToothPhotos teeth={teeth} held={held} nodes={picker.nodes} labels={picker.labels} lang={lang} {...(chart ? { chart } : {})} /> : null;
+  // PROTOTYPE (branch proto/diagnose-simple): on the findings chart the pop-up is short: no story box, search first, the camera of a finding only once there is one.
+  // The planning chart's pop-up has the very same design (search first, Browse all + Add your own, one list); it keeps the short "Found / Planned" box, which says which problem it is for.
+  const proto = !!readDiagnoseProto() && (kind === 'findings' || kind === 'plan') && !host;
+  const short = proto ? { cameraOf: kind === 'findings' ? cams.cameraOf : () => null, extra: <>{repeatButton}{cams.sheet}</> } : undefined;
   return (
     <div role="region" aria-labelledby={labelledBy} data-chart-panel className="flex flex-col gap-3">
-      {one && <ToothStory fdi={one} tree={tree} lang={lang} kind={kind} host={host} oneLineSteps={!!decide} />}
+      {one && (!proto || kind === 'plan') && <ToothStory fdi={one} tree={tree} lang={lang} kind={kind} host={host} oneLineSteps={!!decide} compact={!!readDiagnoseProto() && kind === 'plan' && !host} />}
       {/* The findings chart in the case editor: a camera for each finding the teeth hold (never on the planning chart or the team page). */}
-      {kind === 'findings' && !host && <ToothPhotos teeth={teeth} held={held} nodes={picker.nodes} labels={picker.labels} lang={lang} {...(chart ? { chart } : {})} />}
-      {repeat && (
-        <button
-          type="button"
-          data-same-as-last={repeat.id}
-          aria-pressed={repeatOn}
-          onClick={() => {
-            if (repeat.id === 'other' && note && !held.includes('other')) noteAsk.current = true;
-            onToggle(repeat.id);
-          }}
-          className={cx(
-            'flex min-h-11 items-center gap-2 self-start rounded-full border px-3 py-1 text-[13px] font-semibold outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-accent/50',
-            repeatOn ? 'border-accent bg-accent-soft text-accent-text' : 'border-line bg-surface text-ink hover:bg-surface-2',
-          )}
-        >
-          {picker.swatch(repeat.id)}
-          <span>{t('widgets.teeth.popup.sameAsLast', { name: repeat.label })}</span>
-          {repeatOn && <Check className="size-4 shrink-0" aria-hidden />}
-        </button>
-      )}
+      {!proto && photosNode}
+      {!proto && repeatButton}
       <OptionPicker
         key={one ?? 'many'}
         {...picker}
+        {...(short ? { short } : {})}
         lang={lang}
         held={held}
         onToggle={onToggle}
@@ -183,9 +192,12 @@ export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last,
             {t('widgets.teeth.popup.handDone')}
           </Button>
         )}
-        <Button variant="ghost" size="sm" icon={<Trash2 className="size-4" />} disabled={!canClear} onClick={onClear} className="pointer-coarse:min-h-11">
-          {t(many ? `${ns}.clearTeeth` : `${ns}.clearTooth`)}
-        </Button>
+        {/* PROTOTYPE: no "Clear this tooth" in the short pop-up: tapping a ticked finding takes it off */}
+        {!proto && (
+          <Button variant="ghost" size="sm" icon={<Trash2 className="size-4" />} disabled={!canClear} onClick={onClear} className="pointer-coarse:min-h-11">
+            {t(many ? `${ns}.clearTeeth` : `${ns}.clearTooth`)}
+          </Button>
+        )}
       </div>
     </div>
   );

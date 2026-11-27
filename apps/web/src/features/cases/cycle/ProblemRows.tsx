@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Clock, Link2, Plus, TriangleAlert } from 'lucide-react';
 import { Button, cx } from '@/ui/primitives';
+import { readTry } from '@/app/diagnoseProto';
+import { pt } from '@/lib/protoText';
 import type { TreatmentStep } from '../planDecide';
 import type { Treatment } from '../planTreatments';
 import type { StageView } from '../journey';
@@ -37,6 +39,8 @@ export interface ProblemRowsProps {
   words: ProblemWords;
   /** "Choose a treatment" of an open row. Missing: no button. */
   onPlan?: (row: CoverageRow, keyboard: boolean) => void;
+  /** PROTOTYPE (?try=4): accepts the treatment the app suggests for an open row, in one tap. Missing: no such button. */
+  onAccept?: (row: CoverageRow) => void;
   /** "Scaling also treats this" under an open row: the dentist says a treatment planned on the row's teeth for another problem answers this one too. Missing: no such buttons. */
   onAlso?: (row: CoverageRow, optionId: string) => void;
   /** The tooth badge of any row. Missing: the badge is plain text. */
@@ -63,17 +67,17 @@ export interface ProblemRowsProps {
 
 const badgeClass = 'inline-flex shrink-0 items-center rounded-md bg-surface-2 px-2 py-0.5 text-[13px] font-semibold tabular-nums text-ink-2';
 
-export function ProblemRows({ rows, words, onPlan, onAlso, onOpenTeeth, waitingOf, say, decided, order, menuOf, onUnskip }: ProblemRowsProps) {
+export function ProblemRows({ rows, words, onPlan, onAccept, onAlso, onOpenTeeth, waitingOf, say, decided, order, menuOf, onUnskip }: ProblemRowsProps) {
   return (
     <ul className="flex flex-col gap-2">
       {rows.map((row) => (
-        <ProblemRow key={row.id} row={row} words={words} onPlan={onPlan} onAlso={onAlso} onOpenTeeth={onOpenTeeth} waiting={waitingOf?.(row)} say={say} decided={decided} order={order} menuOf={menuOf} onUnskip={onUnskip} />
+        <ProblemRow key={row.id} row={row} words={words} onPlan={onPlan} onAccept={onAccept} onAlso={onAlso} onOpenTeeth={onOpenTeeth} waiting={waitingOf?.(row)} say={say} decided={decided} order={order} menuOf={menuOf} onUnskip={onUnskip} />
       ))}
     </ul>
   );
 }
 
-function ProblemRow({ row, words, onPlan, onAlso, onOpenTeeth, waiting, say, decided, order, menuOf, onUnskip }: { row: CoverageRow; words: ProblemWords; waiting?: RowWaiting } & Pick<ProblemRowsProps, 'onPlan' | 'onAlso' | 'onOpenTeeth' | 'say' | 'decided' | 'order' | 'menuOf' | 'onUnskip'>) {
+function ProblemRow({ row, words, onPlan, onAccept, onAlso, onOpenTeeth, waiting, say, decided, order, menuOf, onUnskip }: { row: CoverageRow; words: ProblemWords; waiting?: RowWaiting } & Pick<ProblemRowsProps, 'onPlan' | 'onAccept' | 'onAlso' | 'onOpenTeeth' | 'say' | 'decided' | 'order' | 'menuOf' | 'onUnskip'>) {
   const { t } = useTranslation();
   // "Not treating this": the problem stops waiting, so it is calm (no warning, no button)
   const skipped = !!row.skipped && (row.status === 'none' || row.status === 'partly');
@@ -86,7 +90,7 @@ function ProblemRow({ row, words, onPlan, onAlso, onOpenTeeth, waiting, say, dec
   const warning = !open ? null : !waiting ? words.unplanned(row) : waiting.remaining.length ? words.unplanned({ ...row, status: 'partly', unplannedTeeth: [...waiting.remaining] }) : null;
   const askAgain = !waiting || waiting.remaining.length > 0;
   return (
-    <li data-problem-row={row.id} data-status={row.status ?? 'no-teeth'} className={cx('flex flex-col gap-2 rounded-xl border p-3', open ? 'border-warn/40 bg-warn-soft' : 'border-line bg-surface')}>
+    <li data-problem-row={row.id} data-status={row.status ?? 'no-teeth'} className={cx('flex flex-col rounded-xl border', readTry(7) ? 'gap-1.5 p-2.5' : 'gap-2 p-3', open ? 'border-warn/40 bg-warn-soft' : 'border-line bg-surface')}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {onOpenTeeth ? (
           <button
@@ -162,7 +166,23 @@ function ProblemRow({ row, words, onPlan, onAlso, onOpenTeeth, waiting, say, dec
               ))}
             </ul>
           )}
-          {onPlan && askAgain && (
+          {onAccept && row.suggested && askAgain && (
+            // PROTOTYPE idea 4 (?try=4): one tap accepts the treatment the app would suggest
+            <div data-accept-usual className="flex w-full flex-col gap-2 rounded-xl border-2 border-dashed border-accent/50 bg-accent-soft/40 p-2.5">
+              {!readTry(7) && <p className="text-[13px] text-ink-2">{pt('Usual treatment for this problem', 'العلاج المعتاد لهذه المشكلة')}</p>}
+              <div className="flex flex-wrap gap-2">
+                <Button variant="primary" size="sm" className="min-h-11 whitespace-normal" onClick={() => onAccept(row)}>
+                  ✓ {row.suggested.label}
+                </Button>
+                {onPlan && (
+                  <Button variant="secondary" size="sm" className="min-h-11" data-plan-it onClick={(e) => onPlan(row, e.detail === 0)}>
+                    {pt('Choose another', 'اختر علاجا آخر')}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+          {onPlan && askAgain && !(onAccept && row.suggested) && (
             <div className="flex items-center gap-1">
               <Button variant="secondary" size="sm" icon={<Plus className="size-4" aria-hidden />} className="min-h-11" data-plan-it onClick={(e) => onPlan(row, e.detail === 0)}>
                 {t('cycle.planIt')}
@@ -184,7 +204,7 @@ function ProblemRow({ row, words, onPlan, onAlso, onOpenTeeth, waiting, say, dec
                 <span className="min-w-0 break-words">{t('cycle.alsoTreats', { treatment: o.label })}</span>
               </button>
             ))}
-          {row.suggested && <p className="text-[12.5px] text-ink-3">{t('cycle.usualChoice', { treatment: row.suggested.label })}</p>}
+          {row.suggested && !onAccept && <p className="text-[12.5px] text-ink-3">{t('cycle.usualChoice', { treatment: row.suggested.label })}</p>}
         </div>
       )}
       {decided && <TreatmentLines treatments={decided.treatmentsOf(row)} stages={decided.stages} onStage={decided.onStage} onAddStep={decided.onAddStep} stepMenu={decided.stepMenu} />}

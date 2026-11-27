@@ -9,6 +9,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAccountPref } from '@/features/prefs/accountPref';
 import { Segmented } from '@/ui/primitives';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
+import { pt } from '@/lib/protoText';
 import { confirmDialog, toast } from '@/ui/overlays';
 import type { WidgetEditorProps } from './editors';
 import { pick, type Lang } from './schema';
@@ -166,23 +168,34 @@ export function ToothChart({ value, onChange, specialty, host }: WidgetEditorPro
         {/* controls (the end column from `lg` on) */}
         <div className="flex flex-wrap items-end gap-x-5 gap-y-3 lg:col-start-2 lg:row-start-1">
           {/* the numbering and the dentition are the case's own outside the editor (a host): nothing to change here */}
-          {!host && (
-            <>
-              <div className="flex flex-col gap-1">
-                <span className="text-[12.5px] font-semibold text-ink-3">{t('widgets.teeth.numbering')}</span>
-                <Segmented size="sm" value={data.system} onChange={setSystem} options={NUMBERING_SYSTEMS.map((s) => ({ value: s, label: systemLabel(s) }))} />
-              </div>
-              <div className="flex flex-col gap-1">
-                <span className="text-[12.5px] font-semibold text-ink-3">{t('widgets.teeth.dentition')}</span>
-                <Segmented
-                  size="sm"
-                  value={data.dentition}
-                  onChange={setDentition}
-                  options={(['permanent', 'primary', 'mixed'] as const).map((d) => ({ value: d, label: t(`widgets.teeth.dentitions.${d}`) }))}
-                />
-              </div>
-            </>
-          )}
+          {!host && (() => {
+            const numberingAndDentition = (
+              <>
+                <div className="flex flex-col gap-1">
+                  <span className="text-[12.5px] font-semibold text-ink-3">{t('widgets.teeth.numbering')}</span>
+                  <Segmented size="sm" value={data.system} onChange={setSystem} options={NUMBERING_SYSTEMS.map((s) => ({ value: s, label: systemLabel(s) }))} />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <span className="text-[12.5px] font-semibold text-ink-3">{t('widgets.teeth.dentition')}</span>
+                  <Segmented
+                    size="sm"
+                    value={data.dentition}
+                    onChange={setDentition}
+                    options={(['permanent', 'primary', 'mixed'] as const).map((d) => ({ value: d, label: t(`widgets.teeth.dentitions.${d}`) }))}
+                  />
+                </div>
+              </>
+            );
+            // PROTOTYPE (branch proto/diagnose-simple): the two options sit under one quiet "Options" line
+            return readDiagnoseProto() ? (
+              <details className="w-full text-[13px] text-ink-2">
+                <summary className="cursor-pointer select-none py-1 font-semibold text-ink-3">{pt('Change tooth numbers or child teeth', 'تغيير ترقيم الأسنان أو الأسنان اللبنية')}</summary>
+                <div className="mt-2 flex flex-wrap items-end gap-x-5 gap-y-3">{numberingAndDentition}</div>
+              </details>
+            ) : (
+              numberingAndDentition
+            );
+          })()}
           <QuickSelect rows={rows} selected={sel.selected} onSelect={ui.select} onClear={ui.clear} />
         </div>
 

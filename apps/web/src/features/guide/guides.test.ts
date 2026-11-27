@@ -7,8 +7,8 @@ import { STORY_PARTS, partOfScene } from '@/features/howItWorks/logic';
 const get = (tree: unknown, key: string): unknown => key.split('.').reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), tree);
 
 describe('the guide registry', () => {
-  it('registers the three chapters and the Photos step', () => {
-    expect([...GUIDE_IDS].sort()).toEqual(['diagnose', 'photos', 'plan', 'track']);
+  it('registers a guide for every step of the case editor', () => {
+    expect([...GUIDE_IDS].sort()).toEqual(['diagnose', 'export', 'notes', 'patient', 'photos', 'plan', 'track']);
   });
 
   it.each(GUIDE_IDS)('%s: 3 to 5 short points, and every word exists in English and Arabic', (id) => {

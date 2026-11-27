@@ -2,12 +2,12 @@ import { create } from 'zustand';
 import { useEffect, useState } from 'react';
 
 /**
- * WHAT THE UPDATER IS DOING RIGHT NOW, for the dialogs to say out loud: "Sending in 12 s…", "Sending…", "Sent 8:06 PM ✓", or why it cannot ("Needs your OK for a face photo…"). The updater
+ * WHAT THE UPDATER IS DOING RIGHT NOW, for the dialogs to say out loud: "Sending in 12 s…", "Sending…", "Sent 8:06 PM ✓", or why it cannot ("The page is too big…"). The updater
  * (`autoUpdate.ts`) writes here as it works; the patient-page dialog and the shared-case card read it, so what they say is the truth of the moment and never a guess like "in about a minute".
  * Nothing here is stored: it is the state of this open app.
  */
 
-export type AutoBlock = 'consent' | 'too_large' | 'ended' | 'elsewhere' | 'limit' | 'photos' | 'failed';
+export type AutoBlock = 'too_large' | 'ended' | 'elsewhere' | 'limit' | 'photos' | 'failed';
 
 type KindStatus = { s: 'sending' } | { s: 'sent'; at: number } | { s: 'blocked'; why: AutoBlock };
 

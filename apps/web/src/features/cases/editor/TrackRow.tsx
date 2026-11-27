@@ -5,6 +5,7 @@ import { toast } from '@/ui/overlays';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Camera } from 'lucide-react';
+import { readProtoCalm, readTry } from '@/app/diagnoseProto';
 import { cx } from '@/ui/primitives';
 import type { ChipValue, RowMenu } from '@/ui/ChipInput';
 import type { MenuItem } from '@/ui/overlays';
@@ -13,7 +14,7 @@ import { toDateInput } from '../journey';
 import { changeDoneDate } from './journeyActions';
 import { StepPhotoStrip } from './StepPhotos';
 import type { useStepGroups } from './StepGroups';
-import { teethText, teethWords, type useCaseTeeth } from './StepTeeth';
+import { teethRange, teethText, teethWords, type useCaseTeeth } from './StepTeeth';
 import { useEditorWords } from './useEditorWords';
 
 /**
@@ -29,7 +30,8 @@ export function StepBadge({ step, system, dentition, onClick }: { step: StepView
   if (!step.teeth.length) return null;
   // teeth that are a group read as its words ("Full mouth"), else the first three numbers
   const group = teethWords(step.teeth, { system, dentition, lang: i18n.language === 'ar' ? 'ar' : 'en' });
-  const shown = group.group ? group.text : teethText(step.teeth.slice(0, 3), system) + (step.teeth.length > 3 ? ' …' : '');
+  // PROTOTYPE (calm): all the teeth, as short runs along each arch ("13–23 · 43–33"), since the name no longer repeats them
+  const shown = group.group ? group.text : readProtoCalm() ? teethRange(step.teeth, system) : teethText(step.teeth.slice(0, 3), system) + (step.teeth.length > 3 ? ' …' : '');
   const dir = group.group ? undefined : 'ltr';
   const cls = 'inline-flex max-w-full min-w-0 items-center rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2';
   return onClick ? (
@@ -182,6 +184,7 @@ export function trackChipAction(kit: TrackRowKit, resolve: ResolveRow): (v: Chip
     const r = resolve(v, i);
     if (!r) return null;
     const { step } = r;
+    if (readTry(2)) return <StepCamera step={step} onOpen={() => kit.onCamera(r.stageId, step)} />; // idea 2: one line per step; the date goes, the camera stays on the line
     const word = step.status === 'skipped' ? t('cycle.rowSkipped') : kit.next?.stageId === r.stageId && kit.next.text === v.text ? t('cycle.rowNext') : '';
     return (
       <>
@@ -205,7 +208,7 @@ export function trackRowBelow(kit: TrackRowKit, resolve: ResolveRow): (v: ChipVa
   return (v, i) => {
     const r = resolve(v, i);
     if (!r) return null;
-    const under = kit.under?.(r);
+    const under = readTry(2) ? null : kit.under?.(r);
     const photos = r.step.photos.length > 0 ? <StepPhotoStrip stageId={r.stageId} step={r.step} /> : null;
     return under || photos ? (
       <>

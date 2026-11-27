@@ -88,6 +88,24 @@ export function chooseToothItemNow(targets: readonly OtherTarget[], itemId: stri
   return changed;
 }
 
+/**
+ * PROTOTYPE idea 4 (?try=4): "Accept the usual treatment" on a problem row: the treatment the plan chart would suggest is planned on the row's open teeth, written exactly as the chart writes it
+ * (the chart's planned teeth, the plan line and the step) in one editor update, so one Undo takes it all back.
+ */
+export function acceptUsualNow(row: { teeth: readonly string[]; unplannedTeeth: readonly string[]; suggested?: { id: string } }, how: ChartHow): boolean {
+  const c = useEditor.getState().c;
+  const itemId = row.suggested?.id;
+  const teeth = row.unplannedTeeth.length ? row.unplannedTeeth : row.teeth;
+  if (!c || !itemId || !teeth.length) return false;
+  const tree = treeFor(c);
+  useEditor.getState().update((d) => {
+    const plan = parseToothPlan(d.widgets?.teethPlan, tree);
+    commitPlanOnDraft(d, applyPlanItem(plan, [...teeth].sort(compareFdi), itemId, true, tree), ctxOf(d, how, tree));
+  });
+  recordUse('plan', itemId);
+  return true;
+}
+
 /** The tooth treatment of a link comes off the chart (its teeth are un-planned, so its line and step go with it); a draft inside an editor update. Nothing happens for a link without teeth. */
 export function unplanLinkOnDraft(d: CaseRecord, link: Pick<ProblemPlanItem, 'item' | 'teeth'>, how: ChartHow): void {
   if (!link.item || !link.teeth?.length) return;

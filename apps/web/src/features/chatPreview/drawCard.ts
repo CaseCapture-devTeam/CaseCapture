@@ -2,7 +2,7 @@ import { CHAT_PREVIEW_IMAGE_HEIGHT as H, CHAT_PREVIEW_IMAGE_TARGET_BYTES, CHAT_P
 
 /**
  * THE CARD A CHAT APP SHOWS (1200 x 630), drawn on a canvas by the dentist's device. Two looks, both approved by the owner as pictures:
- *   - "photo": the dentist's own teeth-only photo full-bleed (only with the patient's tick), a navy ribbon with the words top-left (top-right in Arabic) and the CaseCapture mark and wordmark in a navy pill bottom-left;
+ *   - "photo": the dentist's own picked photo full-bleed, a navy ribbon with the words top-left (top-right in Arabic) and the CaseCapture mark and wordmark in a navy pill bottom-left;
  *   - "branded": no photo at all: the big CaseCapture mark, the specialty with its icon, the case type and who shared it.
  * One drawing code for the dialogs, the real upload and the ready-made cards of the specialties (scripts/chatPreviewCards.mjs draws them with this very file in a headless browser), so what the dentist
  * sees is what the chat shows. Drawing a photo onto a canvas also drops everything the file carried (the camera's data, the place, the time): only the pixels remain.

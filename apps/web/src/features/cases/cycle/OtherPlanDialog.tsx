@@ -6,6 +6,8 @@ import { justifyKey, type CaseRecord } from '@/domain/types';
 import { useLearning } from '@/features/learning/engine';
 import { sameChip } from '@/lib/chipAlias';
 import { Button, Input, cx } from '@/ui/primitives';
+import { readProtoCalm } from '@/app/diagnoseProto';
+import { pt } from '@/lib/protoText';
 import { deriveJourney, type StageView } from '../journey';
 import { splitReasons } from '../justifyText';
 import { cleanReason, reasonChips } from '../planTreatments';
@@ -131,7 +133,7 @@ function Reasons({ c, pick, targets }: { c: CaseRecord; pick: OtherPick; targets
     else changeOtherReasonsNow(pick, (cur) => (cur.some((x) => sameChip(x, r)) ? cur : [...cur, r]), r);
   };
   return (
-    <div className="flex flex-wrap gap-2" data-decide-reasons>
+    <div className={cx('flex flex-wrap gap-2', readProtoCalm() && '[&_button]:min-h-9 [&_button]:px-3 [&_button]:py-1 [&_button]:text-[13px] pointer-coarse:[&_button]:min-h-11')} data-decide-reasons>
       {!writing &&
         frozen.current.map((r) => {
           const on = now.some((x) => sameChip(x, r));
@@ -182,19 +184,17 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
   const [learned] = useState(() => ({ items: learning.items, pairs: learning.pairs }));
   const orthoLike = !!sp && ['ortho', 'aligner'].includes(sp.id.split('~')[0] ?? '');
   const growth = parseOrthoGrowth(c?.orthoGrowth)?.v;
-  const suggested = useMemo(
-    () =>
-      sp
-        ? suggestForMany(
-            sp,
-            rows.map((r) => ({ text: r.text, keys: [r.key, ...(r.alsoKeys ?? [])], ...(r.source?.from ? { detail: readingText(r.source.from) } : {}) })),
-            learned,
-            growth,
-          )
-        : [],
+  const suggested = useMemo(() => {
+    if (!sp) return [];
+    const own = suggestForMany(
+      sp,
+      rows.map((r) => ({ text: r.text, keys: [r.key, ...(r.alsoKeys ?? [])], ...(r.source?.from ? { detail: readingText(r.source.from) } : {}) })),
+      learned,
+      growth,
+    );
+    return own;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `rows` are those the pop-up was opened for
-    [growth],
-  );
+  }, [growth]);
   const setGrowth = (v: Growth) => useEditor.getState().update((d) => void (d.orthoGrowth = { v, at: Date.now() }));
   const stages = useMemo<StageView[]>(() => (c && sp ? deriveJourney(c, sp, { untitled: (n) => t('journey.untitled', { n }) }).stages : []), [c, sp, t]);
   if (!c || !sp) return null;
@@ -241,6 +241,50 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
     auto: state,
   };
 
+  // PROTOTYPE (guided Plan): one scroll, no box inside a box; the chosen treatment and its optional reason follow the choices, and the stage of its step is left to Track
+  const calm = readProtoCalm();
+  const decide = (
+        <section data-other-decide aria-live="polite" className={cx(calm ? 'flex flex-col gap-3 rounded-xl border border-accent/40 bg-accent-soft/30 p-3' : 'scroll-thin flex h-[9.5rem] shrink-0 flex-col gap-3 sm:h-[12.5rem] overflow-y-auto rounded-xl border border-accent/40 bg-accent-soft/30 p-3', formOpen && 'hidden', calm && chosen.length === 0 && 'hidden')}>
+          {chosen.length === 0 ? (
+            <p data-other-decide-empty className="m-auto text-center text-[13px] leading-snug text-ink-3">
+              {t('cycle.other.placeholder')}
+            </p>
+          ) : (
+            chosen.map((p) => {
+              const step = stepOf(p);
+              return (
+                <div key={`${p.row}|${p.value}`} data-decide-item={p.value} className="flex flex-col gap-2 border-b border-line/60 pb-3 last:border-0 last:pb-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-ok-soft text-ok">
+                      <Check className="size-3.5" />
+                    </span>
+                    <p className="min-w-0 text-[13px] text-ink-2">
+                      <bdi className="font-bold text-ink">{p.value}</bdi> <span className="text-ink-3">· {p.row}</span>
+                    </p>
+                  </div>
+                  {!calm && (
+                  <div className="flex min-h-11 flex-wrap items-center gap-2" data-decide-stage>
+                    {step ? (
+                      <>
+                        <span className="shrink-0 text-[13px] text-ink-2">{t('cycle.other.stepIn')}</span>
+                        <StagePicker step={step} stages={stages} onPick={(id) => changeOtherStageNow(targets, p, id)} />
+                      </>
+                    ) : (
+                      <span className="text-[13px] text-ink-3">{t('cycle.other.noStep')}</span>
+                    )}
+                  </div>
+                  )}
+                  <div className="text-[12.5px] leading-snug">
+                    {calm ? <span className="font-bold text-ink-2">{pt('Why? (optional)', 'لماذا؟ (اختياري)')}</span> : <><span className="font-bold text-ink-2">{t('cycle.decide.why')}</span> <span className="text-ink-3">({t('cycle.decide.whyHint')})</span></>}
+                  </div>
+                  <Reasons c={c} pick={p} targets={targets} />
+                </div>
+              );
+            })
+          )}
+        </section>
+  );
+
   return (
     <ProblemPopup
       onClose={onClose}
@@ -262,48 +306,14 @@ function Body({ rows, onClose }: { rows: readonly CoverageRow[]; onClose: () => 
           />
         ) : (
         <>
-        <div ref={choices} className="scroll-thin flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pe-1" data-other-choices>
-          <ToothStoryView entry={story} lang={lang} keep="plan" oneLineSteps />
-          <ProblemPicker specialty={c.specialty} plan={sp.plan} suggested={suggested} many={many} total={rows.length} chosen={chosen} pressed={pressed} partial={partial} onToggle={toggle} onAskTeeth={(id, scope) => setAskTeeth({ id, both: scope === 'both' })} onRemoveTooth={removeTooth} onForm={onForm} {...(orthoLike ? { growth: { value: growth, onChange: setGrowth } } : {})} />
+        <div ref={choices} className={calm ? 'flex flex-col gap-3' : 'scroll-thin flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pe-1'} data-other-choices>
+          {/* PROTOTYPE (guided Plan): the summary box repeats what the page card already says, so it is left out */}
+          {!calm && <ToothStoryView entry={story} lang={lang} keep="plan" oneLineSteps />}
+          <ProblemPicker specialty={c.specialty} plan={sp.plan} suggested={suggested} many={many} total={rows.length} chosen={chosen} pressed={pressed} partial={partial} onToggle={toggle} onAskTeeth={(id, scope) => setAskTeeth({ id, both: scope === 'both' })} onRemoveTooth={removeTooth} onForm={onForm} {...(orthoLike && !calm ? { growth: { value: growth, onChange: setGrowth } } : {})} />
+          {calm && decide}
         </div>
 
-        <section data-other-decide aria-live="polite" className={cx('scroll-thin flex h-[9.5rem] shrink-0 flex-col gap-3 sm:h-[12.5rem] overflow-y-auto rounded-xl border border-accent/40 bg-accent-soft/30 p-3', formOpen && 'hidden')}>
-          {chosen.length === 0 ? (
-            <p data-other-decide-empty className="m-auto text-center text-[13px] leading-snug text-ink-3">
-              {t('cycle.other.placeholder')}
-            </p>
-          ) : (
-            chosen.map((p) => {
-              const step = stepOf(p);
-              return (
-                <div key={`${p.row}|${p.value}`} data-decide-item={p.value} className="flex flex-col gap-2 border-b border-line/60 pb-3 last:border-0 last:pb-0">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-ok-soft text-ok">
-                      <Check className="size-3.5" />
-                    </span>
-                    <p className="min-w-0 text-[13px] text-ink-2">
-                      <bdi className="font-bold text-ink">{p.value}</bdi> <span className="text-ink-3">· {p.row}</span>
-                    </p>
-                  </div>
-                  <div className="flex min-h-11 flex-wrap items-center gap-2" data-decide-stage>
-                    {step ? (
-                      <>
-                        <span className="shrink-0 text-[13px] text-ink-2">{t('cycle.other.stepIn')}</span>
-                        <StagePicker step={step} stages={stages} onPick={(id) => changeOtherStageNow(targets, p, id)} />
-                      </>
-                    ) : (
-                      <span className="text-[13px] text-ink-3">{t('cycle.other.noStep')}</span>
-                    )}
-                  </div>
-                  <div className="text-[12.5px] leading-snug">
-                    <span className="font-bold text-ink-2">{t('cycle.decide.why')}</span> <span className="text-ink-3">({t('cycle.decide.whyHint')})</span>
-                  </div>
-                  <Reasons c={c} pick={p} targets={targets} />
-                </div>
-              );
-            })
-          )}
-        </section>
+        {!calm && decide}
         </>
         )
       }

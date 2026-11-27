@@ -16,6 +16,8 @@ import {
 } from '@/features/export/deliver';
 import { saveAllToFolder, type GeneratedFile } from '@/features/export/generate';
 import { Button, Card, IconButton, SectionTitle, cx } from '@/ui/primitives';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
+import { pt } from '@/lib/protoText';
 import { Menu, type MenuItem } from '@/ui/overlays';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { ExportNudge } from './ExportNudge';
@@ -135,6 +137,15 @@ export function ExportResults({ files, c, drive, onDelivered, restored, stale, m
           {t('exportDelivery.stale')}
         </p>
       )}
+      {/* PROTOTYPE (simple screens): sending comes first: one big button (the link dialog has WhatsApp and Copy), then the files to save */}
+      {readDiagnoseProto() && onShareLink && (
+        <div className="mb-3 flex flex-col gap-1.5">
+          <Button className="w-full" variant="primary" size="lg" icon={<Link2 className="size-4" aria-hidden />} onClick={onShareLink} data-testid="share-link-button">
+            {pt('Send a link (WhatsApp or copy)', 'إرسال رابط (واتساب أو نسخ)')}
+          </Button>
+          <p className="text-[12.5px] leading-snug text-ink-3">{pt('The link opens the web page in any phone. Or save the files below.', 'الرابط يفتح صفحة الويب على أي هاتف. أو احفظ الملفات بالأسفل.')}</p>
+        </div>
+      )}
       <ul className="flex flex-col gap-2">
         {files.map((f) => {
           const Icon = FORMAT_ICON[f.format];
@@ -192,7 +203,7 @@ export function ExportResults({ files, c, drive, onDelivered, restored, stale, m
           );
         })}
       </ul>
-      {onShareLink && (
+      {onShareLink && !readDiagnoseProto() && (
         <Button className="mt-3 w-full sm:w-auto" variant="secondary" icon={<Link2 className="size-4" aria-hidden />} onClick={onShareLink} data-testid="share-link-button">
           {t('share.menu')}
         </Button>

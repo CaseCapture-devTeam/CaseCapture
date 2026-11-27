@@ -1,4 +1,6 @@
 import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
+import { pt } from '@/lib/protoText';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { Check, ImagePlus, Pencil, Sparkles, UserRound, Wand2 } from 'lucide-react';
@@ -83,11 +85,58 @@ export function PatientStep() {
     });
   };
 
+  // PROTOTYPE (simple screens): the tab says "Patient"; the essentials come first (name, age, gender, complaint) and the rest folds under "More details"
+  const simple = !!readDiagnoseProto();
+  const [allCc, setAllCc] = useState(false);
+  const fileField = (
+    <FieldBlock label={t('patient.fileNo')} htmlFor="p-file">
+      <Input
+        id="p-file"
+        data-patient-field
+        value={c.patient.fileNo}
+        readOnly={locked}
+        aria-readonly={locked || undefined}
+        className={cx(locked && 'cursor-not-allowed bg-surface-2 text-ink-2')}
+        onChange={(e) => patch({ fileNo: e.target.value }, 'patient.fileNo')}
+      />
+    </FieldBlock>
+  );
+  const phoneField = (
+    <FieldBlock label={t('patient.phone')} hint={t('patient.phoneHint')} htmlFor="p-phone">
+      <Input id="p-phone" data-patient-field type="tel" inputMode="tel" dir="ltr" autoComplete="off" value={c.patient.phone ?? ''} onChange={(e) => setPhone(e.target.value, 'patient.phone')} onBlur={tidyPhone} />
+    </FieldBlock>
+  );
+  const dobField = (
+    <FieldBlock label={t('patient.dob')} htmlFor="p-dob">
+      <Input id="p-dob" value={c.patient.dob} onChange={(e) => patch({ dob: e.target.value }, 'patient.dob')} />
+    </FieldBlock>
+  );
+  const doctorField = (
+    <FieldBlock label={t('patient.doctor')} hint={t('patient.doctorHint')} htmlFor="p-doctor">
+      <Input
+        id="p-doctor"
+        value={c.doctor}
+        onChange={(e) =>
+          useEditor.getState().update((d) => {
+            d.doctor = e.target.value;
+          }, 'doctor')
+        }
+      />
+    </FieldBlock>
+  );
+
   return (
     <div className="flex flex-col gap-6">
-      <SectionTitle title={t('steps.patient')} subtitle={t('patient.subtitle')} />
+      {!simple && <SectionTitle title={t('steps.patient')} subtitle={t('patient.subtitle')} />}
 
-      {ocrOn && (
+      {ocrOn && simple && (
+        <div className="-mb-2 flex justify-end">
+          <Button variant="ghost" size="sm" icon={<Wand2 className="size-4" />} onClick={() => setReadOpen(true)} className="pointer-coarse:min-h-11">
+            {pt('Fill from a photo or file', 'تعبئة من صورة أو ملف')}
+          </Button>
+        </div>
+      )}
+      {ocrOn && !simple && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius)] border border-accent/30 bg-accent-soft px-4 py-3">
           <div className="min-w-0 flex-1 basis-60">
             <div className="text-[14px] font-bold text-ink">{t('patientRead.bannerTitle')}</div>
@@ -105,7 +154,8 @@ export function PatientStep() {
         <FormFields>
           <FieldBlock wide label={t('patient.name')} htmlFor="p-name">
           <div className="flex items-start gap-3">
-            <HeroBox c={c} photos={photos} />
+            {/* PROTOTYPE: with no photos yet the cover picture box is only a dead end ("Add photos first"), so it waits until there are photos */}
+            {!(simple && photos.length === 0) && <HeroBox c={c} photos={photos} />}
             <div className="min-w-0 flex-1">
               <Input
                 id="p-name"
@@ -120,30 +170,8 @@ export function PatientStep() {
             </div>
           </div>
           </FieldBlock>
-          <FieldBlock label={t('patient.fileNo')} htmlFor="p-file">
-            <Input
-              id="p-file"
-              data-patient-field
-              value={c.patient.fileNo}
-              readOnly={locked}
-              aria-readonly={locked || undefined}
-              className={cx(locked && 'cursor-not-allowed bg-surface-2 text-ink-2')}
-              onChange={(e) => patch({ fileNo: e.target.value }, 'patient.fileNo')}
-            />
-          </FieldBlock>
-          <FieldBlock label={t('patient.phone')} hint={t('patient.phoneHint')} htmlFor="p-phone">
-            <Input
-              id="p-phone"
-              data-patient-field
-              type="tel"
-              inputMode="tel"
-              dir="ltr"
-              autoComplete="off"
-              value={c.patient.phone ?? ''}
-              onChange={(e) => setPhone(e.target.value, 'patient.phone')}
-              onBlur={tidyPhone}
-            />
-          </FieldBlock>
+          {!simple && fileField}
+          {!simple && phoneField}
           <FieldBlock label={t('patient.age')} htmlFor="p-age">
             <Input
               id="p-age"
@@ -152,9 +180,7 @@ export function PatientStep() {
               onChange={(e) => patch({ age: e.target.value }, 'patient.age')}
             />
           </FieldBlock>
-          <FieldBlock label={t('patient.dob')} htmlFor="p-dob">
-            <Input id="p-dob" value={c.patient.dob} onChange={(e) => patch({ dob: e.target.value }, 'patient.dob')} />
-          </FieldBlock>
+          {!simple && dobField}
           <FieldBlock label={t('patient.gender')}>
             <Segmented
               value={c.patient.gender}
@@ -166,17 +192,7 @@ export function PatientStep() {
               ]}
             />
           </FieldBlock>
-          <FieldBlock label={t('patient.doctor')} hint={t('patient.doctorHint')} htmlFor="p-doctor">
-            <Input
-              id="p-doctor"
-              value={c.doctor}
-              onChange={(e) =>
-                useEditor.getState().update((d) => {
-                  d.doctor = e.target.value;
-                }, 'doctor')
-              }
-            />
-          </FieldBlock>
+          {!simple && doctorField}
         </FormFields>
       </Card>
 
@@ -200,7 +216,7 @@ export function PatientStep() {
               if (document.activeElement === ccRef.current && (e.target as HTMLElement).closest('button')) e.preventDefault();
             }}
           >
-            {ccSuggestions.map((s) => {
+            {(simple && !allCc ? ccSuggestions.slice(0, 4) : ccSuggestions).map((s) => {
               const on = ccHas(c.patient.cc, s.value);
               return (
                 <button
@@ -224,9 +240,27 @@ export function PatientStep() {
                 </button>
               );
             })}
+            {simple && ccSuggestions.length > 4 && (
+              <button type="button" onClick={() => setAllCc((v) => !v)} className="inline-flex min-h-9 items-center rounded-full px-3 text-[13px] font-semibold text-accent-text pointer-coarse:min-h-11">
+                {allCc ? pt('Show fewer', 'عرض أقل') : pt(`Show ${ccSuggestions.length - 4} more`, `عرض ${ccSuggestions.length - 4} أخرى`)}
+              </button>
+            )}
           </div>
         )}
       </Card>
+      {simple && (
+        <details className="rounded-[var(--radius)] border border-line bg-surface p-4" data-patient-more>
+          <summary className="min-h-11 cursor-pointer py-2.5 text-[14px] font-semibold text-ink-2">{pt('More details (optional)', 'بيانات أخرى (اختياري)')}</summary>
+          <div className="mt-2">
+            <FormFields>
+              {fileField}
+              {phoneField}
+              {dobField}
+              {doctorField}
+            </FormFields>
+          </div>
+        </details>
+      )}
       {readOpen && (
         <Suspense fallback={null}>
           <PatientReadDialog open onClose={() => setReadOpen(false)} loadPhotos={loadPhotos} />

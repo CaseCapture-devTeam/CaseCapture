@@ -6,7 +6,7 @@ import { ensureFullPhotos } from '@/features/drive/fullPhotos';
 import { assertAllReadable } from '@/features/photos/health/guard';
 import { beginBusy } from '@/app/busy';
 import { ShareCreateError, putSharePdf, updateShareCopy } from './api';
-import { buildShareHtml } from './build';
+import { buildShareHtml, type ShareBuild } from './build';
 import { proCardWanted, refreshAskAvailable, shareBuildExtras } from './buildExtras';
 import { buildLockedSharePdf } from './pdf';
 import { encryptHtml, hasWebCrypto, importKey } from './crypto';
@@ -31,26 +31,26 @@ export const shareIsStale = (c: Pick<CaseRecord, 'updatedAt'>, local: Pick<Share
 export const shareLacksCard = (local: Pick<ShareLocal, 'card'>): boolean => !local.card && proCardWanted();
 
 export type UpdateOutcome =
-  | { kind: 'done'; dto: ShareDto; local: ShareLocal }
+  | { kind: 'done'; dto: ShareDto; local: ShareLocal; hasFacePhotos: boolean }
   /** The link ended or was stopped: nothing to update (the device forgets it). */
   | { kind: 'gone' }
   | { kind: 'too_large' }
-  /** The page now holds a face photo: ask the dentist whether the patient agreed (`faceOk` carries the answer on the next try). */
-  | { kind: 'consent' }
   /** The pictures could not be made ready; `error` is what `fullPhotosMessage` / the picture-health guard threw. */
-  | { kind: 'photos'; error: unknown };
+  | { kind: 'photos'; error: unknown }
+  /** The caller's `beforeUpload` predicate returned false (e.g. the dentist declined the one-time patient-photo promise). */
+  | { kind: 'aborted' };
 
 /**
  * "Update the shared copy": build the case's page again with the same choices the link was made with, lock it with the SAME key (the key never changes, so the link people hold keeps working)
  * and replace the page on the server under the same link. Nothing is charged (the case was paid for when its first link was made). Throws on a network or server problem; the caller says so.
  */
-export function updateSharedCopy(o: { c: CaseRecord; sp: Specialty; local: ShareLocal; journey: boolean; faceOk?: boolean }): Promise<UpdateOutcome> {
+export function updateSharedCopy(o: { c: CaseRecord; sp: Specialty; local: ShareLocal; journey: boolean; beforeUpload?: (built: ShareBuild) => Promise<boolean> }): Promise<UpdateOutcome> {
   // One upload at a time for one link, across the tabs of this browser (the automatic update of features/pages takes the same turn).
   return withPageLock(`share:${o.local.shareId}`, () => updateSharedCopyUnlocked(o));
 }
 
 /** `updateSharedCopy` for a caller that already holds the link's turn (see `withPageLock` / `tryPageLock`). */
-export async function updateSharedCopyUnlocked(o: { c: CaseRecord; sp: Specialty; local: ShareLocal; journey: boolean; faceOk?: boolean }): Promise<UpdateOutcome> {
+export async function updateSharedCopyUnlocked(o: { c: CaseRecord; sp: Specialty; local: ShareLocal; journey: boolean; beforeUpload?: (built: ShareBuild) => Promise<boolean> }): Promise<UpdateOutcome> {
   const { c, sp, local } = o;
   if (!hasWebCrypto()) throw new Error('web_crypto_missing');
   const endBusy = beginBusy('share');
@@ -66,8 +66,8 @@ export async function updateSharedCopyUnlocked(o: { c: CaseRecord; sp: Specialty
     const lang: 'en' | 'ar' = c.output?.lang === 'ar' ? 'ar' : 'en';
     await refreshAskAvailable();
     const built = await buildShareHtml(c, sp, fresh, { hidePatient: local.hidePatient, scope: local.scope, ...shareBuildExtras(lang, o.journey) });
-    if (built.hasFacePhotos && !o.faceOk) return { kind: 'consent' };
     if (built.bytes + ENCRYPTION_OVERHEAD > SHARE_MAX_BYTES) return { kind: 'too_large' };
+    if (o.beforeUpload && !(await o.beforeUpload(built))) return { kind: 'aborted' };
     const bytes = await encryptHtml(built.html, await importKey(local.key));
     let dto: ShareDto | 'gone';
     try {
@@ -80,7 +80,7 @@ export async function updateSharedCopyUnlocked(o: { c: CaseRecord; sp: Specialty
       await forgetShare(local.caseId, local.shareId).catch(() => undefined);
       return { kind: 'gone' };
     }
-    const next: ShareLocal = { ...local, sharedAt: startedAt, diesAt: dto.diesAt, sharedSig: caseSignature(c, fresh), card: built.card ? true : undefined, ...(built.hasFacePhotos && o.faceOk ? { faceOk: true as const } : {}) };
+    const next: ShareLocal = { ...local, sharedAt: startedAt, diesAt: dto.diesAt, sharedSig: caseSignature(c, fresh), card: built.card ? true : undefined };
     await rememberShare(next).catch(() => undefined);
     // The card a chat app shows for this link follows the case (its words, and the teeth-only photo the dentist picked with the patient's agreement); best effort, tried again at the next update.
     await sendPreview({ kind: 'share', id: local.shareId, c, sp, showName: !local.hidePatient, photos: fresh });
@@ -94,7 +94,7 @@ export async function updateSharedCopyUnlocked(o: { c: CaseRecord; sp: Specialty
         /* the page is updated; the PDF is tried again at the next update */
       }
     }
-    return { kind: 'done', dto: shown, local: next };
+    return { kind: 'done', dto: shown, local: next, hasFacePhotos: built.hasFacePhotos };
   } finally {
     endBusy();
   }

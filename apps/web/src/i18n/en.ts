@@ -27,6 +27,7 @@ import { casesTabsI18n } from '@/features/cases/tabs.i18n';
 import { rewardsI18n } from '@/features/hero/i18n';
 import { shareI18n } from '@/features/share/i18n';
 import { chatPreviewI18n } from '@/features/chatPreview/i18n';
+import { agreementI18n } from '@/features/agreement/i18n';
 import { portfolioI18n } from '@/features/portfolio/i18n';
 import { feedbackI18n } from '@/features/feedback/i18n';
 import { caseVideoI18n } from '@/features/caseVideo/i18n';
@@ -478,6 +479,9 @@ const en = {
     journal: 'Journal / case report', journalDesc: 'White pages, serif type, numbered sections, figure captions and a References slide.',
     patient: 'Patient-friendly', patientDesc: 'Big before and after, few words. The clinical tables are left out.',
     social: 'Social stories', socialDesc: 'Patient-friendly slides, plus vertical 1080 x 1920 pictures for stories.',
+    pearl: 'Pearl', pearlDesc: 'Calm ivory and soft sage with serif headings. Gentle and warm, for patients and colleagues.',
+    atelier: 'Atelier', atelierDesc: 'Editorial black and white with one coral accent and big type. Bold, for lectures and social media.',
+    navy: 'Clinic Navy', navyDesc: 'Clean light slides with deep navy and cyan. Sharp and professional, for case reports.',
     thumbAlt: 'Sample of the {{name}} style',
     noLogo: 'Add your clinic logo in Settings to use its colours. Until then the default colours are used.',
     readingLogo: 'Reading the colours of your logo…', logoColours: 'Colours taken from your logo',
@@ -487,7 +491,6 @@ const en = {
     storiesNote: 'Story pictures are made together with your files. They are part of the same export: no extra credit.',
     storiesLabel: 'Story pictures', storiesMaking: 'Making the story pictures…', storiesTitle: 'Story pictures', storiesCount_one: '{{count}} vertical picture, 1080 x 1920', storiesCount_other: '{{count}} vertical pictures, 1080 x 1920',
     storiesShare: 'Share all', storiesDownload: 'Download all', storiesFolder: 'Save all to a folder', storyAlt: 'Story picture {{n}}',
-    consentTitle: 'Before you share', consentBody: 'Make sure your patient agreed before sharing their photos.', consentContinue: 'My patient agreed', consentCancel: 'Cancel',
   },
   settings: {
     title: 'Settings', account: 'Account', profile: 'Profile & branding', defaults: 'Defaults', learning: 'What CaseCapture learned', reminders: 'Patient reminders', appearance: 'Appearance', data: 'Data & privacy', templates: 'My specialty templates',
@@ -613,6 +616,7 @@ const en = {
   rewards: rewardsI18n.en,
   share: shareI18n.en,
   chatPreview: chatPreviewI18n.en,
+  agreement: agreementI18n.en,
   portfolio: portfolioI18n.en,
   feedback: feedbackI18n.en,
   caseVideo: caseVideoI18n.en,

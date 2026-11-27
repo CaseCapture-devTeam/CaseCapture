@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   remember: vi.fn(),
   sendPreview: vi.fn(async (_o: unknown) => 'sent'),
   commitPreview: vi.fn(async () => undefined),
+  agree: vi.fn(async (_t?: unknown) => true),
 }));
 vi.mock('./build', () => ({ buildShareHtml: mocks.build }));
 vi.mock('./crypto', () => ({ hasWebCrypto: mocks.hasWebCrypto, generateKey: mocks.generateKey, encryptHtml: mocks.encryptHtml }));
@@ -53,6 +54,7 @@ vi.mock('@/features/drive/fullPhotos', async (orig) => ({ ...(await orig<typeof 
 vi.mock('@/features/chatPreview/sync', async (orig) => ({ ...(await orig<typeof import('@/features/chatPreview/sync')>()), sendPreview: mocks.sendPreview, commitPreviewPhoto: mocks.commitPreview }));
 vi.mock('@/features/sync/caseEvents', async (orig) => ({ ...(await orig<typeof import('@/features/sync/caseEvents')>()), trackFeature: mocks.track }));
 vi.mock('@/ui/overlays', async (orig) => ({ ...(await orig<typeof import('@/ui/overlays')>()), toast: mocks.toast, confirmDialog: mocks.confirm }));
+vi.mock('@/features/agreement/agreement', () => ({ ensureAgreement: mocks.agree, recordAgreement: async () => undefined }));
 vi.mock('@/features/export/deliver', async (orig) => ({ ...(await orig<typeof import('@/features/export/deliver')>()), copyText: mocks.copy }));
 
 import { ShareDialog } from './ShareDialog';
@@ -176,19 +178,25 @@ describe('Share a link: the choices', () => {
     expect(q('[data-testid="share-size-highlights"]')!.textContent).toBe('about 49 KB');
   });
 
-  it('with a face on the page, Create waits for the consent tick', async () => {
+  it('with a face on the page there is no per-case tick: Create is ready, and the one-time promise is asked only when the account never made it', async () => {
     mocks.build.mockImplementation(async () => ({ html: '<html></html>', bytes: 600_000, hasFacePhotos: true }));
     await render();
-    expect(q('[data-testid="share-consent"]')).not.toBeNull();
-    expect(body()).toContain('Make sure your patient agreed before sharing their photos.');
-    expect(create().disabled).toBe(true);
-    await click(q('[data-testid="share-consent-check"]'));
+    expect(q('[data-testid="share-consent"]')).toBeNull();
+    expect(body()).not.toContain('Make sure your patient agreed');
     expect(create().disabled).toBe(false);
+    await click(create());
+    await settle();
+    expect(mocks.agree).toHaveBeenCalled();
+    expect(mocks.createShare).toHaveBeenCalledTimes(1);
   });
 
-  it('no consent box when no face is on the page', async () => {
+  it('an older account that says no to the one-time promise gets no link', async () => {
+    mocks.build.mockImplementation(async () => ({ html: '<html></html>', bytes: 600_000, hasFacePhotos: true }));
+    mocks.agree.mockResolvedValueOnce(false);
     await render();
-    expect(q('[data-testid="share-consent"]')).toBeNull();
+    await click(create());
+    await settle();
+    expect(mocks.createShare).not.toHaveBeenCalled();
   });
 
   it('offline: Create is disabled and says why', async () => {
@@ -300,7 +308,7 @@ describe('Share a link: making the link', () => {
     expect(mocks.sendPreview).toHaveBeenCalledWith(expect.objectContaining({ id: NEW_ID, showName: true }));
   });
 
-  it('a mouth photo is offered (never a face), is used only with the patient\'s tick, and the pick is kept on the case', async () => {
+  it('every photo is offered (a face too), is used only with the patient\'s tick, and the pick is kept on the case', async () => {
     const sp = getSpecialty(c.specialty);
     const cats = photoCategoriesFor(sp);
     const mouth = cats.find((x) => x.kind === 'intra')!.id;
@@ -309,23 +317,10 @@ describe('Share a link: making the link', () => {
     const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
     await render(true, [rec('mouth1', mouth, 0), rec('face1', face, 1)]);
     const offered = all('[data-testid="chat-preview-photo"]').map((e) => e.getAttribute('data-photo-id'));
-    expect(offered).toEqual(['mouth1']);
-    // picked, but without the patient's tick the card has no photo
+    expect(offered).toEqual(['mouth1', 'face1']);
+    // picked: no tick is asked; the choice (the photo and the moment it was picked) is kept on the case and sent
     await click(all('[data-testid="chat-preview-photo"]')[0]!);
-    expect(q('[data-testid="chat-preview-consent"]')).not.toBeNull();
-    expect(body()).toContain('The patient agreed to show this photo in the link preview');
-    await click(create());
-    await settle();
-    expect(mocks.sendPreview).toHaveBeenLastCalledWith(expect.objectContaining({ id: NEW_ID, choice: null }));
-    expect(mocks.commitPreview).not.toHaveBeenCalled();
-    // ticked: the choice (the photo and the moment of the agreement) is kept on the case and sent
-    await act(async () => root!.unmount());
-    host!.remove();
-    document.body.innerHTML = '';
-    mocks.sendPreview.mockClear();
-    await render(true, [rec('mouth1', mouth, 0), rec('face1', face, 1)]);
-    await click(all('[data-testid="chat-preview-photo"]')[0]!);
-    await click(q('[data-testid="chat-preview-consent-check"]'));
+    expect(q('[data-testid="chat-preview-consent"]')).toBeNull();
     await click(create());
     await settle();
     expect(mocks.commitPreview).toHaveBeenCalledWith('case-1', { id: 'mouth1', at: expect.any(Number) });
@@ -573,17 +568,14 @@ describe('Share a link: when it cannot be made', () => {
     expect(mocks.createShare).not.toHaveBeenCalled();
   });
 
-  it('a face found only when the real page is built asks for the consent first', async () => {
+  it('a face found only when the real page is built needs no tick either', async () => {
     let calls = 0;
     mocks.build.mockImplementation(async () => ({ html: '<html></html>', bytes: 500_000, hasFacePhotos: ++calls > 1 }));
     await render();
-    expect(q('[data-testid="share-consent"]')).toBeNull();
     await click(create());
     await settle();
-    expect(problem()!.getAttribute('data-problem')).toBe('consent');
-    expect(q('[data-testid="share-consent"]')).not.toBeNull();
-    expect(mocks.createShare).not.toHaveBeenCalled();
-    expect(create().disabled).toBe(true);
+    expect(q('[data-testid="share-consent"]')).toBeNull();
+    expect(mocks.createShare).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Download, FolderDown, ShieldAlert, Share2 } from 'lucide-react';
+import { Download, FolderDown, Share2 } from 'lucide-react';
 import {
   detectPlatform,
   isDelivered,
@@ -17,7 +17,7 @@ import {
 import { saveAllToFolder } from '@/features/export/generate';
 import type { StoryFile } from '@/features/export/stories/makeStories';
 import { Button, Card, SectionTitle } from '@/ui/primitives';
-import { Dialog } from '@/ui/overlays';
+import { ensureAgreement } from '@/features/agreement/agreement';
 import { trackFeature } from '@/features/sync/caseEvents';
 
 /** "Jane_story_cover.png" -> "Jane_stories.zip" */
@@ -28,14 +28,13 @@ function storiesZipName(stories: readonly StoryFile[]): string {
 
 /**
  * The finished story pictures (9:16, 1080 x 1920) with share / download buttons. Before anything leaves the app, pictures that show the
- * patient's photos need a reminder about consent: the dentist confirms once per action.
+ * patient's photos are covered by the one-time promise made at sign-up (an older account is asked once).
  *  - "Share all": ONE share sheet with every picture, where the device can do that.
  *  - "Download all": ONE zip file (never a burst of downloads, which phones and in-app browsers swallow).
  */
 export function StoryResults({ stories, onShared, env }: { stories: StoryFile[]; onShared: () => void; env?: DeliverEnv }) {
   const { t } = useTranslation();
   const platform = useMemo(() => detectPlatform(env), [env]);
-  const [pending, setPending] = useState<null | (() => Promise<void> | void)>(null);
   const [urls, setUrls] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState<DeliverResult | null>(null);
@@ -64,15 +63,10 @@ export function StoryResults({ stories, onShared, env }: { stories: StoryFile[];
   const canShareAll = platform.canShareFiles(stories);
   const withFaces = stories.some((s) => s.hasPhotos);
 
-  /** Run an action that takes the pictures out of the app, after the consent reminder when they show the patient. */
+  /** Run an action that takes the pictures out of the app; when they show the patient, an older account that never made the one-time promise is asked once first. */
   const guard = (action: () => Promise<void> | void) => {
-    if (withFaces) setPending(() => action);
+    if (withFaces) void ensureAgreement(t).then((ok) => { if (ok) void action(); });
     else void action();
-  };
-  const confirm = () => {
-    const action = pending;
-    setPending(null);
-    if (action) void action();
   };
 
   const finish = (r: DeliverResult) => {
@@ -143,27 +137,6 @@ export function StoryResults({ stories, onShared, env }: { stories: StoryFile[];
         {line ? (line.hint ? t(line.hint) : t(`exportDelivery.status.${line.how}`)) : ''}
       </p>
 
-      <Dialog
-        open={pending !== null}
-        onOpenChange={(o) => !o && setPending(null)}
-        title={t('exportStyle.consentTitle')}
-        size="sm"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setPending(null)}>
-              {t('exportStyle.consentCancel')}
-            </Button>
-            <Button variant="primary" autoFocus onClick={confirm}>
-              {t('exportStyle.consentContinue')}
-            </Button>
-          </>
-        }
-      >
-        <p className="flex items-start gap-2 pt-1 text-[14.5px] leading-relaxed text-ink-2">
-          <ShieldAlert className="mt-0.5 size-5 shrink-0 text-warn" aria-hidden />
-          {t('exportStyle.consentBody')}
-        </p>
-      </Dialog>
     </Card>
   );
 }

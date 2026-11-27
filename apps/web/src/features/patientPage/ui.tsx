@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { publicOrigin } from '@/app/publicAddress';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { Button, cx } from '@/ui/primitives';
+import { readProtoCalm } from '@/app/diagnoseProto';
 import { toast } from '@/ui/overlays';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { useSession } from '@/features/auth/session';
@@ -192,6 +193,8 @@ export function PatientPageUpdateBar() {
     usePatientPageUi.getState().setOpen(true);
   };
   const offlineBlocks = stale && !online;
+  // PROTOTYPE (calm): a short bar with a quiet button, so it hides less of the step that was just ticked
+  const calm = readProtoCalm();
 
   return (
     <div
@@ -202,14 +205,14 @@ export function PatientPageUpdateBar() {
     >
       <div className="min-w-[min(100%,15rem)] flex-1 basis-60">
         <div className="text-[14.5px] font-bold text-ink">{title}</div>
-        <p className="text-[13px] leading-snug text-ink-3">
+        <p className={cx('text-[13px] leading-snug text-ink-3', calm && 'hidden')}>
           {!live ? t('patientPage.bar.noPageBody') : reason.kind === 'step' ? t('patientPage.bar.body') : stale ? t('patientPage.bar.tellBody') : t('patientPage.bar.tellBodyCurrent')}
         </p>
       </div>
       <div className="flex shrink-0 flex-wrap gap-2">
         {live ? (
           <>
-            <Button variant="primary" icon={<MessageCircle className="size-4" aria-hidden />} loading={busy} disabled={offlineBlocks} title={offlineBlocks ? t('patientPage.offline') : undefined} onClick={() => void update('tell')} data-testid="pp-bar-tell">
+            <Button variant={calm ? 'secondary' : 'primary'} icon={<MessageCircle className="size-4" aria-hidden />} loading={busy} disabled={offlineBlocks} title={offlineBlocks ? t('patientPage.offline') : undefined} onClick={() => void update('tell')} data-testid="pp-bar-tell">
               {t('patientPage.bar.tell')}
             </Button>
             {stale && !byItself && (

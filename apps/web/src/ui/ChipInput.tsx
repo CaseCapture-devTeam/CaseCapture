@@ -113,6 +113,8 @@ interface Props<A = never> {
   reorderHint?: string;
   /** The reorder hint is kept for a screen reader only (the page's own help says it), so no sentence is printed under the list. */
   quietHint?: boolean;
+  /** No ready-made chips under the add field: the usual and learned suggestions only come up in the list while the dentist types (autocomplete). */
+  noChips?: boolean;
   /**
    * Places OUTSIDE this list a picked item can be dropped (a step dragged into another stage), handed to the reorder gesture as it is (see `AwayOptions`). While the item is over one the
    * gap it leaves closes, but its element stays mounted (a touch drag keeps sending its events to the element it started on). With it a list can be dragged from even with one item.
@@ -144,11 +146,13 @@ interface Props<A = never> {
   labelOf?: (v: ChipValue) => string;
 }
 
-export function ChipInput<A = never>({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, renderRowBelow, renderChipBelow, chipTone, rows: asRows, noRemove, rowMenu, reorderable, reorderHint, quietHint, away, incoming, register, editable, statusOf, onStatus, noAdd, labelOf }: Props<A>) {
+export function ChipInput<A = never>({ field, presets, values, onChange, highlightable, onToggle, isOn, toggleLabel, suggest, context, placeholder, label, visible = 10, renderChipExtra, chipAction, renderRowBelow, renderChipBelow, chipTone, rows: asRows, noRemove, rowMenu, reorderable, reorderHint, quietHint, noChips, away, incoming, register, editable, statusOf, onStatus, noAdd, labelOf }: Props<A>) {
   const { t, i18n } = useTranslation();
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  /** The dentist moved through the list with the arrow keys (then Enter takes the highlighted one, even with nothing typed). */
+  const arrowed = useRef(false);
   const [expanded, setExpanded] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -186,8 +190,14 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
   const beforeEl = useRef<HTMLElement | null>(null);
   const q = text.trim().toLowerCase();
   const matches = useMemo(
-    () => (q ? ranked.filter((s) => s.value.toLowerCase().includes(q) || (!!labelOf && labelOf({ text: s.value }).toLowerCase().includes(q))).slice(0, 8) : []),
-    [ranked, q, labelOf],
+    () =>
+      q
+        ? ranked.filter((s) => s.value.toLowerCase().includes(q) || (!!labelOf && labelOf({ text: s.value }).toLowerCase().includes(q))).slice(0, 8)
+        : // no ready-made chips under the field: the usual and learned suggestions open as the list as soon as the field is tapped (nothing typed yet)
+          noChips
+          ? ranked.filter((s) => !values.some((v) => eqi(v.text, s.value))).slice(0, 6)
+          : [],
+    [ranked, q, labelOf, noChips, values],
   );
 
   /** Remember where the suggestions sit now, so a layout change above them can be scrolled away (see scrollStable). */
@@ -248,6 +258,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
     if (changed) commit(next);
     setText('');
     setActive(0);
+    arrowed.current = false;
   };
   const add = (raw: string) => addExact([raw]);
   /** Add what the person typed: commas separate several values, unless the whole text is a known suggestion. */
@@ -351,6 +362,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
     } else setText(raw);
     setOpen(true);
     setActive(0);
+    arrowed.current = false;
   };
 
   /** Leaving the field never loses typed text, unless focus only moved to a control of this same field. */
@@ -368,14 +380,17 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (open && matches[active] && q) add(matches[active].value);
+      // a match is taken by Enter when something was typed, or when the dentist chose it with the arrow keys in the list that opens on an empty field
+      if (open && matches[active] && (q || arrowed.current)) add(matches[active].value);
       else addTyped(text);
     } else if (e.key === 'ArrowDown' && matches.length) {
       e.preventDefault();
       setOpen(true);
+      arrowed.current = true;
       setActive((a) => (a + 1) % matches.length);
     } else if (e.key === 'ArrowUp' && matches.length) {
       e.preventDefault();
+      arrowed.current = true;
       setActive((a) => (a - 1 + matches.length) % matches.length);
     } else if (e.key === 'Escape') {
       setOpen(false);
@@ -670,7 +685,7 @@ export function ChipInput<A = never>({ field, presets, values, onChange, highlig
       </div>
       )}
 
-      {!noAdd && shown.length > 0 && (
+      {!noAdd && !noChips && shown.length > 0 && (
         <div ref={blockRef} className="flex flex-wrap gap-1.5">
           {shown.map((s) => {
             const picked = isPicked(s.value);
@@ -767,7 +782,7 @@ function highlight(text: string, q: string) {
   return (
     <>
       {text.slice(0, i)}
-      <mark className="rounded bg-accent-soft px-0.5 text-accent-text">{text.slice(i, i + q.length)}</mark>
+      <mark className="rounded-sm bg-accent-soft text-accent-text">{text.slice(i, i + q.length)}</mark>
       {text.slice(i + q.length)}
     </>
   );

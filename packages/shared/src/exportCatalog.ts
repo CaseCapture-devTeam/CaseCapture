@@ -101,6 +101,9 @@ export const EXPORT_CATALOG = {
     journal: 'Journal / case report',
     patient: 'Patient-friendly',
     social: 'Social stories',
+    pearl: 'Pearl',
+    atelier: 'Atelier',
+    navy: 'Clinic Navy',
   },
   transitions: {
     '': 'None',

@@ -7,6 +7,8 @@ import type { PhotoCategory } from '@/features/specialties/catalog';
 import { checklistOf, type ShotList } from '@/features/photos/phase/checklist';
 import { useMediaQuery } from '@/lib/hooks';
 import { SectionFold } from '@/ui/fold';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
+import { pt } from '@/lib/protoText';
 import { Badge, cx } from '@/ui/primitives';
 import { phaseDot } from './PhaseChip';
 import { usePlacement } from './usePlacement';
@@ -97,9 +99,9 @@ export function ShotChecklist({ photos, cats }: { photos: readonly PhotoRecord[]
       <SectionFold
         level={3}
         icon={<Sparkles className="size-4 shrink-0 text-accent-text" aria-hidden />}
-        title={t('photos.shotList')}
+        title={readDiagnoseProto() ? pt('Photos to take', 'الصور المطلوبة') : t('photos.shotList')}
         count={t('fold.count', { done: list.all.done, total: list.all.total })}
-        summary={t('photos.shotListHint')}
+        summary={readDiagnoseProto() ? undefined : t('photos.shotListHint')}
         open={open}
         onOpenChange={setOpen}
         locked={wide}
