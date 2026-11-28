@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
 import { Button } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
+import { db } from '@/storage/db';
 import { metaStore } from '@/storage/metaDb';
+import { isSample } from '@/features/sample/flag';
 import { api, isApiError } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
 import { DriveWelcomeOffer } from '@/features/drive/WelcomeOffer';
@@ -15,6 +18,13 @@ import { PushWelcomeOffer } from '@/features/push/PushWelcomeOffer';
 import { usePrefsSettled } from '@/features/prefs/sync';
 import { ProfileFields } from './ProfileForm';
 import { buildProfileInput, profilePromptKey, profileToForm, shouldAskProfile, validateProfile, type ProfileForm } from './profileLogic';
+
+let answeredThisVisit = false;
+const notifyDeferredKey = (userId: string) => `cc.notifyDeferred:${userId}`;
+
+export function resetWelcomeForTests() {
+  answeredThisVisit = false;
+}
 
 /**
  * A friendly, one-time "tell us about your practice" dialog shown after the first sign-in. Answering or choosing
@@ -39,6 +49,26 @@ export function ProfileDialog() {
   const endOffer = useCallback(() => setOfferNext(false), []);
   const userId = user?.id;
   const prefsSettled = usePrefsSettled((s) => s.settled);
+  const hasExported = useLiveQuery(async () => {
+    const count = await db.cases.filter((c) => !!c.exportedAt && !c.deletedAt && !isSample(c)).count();
+    return count > 0;
+  }, [], false);
+
+  useEffect(() => {
+    if (!userId || !done || !hasExported || answeredThisVisit) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const deferred = await metaStore.kvGet<boolean>(notifyDeferredKey(userId));
+        if (!deferred || !alive) return;
+        await metaStore.kvSet(notifyDeferredKey(userId), false).catch(() => undefined);
+        if (alive) setNotifyNext(true);
+      } catch {}
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [userId, done, hasExported]);
 
   // Has this dentist already answered or skipped, on this device (the flag) or on any device (the account preference)? Decided only once the
   // account's preferences have arrived (or the wait ran out). A device that has the flag but whose account has no value writes it once.
@@ -71,15 +101,19 @@ export function ProfileDialog() {
   const onStory = path.startsWith('/how-it-works');
   // ... and not on top of the welcome of a case shared with him (a colleague who just joined sees that welcome first: two pop-ups at once on his first screen); the next Home asks.
   const onTeamCase = path.startsWith('/cases/shared/');
-  const open = status === 'signedIn' && !onStory && !onTeamCase && shouldAskProfile(user, done);
+  const open = status === 'signedIn' && hasExported && !onStory && !onTeamCase && shouldAskProfile(user, done);
 
   const remember = useCallback(async () => {
     setDone(true);
-    setNotifyNext(true);
-    if (userId) await metaStore.kvSet(profilePromptKey(userId), true).catch(() => undefined);
+    answeredThisVisit = true;
+    if (userId) {
+      await metaStore.kvSet(notifyDeferredKey(userId), true).catch(() => undefined);
+      await metaStore.kvSet(profilePromptKey(userId), true).catch(() => undefined);
+    }
+    setOfferNext(!accountUsesDrive(user));
     // The account too, so the dentist's next device does not ask again.
     await setAccountPref('profilePromptAt', Date.now()).catch(() => undefined);
-  }, [userId]);
+  }, [userId, user]);
 
   // The notifications step is over (turned on, "Not now", or not needed here): an account that already backs up to Google Drive is asked by
   // "Your cases are in your Google Drive" instead, never twice.

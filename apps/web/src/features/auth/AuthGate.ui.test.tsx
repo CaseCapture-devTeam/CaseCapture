@@ -44,7 +44,16 @@ function mount(path: string, state?: unknown) {
               </PublicOnly>
             }
           />
+          <Route
+            path="/register"
+            element={
+              <PublicOnly>
+                <p data-testid="register">register screen</p>
+              </PublicOnly>
+            }
+          />
           <Route element={<AuthGate>{() => <Outlet />}</AuthGate>}>
+            <Route path="/first-run" element={<p data-testid="first-run">first run</p>} />
             <Route
               path="/"
               element={
@@ -121,6 +130,19 @@ describe('where people land after signing in', () => {
     mount('/login', { from: '//evil.example' });
     act(() => signIn('user'));
     expect(where()).toBe('/');
+  });
+
+  it('a dentist who just registered starts with the sample case, not the film', () => {
+    mount('/register');
+    act(() => signIn('user'));
+    expect(where()).toBe('/first-run');
+    expect(host!.querySelector('[data-testid="first-run"]')).not.toBeNull();
+  });
+
+  it('a "from" on the register page is still followed', () => {
+    mount('/register', { from: '/cases' });
+    act(() => signIn('user'));
+    expect(where()).toBe('/cases');
   });
 });
 
