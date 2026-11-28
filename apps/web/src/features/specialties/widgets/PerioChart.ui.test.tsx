@@ -470,7 +470,7 @@ describe('summary, suggestions and the case', () => {
     mount(<Harness initial={{ teeth: { '16': { pd: [3, 7, 3, 3, 3, 3], bop: [0, 1, 2, 3, 4, 5], fur: 2 } } }} />);
     const strip = $('section[data-suggestions]')!;
     expect(strip.textContent).toContain('Deep pockets (>5mm)');
-    expect(strip.textContent).toContain('Problem list · Clinical findings');
+    expect(strip.textContent).toContain('Findings · Clinical findings');
     const chip = $$<HTMLButtonElement>('li > button:first-child', strip).find((b) => b.textContent!.includes('Deep pockets'))!;
     click(chip);
     // perio problem columns: Diagnosis, Risk factors, Clinical findings

@@ -44,7 +44,7 @@ const supportEn = {
   preparing: 'Preparing the picture…',
   captureFailed: 'Couldn’t capture the screen. You can attach a picture instead.',
   maskSkipped: 'We couldn’t hide patient details automatically in this picture — check it before sending.',
-  guideTitle: 'Show us the problem',
+  guideTitle: 'Show us the issue',
   guideStep1: 'Take a screenshot with your device buttons',
   guideStep2: 'Tap Attach and choose it',
   guideHintIos: 'iPhone and iPad: press the Side (or Top) button and Volume up together. With a Home button: Home and Side.',

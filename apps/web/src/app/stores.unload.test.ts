@@ -46,10 +46,11 @@ describe('saving when the page leaves', () => {
 
     const pending = structuredClone(dbCopy);
     pending.patient.name = 'Recovered';
-    delete ((pending as unknown) as Record<string, unknown>).patientPage;
-    delete ((pending as unknown) as Record<string, unknown>).team;
-    delete ((pending as unknown) as Record<string, unknown>).patientPageCharge;
-    delete ((pending as unknown) as Record<string, unknown>).teamCharge;
+<<<<<<< HEAD
+    delete (pending as unknown as Record<string, unknown>).patientPage;
+    delete (pending as unknown as Record<string, unknown>).team;
+    delete (pending as unknown as Record<string, unknown>).patientPageCharge;
+    delete (pending as unknown as Record<string, unknown>).teamCharge;
     sessionStorage.setItem('cc:unsaved:c1', JSON.stringify({ c: pending, at: Date.now() }));
 
     await useEditor.getState().open('c1');

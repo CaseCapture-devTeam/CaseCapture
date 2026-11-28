@@ -310,8 +310,8 @@ describe('suggested for this case', () => {
     const strip = $('section[data-suggestions]')!;
     expect(strip.textContent).toContain('Suggested for this case');
     expect(strip.textContent).toContain('Class II skeletal');
-    expect(strip.textContent).toContain('Problem list · Skeletal');
-    expect(strip.textContent).toContain('Key findings');
+    expect(strip.textContent).toContain('Findings · Skeletal');
+    expect(strip.textContent).toContain('Findings');
     expect(useEditor.getState().c!.problem).toEqual({});
     expect(useEditor.getState().c!.findings).toEqual([]);
   });
@@ -336,14 +336,14 @@ describe('suggested for this case', () => {
       </>,
     );
     click(chip('Class II skeletal'));
-    expect(chip('Class II skeletal').getAttribute('aria-label')).toBe('Remove “Class II skeletal” from Problem list · Skeletal');
+    expect(chip('Class II skeletal').getAttribute('aria-label')).toBe('Remove “Class II skeletal” from Findings · Skeletal');
     const past = useEditor.getState().past.length;
     click(chip('Class II skeletal'));
     expect(useEditor.getState().c!.problem['1']).toEqual([]);
     expect(useEditor.getState().past.length).toBe(past + 1); // one undo step
     expect(chip('Class II skeletal').getAttribute('aria-pressed')).toBe('false');
     expect(chip('Class II skeletal').getAttribute('aria-label')).toContain('Add “Class II skeletal”');
-    expect(document.body.textContent).toContain('Removed “Class II skeletal” from Problem list · Skeletal');
+    expect(document.body.textContent).toContain('Removed “Class II skeletal” from Findings · Skeletal');
     click(button('Undo'));
     expect(useEditor.getState().c!.problem['1']).toEqual([{ text: 'Class II skeletal', hl: false }]);
     expect(chip('Class II skeletal').getAttribute('aria-pressed')).toBe('true');

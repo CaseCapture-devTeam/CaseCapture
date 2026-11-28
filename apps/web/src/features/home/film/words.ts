@@ -1,3 +1,7 @@
+import { VOCABULARY } from '@casecapture/shared';
+
+const V = VOCABULARY;
+
 /** The words of the home page film (English and Arabic), as plain data. They are added to the app's translations as `home.film.*` by `i18n.ts` when the film loads. */
 
 const en = {
@@ -7,15 +11,15 @@ const en = {
   captions: {
     result: 'Your finished case, ready in minutes.',
     photos: 'Drop in your photos. They sort themselves.',
-    findings: 'Tap the teeth. Your findings write themselves.',
-    plan: 'Choose a treatment. The plan and the steps follow.',
+    findings: `Tap the teeth. Your ${V.findings.en.toLowerCase()} write themselves.`,
+    plan: `Choose a ${V.treatment.en.toLowerCase()}. The plan and the ${V.steps.en.toLowerCase()} follow.`,
     files: 'Slides, PDF and a web page, with your name on them.',
     patient: 'Your patient follows the treatment on their phone.',
     end: 'Made in minutes. Your first cases are free.',
   },
   // The short name of each beat (the progress segments, for screen readers and the tooltip).
-  labels: { result: 'Result', photos: 'Photos', findings: 'Findings', plan: 'Plan', files: 'Files', patient: 'Patient', end: 'Start' },
-  step: 'Step {{n}} of {{total}}',
+  labels: { result: 'Result', photos: 'Photos', findings: V.findings.en, plan: 'Plan', files: 'Files', patient: 'Patient', end: 'Start' },
+  step: `${V.step.en} {{n}} of {{total}}`,
   play: 'Play the film',
   pause: 'Pause the film',
   replay: 'Play again',
@@ -38,12 +42,12 @@ const en = {
   scene: {
     photos: 'Photos',
     sorted: '{{count}} photos sorted',
-    findings: 'Findings',
-    keyFindings: 'Key findings',
-    chartLabel: 'The tooth chart of the sample case, with its findings.',
-    problems: 'Problem list',
-    plan: 'Treatment plan',
-    steps: 'Steps',
+    findings: V.findings.en,
+    keyFindings: `Key ${V.findings.en.toLowerCase()}`,
+    chartLabel: `The tooth chart of the sample case, with its ${V.findings.en.toLowerCase()}.`,
+    problems: V.findings.en,
+    plan: `${V.treatment.en} plan`,
+    steps: V.steps.en,
     stepsDone: '{{done}} of {{total}} steps done',
     powerpoint: 'PowerPoint',
     pdf: 'PDF',
@@ -71,14 +75,14 @@ const ar: typeof en = {
   captions: {
     result: 'حالتك جاهزة للعرض في دقائق.',
     photos: 'ضع صورك، وتُرتَّب وحدها.',
-    findings: 'المس الأسنان، وتُكتب موجوداتك وحدها.',
-    plan: 'اختر العلاج، وتأتي الخطة والخطوات معه.',
+    findings: `المس الأسنان، وتُكتب ${V.findings.ar} وحدها.`,
+    plan: `اختر ${V.treatment.ar}، وتأتي الخطة و${V.steps.ar} معه.`,
     files: 'عرض وPDF وصفحة ويب، باسمك وشعارك.',
     patient: 'مريضك يتابع علاجه من هاتفه.',
     end: 'جاهزة في دقائق. حالاتك الأولى مجانية.',
   },
-  labels: { result: 'النتيجة', photos: 'الصور', findings: 'الموجودات', plan: 'الخطة', files: 'الملفات', patient: 'المريض', end: 'ابدأ' },
-  step: 'الخطوة {{n}} من {{total}}',
+  labels: { result: 'النتيجة', photos: 'الصور', findings: V.findings.ar, plan: 'الخطة', files: 'الملفات', patient: 'المريض', end: 'ابدأ' },
+  step: `ال${V.step.ar} {{n}} من {{total}}`,
   play: 'شغّل الفيلم',
   pause: 'أوقف الفيلم مؤقتًا',
   replay: 'شاهد مرة أخرى',
@@ -98,12 +102,12 @@ const ar: typeof en = {
   scene: {
     photos: 'الصور',
     sorted: 'رُتّبت {{count}} صور',
-    findings: 'الموجودات',
-    keyFindings: 'أهم الموجودات',
-    chartLabel: 'مخطط أسنان الحالة التجريبية وعليه موجوداتها.',
-    problems: 'قائمة المشاكل',
-    plan: 'خطة العلاج',
-    steps: 'الخطوات',
+    findings: V.findings.ar,
+    keyFindings: `أهم ${V.findings.ar}`,
+    chartLabel: `مخطط أسنان الحالة التجريبية وعليه ${V.findings.ar}.`,
+    problems: V.findings.ar,
+    plan: `خطة ${V.treatment.ar}`,
+    steps: V.steps.ar,
     stepsDone: '{{done}} من {{total}} خطوات منتهية',
     powerpoint: 'PowerPoint',
     pdf: 'PDF',

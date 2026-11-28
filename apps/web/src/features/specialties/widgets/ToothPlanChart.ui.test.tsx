@@ -560,7 +560,7 @@ describe('plan chips', () => {
     plant('18', 'extraction');
     const strip = $('section[data-suggestions]')!;
     expect(strip.textContent).toContain('Extraction: 18, 28');
-    expect(strip.textContent).toContain('Treatment plan · Extractions');
+    expect(strip.textContent).toContain('Treatment · Extractions');
     expect(row('Extractions').values).toEqual([]);
     click(chip('Extraction: 18, 28'));
     expect(row('Extractions').values).toEqual(['Extraction: 18, 28']);
@@ -599,7 +599,7 @@ describe('plan chips', () => {
     expect(plan()._applied).toBeUndefined();
     expect(plan()._dismissed ?? []).toEqual([]); // un-added, not dismissed
     expect(Object.keys(plan().teeth).sort()).toEqual(['18', '28']); // the chart itself is untouched
-    expect(document.body.textContent).toContain('Removed “Extraction: 18, 28” from Treatment plan · Extractions');
+    expect(document.body.textContent).toContain('Removed “Extraction: 18, 28” from Treatment · Extractions');
     // it is still on offer, un-added; a change of ANOTHER item does not put it back into the plan by itself
     expect($('section[data-suggestions]')!.textContent).not.toContain('dismissed');
     expect(chip('Extraction: 18, 28').getAttribute('aria-pressed')).toBe('false');
@@ -775,7 +775,7 @@ describe('planning chart: branches of an item', () => {
     click(tooth('28'));
     const strip = $('section[data-suggestions]')!;
     expect(strip.textContent).toContain('Extraction · surgical: 28');
-    expect(strip.textContent).toContain('Treatment plan · Extractions');
+    expect(strip.textContent).toContain('Treatment · Extractions');
     click(chip('Extraction · surgical: 28'));
     expect(row('Extractions').values).toEqual(['Extraction · surgical: 28']);
     expect(plan()._applied).toEqual({ 'extraction.surgical': 'Extraction · surgical: 28' });

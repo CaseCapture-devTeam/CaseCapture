@@ -1,5 +1,6 @@
 import type { Strings } from './en';
 
+import { VOCABULARY } from '@casecapture/shared';
 import { publicAr } from './console/public';
 import { support } from './support';
 import { accountExtra, appConfig, authExtra, emailChange, legal, profile } from './console/misc';
@@ -43,6 +44,8 @@ import { deviceCheckI18n } from '@/features/deviceCheck/i18n';
 import { photoHealthI18n } from '@/features/photos/health/i18n';
 import { sampleI18n } from '@/features/sample/i18n';
 import { socialPictureI18n } from '@/features/export/social/i18n';
+
+const V = VOCABULARY;
 
 const ar = {
   app: { name: 'كيس كابتشر', tagline: 'عروض حالات الأسنان' },
@@ -107,15 +110,17 @@ const ar = {
   specialtyPicker: { title: 'اختر التخصص', subtitle: 'الأقسام والمراحل والاقتراحات وقائمة الصور وعناوين الشرائح تتكيف مع اختيارك.', yours: 'قوالبك', similar: 'البدء من حالة مشابهة؟', similarHint: 'ينسخ الهيكل السريري لـ «{{name}}» — دون المريض أو الصور.', blank: 'البدء من الصفر' },
   editor: {
     untitled: 'مريض جديد', export: 'تصدير', steps: 'الخطوات', progress: 'تم ملء {{done}} من {{total}} أقسام',
-    changeSpecialty: 'تغيير التخصص', changeSpecialtyWarn: 'تغيير التخصص يعيد ضبط قائمة المشكلات والخطوات والخطة والنتائج لهذه الحالة. تُحفظ الصور وبيانات المريض.',
+    changeSpecialty: 'تغيير التخصص', changeSpecialtyWarn: `تغيير التخصص يعيد ضبط ${V.findings.ar} و${V.treatment.ar} و${V.steps.ar} لهذه الحالة. تُحفظ الصور وبيانات المريض.`,
     history: 'سجل النسخ', historyEmpty: 'تظهر النسخ هنا عند كل تصدير أو تغيير للتخصص.', restoreSnapshot: 'استعادة هذه النسخة',
     snapshotRestored: 'تمت استعادة النسخة', caseSettings: 'إعدادات الحالة', status: 'الحالة', tags: 'الوسوم', tagsPh: 'أضف وسمًا واضغط Enter',
     reference: 'صور الحالة', referenceHint: 'اضغط للتكبير', notFound: 'هذه الحالة لم تعد موجودة.', goToCases: 'الذهاب إلى الحالات',
     shortcuts: 'الاختصارات', beforeRestore: 'قبل الاستعادة',
   },
   steps: {
-    photos: 'الصور', patient: 'المريض', diagnose: 'التشخيص', track: 'المتابعة', clinical: 'السجلات السريرية', findings: 'أهم النتائج', problem: 'قائمة المشكلات', plan: 'خطة العلاج',
-    justify: 'المبررات', steps: 'خطوات العلاج', notes: 'صفحة الملاحظات', export: 'المراجعة والتصدير',
+    photos: 'الصور', patient: 'المريض', diagnose: 'التشخيص', track: 'المتابعة', clinical: 'السجلات السريرية',
+    // كلا التسميتين `findings` و`problem` تشيران إلى V.findings قصدًا؛ التنقل يتم تمييزه بالموضع/العنوان الفرعي.
+    findings: V.findings.ar, problem: V.findings.ar, plan: V.treatment.ar,
+    justify: 'المبررات', steps: V.steps.ar, notes: 'صفحة الملاحظات', export: 'المراجعة والتصدير',
   },
   photos: {
     title: 'الصور', subtitle: 'أضف كل صور الحالة — يتم ترتيبها تلقائيًا (أشعة أم صورة، داخل الفم أم الوجه) ويتعلم النظام من تصحيحاتك.',
@@ -152,11 +157,11 @@ const ar = {
     hero: 'الصورة بجانب الاسم', heroAdd: 'إضافة صورة', heroAddAria: 'إضافة صورة بجانب الاسم', heroChange: 'تغيير',
     heroChangeAria: 'تغيير الصورة بجانب الاسم: {{name}}', heroNoPhotos: 'أضف الصور أولًا', heroNoPhotosAria: 'أضف الصور أولًا: الانتقال إلى خطوة الصور',
   },
-  findings: { title: 'أهم النتائج', subtitle: 'أبرز النقاط لشريحة الغلاف. ضع علامة على أي نقطة مهمة سريريًا.', add: 'إضافة نتيجة', flag: 'تنبيه', flagged: 'مُنبَّه', quickAdd: 'اقتراحات', placeholder: 'اكتب نتيجة واضغط Enter', flagHint: 'اضغط على النتيجة لتمييزها كمهمة', empty: 'لا توجد نتائج بعد — اختر اقتراحًا أو اكتب واحدة.' },
+  findings: { title: V.findings.ar, subtitle: `أبرز النقاط لشريحة الغلاف. ضع علامة على أي ${V.finding.ar} مهمة.`, add: `إضافة ${V.finding.ar}`, flag: 'مهمة', flagged: 'مهمة', quickAdd: 'اقتراحات', placeholder: `اكتب ${V.finding.ar} واضغط Enter`, flagHint: `اضغط على ${V.finding.ar} لتمييزها كمهمة`, empty: `لا توجد نتائج بعد — اختر اقتراحًا أو اكتب واحدة.` },
   chips: { add: 'إضافة', selected: 'العناصر المضافة', typeEnter: 'اكتب واضغط Enter…', suggestions: 'اقتراحات', learnedHint: 'تعلّمها من حالاتك', pin: 'تثبيت في الأعلى', unpin: 'إلغاء التثبيت', hide: 'إخفاء الاقتراح', highlight: 'اضغط للتمييز في الملف', showMore: 'عرض {{count}} أخرى', showLess: 'عرض أقل', pickedTap: 'مُختار — اضغط للإزالة', edit: 'تعديل', duplicate: 'هذا العنصر موجود بالفعل في القائمة', moved: 'تم النقل إلى الموضع {{pos}} من {{total}}', reorderHint: 'اضغط مطولًا على العنصر واسحبه لإعادة الترتيب' },
-  problem: { subtitle: 'أضف النقاط في كل عمود. اضغط على نقطة لتمييزها (بالأصفر) في الملف النهائي. الأعمدة الفارغة تُخفى.' },
+  problem: { subtitle: `أضف ${V.findings.ar} في كل عمود. اضغط على ${V.finding.ar} لتمييزها كمهمة (بالأصفر) في الملف النهائي. الأعمدة الفارغة تُخفى.` },
   plan: { subtitle: 'اختر نوع الحالة إن أردت، ثم أضف قيمة أو أكثر لكل صف.', caseTypeUnset: 'غير محدد', caseTypeHintExtraction: 'مخطط الأسنان يخطط للخلع في {{teeth}}.', caseTypeHintNone: 'مخطط الأسنان يخطط للعلاج دون خلع.', caseTypeUse: 'استخدم {{type}}', addRow: 'إضافة صف', rowLabel: 'عنوان الصف', removeRow: 'حذف الصف', valuePh: 'أضف قيمة واضغط Enter…' },
-  justify: { subtitle: 'لماذا اخترت كل جزء من الخطة؟ تظهر أسبابك المعتادة أولًا.', empty: 'املأ خطة العلاج أولًا — ستظهر اختياراتك هنا لتبريرها.', placeholder: 'لماذا هذا الاختيار؟', autofill: 'املأ بأسبابي المعتادة', filled: 'تمت تعبئة {{count}} مبررات' },
+  justify: { subtitle: `لماذا اخترت كل جزء من ${V.treatment.ar}؟ تظهر أسبابك المعتادة أولًا.`, empty: `املأ ${V.treatment.ar} أولًا — ستظهر اختياراتك هنا لتبريرها.`, placeholder: 'لماذا هذا الاختيار؟', autofill: 'املأ بأسبابي المعتادة', filled: 'تمت تعبئة {{count}} مبررات' },
   stepsPage: { subtitle: 'أضف كل خطوة في كل مرحلة.' },
   // رحلة العلاج: خطوة «خطوات العلاج» في محرر الحالة وقد أصبحت مراحل مرتبة، لكل خطوة فيها حالة.
   journey: {
@@ -271,7 +276,7 @@ const ar = {
       editShort: 'تغيير الأسنان',
       dialogTitle: 'أسنان الخطوة',
       dialogHint: 'اضغط على الأسنان التي تخصها هذه الخطوة. تعرضها صفحة المريض كمخطط.',
-      suggested: 'تشير إليها الخطوة والخطة:',
+      suggested: `تشير إليها ال${V.step.ar} و${V.treatment.ar}:`,
       use: 'استخدام {{teeth}}',
       selected_zero: 'لم تُحدَّد أسنان:',
       selected_one: 'سنٌّ واحد:',
@@ -412,7 +417,7 @@ const ar = {
     },
     suggested: {
       title: 'مقترحات لهذه الحالة', hint: 'لا يُضاف شيء حتى تضغط على الاقتراح. ويمكنك التراجع.',
-      findings: 'أهم الموجودات', problem: 'قائمة المشكلات · {{column}}', plan: 'خطة العلاج · {{row}}',
+      findings: V.findings.ar, problem: `${V.findings.ar} · {{column}}`, plan: `${V.treatment.ar} · {{row}}`,
       added: 'تمت الإضافة', addedHint: 'تمت الإضافة · اضغط للإزالة', restore: 'اضغط لإعادته', dismiss: 'تجاهل الاقتراح «{{text}}»',
       addAria: 'إضافة «{{text}}» إلى {{where}}', removeAria: 'إزالة «{{text}}» من {{where}}', removedToast: 'تمت إزالة «{{text}}» من {{where}}', addedToast: 'تمت إضافة «{{text}}» إلى {{where}}', undo: 'تراجع',
       showDismissed_zero: 'لا مقترحات متجاهلة', showDismissed_one: 'إظهار اقتراح متجاهل واحد', showDismissed_two: 'إظهار اقتراحين متجاهلين', showDismissed_few: 'إظهار {{count}} اقتراحات متجاهلة', showDismissed_many: 'إظهار {{count}} اقتراحًا متجاهلًا', showDismissed_other: 'إظهار {{count}} اقتراح متجاهل',
@@ -505,7 +510,7 @@ const ar = {
     generate: 'إنشاء', generating: 'جارٍ الإنشاء…', preparing: 'تجهيز الصور…', checkingCredit: 'جارٍ التحقق من رصيدك…', making: 'إنشاء {{fmt}}…',
     readyTitle: 'ملفاتك جاهزة', download: 'تنزيل', share: 'مشاركة', saveAll: 'حفظ الكل في مجلد', openPage: 'فتح صفحة الويب',
     needName: 'أضف اسم المريض أولًا.', needFormat: 'اختر صيغة واحدة على الأقل.', failed: 'فشل {{fmt}}: {{msg}}',
-    summary: 'ملخص', missing: 'يستحق المراجعة', missingName: 'اسم المريض فارغ', missingPhotos: 'لم تتم إضافة صور', missingPlan: 'خطة العلاج فارغة',
+    summary: 'ملخص', missing: 'يستحق المراجعة', missingName: 'اسم المريض فارغ', missingPhotos: 'لم تتم إضافة صور', missingPlan: `${V.treatment.ar} فارغ`,
     pages: '{{count}} شريحة', hidden: 'مخفية', resetOrder: 'إعادة الترتيب', showSlide: 'إظهار الشريحة', hideSlide: 'إخفاء الشريحة',
     preview: 'معاينة', previewTitle: 'معاينة الشرائح', previewSlide: 'معاينة الشريحة: {{title}}', previewNote: 'معاينة. قد يلتف النص في الملف المُصدَّر بشكل مختلف قليلًا.',
     previewPage: 'الشريحة {{current}} من {{total}}', previewPageBadge: 'الصفحة {{page}} من {{pages}}', previewGoTo: 'انتقل إلى الشريحة {{n}}: {{title}}', previewStrip: 'كل الشرائح',
@@ -1078,7 +1083,7 @@ const ar = {
     title: 'ابدأ من هنا', progress: 'اكتمل {{done}} من {{total}}', hide: 'إخفاء القائمة', allDone: 'أنت جاهز تمامًا. بداية رائعة!',
     stepDone: 'تم',
     photos: 'أضف صورك', photosHint: 'أضف صور حالة.',
-    patient: 'أكمل بيانات المريض والخطة', patientHint: 'اسم المريض وخطة علاج.',
+    patient: `أكمل بيانات المريض و${V.treatment.ar}`, patientHint: `اسم المريض و${V.treatment.ar}`,
     export: 'صدّر حالتك', exportHint: 'أنشئ ملف باوربوينت أو PDF أو صفحة ويب.',
     share: 'شاركها أو اعرضها', shareHint: 'شارك ملفًا أو افتح صفحة الويب.',
     backup: 'انسخ إلى جوجل درايف', backupHint: 'احتفظ بنسخة آمنة من حالاتك في درايف الخاص بك.',

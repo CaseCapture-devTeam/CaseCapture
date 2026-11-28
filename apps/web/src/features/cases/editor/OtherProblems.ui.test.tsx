@@ -15,7 +15,7 @@ import { current, openCase, setCycle, writeTool } from '../cycle/cycle.testkit';
 import { useOtherAsk } from '../cycle/useOtherAsk';
 import { PlanChapter } from './PlanChapter';
 
-/** Other problems: every problem of the Diagnose tab that is not tied to a tooth, with its state, "Choose a treatment", a select mode for several at once, and the pop-up. */
+/** Other findings: every problem of the Diagnose tab that is not tied to a tooth, with its state, "Choose a treatment", a select mode for several at once, and the pop-up. */
 vi.setConfig({ testTimeout: 30000 });
 let root: Root | null = null;
 let host: HTMLElement | null = null;
@@ -113,8 +113,8 @@ function seed() {
   writeTool('ceph', { formatVersion: 1, gonial: 115, saddle: 123, articular: 143, _sets: CEPH_SETS.map((s) => s.id) });
 }
 
-describe('Other problems', () => {
-  it('lists the problems under their column and the readings under "From your records", each with its state and a 44 px button', async () => {
+describe('Other findings', () => {
+  it('lists the findings under their column and the readings under "From your records", each with its state and a 44 px button', async () => {
     await mount();
     expect(clean($('[data-other-problems]')!.textContent)).toContain('Dental');
     expect(clean($('[data-other-records]')?.textContent)).toContain('From your records');
@@ -126,13 +126,13 @@ describe('Other problems', () => {
     expect(clean($('[data-other-problems]')!.textContent)).not.toContain('Not tied to a tooth');
   });
 
-  it('"Choose a treatment" opens the tooth pop-up for the problem: a box, "You use most" first, search, Browse all by specialty; a tap plans it and the row says so', async () => {
+  it('"Choose a treatment" opens the tooth pop-up for the finding: a box, "You use most" first, search, Browse all by specialty; a tap plans it and the row says so', async () => {
     await mount();
     await click(row('Posterior crossbite').querySelector('[data-plan-other]'));
     expect($('[data-other-dialog]')).not.toBeNull();
-    // the header is the problem and where it comes from
+    // the header is the finding and where it comes from
     expect(clean($('[role="dialog"] h2')!.textContent)).toBe('Posterior crossbite');
-    expect(clean($('[data-other-source]')!.textContent)).toBe('Dental problem');
+    expect(clean($('[data-other-source]')!.textContent)).toBe('Dental finding');
     // the box of the tooth pop-up: Found / Planned / Steps
     expect(clean($('[data-tooth-story]')!.textContent)).toContain('Found: Posterior crossbite');
     expect(clean($('[data-tooth-story]')!.textContent)).toContain('Nothing planned yet');
@@ -168,9 +168,9 @@ describe('Other problems', () => {
     expect(($('[data-other-bar-go]') as HTMLButtonElement).disabled).toBe(true);
     await click(row('Posterior crossbite').querySelector('[data-other-pick]'));
     await click(row('Upper crowding').querySelector('[data-other-pick]'));
-    expect(clean($('[data-other-bar-go]')!.textContent)).toBe('Choose a treatment for 2 problems');
+    expect(clean($('[data-other-bar-go]')!.textContent)).toBe('Choose a treatment for 2 findings');
     await click($('[data-other-bar-go]'));
-    expect(clean($('[role="dialog"] h2')!.textContent)).toBe('Treatment for 2 problems');
+    expect(clean($('[role="dialog"] h2')!.textContent)).toBe('Treatment for 2 findings');
     expect(clean($('[data-block="used"] h3')!.textContent)).toBe('You use most');
     expect($('[data-block="used"] [data-answers]')!.textContent).toMatch(/^answers \d$/);
     expect(clean($('[data-tooth-story]')!.textContent)).toContain('Found: Posterior crossbite, Upper crowding');
@@ -211,7 +211,7 @@ describe('Other problems', () => {
     });
     await mount();
     const src = (text: string) => clean(row(text).querySelector('[data-other-source]')?.textContent);
-    expect(src('Posterior crossbite')).toBe('Dental problem');
+    expect(src('Posterior crossbite')).toBe('Dental finding');
     expect(src(GONIAL)).toBe('From Cephalometric analysis: Gonial angle (Ar–Go–Me) 115°');
     // a key finding with no column and no tool has a group of its own, named, ahead of the columns
     expect(src('Asymmetric smile')).toBe('Key finding you typed');
@@ -224,12 +224,12 @@ describe('Other problems', () => {
     expect(line.parentElement!.className).toContain('basis-40');
   });
 
-  it('the pop-up has the same sections as the tooth pop-up: On this problem, You use most, Search, Browse all by specialty, Add your own', async () => {
+  it('the pop-up has the same sections as the tooth pop-up: On this finding, You use most, Search, Browse all by specialty, Add your own', async () => {
     await mount();
     await click(row('Posterior crossbite').querySelector('[data-plan-other]'));
     const first = Array.from($('[data-picker-depth="0"]')!.children).map((e) => e.getAttribute('data-block') ?? (e.hasAttribute('data-search-slot') ? 'search' : e.hasAttribute('data-growth-switch') ? 'growth' : 'actions'));
     expect(first).toEqual(['growth', 'used', 'search', 'actions']);
-    // choosing from the search makes the first section appear: On this problem
+    // choosing from the search makes the first section appear: On this finding
     typeInto($<HTMLInputElement>('[data-option-search]'), 'miniscrew');
     await settle();
     const ids = $$('[data-result]').map((b) => b.getAttribute('data-option'));
@@ -239,12 +239,12 @@ describe('Other problems', () => {
     expect($('[data-block="used"]')).toBeNull();
     await click($('[data-result][data-option="mAnchorage.tad"]'));
     expect(current().plan.find((p) => p.label === 'Anchorage')!.values).toEqual(['TAD / miniscrew']);
-    expect(clean($('[data-block="held"] h3')!.textContent)).toBe('On this problem');
+    expect(clean($('[data-block="held"] h3')!.textContent)).toBe('On this finding');
     expect($$('[data-block="held"] [data-held-chip]').map((b) => b.getAttribute('data-held-chip'))).toEqual(['mAnchorage.tad']);
     typeInto($<HTMLInputElement>('[data-option-search]'), 'zzzz');
     await settle();
     expect($('[data-no-match]')).not.toBeNull();
-    // taking it off the chip of "On this problem" takes the treatment off the problem
+    // taking it off the chip of "On this finding" takes the treatment off the finding
     typeInto($<HTMLInputElement>('[data-option-search]'), '');
     await settle();
     await click($('[data-block="held"] [data-held-chip]'));
@@ -273,7 +273,7 @@ describe('Other problems', () => {
     expect(current().plan.find((p) => p.label === 'Extractions')!.values).toHaveLength(1);
   });
 
-  it('a TOOTH treatment chosen for a problem asks "Which teeth?" right there: Done waits for a tooth and says why; then the chart, the plan line, the step and the link all get those teeth', async () => {
+  it('a TOOTH treatment chosen for a finding asks "Which teeth?" right there: Done waits for a tooth and says why; then the chart, the plan line, the step and the link all get those teeth', async () => {
     await mount();
     await click(row('Upper crowding').querySelector('[data-plan-other]'));
     await click($('[data-browse]'));
@@ -296,8 +296,8 @@ describe('Other problems', () => {
     // the tooth chart holds the treatment on exactly those teeth
     const chart = (current().widgets as { teethPlan?: { teeth: Record<string, { plan: string[] }> } }).teethPlan!;
     expect(Object.entries(chart.teeth).map(([f, e]) => [f, e.plan]).sort()).toEqual([['16', ['crown.zirconia']], ['26', ['crown.zirconia']]]);
-    // its plan line and its step were written as the tooth chart writes them, and the problem keeps the link with the chart option and the teeth
-    // (the chart may make one line and step for both teeth or one for each tooth, as the dentist taught it: the problem links to each)
+    // its plan line and its step were written as the tooth chart writes them, and the finding keeps the link with the chart option and the teeth
+    // (the chart may make one line and step for both teeth or one for each tooth, as the dentist taught it: the finding links to each)
     const links = Object.values(current().problemPlans!)[0]!.items;
     expect(links.every((l) => l.item === 'crown.zirconia')).toBe(true);
     expect(links.flatMap((l) => l.teeth ?? []).sort()).toEqual(['16', '26']);
@@ -307,7 +307,7 @@ describe('Other problems', () => {
       expect(current().plan.flatMap((p) => p.values)).toContain(l.value);
     }
     expect($('[data-block="held"]')!.textContent).toMatch(/zirconia/i);
-    // taking it off the problem takes it off the chart too
+    // taking it off the finding takes it off the chart too
     await click($('[data-block="held"] [data-held-chip]'));
     const after = (current().widgets as { teethPlan?: { teeth: Record<string, unknown> } }).teethPlan;
     expect(Object.keys(after?.teeth ?? {})).toHaveLength(0);
@@ -428,7 +428,7 @@ describe('Other problems', () => {
     await click($('[data-level-first]'));
     await click($('[data-level-first]'));
     await click($('[data-level-first]'));
-    expect(clean($('[data-block="held"] h3')!.textContent)).toBe('على هذه المشكلة');
+    expect(clean($('[data-block="held"] h3')!.textContent)).toBe('على هذه النتيجة');
     await click($('[data-add-own]'));
     expect(clean($('[data-own-form]')!.textContent)).toContain('يذهب في هذا الجزء من الخطة');
   });
