@@ -261,13 +261,19 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
  * choices inside (`OptionPicker` in problem mode). It has no tooth to walk along and no teeth to add, so its header is the problem (its name, and below it the line that says where it
  * comes from) and its footer is Done. Escape goes back one level of the picker before it closes the pop-up. `compact`: the shorter body of the "Which teeth?" question, so the sheet fits a phone without scrolling the question away.
  */
-export function ProblemPopup({ title, description, body, onClose, compact }: { title: ReactNode; description: ReactNode; body: ReactNode; onClose: () => void; compact?: boolean }) {
+export function ProblemPopup({ title, description, body, onClose, compact, onEscape }: { title: ReactNode; description: ReactNode; body: ReactNode; onClose: () => void; compact?: boolean; onEscape?: () => void }) {
   const { t } = useTranslation();
   const inside = useRef<HTMLDivElement>(null);
   return (
     <Dialog
       open
-      onOpenChange={(o) => !o && onClose()}
+      onOpenChange={(o) => {
+        if (!o && onEscape) {
+          onEscape();
+          return;
+        }
+        if (!o) onClose();
+      }}
       title={title}
       description={description}
       size="sm"
@@ -277,7 +283,14 @@ export function ProblemPopup({ title, description, body, onClose, compact }: { t
         </Button>
       }
       onEscapeKeyDown={(e) => {
-        if (pickerIsDeep(inside.current)) e.preventDefault();
+        if (pickerIsDeep(inside.current)) {
+          e.preventDefault();
+          return;
+        }
+        if (onEscape) {
+          e.preventDefault();
+          onEscape();
+        }
       }}
     >
       <div ref={inside} data-problem-popup data-other-dialog className={cx('flex flex-col gap-3 pt-1', readProtoCalm() && !compact ? 'min-h-[min(60dvh,30rem)]' : compact ? 'h-[min(60dvh,38rem)]' : 'h-[min(76dvh,42rem)]')}>
