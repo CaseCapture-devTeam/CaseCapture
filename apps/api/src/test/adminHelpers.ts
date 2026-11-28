@@ -20,6 +20,7 @@ let counter = 0;
 
 export interface TestUser {
   id: string;
+  name: string;
   email: string;
   phone: string;
   token: string;
@@ -31,13 +32,14 @@ export async function makeUser(ctx: TestContext, role: Role = 'user', overrides:
   const email = overrides.email ?? `${role}${counter}@example.com`;
   const phone = overrides.phone ?? `+2010${String(10_000_000 + counter).slice(-8)}`;
   // A developer is a viewer account plus a mark (the users role CHECK cannot hold it; see services/staffRoles.ts).
+  const name = overrides.name ?? `${role} ${counter}`;
   const [row] = await ctx.db
     .insert(users)
-    .values({ name: `${role} ${counter}`, email, phone, passwordHash: await passwordHash(), role: role === 'developer' ? 'viewer' : role, emailVerifiedAt: new Date(ctx.now()), ...overrides })
+    .values({ name, email, phone, passwordHash: await passwordHash(), role: role === 'developer' ? 'viewer' : role, emailVerifiedAt: new Date(ctx.now()), ...overrides })
     .returning();
   if (role === 'developer') await ctx.db.insert(staffRoleMarks).values({ userId: row!.id, role: 'developer' });
   // The token is checked against the REAL clock (see createTestContext), so it is signed at the real time even when a test has moved the fake one to a fixed date.
-  return { id: row!.id, email, phone, token: await signAccessToken(ctx.config, { sub: row!.id, role: row!.role as Role, name: row!.name }, Date.now()) };
+  return { id: row!.id, name, email, phone, token: await signAccessToken(ctx.config, { sub: row!.id, role: row!.role as Role, name }, Date.now()) };
 }
 
 export function api(ctx: TestContext, token: string | null, path: string, init: { method?: string; body?: unknown } = {}) {

@@ -94,7 +94,7 @@ export function createAdminUserRoutes(deps: AppDeps): Hono {
   const { db, now } = deps;
   const perm = (p: Parameters<typeof requirePermission>[2]) => requirePermission(deps.config, db, p);
   const ctxOf = (c: Parameters<typeof getStaff>[0]) => auditCtx(c, getStaff(c).userId, now());
-  const actorOf = (c: Parameters<typeof getStaff>[0]) => ({ id: getStaff(c).userId, role: getStaff(c).role });
+  const actorOf = (c: Parameters<typeof getStaff>[0]) => ({ id: getStaff(c).userId, name: getStaff(c).userName, role: getStaff(c).role });
 
   app.get('/admin/users', perm('users.view'), async (c) => {
     const { format, ...query } = parseQuery(c, usersQuerySchema);
