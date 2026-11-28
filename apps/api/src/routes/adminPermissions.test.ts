@@ -227,12 +227,14 @@ describe('team, invitations and the last owner', () => {
     expect(res.status).toBe(201);
     const invite = (await json(res)).invite;
     expect(invite).toMatchObject({ email: 'pay@example.com', role: 'payments', expired: false });
+    expect(invite.invitedBy).toMatchObject({ id: owner.id, name: owner.name });
 
     const mail = ctx.mailer.lastTo('pay@example.com')!;
     const token = /staff-invite\?token=([\w-]+)/.exec(mail.text)![1]!;
 
     const team = await json(await api(ctx, owner.token, '/v1/admin/team'));
     expect(team.invites).toHaveLength(1);
+    expect(team.invites[0].invitedBy).toMatchObject({ id: owner.id, name: owner.name });
     expect(team.members.map((m: any) => m.role)).toEqual(['owner']);
 
     const wrong = await api(ctx, null, '/v1/auth/accept-invite', { body: { token: 'nope', name: 'Pat Payments', phone: '01012345678', password: PASSWORD } });
