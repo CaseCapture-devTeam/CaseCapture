@@ -10,7 +10,7 @@ describe('progressChips (the lists beside "Progress in the mouth")', () => {
 
   it('is the group first, then the single teeth in the case’s numbering, when the teeth contain a whole arch', () => {
     const chips = progressChips([...ARCH_ORDER.permanent.upper, '36'], 'permanent', 'Palmer', 'en');
-    expect(chips.map((c) => [c.text, c.group])).toEqual([['Upper arch', true], ['LL6', false]]);
+    expect(chips.map((c) => [c.text, c.group])).toEqual([['Upper jaw', true], ['LL6', false]]);
   });
 
   it('leaves a list that holds no whole group exactly as it was', () => {
@@ -21,7 +21,7 @@ describe('progressChips (the lists beside "Progress in the mouth")', () => {
   it('keeps a near miss (all but one tooth) as numbers, never a group that is not true', () => {
     const chips = progressChips(teethOf('permanent').filter((f) => f !== '18'), 'permanent', 'FDI', 'en');
     expect(chips.map((c) => c.text)).not.toContain('Full mouth');
-    expect(chips.map((c) => c.text)).not.toContain('Upper arch');
+    expect(chips.map((c) => c.text)).not.toContain('Upper jaw');
     expect(chips.some((c) => c.group)).toBe(true);
   });
 });

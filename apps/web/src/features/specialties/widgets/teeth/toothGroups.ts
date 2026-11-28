@@ -1,5 +1,5 @@
 /**
- * Teeth that are a GROUP are written with the group's name: "Full mouth", "Upper arch", "Lower arch" or one quarter ("Upper right"), never tooth by tooth.
+ * Teeth that are a GROUP are written with the group's name: "Full mouth", "Upper jaw", "Lower jaw" or one quarter ("Upper right"), never tooth by tooth.
  * A set of teeth is a group only when it is EXACTLY what the quick-select buttons and the quarter buttons of the chart select for the chart's dentition
  * (permanent, primary or mixed), so a near miss (all teeth but one) is a list, and the words always agree with the pop-up's heading. Pure: no UI.
  *
@@ -50,7 +50,7 @@ export function groupInRows(rows: readonly (readonly string[])[], set: ReadonlyS
 
 /** The words of a group, in sentence case ("Full mouth", "Upper right"). The same words as the chart's buttons (a test keeps them in step). */
 const WORDS: Record<Lang, { whole: string; upper: string; lower: string; UR: string; UL: string; LR: string; LL: string }> = {
-  en: { whole: 'Full mouth', upper: 'Upper arch', lower: 'Lower arch', UR: 'Upper right', UL: 'Upper left', LR: 'Lower right', LL: 'Lower left' },
+  en: { whole: 'Full mouth', upper: 'Upper jaw', lower: 'Lower jaw', UR: 'Upper right', UL: 'Upper left', LR: 'Lower right', LL: 'Lower left' },
   ar: { whole: 'الفم كامل', upper: 'الفك العلوي', lower: 'الفك السفلي', UR: 'العلوي الأيمن', UL: 'العلوي الأيسر', LR: 'السفلي الأيمن', LL: 'السفلي الأيسر' },
 };
 

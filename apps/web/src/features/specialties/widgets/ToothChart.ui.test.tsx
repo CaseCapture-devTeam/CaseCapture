@@ -310,12 +310,12 @@ describe('tooth chart', () => {
       expect(quick('Clear').disabled).toBe(false);
       click(quick('Upper'));
       expect(pressed()).toEqual(teeth().slice(0, 16).map((b) => b.dataset.fdi));
-      expect(heading()).toBe('Upper arch');
+      expect(heading()).toBe('Upper jaw');
       expect(quick('Upper').getAttribute('aria-pressed')).toBe('true');
       expect(quick('Full mouth').getAttribute('aria-pressed')).toBe('false');
       click(quick('Lower'));
       expect(pressed()).toEqual(teeth().slice(16).map((b) => b.dataset.fdi));
-      expect(heading()).toBe('Lower arch');
+      expect(heading()).toBe('Lower jaw');
       // one more tooth than the lower arch: nothing is pressed
       click(tooth('16'));
       expect(quick('Lower').getAttribute('aria-pressed')).toBe('false');

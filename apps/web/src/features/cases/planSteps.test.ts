@@ -880,7 +880,7 @@ describe('steps for teeth that are a group are worded by the group, never tooth 
 
   it('words the suggestion and the new step "treatment: full mouth" (or the arch, or the quarter), in the language asked for', () => {
     expect(open(full()).teethText).toBe('full mouth');
-    expect(open(caseOf(plan([['crown', UPPER]]))).teethText).toBe('upper arch');
+    expect(open(caseOf(plan([['crown', UPPER]]))).teethText).toBe('upper jaw');
     expect(open(caseOf(plan([['crown', ['18', '17', '16', '15', '14', '13', '12', '11']]]))).teethText).toBe('upper right');
     expect(open(full(), 'ar').teethText).toBe('الفم كامل');
     const c = full();
@@ -938,7 +938,7 @@ describe('steps for teeth that are a group are worded by the group, never tooth 
     // a group that shrinks into another group is named by the new group
     const upper = applyPlanStep(caseOf(plan([['crown', UPPER.concat('36')]])), sp, tree, planStepItems(caseOf(plan([['crown', UPPER.concat('36')]])), sp, tree, 'en')[0]!);
     const toUpper = syncPlanSteps(retooth(upper, (p) => applyPlanItem(p, ['36'], 'crown', false, tree)), sp, tree);
-    expect(toUpper.steps['2']!.map((x) => x.text)).toEqual(['Crown: upper arch']);
+    expect(toUpper.steps['2']!.map((x) => x.text)).toEqual(['Crown: upper jaw']);
   });
 
   it('works in the other language too: an Arabic step "تاج: الفم كامل" follows its teeth', () => {
@@ -951,6 +951,6 @@ describe('steps for teeth that are a group are worded by the group, never tooth 
     const c = full();
     const widgets = { ...c.widgets, teeth: { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: {} } };
     expect(suggestStepTeeth('Crown: full mouth', { specialty: 'ortho', widgets }, tree).sort()).toEqual([...MOUTH].sort());
-    expect(suggestStepTeeth('Wear guard: upper arch', { specialty: 'ortho', widgets }, tree)).toEqual([]);
+    expect(suggestStepTeeth('Wear guard: upper jaw', { specialty: 'ortho', widgets }, tree)).toEqual([]);
   });
 });

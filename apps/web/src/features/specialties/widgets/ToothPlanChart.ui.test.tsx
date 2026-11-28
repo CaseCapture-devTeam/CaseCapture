@@ -207,13 +207,13 @@ describe('planning tooth chart', () => {
     expect(quick('Full mouth').getAttribute('aria-pressed')).toBe('true');
     click(quick('Lower'));
     expect(pressed()).toHaveLength(16);
-    expect(heading()).toBe('Lower arch');
+    expect(heading()).toBe('Lower jaw');
     chooseIn('data-plan-item', document, 'observe');
     expect(Object.keys(plan().teeth)).toHaveLength(16);
     click(quick('Lower')); // pressed: clears
     expect(pressed()).toEqual([]);
     click(quick('Upper'));
-    expect(heading()).toBe('Upper arch');
+    expect(heading()).toBe('Upper jaw');
     click(quick('Clear'));
     expect(quick('Clear').disabled).toBe(true);
     expect(popup()).toBeNull();

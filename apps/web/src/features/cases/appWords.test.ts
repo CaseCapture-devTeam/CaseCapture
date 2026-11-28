@@ -83,7 +83,7 @@ describe('the dictionary: what the app wrote in a step and a plan line', () => {
   it('teeth written as the words of a group: full mouth, an arch, a quarter; the group words follow the language', () => {
     const groups: Array<[string[], string, string]> = [
       [MOUTH, 'Whitening: full mouth', 'تبييض: الفم كامل'],
-      [MOUTH.slice(0, 16), 'Whitening: upper arch', 'تبييض: الفك العلوي'],
+      [MOUTH.slice(0, 16), 'Whitening: upper jaw', 'تبييض: الفك العلوي'],
       [['18', '17', '16', '15', '14', '13', '12', '11'], 'Whitening: upper right', 'تبييض: العلوي الأيمن'],
     ];
     for (const [teeth, en, ar] of groups) {

@@ -9,7 +9,7 @@ describe('the teeth of a step, in words when they are a group', () => {
     expect(teethInName('Crown: full mouth', MOUTH, 'FDI')).toBe(true);
     expect(teethInName('Crown: Full mouth', MOUTH, 'FDI')).toBe(true);
     expect(teethInName('تاج: الفم كامل', MOUTH, 'FDI')).toBe(true);
-    expect(teethInName('Crown: upper arch', MOUTH.slice(0, 16), 'FDI')).toBe(true);
+    expect(teethInName('Crown: upper jaw', MOUTH.slice(0, 16), 'FDI')).toBe(true);
     // the words of ANOTHER group, or no words, do not say these teeth
     expect(teethInName('Crown: upper arch', MOUTH, 'FDI')).toBe(false);
     expect(teethInName('Crown: full mouth', ['16', '26'], 'FDI')).toBe(false);
