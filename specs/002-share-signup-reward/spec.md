@@ -42,4 +42,4 @@ the sharing dentist gets free cases, like the invite reward.
 ## Not in this change (follow-ups)
 
 - The console invites log and Overview KPI list invites only; share rewards are not listed yet.
-- On the licence-card gift list a share gift is labelled like an invite gift when its bell notice is not on the device (a new gift kind would break older apps).
+- On the licence-card gift list a share gift gets the neutral "A colleague joined" line when its bell notice is not on the device (a new gift kind would break older apps). Invite gifts from the card get the same line.

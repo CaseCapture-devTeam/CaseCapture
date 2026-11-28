@@ -157,10 +157,9 @@ export async function markEmailVerified(db: Db, userId: string, now: Date): Prom
   const owner = pre?.owner ?? null;
   if (owner && (pre?.verified === null || pre?.verified === undefined)) {
     // The sharer's free cases, when the owner's trigger already happened to this colleague (see `shareRewardOnConfirmStmts`): in the SAME batch, after the
-    // confirmation. A settings save in between trips its guard and rolls everything back; we then build it again. After 4 such races in a row (the owner
-    // saving settings over and over) the confirmation goes through without it, because confirming the e-mail must never fail over a reward.
+    // confirmation. A settings save in between trips its guard and rolls everything back; build it again on every attempt so the reward is never dropped.
     for (let attempt = 0; ; attempt++) {
-      const reward = attempt < 4 ? await shareRewardOnConfirmStmts(db, userId, at) : [];
+      const reward = await shareRewardOnConfirmStmts(db, userId, at);
       const items: BatchItem<'sqlite'>[] = [
         shareJoinedNoticeStmt(db, userId, at),
         db.update(users).set({ emailVerifiedAt: now, updatedAt: now }).where(eq(users.id, userId)),
@@ -172,7 +171,7 @@ export async function markEmailVerified(db: Db, userId: string, now: Date): Prom
         emitProbe(raw[raw.length - 1]);
         break;
       } catch (err) {
-        if (isGuardFailure(err) && attempt < 4) continue;
+        if (isGuardFailure(err) && attempt < 12) continue;
         throw err;
       }
     }

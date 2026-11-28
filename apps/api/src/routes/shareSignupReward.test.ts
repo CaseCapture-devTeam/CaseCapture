@@ -132,6 +132,28 @@ describe('paid', () => {
     expect((await rewards())[0]).toMatchObject({ source: 'share', paymentRequestId: reqId });
   });
 
+  it('an export before the e-mail is confirmed pays through the change-e-mail link, once', async () => {
+    const sharer = await makeUser(ctx);
+    const before = await balanceOf(sharer.id);
+    const c = await joinFromShare(sharer);
+    await exportCase(c.accessToken);
+    expect(await rewards()).toHaveLength(0);
+
+    const newEmail = `changed${n}@example.com`;
+    expect((await api(ctx, c.accessToken, '/v1/me/email-change', { method: 'POST', body: { newEmail, password: 'goodpass1' } })).status).toBe(200);
+    const changeToken = new URL(ctx.mailer.lastTo(newEmail)!.text.match(/https?:\/\/\S+/)![0]).searchParams.get('token')!;
+    expect((await ctx.app.request('/v1/auth/confirm-email', { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ token: changeToken }) })).status).toBe(200);
+    expect(await balanceOf(sharer.id)).toBe(before + price);
+    expect(await rewards()).toHaveLength(1);
+    expect((await rewards())[0]).toMatchObject({ source: 'share', inviteeId: c.id });
+
+    const again = `again${n}@example.com`;
+    expect((await api(ctx, c.accessToken, '/v1/me/email-change', { method: 'POST', body: { newEmail: again, password: 'goodpass1' } })).status).toBe(200);
+    const secondToken = new URL(ctx.mailer.lastTo(again)!.text.match(/https?:\/\/\S+/)![0]).searchParams.get('token')!;
+    expect((await ctx.app.request('/v1/auth/confirm-email', { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ token: secondToken }) })).status).toBe(200);
+    expect(await rewards()).toHaveLength(1);
+  });
+
   it('pays the amount the owner set (3 free cases)', async () => {
     await setReferrals({ shareCredits: 3 });
     const sharer = await makeUser(ctx);

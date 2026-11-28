@@ -174,9 +174,10 @@ export function createNotificationHandler(deps: NotificationHandlerDeps) {
     // Remember them first, so an overlapping call (sync + the bell) cannot announce the same one twice.
     await deps.seen.add(fresh.map((n) => n.id));
     // "A colleague joined from a case you shared" says nothing the sharer's reward pop-up does not already say ("A colleague who joined from
-    // your shared case ... You got 1 free case!"): when both are new together, only the reward pops up. Both stay in the bell.
-    const sharerPaid = fresh.some((n) => n.type === 'referral_reward' && (n.data as { role?: unknown } | null)?.role === 'sharer');
-    const shown = sharerPaid ? fresh.filter((n) => n.type !== 'share_signup') : fresh;
+    // your shared case ... You got 1 free case!"). Both notices for ONE confirmation are written at the same time: hide only that pair.
+    // Both stay in the bell. A different colleague's notice in the same sync batch must still pop up.
+    const sharerTimes = new Set(fresh.filter((n) => n.type === 'referral_reward' && (n.data as { role?: unknown } | null)?.role === 'sharer').map((n) => n.createdAt));
+    const shown = fresh.filter((n) => n.type !== 'share_signup' || !sharerTimes.has(n.createdAt));
     // Oldest first, and never bury the screen in pop-ups.
     const ordered = [...shown].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     for (const n of ordered.slice(-2)) deps.announce(n);

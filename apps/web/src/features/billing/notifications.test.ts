@@ -55,8 +55,9 @@ describe('when notifications arrive', () => {
 
   it('the sharer reward and "a colleague joined" arriving together pop up as ONE message (the reward); alone, "a colleague joined" still pops up', async () => {
     const { deps, handle } = setup();
-    const reward = n('rw', 'referral_reward', { data: { role: 'sharer', credits: 1, amount: 2000, trigger: 'first_export' } });
-    expect(await handle([n('j', 'share_signup'), reward])).toBe(2);
+    const at = '2026-10-01T10:00:00.000Z';
+    const reward = n('rw', 'referral_reward', { data: { role: 'sharer', credits: 1, amount: 2000, trigger: 'first_export' }, createdAt: at });
+    expect(await handle([n('j', 'share_signup', { createdAt: at }), reward])).toBe(2);
     expect(deps.announce).toHaveBeenCalledTimes(1);
     expect(deps.announce.mock.calls[0]![0]).toMatchObject({ type: 'referral_reward' });
     const other = setup();
@@ -66,6 +67,19 @@ describe('when notifications arrive', () => {
     const mixed = setup();
     await mixed.handle([n('j3', 'share_signup'), n('rw3', 'referral_reward', { data: { role: 'inviter', credits: 2, amount: 4000, trigger: 'first_export' } })]);
     expect(mixed.deps.announce).toHaveBeenCalledTimes(2);
+  });
+
+  it('an offline batch with a reward for one colleague does not hide another colleague’s "joined" pop-up', async () => {
+    const { deps, handle } = setup();
+    const joinedA = n('a', 'share_signup', { createdAt: '2026-10-01T09:00:00.000Z' });
+    const joinedB = n('jb', 'share_signup', { createdAt: '2026-10-01T10:00:00.000Z' });
+    const rewardB = n('rwb', 'referral_reward', {
+      data: { role: 'sharer', credits: 1, amount: 2000, trigger: 'first_export' },
+      createdAt: '2026-10-01T10:00:00.000Z',
+    });
+    expect(await handle([joinedA, joinedB, rewardB])).toBe(3);
+    expect(deps.announce).toHaveBeenCalledTimes(2);
+    expect(deps.announce.mock.calls.map(([x]) => x.id).sort()).toEqual(['a', 'rwb']);
   });
 
   it('already-read notifications are ignored', async () => {

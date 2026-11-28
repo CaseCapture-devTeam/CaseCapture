@@ -418,8 +418,9 @@ const engagementShape = {
   celebrations: z.boolean('flag_invalid'),
   /**
    * "Invite a colleague": both dentists get free cases when `trigger` happens to the invited dentist (they register, export their
-   * first case, or make their first approved payment). `monthlyCap` is the most rewarded invites one inviter can earn per calendar
-   * month (UTC); 0 = no limit. Settings saved before the cap / the trigger existed get 10 / 'first_export'.
+   * first case, or make their first approved payment). A dentist who shared a case can also be rewarded when a colleague joins from
+   * it. `monthlyCap` is the most rewarded invites and shared-case joins one dentist can earn per calendar month (UTC); 0 = no limit.
+   * Settings saved before the cap / the trigger existed get 10 / 'first_export'.
    */
   referrals: z.strictObject({ ...referralsBase, shareCredits: shareCreditsSchema }),
   /** Device-only "getting started" checklist on the Dashboard. */
