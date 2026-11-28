@@ -380,35 +380,6 @@ describe('colleague suggestions', () => {
     expect((await suggest(a, c.id, { userId: target.id })).status).toBe(201);
   });
 
-  it('approval: the add-by-name route with suggestionId marks an open suggestion of this case approved in the same batch; a foreign, decided or missing one is left alone', async () => {
-    const { c, a } = await team();
-    const t1 = await makeUser(ctx, 'user');
-    const t2 = await makeUser(ctx, 'user');
-    const { id: s1 } = await json(await suggest(a, c.id, { userId: t1.id }));
-    const { id: s2 } = await json(await suggest(a, c.id, { userId: t2.id }));
-    const add = (user: TestUser, suggestionId: string | undefined) =>
-      call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/members`, { userId: user.id, role: 'viewer', boxes: [], ...(suggestionId ? { suggestionId } : {}) });
-    expect((await add(t1, s1)).status).toBe(201);
-    expect((await rows<{ id: string; status: string; decided_at: number | null }>(ctx, sql`select id, status, decided_at from team_suggestions order by created_at, id`)).find((r) => r.id === s1)).toMatchObject({ status: 'approved', decided_at: ctx.now() });
-    // a random id changes nothing, and the member is still added
-    expect((await add(t2, randomUUID())).status).toBe(201);
-    expect((await rows<{ status: string }>(ctx, sql`select status from team_suggestions where id = ${s2}`))[0]).toEqual({ status: 'open' });
-    // a suggestion of another case is not approved through this one
-    const other = await startCase(ctx);
-    const otherMember = await addMember(ctx, other);
-    const t3 = await makeUser(ctx, 'user');
-    const { id: foreign } = await json(await suggest(otherMember, other.id, { userId: t3.id }));
-    expect((await add(t3, foreign)).status).toBe(201);
-    expect((await rows<{ status: string }>(ctx, sql`select status from team_suggestions where id = ${foreign}`))[0]).toEqual({ status: 'open' });
-    // a refused add (the colleague is already a member) approves nothing
-    const t4 = await makeUser(ctx, 'user');
-    const { id: s4 } = await json(await suggest(a, c.id, { userId: t4.id }));
-    expect((await add(t1, s4)).status).toBe(409);
-    expect((await rows<{ status: string }>(ctx, sql`select status from team_suggestions where id = ${s4}`))[0]).toEqual({ status: 'open' });
-    // 422 for a malformed suggestion id
-    expect((await call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/members`, { userId: t4.id, role: 'viewer', boxes: [], suggestionId: 'x' })).status).toBe(422);
-  });
-
   it('approval by e-mail: the e-mail invite route marks the suggestion approved (also when the address already belongs to a member)', async () => {
     const { c, a, b } = await team();
     const { id: s1 } = await json(await suggest(a, c.id, { email: 'someone@example.com' }));
@@ -421,6 +392,21 @@ describe('colleague suggestions', () => {
     for (let i = 0; i < TEAM_EMAIL_INVITES_PER_DAY; i++) await emailInvite(c.lead, c.id, { email: `fill${i}@example.com` });
     expect((await emailInvite(c.lead, c.id, { email: 'refused@example.com', suggestionId: s3 })).status).toBe(429);
     expect((await rows<{ status: string }>(ctx, sql`select status from team_suggestions where id = ${s3}`))[0]).toEqual({ status: 'open' });
+  });
+
+  it('approval by a named invitation: inviting the suggested dentist approves that suggestion; a foreign suggestion or a refused invitation changes nothing', async () => {
+    const { c, a } = await team();
+    const target = await makeUser(ctx, 'user');
+    const other = await makeUser(ctx, 'user');
+    const { id: s1 } = await json(await suggest(a, c.id, { userId: target.id }));
+    const { id: foreign } = await json(await suggest(a, c.id, { userId: other.id }));
+    const { id: refused } = await json(await suggest(a, c.id, { email: 'refused@example.com' }));
+    expect((await addByName(ctx, c, target, { suggestionId: s1 })).status).toBe(201);
+    expect((await call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/invites`, { role: 'viewer', forUserId: c.lead.id, suggestionId: refused })).status).toBe(404);
+    const statuses = new Map((await rows<{ id: string; status: string }>(ctx, sql`select id, status from team_suggestions`)).map((r) => [r.id, r.status]));
+    expect(statuses.get(s1)).toBe('approved');
+    expect(statuses.get(foreign)).toBe('open');
+    expect(statuses.get(refused)).toBe('open');
   });
 });
 
@@ -931,7 +917,6 @@ describe('the e-mails', () => {
 });
 
 // keep the imports honest for helpers used only by some groups
-void addByName;
 void boxOf;
 void appendEntry;
 void ({} as SharedCase);

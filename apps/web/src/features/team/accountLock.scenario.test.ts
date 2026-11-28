@@ -246,6 +246,7 @@ describe('removal', () => {
     expect(await listOf(col)).toEqual([]);
     expect(await keyRow(col, teamId)).toBeUndefined();
     // Brought back by name: the account lock is still there, so the case opens at once with a new box.
+    w.server.advance(1);
     await add(caseId, col);
     expect((await listOf(col))[0]).toMatchObject({ id: teamId, locked: false });
   });
@@ -257,6 +258,7 @@ describe('removal', () => {
     await listOf(col);
     await w.as(col, () => col.store.leave(teamId));
     expect(accountBoxes(teamId)).toHaveLength(0);
+    w.server.advance(1);
     await add(caseId, col);
     expect(accountBoxes(teamId)).toHaveLength(1);
     await w.as(lead, () => lead.store.stop(caseId));

@@ -204,7 +204,7 @@ describe('privacy of the account lock', () => {
     }
     // 4. Boxes (for devices and for accounts) are 342 characters, and the server holds nothing readable.
     const sent = team
-      .filter((x) => x.method === 'addMember' || x.method === 'putBoxes')
+      .filter((x) => x.method === 'putBoxes')
       .flatMap((x) => {
         const body = x.args[1] as { boxes?: Array<{ box: string; deviceId: string }> } | Array<{ box: string; deviceId: string }>;
         return Array.isArray(body) ? body : (body.boxes ?? []);

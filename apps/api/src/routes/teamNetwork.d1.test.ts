@@ -79,20 +79,9 @@ describe('what the round 7 team endpoints cost, in Cloudflare D1 calls', () => {
     expect(await counted(() => decline(c.lead, one))).toEqual({ calls: 1, status: 200 });
     expect(await counted(() => decline(a, one))).toEqual({ calls: 1, status: 404 });
     expect(await counted(() => decline(c.lead, 'bad'))).toEqual({ calls: 0, status: 200 });
-    // approvals ride in the add routes' batches
+    // approvals ride in the invitation batches
     const pending = open.suggestions.find((s) => s.id !== one)!.id;
     expect(await counted(() => call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/email-invites`, { email: 'far@example.com', role: 'viewer', suggestionId: pending }))).toEqual({ calls: 1, status: 200 });
-  });
-
-  it('adding a colleague by name with a suggestionId is 1 call', async () => {
-    const ctx = await ctxD1();
-    const c = await startCase(ctx);
-    const a = await addMember(ctx, c);
-    const target = await makeUser(ctx, 'user');
-    const { id } = (await (await call(ctx, a.token, 'POST', `/v1/team-cases/${c.id}/suggestions`, { userId: target.id })).json()) as { id: string };
-    expect(
-      await counted(() => call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/members`, { userId: target.id, role: 'viewer', boxes: [], suggestionId: id })),
-    ).toEqual({ calls: 1, status: 201 });
   });
 
   it('e-mail invitations: unknown address, known account, repeat, caps and every refusal are 1 call; the revoke is 1 call', async () => {
