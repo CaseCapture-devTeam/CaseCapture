@@ -136,9 +136,11 @@ export interface InviteOptions {
   charts?: boolean;
   /** Only this colleague (picked from the Specialist field) may accept, and they get a notice. */
   forUser?: { userId: string; name: string };
+  /** Round 7: the colleague suggestion this invitation approves. */
+  suggestionId?: string;
 }
 
-/** A dentist picked by name inside the app: added at once, no link (`TeamStore.inviteDentist`). */
+/** A dentist picked by name inside the app: a named invitation they must accept (`TeamStore.inviteDentist`). */
 export interface DentistInvite {
   userId: string;
   /** Only for the words (the toast); the server knows the name. */
@@ -264,10 +266,10 @@ export interface TeamStore {
   setOptions(caseId: string, opts: Partial<ShareOptions>): Promise<void>;
   invite(caseId: string, opts: InviteOptions): Promise<Invite>;
   /**
-   * Add a dentist picked by name: a member at once, they get a notice and the case appears in their Shared with me, with no link. The case key is locked for each
-   * of their devices (a box only that device can open); a dentist with no device yet gets theirs later. Throws `TeamInviteError` / `TeamNotFound`.
+   * Invite a dentist picked by name: a one-use named invitation and a notice, which they must accept before they join. The case key is locked for each of their
+   * devices (a box only that device can open); a dentist with no device yet gets theirs later. Throws `TeamInviteError` / `TeamNotFound`.
    */
-  inviteDentist(caseId: string, opts: DentistInvite): Promise<TeamMember>;
+  inviteDentist(caseId: string, opts: DentistInvite): Promise<Invite>;
   /** Round 7: invite a dentist by e-mail (with or without an account). The screen never learns whether the address has an account. Throws `TeamInviteError` (`email_full` / `email_daily` / `offline` / `error`) or `TeamNotFound`. */
   inviteByEmail(caseId: string, opts: EmailInvite): Promise<void>;
   /** The invitations by e-mail of a case the viewer leads that still wait. */
@@ -506,8 +508,8 @@ export class SampleTeamStore implements TeamStore {
     return { inviteId: SAMPLE_INVITE_ID, url: inviteUrl(publicOrigin(), SAMPLE_INVITE_ID), ready: false };
   }
 
-  async inviteDentist(_caseId: string, opts: DentistInvite): Promise<TeamMember> {
-    return { userId: opts.userId, name: opts.name, role: opts.role, joinedAt: this.now(), stageIds: opts.stageIds };
+  async inviteDentist(caseId: string, opts: DentistInvite): Promise<Invite> {
+    return this.invite(caseId, { role: opts.role, stageIds: opts.stageIds, charts: opts.charts, forUser: { userId: opts.userId, name: opts.name }, suggestionId: opts.suggestionId });
   }
 
   async inviteByEmail(_caseId: string, _opts: EmailInvite): Promise<void> {}

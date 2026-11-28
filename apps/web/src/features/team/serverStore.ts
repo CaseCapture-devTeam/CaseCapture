@@ -682,43 +682,35 @@ export class ServerTeamStore implements TeamStore {
     const charts = opts.role === 'contributor' && opts.charts === true;
     // The stages the colleague owns, the name this link is for and whether they may edit the tooth charts are sealed with the case key: the server cannot read any of it.
     const grant = stageIds.length || opts.forUser || charts ? await sealGrant(led.key, { stageIds, ...(opts.forUser ? { forName: opts.forUser.name } : {}), charts }) : undefined;
-    const dto = await this.api.createInvite(led.teamId, { role: opts.role, ...(grant ? { stageGrant: grant } : {}), ...(opts.forUser ? { forUserId: opts.forUser.userId } : {}) });
+    const dto = await this.api.createInvite(led.teamId, { role: opts.role, ...(grant ? { stageGrant: grant } : {}), ...(opts.forUser ? { forUserId: opts.forUser.userId } : {}), ...(opts.suggestionId ? { suggestionId: opts.suggestionId } : {}) });
     void trackFeature('team_invite', led.c.specialty);
     return this.inviteOf(dto, led.keyText, opts.forUser);
   }
 
-  async inviteDentist(caseId: string, opts: DentistInvite): Promise<TeamMember> {
-    const led = await this.ledTeam(caseId);
-    if (!led) throw new TeamNotFound(caseId);
-    const stageIds = opts.role === 'contributor' ? [...new Set(opts.stageIds)].slice(0, 60) : [];
-    const charts = opts.role === 'contributor' && opts.charts === true;
-    // The stages the colleague owns (and the tooth chart permission) are sealed with the case key (the server cannot read them), exactly as for a link.
-    const grant = stageIds.length || charts ? await sealGrant(led.key, { stageIds, charts }) : undefined;
+  async inviteDentist(caseId: string, opts: DentistInvite): Promise<Invite> {
     try {
-      // The case key is locked for each device the colleague has registered: a box only that device can open. No device yet: they get theirs later.
-      const devices = await this.api.dentistDevices(opts.userId);
-      const boxes: TeamBoxIn[] = [];
-      for (const d of devices) {
-        try {
-          boxes.push({ userId: opts.userId, deviceId: d.deviceId, box: await boxFor(d.publicKey, led.keyText) });
-        } catch {
-          /* a lock that is not valid is left out: that device stays "waiting" */
+      const invite = await this.invite(caseId, {
+        role: opts.role,
+        stageIds: opts.stageIds,
+        charts: opts.charts,
+        forUser: { userId: opts.userId, name: opts.name },
+        suggestionId: opts.suggestionId,
+      });
+      const led = await this.ledTeam(caseId);
+      if (led) {
+        const devices = await this.api.dentistDevices(opts.userId);
+        const boxes: TeamBoxIn[] = [];
+        for (const d of devices) {
+          try {
+            boxes.push({ userId: opts.userId, deviceId: d.deviceId, box: await boxFor(d.publicKey, led.keyText) });
+          } catch {
+            /* a lock that is not valid is left out: that device stays "waiting" */
+          }
         }
+        if (boxes.length) await this.api.putBoxes(led.teamId, boxes);
       }
-      const dto = await this.api.addMember(led.teamId, { userId: opts.userId, role: opts.role, ...(grant ? { stageGrant: grant } : {}), boxes, ...(opts.suggestionId ? { suggestionId: opts.suggestionId } : {}) });
-      void trackFeature('team_invite', led.c.specialty);
       nudgeTeam();
-      const member: TeamMember = {
-        userId: dto.userId,
-        name: dto.name,
-        role: dto.role === 'contributor' ? 'contributor' : 'viewer',
-        joinedAt: dto.joinedAt,
-        ...(dto.specialty ? { specialty: dto.specialty.slice(0, 40) } : {}),
-        stageIds,
-        charts,
-        ...(dto.keyReady !== undefined ? { keyReady: dto.keyReady } : {}),
-      };
-      return member;
+      return invite;
     } catch (e) {
       throw inviteErrorOf(e);
     }
@@ -904,7 +896,7 @@ function inviteErrorOf(e: unknown): Error {
   if (e instanceof TeamNotFound || e instanceof TeamInviteError) return e;
   if (isApiError(e)) {
     if (e.code === TEAM_ERROR.memberExists) return new TeamInviteError('exists');
-    if (e.code === TEAM_ERROR.memberNotDentist) return new TeamInviteError('not_dentist');
+    if (e.code === TEAM_ERROR.memberNotDentist || e.code === 'dentist_not_found') return new TeamInviteError('not_dentist');
     if (e.code === TEAM_ERROR.full) return new TeamInviteError('full');
     if (e.code === TEAM_ERROR.caseGone) return new TeamNotFound('case');
   }

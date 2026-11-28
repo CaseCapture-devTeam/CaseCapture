@@ -223,7 +223,8 @@ describe("the lead's list of suggestions", () => {
     await h.click(h.q('[data-testid="team-add-dentist"]'));
     await flush(400);
     expect(x.w.server.suggestionsOf(x.teamCaseId).find((s) => s.id === x.sName)!.status).toBe('approved');
-    expect(x.w.server.peek(x.teamCaseId)!.members.map((m) => m.userId)).toContain(x.third.userId);
+    expect(x.w.server.peek(x.teamCaseId)!.members.map((m) => m.userId)).not.toContain(x.third.userId);
+    expect(x.w.server.notices.some((n) => n.type === 'shared_invited' && n.to === x.third.userId)).toBe(true);
     // the dialog is closed and the row is gone
     expect(h.q('[data-testid="team-approve-note"]')).toBeNull();
     expect(rows()).toHaveLength(1);

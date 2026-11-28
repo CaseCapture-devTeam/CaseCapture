@@ -534,6 +534,8 @@ export const createTeamInviteBodySchema = z.strictObject({
   role: teamMemberRoleSchema,
   stageGrant: teamStageGrantSchema.optional(),
   forUserId: z.uuid('for_user_invalid').optional(),
+  /** Round 7: the colleague suggestion this named invitation approves. */
+  suggestionId: z.uuid('team_suggestion_invalid').optional(),
 });
 export type CreateTeamInviteBody = z.infer<typeof createTeamInviteBodySchema>;
 /** 201. */
@@ -622,6 +624,8 @@ export const teamNoticeDataSchema = z.strictObject({
   kind: teamEntryKindSchema.optional(),
   /** `shared_mention` only: the stage whose comments hold the mention (a structural id such as `p:1` or `x:abc`, never a stage name), so the bell can open it. */
   stageId: teamStageIdSchema.optional(),
+  /** `shared_invited` only: the one-use invitation this dentist must accept (never a key or a patient detail). */
+  inviteId: z.string().regex(/^[A-Za-z0-9_-]{16}$/).optional(),
 });
 export type TeamNoticeData = z.infer<typeof teamNoticeDataSchema>;
 

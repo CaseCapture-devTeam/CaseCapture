@@ -89,6 +89,7 @@ describe('the push contract', () => {
     expect(pushLink({ type: 'shared_activity', teamCaseId: 'T1' })).toBe('/cases/shared/T1?tab=activity');
     expect(pushLink({ type: 'shared_mention', teamCaseId: 'T1', stageId: 'p:1' })).toBe('/cases/shared/T1?tab=journey&comments=p%3A1');
     expect(pushLink({ type: 'shared_mention', teamCaseId: 'T1' })).toBe('/cases/shared/T1?tab=journey');
+    expect(pushLink({ type: 'shared_invited', teamCaseId: 'T1', inviteId: 'AbCdEfGhIjKlMnOp' })).toBe('/cases/shared/T1?invite=AbCdEfGhIjKlMnOp');
     expect(pushLink({ type: 'shared_removed', teamCaseId: 'T1' })).toBe('/cases/shared');
     expect(pushLink({ type: 'shared_joined' })).toBe('/cases/shared');
     for (const type of ['payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward'] as const) expect(pushLink({ type }), type).toBe('/subscription');

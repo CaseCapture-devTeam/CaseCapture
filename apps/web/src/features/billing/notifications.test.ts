@@ -189,10 +189,10 @@ describe('a team case notice', () => {
   });
 
   it('words an invitation, in both languages, with and without a name', () => {
-    expect(say('en', 'shared_invited', { teamCaseId: ID, fromName: 'Mona Adel' })).toEqual({ title: 'Dr Mona Adel added you to a shared case.', body: '' });
-    expect(say('en', 'shared_invited', {}).title).toBe('A colleague added you to a shared case.');
-    expect(say('ar', 'shared_invited', { fromName: 'منى' }).title).toBe('د. منى أضافك إلى حالة مشتركة.');
-    expect(say('ar', 'shared_invited', {}).title).toBe('أحد الزملاء أضافك إلى حالة مشتركة.');
+    expect(say('en', 'shared_invited', { teamCaseId: ID, fromName: 'Mona Adel' })).toEqual({ title: 'Dr Mona Adel invited you to a shared case.', body: '' });
+    expect(say('en', 'shared_invited', {}).title).toBe('A colleague invited you to a shared case.');
+    expect(say('ar', 'shared_invited', { fromName: 'منى' }).title).toBe('د. منى دعاك إلى حالة مشتركة.');
+    expect(say('ar', 'shared_invited', {}).title).toBe('أحد الزملاء دعاك إلى حالة مشتركة.');
   });
 
   it('words a joined notice', () => {
