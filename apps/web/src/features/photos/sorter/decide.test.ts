@@ -7,6 +7,7 @@ import { decide, personalExamples, type CorrectionRow, type DecideInput, type Sh
 
 const ortho = photoCategoriesFor(BUILT_IN_SPECIALTIES.ortho!);
 const endo = photoCategoriesFor(BUILT_IN_SPECIALTIES.endo!);
+const cosmetic = photoCategoriesFor(BUILT_IN_SPECIALTIES.cosmetic!);
 
 const KIND_DIR: Record<string, number> = { face: 1, intra: 4, opg: 9, ceph: 13, rad: 17 };
 function pic(kind: string, seed: number, noise = 0.3): Int8Array {
@@ -101,6 +102,13 @@ describe('the decision, in order', () => {
       d[i + 3] = 255;
     }
     expect(decide(input({ stats: analyzePixels(d, 60, 1800, 900) })).kind).toBe('opg');
+  });
+
+  it('an x-ray kind the specialty has no category for waits unsorted instead of landing in a wrong group', () => {
+    const d = decide(input({ specialty: 'cosmetic', cats: cosmetic, name: 'opg.jpg', stats: blank }));
+    expect(d.kind).toBe('opg');
+    expect(d.sure).toBe(false);
+    expect(cosmetic.map((c) => c.id)).toContain(d.category);
   });
 });
 

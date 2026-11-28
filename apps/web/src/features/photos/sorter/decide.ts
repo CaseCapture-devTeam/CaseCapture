@@ -87,10 +87,12 @@ export function personalExamples(rows: readonly CorrectionRow[], cats: PhotoCate
 export function decide(input: DecideInput): Decision {
   const { cats, specialty } = input;
   const valid = new Set(cats.map((c) => c.id));
+  const hasKind = (kind: string) => cats.some((c) => c.kind === kind);
   const done = (kind: string, sure: boolean, source: DecisionSource, why: string, to?: string | null): Decision => ({
     category: to && valid.has(to) ? to : resolveKind(cats, kind),
     kind,
-    sure,
+    // A kind the specialty has no category for is never a confident placement: it waits in "Not sorted yet".
+    sure: sure && hasKind(kind),
     source,
     why,
   });

@@ -5,7 +5,7 @@ import type { Specialty } from '@/features/specialties/catalog';
 import { useContent } from '@/features/content/store';
 import { listSpecialties, resolveSpecialty } from '@/features/content/merge';
 import type { CaseRecord, OutputFormat, PhotoRecord } from '@/domain/types';
-import { getCase, listPhotos, saveCase, snapshot } from '@/features/cases/repo';
+import { caseHasProgress, getCase, listPhotos, saveCase, snapshot } from '@/features/cases/repo';
 import { withTiny } from '@/features/photos/tinyStore';
 import { ensureSyncId } from '@/features/sync/syncId';
 import type { DriveSyncMode } from '@/features/drive/fastCheck';
@@ -418,6 +418,8 @@ export const useEditor = create<EditorState>((set, get) => {
       if (!cur) return;
       const next = structuredClone(cur);
       fn(next);
+      // Once a case has real clinical work it leaves Draft automatically; the dentist can still mark it completed or archived by hand.
+      if (next.status === 'draft' && !isSample(next) && caseHasProgress(next)) next.status = 'active';
       const now = Date.now();
       withChipLog(cur, next, now);
       const merge = !!coalesce && lastCoalesce.key === coalesce && now - lastCoalesce.at < 900;

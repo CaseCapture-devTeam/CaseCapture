@@ -274,6 +274,11 @@ describe('the first screen', () => {
     expect(blockIds('common')).toEqual(['pulp', 'restoration', 'rct', 'crown']);
   });
 
+  it('Findings: "Common in …" uses the case’s own specialty name, not the merged group', () => {
+    mount(<FindingsHarness specialty="cosmetic" />);
+    expect(block('common')!.querySelector('h3')!.textContent).toBe('Common in Cosmetic / Smile');
+  });
+
   it('Findings: no block for a specialty no group stands for, and the owner’s own first-shown list drives it', () => {
     mount(<FindingsHarness specialty="oralmed" />);
     expect(block('common')).toBeNull();
