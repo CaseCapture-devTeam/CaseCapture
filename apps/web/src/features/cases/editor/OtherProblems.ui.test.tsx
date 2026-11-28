@@ -273,6 +273,19 @@ describe('Other findings', () => {
     expect(current().plan.find((p) => p.label === 'Extractions')!.values).toHaveLength(1);
   });
 
+  it('pressing Escape while "Which teeth?" is open returns to the picker instead of closing the pop-up (#8)', async () => {
+    await mount();
+    await click(row('Upper crowding').querySelector('[data-plan-other]'));
+    typeInto($<HTMLInputElement>('[data-option-search]'), 'crown');
+    await settle();
+    await click($('[data-result][data-option="crown.zirconia"]'));
+    expect($('[data-teeth-ask]')).not.toBeNull();
+    await act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect($('[data-teeth-ask]')).toBeNull();
+    expect($('[data-other-dialog]')).not.toBeNull();
+    expect($('[data-option-search]')).not.toBeNull();
+  });
+
   it('a TOOTH treatment chosen for a finding asks "Which teeth?" right there: Done waits for a tooth and says why; then the chart, the plan line, the step and the link all get those teeth', async () => {
     await mount();
     await click(row('Upper crowding').querySelector('[data-plan-other]'));
