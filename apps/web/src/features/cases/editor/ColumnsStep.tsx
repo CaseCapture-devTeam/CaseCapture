@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditor, getSpecialty } from '@/app/stores';
+import { specialtyTerm } from '@/features/specialties/terms';
 import { caseValues } from '@/features/learning/engine';
 import { Card, SectionTitle, cx } from '@/ui/primitives';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
@@ -20,7 +21,7 @@ import { useEditorWords } from './useEditorWords';
  * `pointPhotos`: every chip is a row with its camera button and the small pictures of its photos (the Diagnose chapter's "Your diagnosis").
  */
 export function ColumnsStep({ kind, embedded = false, keyStar = false, pointPhotos }: { kind: 'problem' | 'steps'; embedded?: boolean; keyStar?: boolean; pointPhotos?: PointPhotoUi }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { say } = useEditorWords();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
@@ -59,6 +60,7 @@ export function ColumnsStep({ kind, embedded = false, keyStar = false, pointPhot
           if (!col.label.trim()) return null;
           const slot = slotKey(col, i);
           const values: ChipValue[] = (record[slot] ?? []).map((tag) => ({ text: tag.text, hl: tag.hl }));
+          const label = specialtyTerm(col.label.trim(), i18n.language);
           return (
             <Box key={i} embedded={embedded} container={!!pointPhotos}>
               <div className="mb-3 flex items-center gap-2.5">
@@ -67,12 +69,12 @@ export function ColumnsStep({ kind, embedded = false, keyStar = false, pointPhot
                     {i + 1}
                   </span>
                 )}
-                <h3 className="text-[14.5px] font-bold text-ink">{col.label}</h3>
+                <h3 className="text-[14.5px] font-bold text-ink">{label}</h3>
               </div>
               <ChipInput
                 field={`${c.specialty}|${kind}.${slot}`}
                 presets={col.presets}
-                label={col.label}
+                label={label}
                 values={values}
                 onChange={(next) => setColumn(slot, next)}
                 labelOf={(v) => say(v.text)}
