@@ -1,5 +1,6 @@
 import { publicEn } from './console/public';
 import { support } from './support';
+import { VOCABULARY } from '@casecapture/shared';
 import { accountExtra, appConfig, authExtra, emailChange, legal, profile } from './console/misc';
 import { driveI18n } from '@/features/drive/i18n';
 import { syncDetailsI18n } from '@/features/sync/i18n';
@@ -41,6 +42,8 @@ import { deviceCheckI18n } from '@/features/deviceCheck/i18n';
 import { photoHealthI18n } from '@/features/photos/health/i18n';
 import { sampleI18n } from '@/features/sample/i18n';
 import { socialPictureI18n } from '@/features/export/social/i18n';
+
+const V = VOCABULARY;
 
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
@@ -105,15 +108,17 @@ const en = {
   specialtyPicker: { title: 'Choose a specialty', subtitle: 'Categories, phases, suggestions, photo checklist and slide titles all adapt to what you pick.', yours: 'Your templates', similar: 'Start from a similar case?', similarHint: 'Copies the clinical structure of “{{name}}” — not the patient or photos.', blank: 'Start blank' },
   editor: {
     untitled: 'New patient', export: 'Export', steps: 'Steps', progress: '{{done}} of {{total}} sections filled',
-    changeSpecialty: 'Change specialty', changeSpecialtyWarn: 'Switching specialty resets the problem list, steps, plan and findings for this case. Photos and patient details are kept.',
+    changeSpecialty: 'Change specialty', changeSpecialtyWarn: `Switching specialty resets the ${VOCABULARY.findings.en.toLowerCase()}, ${VOCABULARY.treatment.en.toLowerCase()} and ${VOCABULARY.steps.en.toLowerCase()} for this case. Photos and patient details are kept.`,
     history: 'Version history', historyEmpty: 'Snapshots appear here each time you export or change specialty.', restoreSnapshot: 'Restore this version',
     snapshotRestored: 'Version restored', caseSettings: 'Case settings', status: 'Status', tags: 'Tags', tagsPh: 'Add a tag & press Enter',
     reference: 'Case photos', referenceHint: 'Tap to enlarge', notFound: 'This case doesn’t exist any more.', goToCases: 'Go to cases',
     shortcuts: 'Shortcuts', beforeRestore: 'Before restore',
   },
   steps: {
-    photos: 'Photos', patient: 'Patient', diagnose: 'Diagnose', track: 'Track', clinical: 'Clinical records', findings: 'Key findings', problem: 'Problem list', plan: 'Treatment plan',
-    justify: 'Justification', steps: 'Treatment steps', notes: 'Notes page', export: 'Review & export',
+    photos: 'Photos', patient: 'Patient', diagnose: 'Diagnose', track: 'Track', clinical: 'Clinical records',
+    // Both `findings` and `problem` map to V.findings by design; navigation is disambiguated by position/subtitle.
+    findings: V.findings.en, problem: V.findings.en, plan: V.treatment.en, steps: V.steps.en,
+    justify: 'Justification', notes: 'Notes page', export: 'Review & export',
   },
   photos: {
     title: 'Photos', subtitle: 'Drop all your case photos in — they are sorted automatically (X-ray vs photo, mouth vs face) and learn from your corrections.',
@@ -150,13 +155,12 @@ const en = {
     hero: 'Photo beside the name', heroAdd: 'Add photo', heroAddAria: 'Add a photo beside the name', heroChange: 'Change',
     heroChangeAria: 'Change the photo beside the name: {{name}}', heroNoPhotos: 'Add photos first', heroNoPhotosAria: 'Add photos first: go to the Photos step',
   },
-  findings: { title: 'Key findings', subtitle: 'Highlights for the cover slide. Flag anything clinically important.', add: 'Add finding', flag: 'Flag', flagged: 'Flagged', quickAdd: 'Suggestions', placeholder: 'Type a finding & press Enter', flagHint: 'Tap a finding to flag it as important', empty: 'No findings yet — tap a suggestion or type one.' },
+  findings: { title: V.findings.en, subtitle: `Highlights for the cover slide. Mark anything clinically ${V.important.en.toLowerCase()}.`, add: `Add ${V.finding.en.toLowerCase()}`, flag: V.important.en, flagged: V.important.en, quickAdd: 'Suggestions', placeholder: `Type a ${V.finding.en.toLowerCase()} & press Enter`, flagHint: `Tap a ${V.finding.en.toLowerCase()} to mark it as ${V.important.en.toLowerCase()}`, empty: `No ${V.findings.en.toLowerCase()} yet — tap a suggestion or type one.` },
   chips: { add: 'Add', selected: 'Added items', typeEnter: 'Type & press Enter…', suggestions: 'Suggestions', learnedHint: 'Learned from your cases', pin: 'Pin to top', unpin: 'Unpin', hide: 'Hide suggestion', highlight: 'Click to highlight in the file', showMore: 'Show {{count}} more', showLess: 'Show less', pickedTap: 'Picked — tap to remove', edit: 'Edit', duplicate: 'That one is already in the list', moved: 'Moved to position {{pos}} of {{total}}', reorderHint: 'Hold a chip and drag to reorder' },
-  problem: { subtitle: 'Add points per column. Click a point to highlight it (yellow) in the final file. Empty columns are hidden.' },
+  problem: { subtitle: `Add ${V.findings.en.toLowerCase()} per column. Click a ${V.finding.en.toLowerCase()} to mark it ${V.important.en.toLowerCase()} (yellow) in the final file. Empty columns are hidden.` },
   plan: { subtitle: 'Choose the case type if you want one, then add one or more values per row.', caseTypeUnset: 'Not set', caseTypeHintExtraction: 'The tooth chart plans extractions on {{teeth}}.', caseTypeHintNone: 'The tooth chart plans treatment with no extractions.', caseTypeUse: 'Use {{type}}', addRow: 'Add row', rowLabel: 'Row label', removeRow: 'Remove row', valuePh: 'Add a value & press Enter…' },
-  justify: { subtitle: 'Why did you choose each part of the plan? Your usual reasons are suggested first.', empty: 'Fill in the treatment plan first — your choices appear here to justify.', placeholder: 'Why this choice?', autofill: 'Fill with my usual reasons', filled: 'Filled {{count}} rationales' },
+  justify: { subtitle: `Why did you choose each part of the ${V.treatment.en.toLowerCase()}? Your usual reasons are suggested first.`, empty: `Fill in the ${V.treatment.en.toLowerCase()} first — your choices appear here to justify.`, placeholder: 'Why this choice?', autofill: 'Fill with my usual reasons', filled: 'Filled {{count}} rationales' },
   stepsPage: { subtitle: 'Add each step per phase.' },
-  // The treatment journey: the case editor's "Treatment steps" step grown into ordered stages with a status on each step.
   journey: {
     stepName: 'Treatment journey',
     title: 'Treatment journey',
@@ -258,7 +262,7 @@ const en = {
       editShort: 'Change teeth',
       dialogTitle: 'Teeth of a step',
       dialogHint: 'Tap the teeth this step is about. The patient’s page shows them as a chart.',
-      suggested: 'The step and the plan point at:',
+      suggested: `The ${V.step.en.toLowerCase()} and ${V.treatment.en.toLowerCase()} point at:`,
       use: 'Use {{teeth}}',
       selected_one: '{{count}} tooth:',
       selected_other: '{{count}} teeth:',
@@ -379,7 +383,7 @@ const en = {
     },
     suggested: {
       title: 'Suggested for this case', hint: 'Nothing is added until you tap a chip. You can undo it.',
-      findings: 'Key findings', problem: 'Problem list · {{column}}', plan: 'Treatment plan · {{row}}',
+      findings: V.findings.en, problem: `${V.findings.en} · {{column}}`, plan: `${V.treatment.en} · {{row}}`,
       added: 'Added', addedHint: 'Added · tap to remove', restore: 'Tap to bring back', dismiss: 'Dismiss suggestion “{{text}}”',
       addAria: 'Add “{{text}}” to {{where}}', removeAria: 'Remove “{{text}}” from {{where}}', removedToast: 'Removed “{{text}}” from {{where}}', addedToast: 'Added “{{text}}” to {{where}}', undo: 'Undo',
       showDismissed_one: 'Show {{count}} dismissed', showDismissed_other: 'Show {{count}} dismissed', hideDismissed: 'Hide dismissed',
@@ -465,7 +469,7 @@ const en = {
     generate: 'Generate', generating: 'Generating…', preparing: 'Preparing photos…', checkingCredit: 'Checking your credit…', making: 'Building {{fmt}}…',
     readyTitle: 'Your files are ready', download: 'Download', share: 'Share', saveAll: 'Save all to a folder', openPage: 'Open web page',
     needName: 'Add the patient’s name first.', needFormat: 'Pick at least one format.', failed: '{{fmt}} failed: {{msg}}',
-    summary: 'Summary', missing: 'Worth checking', missingName: 'Patient name is empty', missingPhotos: 'No photos added', missingPlan: 'Treatment plan is empty',
+    summary: 'Summary', missing: 'Worth checking', missingName: 'Patient name is empty', missingPhotos: 'No photos added', missingPlan: `${V.treatment.en} is empty`,
     pages: '{{count}} slides', hidden: 'Hidden', resetOrder: 'Reset order', showSlide: 'Show slide', hideSlide: 'Hide slide',
     preview: 'Preview', previewTitle: 'Slide preview', previewSlide: 'Preview slide: {{title}}', previewNote: 'Preview. The exported file may wrap text slightly differently.',
     previewPage: 'Slide {{current}} of {{total}}', previewPageBadge: 'Page {{page}} of {{pages}}', previewGoTo: 'Go to slide {{n}}: {{title}}', previewStrip: 'All slides',
@@ -993,7 +997,7 @@ const en = {
     title: 'Getting started', progress: '{{done}} of {{total}} done', hide: 'Hide checklist', allDone: 'You are all set. Great start!',
     stepDone: 'Done',
     photos: 'Add your photos', photosHint: 'Drop in the photos of a case.',
-    patient: 'Fill in the patient and plan', patientHint: 'The patient name and a treatment plan.',
+    patient: `Fill in the patient and ${V.treatment.en.toLowerCase()}`, patientHint: `The patient name and a ${V.treatment.en.toLowerCase()}`,
     export: 'Export your case', exportHint: 'Make the PowerPoint, PDF or web page.',
     share: 'Share or present it', shareHint: 'Share a file or open the web page.',
     backup: 'Back up to Google Drive', backupHint: 'Keep a safe copy of your cases in your own Drive.',

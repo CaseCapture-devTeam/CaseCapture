@@ -103,7 +103,7 @@ describe('"Scaling also treats this"', () => {
     show(<ProblemRows rows={[r]} words={words()} onPlan={vi.fn()} onAlso={onAlso} />);
     const b = host!.querySelector<HTMLButtonElement>('[data-also-treats="scaling"]')!;
     expect(b.textContent).toBe('Scaling also treats this');
-    expect(b.getAttribute('aria-label')).toBe('Count Scaling as the treatment of this problem too');
+    expect(b.getAttribute('aria-label')).toBe('Count Scaling as the treatment of this finding too');
     expect(b.className).toContain('min-h-11');
     act(() => b.click());
     expect(onAlso).toHaveBeenCalledWith(r, 'scaling');

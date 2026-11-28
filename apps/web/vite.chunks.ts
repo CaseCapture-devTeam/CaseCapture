@@ -45,7 +45,7 @@ const inSource = (id: string): string => {
 const NOT_TEXT = [/^features\/home\/film\/i18n\.ts$/];
 
 /** Plain-words helpers that only the text files (and a few screens) use. They go with the text so the text never needs an ordinary file. */
-const TEXT_HELPERS = [/^features\/patientPage\/chargeWords\.ts$/];
+const TEXT_HELPERS = [/^features\/patientPage\/chargeWords\.ts$/, /^index\.ts$/, /^vocabulary\.ts$/];
 
 /** The name of the text chunk a module belongs to, or undefined when the module is not a text file. */
 export function textChunkOf(id: string): string | undefined {

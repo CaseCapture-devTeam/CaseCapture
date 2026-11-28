@@ -111,7 +111,7 @@ const openMenu = async (trigger: Element) => {
 type Steps = Record<string, { stage: string; guess?: boolean }>;
 const records = () => (current().widgets.teethPlan as { _steps: Steps })._steps;
 
-describe('the problem rows tell the whole line', () => {
+describe('the finding rows tell the whole line', () => {
   it('a planned row says "Step <name> in <stage>" (check stage when the app only guessed it), and "Why: …" once there is a reason', async () => {
     startWith({ '16': ['caries.deep'], '36': ['missing'] });
     await mount(<PlanChapter />);
@@ -168,11 +168,11 @@ describe('the problem rows tell the whole line', () => {
   });
 });
 
-describe('"N problems still need a treatment · Plan the next one"', () => {
+describe('"N findings still need a treatment · Plan the next one"', () => {
   it('counts them, opens the pop-up on the first one, and is hidden when none is left', async () => {
     startWith({ '16': ['caries.deep'], '36': ['missing'] }, { '16': ['rct'] });
     await mount(<PlanChapter />);
-    expect(clean($('[data-plan-next]')!.textContent)).toContain('1 problem still needs a treatment');
+    expect(clean($('[data-plan-next]')!.textContent)).toContain('1 finding still needs a treatment');
     await click($('[data-plan-next-go]'));
     expect(selected()).toEqual(['36']);
     expect(usePlanChartAsk.getState().pending).toBeNull();
@@ -191,13 +191,13 @@ describe('the Plan page: one numbered sequence', () => {
     // nothing is planned yet: the first part is the one to do, the others wait closed
     expect(toggle('choose').getAttribute('aria-expanded')).toBe('true');
     expect(toggle('steps').getAttribute('aria-expanded')).toBe('false');
-    expect(summary('choose')).toBe('0 of 1 problems have a treatment');
+    expect(summary('choose')).toBe('0 of 1 findings have a treatment');
     expect(summary('steps')).toContain('No steps yet');
     expect(summary('summary')).toContain('Nothing written yet');
     expect(summary('why')).toBe('No plan lines yet');
     expect(stepOf('why').querySelector('[data-step-word]')!.textContent).toBe('Optional');
     await choose({ '16': ['crown'] });
-    expect(summary('choose')).toBe('1 of 1 problems have a treatment');
+    expect(summary('choose')).toBe('1 of 1 findings have a treatment');
     expect(summary('steps')).toContain('1 step in 1 stage');
     expect(summary('summary')).toBe('Written for you from the chart: Crown: 16');
     expect(summary('why')).toBe('No reason written');
@@ -303,7 +303,7 @@ describe('the Plan page: one numbered sequence', () => {
     applyDir('ar');
     startWith({ '16': ['caries.deep'], '36': ['missing'] });
     await mount(<PlanChapter />);
-    expect(clean($('[data-plan-next]')!.textContent)).toContain('مشكلتان ما زالتا تحتاجان علاجاً');
+    expect(clean($('[data-plan-next]')!.textContent)).toContain('نتيجتان ما زالتا تحتاجان علاجاً');
     await choose({ '16': ['crown'], '36': ['implant'] });
     expect(summary('steps')).toContain('خطوتان في');
   });
@@ -314,7 +314,7 @@ describe('Track never misses a treatment', () => {
     startWith({ '16': ['caries.deep'], '36': ['missing'] }, { '16': ['rct'], '36': ['implant'] });
     await mount(<TrackStep />, `/cases/${current().id}/track`);
     const note = $('[data-missing-steps]')!;
-    expect(clean(note.textContent).replace(/[⁦-⁩]/g, '')).toContain('2 planned treatments have no step yet: Root canal: 16, Implant: 36');
+    expect(clean(note.textContent).replace(/[⁦-⁩]/g, '')).toContain('2 planned treatments have no steps yet: Root canal: 16, Implant: 36');
     expect(note.querySelector('[data-missing-add]')!.textContent).toBe('Add their steps');
     const depth = useEditor.getState().past.length;
     await click(note.querySelector('[data-missing-add]'));

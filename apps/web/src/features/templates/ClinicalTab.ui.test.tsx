@@ -723,7 +723,7 @@ describe('the states around it', () => {
 });
 
 describe('the planning tooth chart in the list', () => {
-  const planBadge = 'Shown in the Treatment plan step';
+  const planBadge = 'Shown in the Treatment step';
 
   it('is a standard tool with a small badge that says where it shows; the Clinical step does not draw it', async () => {
     await open();
@@ -751,6 +751,6 @@ describe('the planning tooth chart in the list', () => {
     await i18n.changeLanguage('ar');
     await open();
     expect(tool('teethPlan').textContent).toContain('مخطط خطة العلاج');
-    expect(tool('teethPlan').textContent).toContain('يظهر في خطوة خطة العلاج');
+    expect(tool('teethPlan').textContent).toContain('يظهر في خطوة العلاج');
   });
 });

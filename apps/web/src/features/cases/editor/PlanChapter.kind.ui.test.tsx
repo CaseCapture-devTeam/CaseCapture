@@ -89,7 +89,7 @@ function seed() {
 describe('the Plan page counts problems only', () => {
   beforeEach(seed);
 
-  it('the findings are not in the problem rows, nor in "Other problems", nor in the strip; they are in a folded "Findings · 1" line', async () => {
+  it('the findings are not in the finding rows, nor in "Other findings", nor in the strip; they are in a folded "Findings · 1" line', async () => {
     await mount();
     expect($$('[data-problem-row]').map((r) => clean(r.textContent))).not.toContain('Straight profile');
     expect(clean($('[data-other-problems]')?.textContent)).toContain('Spacing');
@@ -98,8 +98,8 @@ describe('the Plan page counts problems only', () => {
     expect(clean($('[data-findings-toggle]')?.textContent)).toBe('Findings · 1');
     expect(fold.getAttribute('data-open')).toBe('false');
     expect($('[data-findings-list]')).toBeNull();
-    expect(clean($('[data-plan-next]')?.textContent)).toContain('3 problems still need a treatment');
-    expect(clean($('[data-coverage]')?.textContent)).toContain('0 of 3 problems have a treatment');
+    expect(clean($('[data-plan-next]')?.textContent)).toContain('3 findings still need a treatment');
+    expect(clean($('[data-coverage]')?.textContent)).toContain('0 of 3 findings have a treatment');
   });
 
   it('opens on a tap and lists each finding quietly with "Make it a problem"', async () => {
@@ -115,7 +115,7 @@ describe('the Plan page counts problems only', () => {
     expect(btn.className).toContain('min-h-11');
   });
 
-  it('"Make it a problem" is one undo step and moves the point out of the fold into "Other problems"', async () => {
+  it('"Make it a problem" is one undo step and moves the point out of the fold into "Other findings"', async () => {
     await mount();
     await click($('[data-findings-toggle]'));
     const steps = useEditor.getState().past.length;
@@ -132,16 +132,16 @@ describe('the Plan page counts problems only', () => {
 
   it('a tooth item flipped to a finding gets no status and leaves the counts; flipped back it waits again', async () => {
     await mount();
-    expect(clean($('[data-plan-next]')?.textContent)).toContain('3 problems still need a treatment');
+    expect(clean($('[data-plan-next]')?.textContent)).toContain('3 findings still need a treatment');
     await act(async () => void flip('i:teeth|missing', 'f'));
     await settle();
-    expect(clean($('[data-plan-next]')?.textContent)).toContain('2 problems still need a treatment');
-    expect(clean($('[data-coverage]')?.textContent)).toContain('0 of 2 problems have a treatment');
+    expect(clean($('[data-plan-next]')?.textContent)).toContain('2 findings still need a treatment');
+    expect(clean($('[data-coverage]')?.textContent)).toContain('0 of 2 findings have a treatment');
     expect($$('[data-problem-row]').some((r) => clean(r.textContent).includes('Missing'))).toBe(false);
     expect(clean($('[data-findings-toggle]')?.textContent)).toBe('Findings · 2');
     await act(async () => void flip('i:teeth|missing', 'p'));
     await settle();
-    expect(clean($('[data-plan-next]')?.textContent)).toContain('3 problems still need a treatment');
+    expect(clean($('[data-plan-next]')?.textContent)).toContain('3 findings still need a treatment');
   });
 
   it('with nothing but findings there is no strip and no progress bar, only the folded line', async () => {
@@ -166,7 +166,7 @@ describe('in Arabic', () => {
   });
   it('the folded line and its button are worded in Arabic', async () => {
     await mount();
-    expect(clean($('[data-findings-toggle]')?.textContent)).toBe('الملاحظات · 1');
+    expect(clean($('[data-findings-toggle]')?.textContent)).toBe('النتائج · 1');
     await click($('[data-findings-toggle]'));
     expect(clean($('[data-make-problem]')?.textContent)).toBe('اجعلها مشكلة');
   });

@@ -13,7 +13,7 @@ import { chartOf, current, openCase, setCycle, writeTool } from '../cycle/cycle.
 import { PlanChapter } from './PlanChapter';
 
 /**
- * Plan: a problem that still waits for a treatment has a ⋯ menu with "Not treating this", "Treated by steps already planned…" and "Remove from the list"; the counts follow, and every one of them can
+ * Plan: a finding that still waits for a treatment has a ⋯ menu with "Not treating this", "Treated by steps already planned…" and "Remove from the list"; the counts follow, and every one of them can
  * be taken back. English and Arabic. Also the quiet line that explains the coloured dots.
  */
 vi.setConfig({ testTimeout: 30000 });
@@ -96,7 +96,7 @@ async function openMenuOf(row: Element) {
 const itemNamed = (text: string) => menuItems().find((m) => clean(m.textContent) === text)!;
 const coverage = () => clean($('[data-coverage]')?.textContent);
 
-/** An orthodontic case: "Spacing" and "Crowding" (problems without a tooth), a missing tooth (a problem on a tooth), and a step "Space closure" the dentist typed. */
+/** An orthodontic case: "Spacing" and "Crowding" (problems without a tooth), a missing tooth (a finding on a tooth), and a step "Space closure" the dentist typed. */
 function seed() {
   openCase('ortho');
   useEditor.getState().update((d) => {
@@ -106,10 +106,10 @@ function seed() {
   writeTool('teeth', chartOf({ '36': ['missing'] }));
 }
 
-describe('the menu of a problem that waits for a treatment', () => {
+describe('the menu of a finding that waits for a treatment', () => {
   beforeEach(seed);
 
-  it('has the three choices, in a 44 px button, on a problem with and without a tooth', async () => {
+  it('has the three choices, in a 44 px button, on a finding with and without a tooth', async () => {
     await mount();
     const trigger = rowWith('Spacing').querySelector<HTMLElement>('[data-unplanned-menu]')!;
     expect(trigger.className).toContain('size-11');
@@ -121,9 +121,9 @@ describe('the menu of a problem that waits for a treatment', () => {
     expect(menuItems().map((m) => clean(m.textContent))).toContain('Not treating this');
   });
 
-  it('"Not treating this": the problem turns calm, leaves the counts, and "Undo" brings it back', async () => {
+  it('"Not treating this": the finding turns calm, leaves the counts, and "Undo" brings it back', async () => {
     await mount();
-    expect(coverage()).toContain('0 of 3 problems have a treatment');
+    expect(coverage()).toContain('0 of 3 findings have a treatment');
     await openMenuOf(rowWith('Spacing'));
     await click(itemNamed('Not treating this'));
     const row = rowWith('Spacing');
@@ -131,14 +131,14 @@ describe('the menu of a problem that waits for a treatment', () => {
     expect(row.querySelector('[data-unplanned-menu]')).toBeNull();
     expect(row.querySelector('[data-plan-other]')).toBeNull();
     expect(row.className).not.toContain('warn');
-    expect(coverage()).toContain('0 of 2 problems have a treatment');
-    expect(clean($('[data-plan-next]')?.textContent)).toContain('2 problems still need a treatment');
+    expect(coverage()).toContain('0 of 2 findings have a treatment');
+    expect(clean($('[data-plan-next]')?.textContent)).toContain('2 findings still need a treatment');
     await click(row.querySelector('[data-not-treated-undo]'));
     expect(rowWith('Spacing').querySelector('[data-not-treated]')).toBeNull();
-    expect(coverage()).toContain('0 of 3 problems have a treatment');
+    expect(coverage()).toContain('0 of 3 findings have a treatment');
   });
 
-  it('"Not treating this" on a problem with a tooth: calm too, no warning, the tooth problem is out of the count', async () => {
+  it('"Not treating this" on a finding with a tooth: calm too, no warning, the tooth problem is out of the count', async () => {
     await mount();
     await openMenuOf(rowWith('Missing'));
     await click(itemNamed('Not treating this'));
@@ -146,25 +146,25 @@ describe('the menu of a problem that waits for a treatment', () => {
     expect(row.querySelector('[data-not-treated]')).not.toBeNull();
     expect(row.querySelector('[data-not-planned]')).toBeNull();
     expect(row.querySelector('[data-plan-it]')).toBeNull();
-    expect(coverage()).toContain('0 of 2 problems have a treatment');
+    expect(coverage()).toContain('0 of 2 findings have a treatment');
     await click(row.querySelector('[data-not-treated-undo]'));
     expect(rowWith('Missing').querySelector('[data-plan-it]')).not.toBeNull();
   });
 
-  it('"Remove from the list": the problem leaves the diagnosis and the plan, and one undo of the editor brings it back', async () => {
+  it('"Remove from the list": the finding leaves the diagnosis and the plan, and one undo of the editor brings it back', async () => {
     await mount();
     await openMenuOf(rowWith('Crowding'));
     await click(itemNamed('Remove from the list'));
     expect($$('[data-problem-row]').some((r) => clean(r.textContent).includes('Crowding'))).toBe(false);
     expect(current().problem['2']!.map((t) => t.text)).not.toContain('Crowding');
     expect(current().problem['2']!.map((t) => t.text)).toContain('Spacing');
-    expect(coverage()).toContain('0 of 2 problems have a treatment');
+    expect(coverage()).toContain('0 of 2 findings have a treatment');
     await act(async () => void useEditor.getState().undo());
     await settle();
     expect(rowWith('Crowding')).toBeDefined();
   });
 
-  it('"Treated by steps already planned…": pick an existing step; the problem counts as planned, no step is made, and the step says it is for it', async () => {
+  it('"Treated by steps already planned…": pick an existing step; the finding counts as planned, no step is made, and the step says it is for it', async () => {
     await mount();
     const stepsBefore = JSON.stringify(current().steps);
     await openMenuOf(rowWith('Spacing'));
@@ -176,23 +176,23 @@ describe('the menu of a problem that waits for a treatment', () => {
     expect(stepBtn.getAttribute('aria-pressed')).toBe('false');
     await click(stepBtn);
     expect(dlg.querySelector('[data-link-step]')!.getAttribute('aria-pressed')).toBe('true');
-    // the step now names the problem, with its dot
+    // the step now names the finding, with its dot
     expect(clean(dlg.querySelector('[data-step-for]')?.textContent)).toContain('Spacing');
     expect(dlg.querySelector('[data-step-for] [data-problem-dot]')).not.toBeNull();
     await click($('[data-link-steps-done]'));
     expect($('[data-link-steps]')).toBeNull();
     expect(JSON.stringify(current().steps)).toBe(stepsBefore);
     expect(clean(rowWith('Spacing').querySelector('[data-other-planned]')?.textContent)).toContain('Planned: Space closure');
-    expect(coverage()).toContain('1 of 3 problems have a treatment');
+    expect(coverage()).toContain('1 of 3 findings have a treatment');
     // the colours begin: the line that explains the dots shows, and stays away once dismissed
     const note = $('[data-dots-note]')!;
-    expect(clean(note.textContent)).toBe('Each problem has its own colour. A step wears the colour of the problem it treats.');
+    expect(clean(note.textContent)).toBe('Each finding has its own colour. A step wears the colour of the finding it treats.');
     await click(note.querySelector('[data-dots-note-close]'));
     expect($('[data-dots-note]')).toBeNull();
     expect(localStorage.getItem('cc.dotsNote')).toBe('off');
   });
 
-  it('a problem with no treatment wears a hollow ring, never a colour; the dots always have the problem\'s name beside them and as their title', async () => {
+  it('a finding with no treatment wears a hollow ring, never a colour; the dots always have the finding\'s name beside them and as their title', async () => {
     await mount();
     const dots = $$('[data-problem-dot]');
     expect(dots.length).toBeGreaterThan(0);
@@ -219,15 +219,15 @@ describe('in Arabic', () => {
     await mount();
     expect(document.documentElement.dir).toBe('rtl');
     await openMenuOf(rowWith('Spacing'));
-    expect(menuItems().map((m) => clean(m.textContent))).toEqual(['لن أعالج هذه المشكلة', 'تعالجها خطوات مخطَّطة بالفعل…', 'إزالة من القائمة']);
-    await click(itemNamed('لن أعالج هذه المشكلة'));
+    expect(menuItems().map((m) => clean(m.textContent))).toEqual(['لن أعالج هذه النتيجة', 'تعالجها خطوات مخطَّطة بالفعل…', 'إزالة من القائمة']);
+    await click(itemNamed('لن أعالج هذه النتيجة'));
     expect(clean(rowWith('Spacing').querySelector('[data-not-treated]')?.textContent)).toMatch(/^لن تُعالج.*تراجع$/);
     await click(rowWith('Spacing').querySelector('[data-not-treated-undo]'));
     await openMenuOf(rowWith('Spacing'));
     await click(itemNamed('تعالجها خطوات مخطَّطة بالفعل…'));
-    expect(clean($('[data-link-steps]')?.textContent)).toContain('اضغط على الخطوات التي تعالج هذه المشكلة فعلًا');
+    expect(clean($('[data-link-steps]')?.textContent)).toContain('اضغط على الخطوات التي تعالج هذه النتيجة فعلًا');
     await click($('[data-link-step]'));
     await click($('[data-link-steps-done]'));
-    expect(clean($('[data-dots-note]')?.textContent)).toBe('لكل مشكلة لونها الخاص، وتحمل الخطوة لون المشكلة التي تعالجها.');
+    expect(clean($('[data-dots-note]')?.textContent)).toBe('لكل نتيجة لونها الخاص، وتحمل الخطوة لون النتيجة التي تعالجها.');
   });
 });

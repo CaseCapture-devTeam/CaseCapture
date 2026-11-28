@@ -172,14 +172,14 @@ describe('in Arabic', () => {
     await mount();
     const t = $$<HTMLButtonElement>('[data-kind-toggle]');
     const labels = new Set(t.map((b) => b.getAttribute('aria-label')));
-    expect(labels).toEqual(new Set(['مشكلة. اجعلها ملاحظة', 'ملاحظة. اجعلها مشكلة']));
+    expect(labels).toEqual(new Set(['مشكلة. اجعلها نتيجة', 'نتيجة. اجعلها مشكلة']));
     expect(document.documentElement.dir).toBe('rtl');
     // the first thing in the row is the toggle: in a right-to-left page that is the right-hand edge, with no left/right class
     for (const li of $$('[data-problem-point]')) {
       expect(li.querySelector('[data-kind-toggle]')!.parentElement!.firstElementChild).toBe(li.querySelector('[data-kind-toggle]'));
       expect(li.innerHTML).not.toMatch(/\b(ml|mr|pl|pr|left|right)-/);
     }
-    await click(t.find((b) => b.getAttribute('aria-label') === 'ملاحظة. اجعلها مشكلة'));
+    await click(t.find((b) => b.getAttribute('aria-label') === 'نتيجة. اجعلها مشكلة'));
     expect(Object.values(current().pointKinds!.k)).toEqual(['p']);
   });
 });

@@ -59,3 +59,4 @@ export * from './sorterBrain.js';
 export * from './teamLink.js';
 export * from './dates.js';
 export * from './timeZone.js';
+export * from './vocabulary.js';

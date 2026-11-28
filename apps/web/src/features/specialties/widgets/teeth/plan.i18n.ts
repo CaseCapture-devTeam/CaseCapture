@@ -1,4 +1,6 @@
-/** Texts of the planned-treatment tooth chart (English and Arabic), merged into the app's translations as `toothPlan.*`. */
+import { VOCABULARY } from '@casecapture/shared';
+
+const V = VOCABULARY;
 
 const en = {
   title: 'Treatment plan chart',
@@ -23,8 +25,8 @@ const en = {
   clearConfirmTitle: 'Clear the whole planning chart?',
   clearConfirmBody: 'Every planned treatment is removed from the chart. The chips already in the plan stay. You can still undo it.',
   copyExtraction: 'Copy teeth marked “Extraction planned”: {{teeth}}',
-  newRow: 'Treatment plan · new row “{{row}}”',
-  clinicalBadge: 'Shown in the Treatment plan step',
+  newRow: `${V.treatment.en} · new row “{{row}}”`,
+  clinicalBadge: `Shown in the ${V.treatment.en} step`,
   loading: 'Loading the planning chart…',
   smart: { searchPh: 'Search a treatment…', title: 'Suggested for this tooth', titleMany: 'Suggested for these teeth' },
 };
@@ -53,8 +55,8 @@ const ar: typeof en & Record<string, unknown> = {
   clearConfirmTitle: 'مسح مخطط التخطيط بالكامل؟',
   clearConfirmBody: 'تُزال كل العلاجات المخططة من المخطط. تبقى العناصر المضافة سابقاً إلى الخطة. يمكنك التراجع.',
   copyExtraction: 'انسخ الأسنان المعلّمة «خلع مخطط»: {{teeth}}',
-  newRow: 'خطة العلاج · صف جديد «{{row}}»',
-  clinicalBadge: 'يظهر في خطوة خطة العلاج',
+  newRow: `${V.treatment.ar} · صف جديد «{{row}}»`,
+  clinicalBadge: `يظهر في ${V.step.ar} ${V.treatment.ar}`,
   loading: 'جارٍ تحميل مخطط التخطيط…',
   smart: { searchPh: 'ابحث عن علاج…', title: 'مقترح لهذا السن', titleMany: 'مقترح لهذه الأسنان' },
 };

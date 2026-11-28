@@ -112,7 +112,7 @@ describe('the list', () => {
     const before = names();
     await click(starOf('Bruxism'));
     expect(names()).toEqual(before);
-    // a typed key finding no column says: taking the star off keeps it as a problem, in the same place
+    // a typed key finding no column says: taking the star off keeps it as a finding, in the same place
     await click(starOf('Generalised tooth wear'));
     expect(names()).toEqual(before);
     expect(findingTexts(current())).not.toContain('Generalised tooth wear');
@@ -140,11 +140,11 @@ describe('the list', () => {
 describe('the star', () => {
   beforeEach(seed);
 
-  it('is lit for a key finding, and a tap adds or takes out the finding (one undo step) while the problem stays', async () => {
+  it('is lit for a key finding, and a tap adds or takes out the finding (one undo step) while the finding stays', async () => {
     await mount();
     expect(starOf('Pulp necrosis').getAttribute('aria-pressed')).toBe('true');
     expect(starOf('Caries · initial').getAttribute('aria-pressed')).toBe('false');
-    expect(starOf('Caries · initial').getAttribute('aria-label')).toBe('Key point: Caries · initial: 16');
+    expect(starOf('Caries · initial').getAttribute('aria-label')).toBe('Key finding: Caries · initial: 16');
     useEditor.setState({ past: [], future: [] });
     await click(starOf('Caries · initial'));
     expect(findingTexts(current())).toContain('Caries · initial: 16');
@@ -186,14 +186,14 @@ describe('the star', () => {
     await settle();
     expect(current().findings.find((f) => f.text === 'Pulp necrosis: 21')?.flag).toBe(true);
     expect(starOf('Pulp necrosis').getAttribute('data-urgent')).toBe('true');
-    // a problem that is not a key finding offers no such line
+    // a finding that is not a key finding offers no such line
     await openMenu('Caries · initial');
     expect(menuItem('Mark urgent')).toBeUndefined();
     expect(menuItem('Remove')).toBeDefined();
   });
 });
 
-describe('adding a problem', () => {
+describe('adding a finding', () => {
   beforeEach(seed);
 
   it('one box: Add goes to the column the specialty hints choose, without showing columns, and is not a key finding', async () => {
@@ -239,7 +239,7 @@ describe('adding a problem', () => {
 describe('the menu', () => {
   beforeEach(seed);
 
-  it('Remove takes the problem out of the list, the columns and the key findings, and it is not written again', async () => {
+  it('Remove takes the finding out of the list, the columns and the key findings, and it is not written again', async () => {
     await mount();
     await openMenu('Pulp necrosis');
     expect(menuItem('Rename')).toBeUndefined(); // the records wrote it: only a typed problem is renamed
@@ -317,7 +317,7 @@ describe('in Arabic', () => {
     await mount();
     expect($('#diagnosis-title')?.textContent).toBe('التشخيص');
     expect($$('[data-problem-point]')).toHaveLength(5);
-    expect($$('[data-key-star]')[0]!.getAttribute('aria-label')).toContain('نقطة أساسية');
+    expect($$('[data-key-star]')[0]!.getAttribute('aria-label')).toContain('نتيجة أساسية');
     expect($<HTMLInputElement>('[data-problem-add]')!.placeholder).toBe('أضف نقطة');
     expect($('[data-suggestions]')?.textContent).toContain('اقتراحات');
     expect(clean($('[data-grouping]')!.textContent)).toContain('التجميع للملفات');
@@ -328,7 +328,7 @@ describe('in Arabic', () => {
     expect(document.documentElement.dir).toBe('rtl');
   });
 
-  it('adds a problem typed in Arabic to the column the hints choose', async () => {
+  it('adds a finding typed in Arabic to the column the hints choose', async () => {
     await mount();
     await type('صرير الأسنان');
     await submit();

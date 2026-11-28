@@ -33,7 +33,7 @@ describe('every row of Other problems says where it comes from', () => {
   it('a point a tool wrote names the tool, the measure and the value, in the case language', async () => {
     await i18n.changeLanguage('en');
     records();
-    expect(line(rowOf('Deep curve of Spee'))).toBe('Dental problem · from Orthodontic analysis: Curve of Spee depth (lower) 3.5 mm');
+    expect(line(rowOf('Deep curve of Spee'))).toBe('Dental finding · from Orthodontic analysis: Curve of Spee depth (lower) 3.5 mm');
     expect(rowOf('Mouth breather').source?.from).toMatchObject({ tool: 'Orthodontic analysis', measure: 'Oral habits' });
     expect(rowOf('Deep curve of Spee', 'ar').source?.from?.tool).toBe('تحليل التقويم');
   });
@@ -64,7 +64,7 @@ describe('every row of Other problems says where it comes from', () => {
     useEditor.getState().update((d) => {
       d.problem['2'] = [...(d.problem['2'] ?? []), { text: 'Gummy smile', hl: false }];
     });
-    expect(line(rowOf('Gummy smile'))).toBe('Dental problem');
+    expect(line(rowOf('Gummy smile'))).toBe('Dental finding');
   });
 
   it('is worded in Arabic too', async () => {
@@ -85,7 +85,7 @@ describe('the same problem told twice is ONE row', () => {
     const r = rowOf('Increased overjet');
     expect(r).toMatchObject({ isKey: true, column: 'Dental', source: { from: { tool: 'Orthodontic analysis', measure: 'Overjet', value: '7 mm' } } });
     expect(r.alsoKeys).toEqual(expect.arrayContaining(['i:orthoAnalysis|findings||increased oj', 'r:orthoAnalysis|overjet']));
-    expect(line(r)).toBe('Key finding · Dental problem · from Orthodontic analysis: Overjet 7 mm');
+    expect(line(r)).toBe('Key finding · Dental finding · from Orthodontic analysis: Overjet 7 mm');
   });
 
   it('treatments chosen under an old key still show, and the next change moves them under the surviving key (and the old note travels empty)', () => {

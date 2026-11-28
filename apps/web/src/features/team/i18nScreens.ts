@@ -1,3 +1,7 @@
+import { VOCABULARY } from '@casecapture/shared';
+
+const V = VOCABULARY;
+
 /**
  * Texts of the team screens (English and Arabic): the sharing dialog, the chip, the invitation page, the list and the shared case. Merged into `team.*`
  * by `i18n.ts`. A group named here replaces a group of the same name there (`missing`).
@@ -258,10 +262,10 @@ const en = {
     patientFile: 'File number',
     patientGender: 'Gender',
     patientComplaint: 'Main complaint',
-    findingsTitle: 'Key findings',
-    important: 'Important',
-    problemTitle: 'Problem list',
-    planTitle: 'Treatment plan',
+    findingsTitle: `Key ${V.findings.en.toLowerCase()}`,
+    important: V.important.en,
+    problemTitle: V.findings.en,
+    planTitle: `${V.treatment.en} plan`,
     clinicalTitle: 'Clinical records',
     normsOf: 'Readings use {{lead}}’s normal ranges',
     normsOfLead: 'Readings use the lead’s normal ranges',
@@ -274,7 +278,7 @@ const en = {
   },
   addPhoto: {
     title: 'Add a photo: {{stage}}',
-    step: 'Which step is it for?',
+    step: `Which ${V.step.en.toLowerCase()} is it for?`,
     wholeStage: 'The whole stage',
     when: 'When was it taken?',
     camera: 'Take a photo',
@@ -398,7 +402,7 @@ const ar = {
     roleEdit: 'يمكنه التعديل',
     roleView: 'للمشاهدة فقط',
     viewerHint: 'يستطيع متابعة الرحلة وقراءة التعليقات.',
-    contributorHint: 'يستطيع تأشير خطوات مراحله وكتابة التعليقات وإضافة صور واقتراح التغييرات. وأنت تقرر في كل اقتراح.',
+    contributorHint: 'يستطيع تأشير خطوات مراحله وكتابة التعليقات وإضافة صور واقتراح التعديلات. وأنت تقرر في كل اقتراح.',
     ownsLabel: 'المراحل التي يملكها',
     ownsHint: 'اختياري. لا يؤشّر الخطوات ولا يضيف صورًا إلا في المراحل التي يملكها.',
     findLabel: 'ابحث عن طبيب أسنان بالاسم',
@@ -584,10 +588,10 @@ const ar = {
     patientFile: 'رقم الملف',
     patientGender: 'الجنس',
     patientComplaint: 'الشكوى الرئيسية',
-    findingsTitle: 'أهم الموجودات',
-    important: 'مهم',
-    problemTitle: 'قائمة المشاكل',
-    planTitle: 'خطة العلاج',
+    findingsTitle: `أهم ${V.findings.ar}`,
+    important: 'مهمة',
+    problemTitle: V.findings.ar,
+    planTitle: `خطة ${V.treatment.ar}`,
     clinicalTitle: 'السجلات السريرية',
     normsOf: 'القراءات حسب المعدلات الطبيعية عند {{lead}}',
     normsOfLead: 'القراءات حسب المعدلات الطبيعية عند القائد',
@@ -600,7 +604,7 @@ const ar = {
   },
   addPhoto: {
     title: 'إضافة صورة: {{stage}}',
-    step: 'لأي خطوة هي؟',
+    step: `لأي ${V.step.ar} هي؟`,
     wholeStage: 'المرحلة كلها',
     when: 'متى التُقطت؟',
     camera: 'التقاط صورة',
