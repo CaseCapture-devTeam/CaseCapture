@@ -25,6 +25,7 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   /** Set when the password was right but the account uses two-step login: the code comes next. */
   const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [mfaRemember, setMfaRemember] = useState(true);
 
   useEffect(() => () => clearNotice(), [clearNotice]);
 
@@ -58,6 +59,7 @@ export default function LoginPage() {
       if (outcome.kind === 'mfa') {
         setPassword('');
         setMfaToken(outcome.mfaToken);
+        setMfaRemember(outcome.remember);
       }
       // Otherwise the session flips to signedIn and the route guard sends the dentist on to the app.
     } catch (err) {
@@ -73,7 +75,7 @@ export default function LoginPage() {
   if (mfaToken) {
     return (
       <AuthLayout>
-        <MfaStep mfaToken={mfaToken} onBack={() => setMfaToken(null)} />
+        <MfaStep mfaToken={mfaToken} remember={mfaRemember} onBack={() => setMfaToken(null)} />
       </AuthLayout>
     );
   }

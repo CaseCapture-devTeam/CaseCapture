@@ -54,6 +54,14 @@ const WORDS: Record<Lang, { whole: string; upper: string; lower: string; UR: str
   ar: { whole: 'الفم كامل', upper: 'الفك العلوي', lower: 'الفك السفلي', UR: 'العلوي الأيمن', UL: 'العلوي الأيسر', LR: 'السفلي الأيمن', LL: 'السفلي الأيسر' },
 };
 
+/** Legacy group wordings still found in stored cases and team pages (the app used "arch" before "jaw"). */
+export const LEGACY_WORDS: Readonly<Record<string, GroupId>> = {
+  'upper arch': 'upper',
+  'lower arch': 'lower',
+  'الفك العلوي': 'upper',
+  'الفك السفلي': 'lower',
+};
+
 /**
  * What a group is called. `inline` is for the middle of a line ("Bruxism: full mouth"): English starts with a small letter there (Arabic has no case).
  */
@@ -76,14 +84,19 @@ export function teethListText(teeth: readonly string[], opts: { system: Numberin
   return groupTextOf(teeth, opts.dentition, opts.lang, opts.inline) ?? teeth.map((f) => toothText(f, opts.system)).join(', ');
 }
 
-/** Every wording the group could be written in (both languages, sentence case and inline). */
+/** Every wording the group could be written in (both languages, sentence case and inline), plus legacy aliases found in old cases. */
 function groupWordings(group: ToothGroup): string[] {
-  return (['en', 'ar'] as const).flatMap((lang) => [...new Set([groupWords(group, lang), groupWords(group, lang, true)])]);
+  const current = (['en', 'ar'] as const).flatMap((lang) => [...new Set([groupWords(group, lang), groupWords(group, lang, true)])]);
+  const legacy = Object.entries(LEGACY_WORDS)
+    .filter(([, id]) => id === groupIdOf(group))
+    .map(([w]) => w);
+  return [...new Set([...current, ...legacy])];
 }
 
 /** Is this text one of the group words (any group, either language, either case)? A plan chip says "Crown: full mouth" instead of the numbers. */
 export function isGroupWords(text: string): boolean {
   const t = text.trim().toLocaleLowerCase('en');
+  if (Object.keys(LEGACY_WORDS).some((w) => w.toLocaleLowerCase('en') === t)) return true;
   return (['en', 'ar'] as const).some((lang) => Object.values(WORDS[lang]).some((w) => w.toLocaleLowerCase('en') === t));
 }
 

@@ -102,6 +102,11 @@ describe('the words of a group', () => {
     expect(groupWordingsOf(['16', '26'])).toEqual([]);
     expect(groupWordingsOf(teethOf('mixed'))).toContain('full mouth');
   });
+
+  it('still recognises the old "arch" wording used in stored cases before the rename to "jaw"', () => {
+    expect(groupWordingsOf(ARCH_ORDER.permanent.upper)).toEqual(expect.arrayContaining(['upper arch', 'Upper jaw', 'upper jaw']));
+    expect(groupWordingsOf(ARCH_ORDER.permanent.lower)).toContain('lower arch');
+  });
 });
 
 describe('a list of teeth as the fewest chips', () => {

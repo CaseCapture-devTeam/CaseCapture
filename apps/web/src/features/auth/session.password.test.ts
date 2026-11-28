@@ -130,7 +130,7 @@ describe('the typed password after a sign-in', () => {
   it('a staff login that stops at the code step carries the password no further', async () => {
     const { store, onPassword } = setup({ login: async () => ({ mfaRequired: true, mfaToken: 'step-one' }) });
     await store.getState().boot();
-    expect(await store.getState().login('owner@example.com', PASSWORD)).toEqual({ kind: 'mfa', mfaToken: 'step-one' });
+    expect(await store.getState().login('owner@example.com', PASSWORD)).toEqual({ kind: 'mfa', mfaToken: 'step-one', remember: true });
     expect(onPassword).not.toHaveBeenCalled();
   });
 
