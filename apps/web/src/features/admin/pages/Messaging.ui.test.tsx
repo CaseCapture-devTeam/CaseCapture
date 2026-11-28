@@ -345,13 +345,13 @@ describe('Messaging: Arabic', () => {
     expect(text()).toContain('مجموعات جاهزة');
     expect(card('plan_ends_7d').textContent).toContain('طبيب واحد');
     expect(card('credits_would_save_on_monthly').textContent).toContain('لا أطباء');
-    expect(host!.querySelector('[data-segment-custom]')!.textContent).toContain('٢٣');
+    expect(host!.querySelector('[data-segment-custom]')!.textContent).toContain('23');
     expect(text()).not.toMatch(/console\.messaging/);
     act(() => root?.unmount());
     host?.remove();
     await show('/admin/messaging');
     expect(text()).toContain('المراسلة');
-    expect(rowText('Gift ended')).toContain('٧ هدايا');
+    expect(rowText('Gift ended')).toContain('7 هدايا');
     expect(text()).not.toMatch(/console\.messaging/);
   });
 });

@@ -98,7 +98,7 @@ describe.each([
     const c = shared(plain());
     await mount(draw(c, a));
     await openMenu();
-    expect(labels()).toEqual(['Duplicate', 'Use as template', 'Team page', 'Move to trash']);
+    expect(labels()).toEqual(['Duplicate', 'New case from this', 'Team page', 'Move to trash']);
     await act(async () => item(/Team page/)!.click());
     await wait(20);
     expect(a.teamPage).toHaveBeenCalledWith(c);

@@ -305,7 +305,7 @@ describe('WhatsApp lists tab', () => {
     expect(text()).toContain('طبيبان في هذه القائمة');
     expect(text()).toContain('واتساب');
     expect(text()).toContain('علم بأنه تم التواصل');
-    expect(text()).toContain('يظهر تنبيه للطبيب الذي تم التواصل معه من أي قائمة خلال آخر ٧ أيام.');
+    expect(text()).toContain('يظهر تنبيه للطبيب الذي تم التواصل معه من أي قائمة خلال آخر 7 أيام.');
     expect(text()).not.toMatch(/console\.messaging/);
     expect(chat('Dr Person 1').getAttribute('aria-label')).toBe('فتح محادثة واتساب مع Dr Person 1');
     expect(DEFAULT_WHATSAPP_TEMPLATES.quiet_14d!.ar).toContain('{{firstName}}');

@@ -926,7 +926,7 @@ describe('Insights page: Arabic', () => {
     expect(host!.querySelector('h1')?.textContent).toBe('التحليلات');
     expect([...host!.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['رحلة الطبيب', 'قبل الرحلة: روابط الحالات المشاركة', 'ماذا تقول الأرقام', 'مزيد من التفاصيل']);
     expect(host!.textContent).not.toMatch(/console\.insights/);
-    expect([...host!.querySelectorAll('[role="radio"]')].map((r) => r.textContent)).toEqual(['٣٠ يوما', '٩٠ يوما', '٣٦٥ يوما']);
+    expect([...host!.querySelectorAll('[role="radio"]')].map((r) => r.textContent)).toEqual(['30 يوما', '90 يوما', '365 يوما']);
     expect(i18n.dir('ar')).toBe('rtl');
   });
 
@@ -945,14 +945,14 @@ describe('Insights page: Arabic', () => {
     await i18n.changeLanguage('ar');
     insights.mockResolvedValue(makeInsights());
     await show();
-    expect(tile('newDentists').querySelector('.tnum')!.textContent).toBe('٤٨');
-    expect(tile('firstCase').textContent).toContain('٣١ من أصل ٤٨ من الأطباء الجدد');
+    expect(tile('newDentists').querySelector('.tnum')!.textContent).toBe('48');
+    expect(tile('firstCase').textContent).toContain('31 من أصل 48 من الأطباء الجدد');
     expect(tile('firstCase').textContent).toContain('جيد');
-    expect(tile('money').querySelector('.tnum')!.textContent).toContain('٩٬٥٠٠');
+    expect(tile('money').querySelector('.tnum')!.textContent).toContain('9,500');
     expect(host!.querySelector('[data-connector="leak"]')!.textContent).toContain('أكبر خسارة');
-    expect(conclusion('leak_pay').textContent).toContain('لم يدفع ١٧ من أصل ٢٤ من الأطباء الذين صدروا حالة');
-    expect(conclusion('quiet').textContent).toContain('١٧ من أطبائك');
-    expect(conclusion('moneyUp').textContent).toContain('٪');
+    expect(conclusion('leak_pay').textContent).toContain('لم يدفع 17 من أصل 24 من الأطباء الذين صدروا حالة');
+    expect(conclusion('quiet').textContent).toContain('17 من أطبائك');
+    expect(conclusion('moneyUp').textContent).toContain('%');
   });
 
   it('flips the arrows and the river: step 1 is on the right', async () => {
@@ -991,8 +991,8 @@ describe('Insights page: Arabic', () => {
     const lane = section('قبل الرحلة: روابط الحالات المشاركة').textContent!;
     expect(lane).toContain('أشخاص شاهدوها');
     expect(lane).toContain('بكلمات بسيطة');
-    expect(lane).toContain('٣٫٢');
-    expect(lane).toContain('الضغطات على زر إنشاء الحساب: ٤ في نهاية الحالة، و٢ من شريط القراءة، والباقي من الزر العلوي.');
+    expect(lane).toContain('3.2');
+    expect(lane).toContain('الضغطات على زر إنشاء الحساب: 4 في نهاية الحالة، و2 من شريط القراءة، والباقي من الزر العلوي.');
     expect(fold('back').querySelector('button')!.textContent).toContain('ما زالوا يستخدمونه بعد 4 أسابيع');
     const body = await openFold('back');
     expect(body.textContent).toContain('أسبوع واحد');

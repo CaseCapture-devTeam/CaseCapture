@@ -162,7 +162,7 @@ describe('Owner Console: Gifts & invites form', () => {
   it('reads in Arabic: field labels, the three options and the warning', async () => {
     await i18n.changeLanguage('ar');
     await show();
-    expect(host!.querySelector('label[for="ref-cap"]')?.textContent).toBe('دعوات بمكافأة في الشهر لكل طبيب (٠ = بلا حد)');
+    expect(host!.querySelector('label[for="ref-cap"]')?.textContent).toBe('دعوات بمكافأة في الشهر لكل طبيب (0 = بلا حد)');
     expect(host!.querySelector('label[for="gift-trial-cases"]')?.textContent).toBe('حالات التجربة المجانية للحسابات الجديدة');
     expect(host!.textContent).toContain('عندما يسجل الطبيب المدعو');
     expect(host!.textContent).toContain('عندما يصدر أول حالة له');

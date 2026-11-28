@@ -33,7 +33,7 @@
     root.innerHTML =
       '<div style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.25rem;line-height:1.6;color:#0A2E5E">' +
       '<p><strong>CaseCapture</strong> could not start. Check your connection and <a href="/" style="color:#0B3C7D">try again</a>. Your cases are safe on this device.</p>' +
-      '<p dir="rtl" lang="ar">تعذّر تشغيل CaseCapture. تحقّق من اتصالك ثم <a href="/" style="color:#0B3C7D">حاول مرة أخرى</a>. حالاتك محفوظة على هذا الجهاز.</p></div>';
+      '<p dir="rtl" lang="ar">تعذر تشغيل CaseCapture. تحقق من اتصالك ثم <a href="/" style="color:#0B3C7D">حاول مرة أخرى</a>. حالاتك محفوظة على هذا الجهاز.</p></div>';
   }
   function framedMessage() {
     var root = document.getElementById('root');
@@ -43,7 +43,7 @@
     try { var sl = localStorage.getItem('cc.lang'); if (sl === 'ar') ar = true; if (sl === 'en') ar = false; } catch (e) { /* default */ }
     root.innerHTML =
       '<div role="alert" lang="' + (ar ? 'ar' : 'en') + '" dir="' + (ar ? 'rtl' : 'ltr') + '" style="font-family:system-ui,sans-serif;max-width:28rem;margin:10vh auto;padding:0 1.25rem;line-height:1.6;color:#0A2E5E;text-align:center">' +
-      '<p><strong>CaseCapture</strong> ' + (ar ? 'لم يبدأ هنا بعد. تحقّق من اتصالك ثم حاول مرة أخرى. حالاتك محفوظة.' : 'has not started here yet. Check your connection and try again. Your cases are safe.') + '</p>' +
+      '<p><strong>CaseCapture</strong> ' + (ar ? 'لم يبدأ هنا بعد. تحقق من اتصالك ثم حاول مرة أخرى. حالاتك محفوظة.' : 'has not started here yet. Check your connection and try again. Your cases are safe.') + '</p>' +
       '<p><button type="button" id="cc-bg-retry" style="min-height:44px;padding:0 22px;border:1px solid #0B3C7D;border-radius:999px;background:#0B3C7D;color:#fff;font:inherit;font-weight:600;cursor:pointer">' + (ar ? 'حاول مرة أخرى' : 'Try again') + '</button></p>' +
       '<p><a href="' + location.href.replace(/"/g, '') + '" target="_blank" rel="noopener" style="color:#0B3C7D">' + (ar ? 'فتح في تبويب مستقل' : 'Open in a tab of its own') + '</a></p></div>';
     var b = document.getElementById('cc-bg-retry');

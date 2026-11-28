@@ -23,7 +23,7 @@ function arabicCount(n: number, one: string, two: string, few: string, many: str
   return `${n} ${many}`;
 }
 const arYears = (n: number) => arabicCount(n, '\u0633\u0646\u0629', '\u0633\u0646\u062A\u0627\u0646', '\u0633\u0646\u0648\u0627\u062A', '\u0633\u0646\u0629');
-const arMonths = (n: number) => arabicCount(n, '\u0634\u0647\u0631', '\u0634\u0647\u0631\u0627\u0646', '\u0623\u0634\u0647\u0631', '\u0634\u0647\u0631\u064B\u0627');
+const arMonths = (n: number) => arabicCount(n, '\u0634\u0647\u0631', '\u0634\u0647\u0631\u0627\u0646', '\u0623\u0634\u0647\u0631', '\u0634\u0647\u0631\u0627');
 
 /**
  * "12" → "12 years" ("12 سنة" in an Arabic deck); the app's "8 Y 6 M" (from a scanned card) → "8 سنوات و6 أشهر" in Arabic.

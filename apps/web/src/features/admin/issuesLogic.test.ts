@@ -58,7 +58,7 @@ describe('the numbers', () => {
     expect(rateText(1, 0, 'en')).toBe('—');
     expect(fractionText(0.1, 'en')).toBe('10%');
     expect(fractionText(0.005, 'en')).toBe('0.5%');
-    expect(rateText(30, 300, 'ar')).toBe('١٠%');
+    expect(rateText(30, 300, 'ar')).toBe('10%');
   });
 
   it('writes a multiplier and the change against the period before', () => {

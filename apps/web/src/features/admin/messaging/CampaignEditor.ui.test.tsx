@@ -246,11 +246,11 @@ describe('campaign form: gift cost line', () => {
     await settle();
     await write(byId('f-credits'), '2');
     await write(byId('f-cap'), '10');
-    expect(cost()).toContain('حتى ١٠ أطباء × حالتين = حتى');
+    expect(cost()).toContain('حتى 10 أطباء × حالتين = حتى');
     expect(cost()).toContain('من الحالات المجانية');
     await write(byId('f-cap'), '3');
     await write(byId('f-credits'), '1');
-    expect(cost()).toContain('حتى ٣ أطباء × حالة واحدة');
+    expect(cost()).toContain('حتى 3 أطباء × حالة واحدة');
     expect(text()).not.toMatch(/console\.messaging/);
   });
 });
