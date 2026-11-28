@@ -25,7 +25,7 @@
       who: function (name) {
         return name ? 'Dr ' + name : 'A colleague';
       },
-      shared_invited: '{who} added you to a shared case.',
+      shared_invited: '{who} invited you to a shared case.',
       shared_joined: '{who} joined your shared case.',
       comment: '{who} commented on a shared case.',
       step: '{who} updated a step on a shared case.',
@@ -59,7 +59,7 @@
       who: function (name) {
         return name ? 'د. ' + name : 'أحد الزملاء';
       },
-      shared_invited: '{who} أضافك إلى حالة مشتركة.',
+      shared_invited: '{who} دعاك إلى حالة مشتركة.',
       shared_joined: '{who} انضم إلى حالتك المشتركة.',
       comment: '{who} علق على حالة مشتركة.',
       step: '{who} حدث خطوة في حالة مشتركة.',
@@ -104,6 +104,7 @@
   var PATIENT_VIBRATE = [200, 100, 200, 100, 200];
   var ENTRY_KINDS = ['step', 'comment', 'proposal', 'decision', 'photo', 'chart'];
   var STAGE_ID_RE = /^[A-Za-z0-9_:-]{1,40}$/;
+  var INVITE_ID_RE = /^[A-Za-z0-9_-]{16}$/;
   var TITLE_RE = /^(dr|doctor|prof|د|دكتور|دكتورة|الدكتور|الدكتورة|أ\.د)\.?\s+/i;
   // The picture of a notification: our mark drawn larger and bolder than in the app icon, so it reads at the small size a phone shows it.
   var ICON = '/notify-256.png';
@@ -144,6 +145,7 @@
     if (!p.teamCaseId) return SHARED_LIST;
     var base = '/cases/shared/' + encodeURIComponent(p.teamCaseId);
     if (p.type === 'shared_removed') return SHARED_LIST;
+    if (p.type === 'shared_invited' && typeof p.inviteId === 'string' && INVITE_ID_RE.test(p.inviteId)) return base + '?invite=' + p.inviteId;
     if (p.type === 'shared_mention') return p.stageId ? base + '?tab=journey&comments=' + encodeURIComponent(p.stageId) : base + '?tab=journey';
     if (p.type === 'shared_activity') return base + '?tab=activity';
     return base + '?tab=overview';
@@ -177,6 +179,7 @@
         fromName: typeof raw.fromName === 'string' ? raw.fromName.slice(0, 120) : '',
         kind: typeof raw.kind === 'string' ? raw.kind.slice(0, 20) : undefined,
         stageId: typeof raw.stageId === 'string' && STAGE_ID_RE.test(raw.stageId) ? raw.stageId : undefined,
+        inviteId: typeof raw.inviteId === 'string' && INVITE_ID_RE.test(raw.inviteId) ? raw.inviteId : undefined,
         lang: lang,
       };
     } catch (e) {

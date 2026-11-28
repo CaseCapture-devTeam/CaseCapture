@@ -4,8 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   TEAM_BOXES_PER_CALL_MAX,
   TEAM_DEVICES_MAX,
-  TEAM_MEMBERS_MAX,
-  addTeamMemberResponseSchema,
   openTeamCaseResponseSchema,
   putTeamBoxesResponseSchema,
   putTeamDeviceResponseSchema,
@@ -15,12 +13,12 @@ import {
 } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, makeUser, type TestUser } from '../test/adminHelpers.js';
-import { DAY, addMember, addByName, asDevice, boxOf, call, ct, deviceId, openCase, pubKey, putBoxes, putDevice, registerDevice, rows, startCase, type TestDevice } from '../test/teamHelpers.js';
+import { DAY, addByName, asDevice, boxOf, call, deviceId, openCase, pubKey, putBoxes, putDevice, registerDevice, rows, startCase, type TestDevice } from '../test/teamHelpers.js';
 import { purgeExpiredTeamCases } from '../services/teamCases.js';
 
 /**
- * Device locks of team cases (an in-app invite with no link): the device registry, "add a colleague by name", the boxes, and what the list and open answers
- * carry for the asking device. The server never opens a box (it is ciphertext), so a box in most tests is just 342 random base64url characters.
+ * Device locks of team cases (an in-app invite with no link): the device registry, named invitations and acceptance, the boxes, and what the list and open
+ * answers carry for the asking device. The server never opens a box (it is ciphertext), so a box in most tests is just 342 random base64url characters.
  */
 
 let ctx: TestContext;
@@ -220,220 +218,15 @@ describe('GET /v1/dentists/:id/team-devices', () => {
   });
 });
 
-// ---------------------------------------------------------------- POST /v1/team-cases/:id/members
+// ---------------------------------------------------------------- POST /v1/team-cases/:id/members (removed)
 
-describe('POST /v1/team-cases/:id/members', () => {
-  it('adds a colleague at once: the roster, the invitee\'s list with the right box per device, one notice, the case clock', async () => {
+describe('POST /v1/team-cases/:id/members is gone', () => {
+  it('is not a route: a colleague joins only by accepting an invite', async () => {
     const c = await startCase(ctx);
     const m = await makeUser(ctx, 'user');
-    const d1 = await registerDevice(ctx, m);
-    const d2 = await registerDevice(ctx, m);
-    ctx.advance(1000);
-    const box1 = boxOf();
-    const res = await addByName(ctx, c, m, { role: 'viewer', stageGrant: ct(40), boxes: [{ userId: m.id, deviceId: d1.deviceId, box: box1 }] });
-    expect(res.status).toBe(201);
-    expect(res.headers.get('cache-control')).toBe('private, no-store');
-    const body = await json(res);
-    expect(addTeamMemberResponseSchema.safeParse(body).success).toBe(true);
-    expect(body.member).toMatchObject({ userId: m.id, role: 'viewer', removedAt: null, joinedAt: ctx.now(), keyReady: true });
-    expect(body.member.stageGrant).toHaveLength(Math.ceil((40 * 4) / 3));
-    expect(await rows(ctx, sql`select role, invite_id, removed_at from team_members where user_id = ${m.id}`)).toEqual([{ role: 'viewer', invite_id: null, removed_at: null }]);
-    expect(await rows(ctx, sql`select active_at, changed_at from team_cases where id = ${c.id}`)).toEqual([{ active_at: ctx.now(), changed_at: ctx.now() }]);
-
-    // the invitee sees the case right away; with the header of the boxed device it carries that box, with the other device (or none) it does not
-    const withBox = await json(await list(m, d1));
-    expect(teamCaseDtoSchema.safeParse(withBox.joined[0]).success).toBe(true);
-    expect(withBox.joined).toHaveLength(1);
-    expect(withBox.joined[0]).toMatchObject({ id: c.id, role: 'viewer', box: box1 });
-    expect((await json(await list(m, d2))).joined[0]).not.toHaveProperty('box');
-    expect((await json(await list(m))).joined[0]).not.toHaveProperty('box');
-    expect((await json(await call(ctx, m.token, 'GET', '/v1/team-cases', undefined, { 'X-Team-Device': 'not a device' }))).joined[0]).not.toHaveProperty('box');
-    expect(await json(await list(c.lead, d1))).toMatchObject({ led: [{ id: c.id }], joined: [] });
-    expect((await json(await list(c.lead, d1))).led[0]).not.toHaveProperty('box');
-
-    // one notice, exactly { teamCaseId, fromName }, from the lead
-    const notices = await noticesOf(m.id);
-    expect(notices).toHaveLength(1);
-    expect(notices[0]).toMatchObject({ type: 'shared_invited', actor_id: c.lead.id, read_at: null });
-    expect(teamNoticeDataSchema.safeParse(JSON.parse(notices[0]!.data)).success).toBe(true);
-    expect(JSON.parse(notices[0]!.data)).toEqual({ teamCaseId: c.id, fromName: expect.any(String) });
-    expect(Object.keys(JSON.parse(notices[0]!.data)).sort()).toEqual(['fromName', 'teamCaseId']);
-    expect(await noticesOf(c.lead.id)).toHaveLength(0);
-  });
-
-  it('with no boxes the colleague is added and keyReady is false; a box for a device they never registered is skipped silently', async () => {
-    const c = await startCase(ctx);
-    const none = await makeUser(ctx, 'user');
-    const res = await addByName(ctx, c, none);
-    expect(res.status).toBe(201);
-    expect((await json(res)).member.keyReady).toBe(false);
-    const m = await makeUser(ctx, 'user');
-    const real = await registerDevice(ctx, m);
-    const res2 = await addByName(ctx, c, m, { boxes: [{ userId: m.id, deviceId: deviceId(), box: boxOf() }, boxFor(m.id, real)] });
-    expect(res2.status).toBe(201);
-    expect((await json(res2)).member.keyReady).toBe(true);
-    expect((await boxRows()).map((b) => [b.user_id, b.device_id, b.by_user_id])).toEqual([[m.id, real.deviceId, c.lead.id]]);
-    // somebody else's device id in the colleague's box list is skipped too (the (user, device) pair must exist)
-    const third = await makeUser(ctx, 'user');
-    const strangers = await registerDevice(ctx, none);
-    expect((await addByName(ctx, c, third, { boxes: [{ userId: third.id, deviceId: strangers.deviceId, box: boxOf() }] })).status).toBe(201);
-    expect(await boxRows()).toHaveLength(1);
-  });
-
-  it('422 for a body that is not exactly the contract; nothing is written and nothing the client sent is echoed', async () => {
-    const c = await startCase(ctx);
-    const m = await makeUser(ctx, 'user');
-    const d = await registerDevice(ctx, m);
-    const other = await makeUser(ctx, 'user');
-    const post = (body: unknown) => call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/members`, body);
-    const ok = { userId: m.id, role: 'viewer', boxes: [] };
-    const cases: unknown[] = [
-      { ...ok, userId: 'nope' },
-      { ...ok, role: 'lead' },
-      { userId: m.id, role: 'viewer' },
-      { ...ok, extra: 1 },
-      { ...ok, stageGrant: 'short' },
-      { ...ok, boxes: [{ userId: other.id, deviceId: d.deviceId, box: boxOf() }] },
-      { ...ok, boxes: [{ userId: m.id, deviceId: d.deviceId, box: boxOf().slice(1) }] },
-      { ...ok, boxes: [{ userId: m.id, deviceId: d.deviceId, box: `${boxOf().slice(1)}+` }] },
-      { ...ok, boxes: [{ userId: m.id, deviceId: 'short', box: boxOf() }] },
-      { ...ok, boxes: Array.from({ length: TEAM_DEVICES_MAX + 1 }, () => ({ userId: m.id, deviceId: deviceId(), box: boxOf() })) },
-    ];
-    for (const body of cases) {
-      const res = await post(body);
-      expect(res.status, JSON.stringify(body).slice(0, 80)).toBe(422);
-      expect(await errorCode(res)).toBe('validation_failed');
-    }
-    expect((await post(undefined)).status).toBe(422);
+    const res = await call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/members`, { userId: m.id, role: 'viewer', boxes: [] });
+    expect(res.status).toBe(404);
     expect(await count('team_members')).toBe(0);
-    expect(await count('notifications', "type = 'shared_invited'")).toBe(0);
-    // the boundary: exactly 8 boxes is fine
-    expect((await post({ ...ok, boxes: Array.from({ length: TEAM_DEVICES_MAX }, () => ({ userId: m.id, deviceId: deviceId(), box: boxOf() })) })).status).toBe(201);
-  });
-
-  it('401 without a login; the same 404 for a member, a stranger, a bad id, a stopped case and an expired case', async () => {
-    const c = await startCase(ctx);
-    const target = await makeUser(ctx, 'user');
-    const member = await addMember(ctx, c, 'contributor');
-    const stranger = await makeUser(ctx, 'user');
-    expect((await call(ctx, null, 'POST', `/v1/team-cases/${c.id}/members`, { userId: target.id, role: 'viewer', boxes: [] })).status).toBe(401);
-    for (const by of [member, stranger]) {
-      const res = await addByName(ctx, c, target, { by });
-      expect(res.status).toBe(404);
-      expect(await errorCode(res)).toBe('team_case_gone');
-    }
-    const bad = await call(ctx, c.lead.token, 'POST', '/v1/team-cases/short/members', { userId: target.id, role: 'viewer', boxes: [] });
-    expect([bad.status, await errorCode(bad)]).toEqual([404, 'team_case_gone']);
-    expect(await count('team_members', `user_id = '${target.id}'`)).toBe(0);
-    // stopped
-    expect((await del(c.lead, `/v1/team-cases/${c.id}`)).status).toBe(200);
-    const stopped = await addByName(ctx, c, target);
-    expect([stopped.status, await errorCode(stopped)]).toEqual([404, 'team_case_gone']);
-    // expired
-    const e = await startCase(ctx);
-    ctx.advance(181 * DAY);
-    const expired = await addByName(ctx, e, target);
-    expect([expired.status, await errorCode(expired)]).toEqual([404, 'team_case_gone']);
-    expect(await count('team_members', `user_id = '${target.id}'`)).toBe(0);
-    expect(await noticesOf(target.id)).toHaveLength(0);
-  });
-
-  it('422 team_member_invalid for yourself, staff, a suspended account and an unknown id; 403 when the lead\'s own account is suspended', async () => {
-    const c = await startCase(ctx);
-    const staff = await makeUser(ctx, 'owner');
-    const suspended = await makeUser(ctx, 'user');
-    await suspend(suspended);
-    for (const id of [c.lead.id, staff.id, suspended.id, randomUUID()]) {
-      const res = await call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/members`, { userId: id, role: 'viewer', boxes: [] });
-      expect(res.status).toBe(422);
-      expect(await errorCode(res)).toBe('team_member_invalid');
-    }
-    expect(await count('team_members')).toBe(0);
-    expect(await count('notifications')).toBe(0);
-    const target = await makeUser(ctx, 'user');
-    await suspend(c.lead);
-    expect((await addByName(ctx, c, target)).status).toBe(403);
-    expect(await count('team_members')).toBe(0);
-  });
-
-  it('409 team_member_exists for somebody already in the case (nothing changes: role, boxes, notice); 409 team_full at 20 members', async () => {
-    const c = await startCase(ctx);
-    const m = await makeUser(ctx, 'user');
-    const d = await registerDevice(ctx, m);
-    const first = boxOf();
-    expect((await addByName(ctx, c, m, { role: 'viewer', boxes: [{ userId: m.id, deviceId: d.deviceId, box: first }] })).status).toBe(201);
-    const again = await addByName(ctx, c, m, { role: 'contributor', boxes: [boxFor(m.id, d)] });
-    expect([again.status, await errorCode(again)]).toEqual([409, 'team_member_exists']);
-    expect(await rows(ctx, sql`select role from team_members where user_id = ${m.id}`)).toEqual([{ role: 'viewer' }]);
-    expect((await boxRows())[0]!.box).toBe(first);
-    expect(await noticesOf(m.id)).toHaveLength(1);
-    // somebody who joined with a link is a member as well
-    const linked = await addMember(ctx, c);
-    expect(await errorCode(await addByName(ctx, c, linked))).toBe('team_member_exists');
-
-    const full = await startCase(ctx);
-    for (let i = 0; i < TEAM_MEMBERS_MAX; i++) {
-      const u = await makeUser(ctx, 'user');
-      await ctx.db.run(sql`insert into team_members (team_case_id, user_id, role, joined_at) values (${full.id}, ${u.id}, 'viewer', ${ctx.now()})`);
-    }
-    const late = await makeUser(ctx, 'user');
-    const res = await addByName(ctx, full, late);
-    expect([res.status, await errorCode(res)]).toEqual([409, 'team_full']);
-    expect(await count('team_members', `user_id = '${late.id}'`)).toBe(0);
-    expect(await noticesOf(late.id)).toHaveLength(0);
-    // somebody leaves: now it works
-    const [first20] = await rows<{ user_id: string }>(ctx, sql`select user_id from team_members where team_case_id = ${full.id} limit 1`);
-    await ctx.db.run(sql`update team_members set removed_at = ${ctx.now()} where user_id = ${first20!.user_id} and team_case_id = ${full.id}`);
-    expect((await addByName(ctx, full, late)).status).toBe(201);
-  });
-
-  it('a removed member added again comes back with the new role and grant, a fresh join time, and is told once (an unread notice is replaced, a read one is not)', async () => {
-    const c = await startCase(ctx);
-    const m = await makeUser(ctx, 'user');
-    const d = await registerDevice(ctx, m);
-    expect((await addByName(ctx, c, m, { role: 'viewer', boxes: [boxFor(m.id, d)] })).status).toBe(201);
-    ctx.advance(1000);
-    expect((await del(c.lead, `/v1/team-cases/${c.id}/members/${m.id}`)).status).toBe(200);
-    expect(await boxRows()).toHaveLength(0);
-    expect((await json(await list(m, d))).joined).toHaveLength(0);
-    ctx.advance(1000);
-    const grant = ct(40);
-    const second = boxOf();
-    const res = await addByName(ctx, c, m, { role: 'contributor', stageGrant: grant, boxes: [{ userId: m.id, deviceId: d.deviceId, box: second }] });
-    expect(res.status).toBe(201);
-    expect((await json(res)).member).toMatchObject({ role: 'contributor', removedAt: null, joinedAt: ctx.now(), keyReady: true });
-    expect(await rows(ctx, sql`select role, stage_grant, invite_id, removed_at, joined_at from team_members where user_id = ${m.id}`)).toEqual([
-      { role: 'contributor', stage_grant: grant, invite_id: null, removed_at: null, joined_at: ctx.now() },
-    ]);
-    expect((await json(await list(m, d))).joined[0]).toMatchObject({ id: c.id, role: 'contributor', box: second });
-    // one unread "invited" notice, not two (the removal notice is a different kind)
-    expect((await noticesOf(m.id)).map((n) => n.type)).toEqual(['shared_removed', 'shared_invited']);
-    // once the person has read it, the next add is told again
-    await ctx.db.run(sql`update notifications set read_at = ${ctx.now()} where user_id = ${m.id}`);
-    ctx.advance(1000);
-    await del(c.lead, `/v1/team-cases/${c.id}/members/${m.id}`);
-    expect((await addByName(ctx, c, m)).status).toBe(201);
-    expect((await noticesOf(m.id)).filter((n) => n.type === 'shared_invited')).toHaveLength(2);
-  });
-
-  it('an invite bound to the person earlier leaves one unread shared_invited, not two, when the lead then adds them by name', async () => {
-    const c = await startCase(ctx);
-    const m = await makeUser(ctx, 'user');
-    expect((await call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/invites`, { role: 'viewer', forUserId: m.id })).status).toBe(201);
-    expect(await noticesOf(m.id)).toHaveLength(1);
-    expect((await addByName(ctx, c, m)).status).toBe(201);
-    expect((await noticesOf(m.id)).filter((n) => n.type === 'shared_invited')).toHaveLength(1);
-  });
-
-  it('two adds of the same colleague at once: one member row, one notice, one 201 and one 409', async () => {
-    const c = await startCase(ctx);
-    const m = await makeUser(ctx, 'user');
-    const d = await registerDevice(ctx, m);
-    const results = await Promise.all([addByName(ctx, c, m, { boxes: [boxFor(m.id, d)] }), addByName(ctx, c, m, { boxes: [boxFor(m.id, d)] })]);
-    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
-    expect(await count('team_members', `user_id = '${m.id}'`)).toBe(1);
-    expect(await count('notifications', "type = 'shared_invited'")).toBe(1);
-    expect(await boxRows()).toHaveLength(1);
   });
 });
 
@@ -903,7 +696,8 @@ describe('the privacy scan of device locks', () => {
     await keep(await call(ctx, colleague.token, 'GET', '/v1/notifications'));
     await keep(await api(ctx, colleague.token, '/v1/me/pulse'));
     await keep(await del(c.lead, `/v1/team-cases/${c.id}/members/${colleague.id}`));
-    await keep(await addByName(ctx, c, colleague, { boxes: [lockedFor(KEY_MARKER, c1)] }));
+    ctx.advance(1000);
+    expect((await keep(await addByName(ctx, c, colleague, { boxes: [lockedFor(KEY_MARKER, c1)] }))).status).toBe(201);
 
     // what the server holds is 342 characters of base64url per box, and 392 of public key
     const stash = await rows<{ box: string }>(ctx, sql`select box from team_key_boxes`);
@@ -926,10 +720,10 @@ describe('the privacy scan of device locks', () => {
       expect(line).not.toContain(someBox);
       expect(line).not.toContain(lead.device.publicKey.slice(0, 60));
     }
-    // the notices hold exactly { teamCaseId, fromName } and nothing else; no other table that could be read holds a box or a key
+    // the notices hold exactly { teamCaseId, fromName, inviteId } and nothing else; no other table that could be read holds a box or a key
     const notes = await rows<{ data: string; type: string }>(ctx, sql`select data, type from notifications where type = 'shared_invited'`);
     expect(notes.length).toBeGreaterThan(0);
-    for (const n of notes) expect(Object.keys(JSON.parse(n.data)).sort()).toEqual(['fromName', 'teamCaseId']);
+    for (const n of notes) expect(Object.keys(JSON.parse(n.data)).sort()).toEqual(['fromName', 'inviteId', 'teamCaseId']);
     const prefs = await rows(ctx, sql`select * from user_prefs`);
     expect(JSON.stringify(prefs)).not.toContain(someBox);
     expect(await whereFound(lead.device.publicKey.slice(0, 60))).toEqual(['team_devices.public_key']);

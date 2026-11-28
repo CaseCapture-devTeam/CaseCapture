@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router-dom';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { teamApi } from './api';
 import { makeEntry, mergeJournals, parseEntry, type JournalEntry } from './journal';
 import { ME, NOW, asRole, flush, harness, plugSampleStore, resetTeamTest, setLanguage, setTeams, wrapStore } from './testKit';
 import { setTeamStore } from './useTeam';
@@ -54,6 +55,15 @@ describe('a shared case: the page', () => {
     expect(stage('p:0').textContent).toContain('4/4');
     expect(stage('x:sample-perio').textContent).toContain('Owner: Dr. Omar Nabil');
   });
+  it('asks a named invitee to accept before opening the case', async () => {
+    const accept = vi.spyOn(teamApi, 'acceptInvite').mockResolvedValue({ teamCaseId: 'sample-1', role: 'viewer', already: false });
+    await h.mount(page, '/cases/shared/sample-1?invite=AbCdEfGhIjKlMnOp');
+    expect(h.body()).toContain('Join a shared case?');
+    await h.click(h.btn('Accept invitation'));
+    expect(accept).toHaveBeenCalledWith('AbCdEfGhIjKlMnOp');
+    accept.mockRestore();
+  });
+
   it('has a back link, a loading state, a "not available" state and an error state with a retry', async () => {
     await h.mount(page, '/cases/shared/sample-1');
     expect(h.q('a[href="/cases/shared"]')).not.toBeNull();

@@ -9,6 +9,7 @@ import { getDummyHash, verifyPassword } from '../lib/password.js';
 import { generateOpaqueToken, hashToken } from '../lib/tokens.js';
 import { shell } from './billingEmails.js';
 import { linkEmail } from './mailer.js';
+import { shareRewardOnConfirmStmts } from './referrals.js';
 import { shareJoinedNoticeStmt } from './shareSignups.js';
 
 /** How long the link in the confirmation mail works. */
@@ -109,13 +110,16 @@ export async function confirmEmailChange(db: Db, token: string, now: number): Pr
   return optimistic(async () => {
     const [rows] = await selectBatch(db, [
       sql`select c.id, c.user_id, c.new_email, c.used_at, c.expires_at,
-        exists (select 1 from users o where lower(o.email) = c.new_email and o.id <> c.user_id) as taken
+        exists (select 1 from users o where lower(o.email) = c.new_email and o.id <> c.user_id) as taken,
+        exists (select 1 from users u where u.id = c.user_id and u.email_verified_at is null and u.signup_share_owner is not null) as share_first
         from email_changes c where c.token_hash = ${tokenHash}`,
     ]);
-    const row = rows?.[0] as { id: string; user_id: string; new_email: string; used_at: number | null; expires_at: number; taken: number } | undefined;
+    const row = rows?.[0] as { id: string; user_id: string; new_email: string; used_at: number | null; expires_at: number; taken: number; share_first: number } | undefined;
     if (!row || row.used_at !== null || row.expires_at < now) throw new ApiError(400, 'invalid_token', 'This link is invalid, used, or expired.');
     if (row.taken) throw new ApiError(409, 'email_taken', 'This e-mail address is already used by another account.');
 
+    // A colleague from a shared case confirmed for the FIRST time by this link: the sharer's free cases, when the trigger already happened (after the update).
+    const reward = Number(row.share_first) > 0 ? await shareRewardOnConfirmStmts(db, row.user_id, now) : [];
     let done: boolean;
     try {
       done = await runAtomic(db, [
@@ -124,6 +128,7 @@ export async function confirmEmailChange(db: Db, token: string, now: number): Pr
         // An account that came in through a shared case and was not confirmed yet is confirmed by this link: the sharer's notice must read it BEFORE the update below.
         shareJoinedNoticeStmt(db, row.user_id, now),
         db.update(users).set({ email: row.new_email, emailVerifiedAt: new Date(now), updatedAt: new Date(now) }).where(eq(users.id, row.user_id)),
+        ...reward,
         ...closeOpenLinksStmts(db, row.user_id, now),
       ]);
     } catch (err) {

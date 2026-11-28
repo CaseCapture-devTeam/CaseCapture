@@ -34,8 +34,11 @@ async function shared(): Promise<{ caseId: string; teamId: string; key: string }
   const key = (await w.as(lead, () => getCase(c.id)))!.team!.key;
   return { caseId: c.id, teamId, key };
 }
-const add = (caseId: string, who: Person, role: 'viewer' | 'contributor' = 'contributor') =>
-  w.as(lead, () => lead.store.inviteDentist(caseId, { userId: who.userId, name: who.name, role, stageIds: [] }));
+const add = async (caseId: string, who: Person, role: 'viewer' | 'contributor' = 'contributor') => {
+  const invite = await w.as(lead, () => lead.store.inviteDentist(caseId, { userId: who.userId, name: who.name, role, stageIds: [] }));
+  await w.server.as(who.userId).acceptInvite(invite.inviteId);
+  return invite;
+};
 const pass = (caseId: string) => w.as(lead, () => syncNow(caseId, lead.deps));
 const listOf = (p: Person) => w.as(p, () => p.store.listShared());
 const calls = (p: Person, method: string) => p.calls.filter((c) => c.method === method);
@@ -49,11 +52,12 @@ describe('the case opens on a brand-new device with only the account and the pas
     // The colleague signed in once somewhere (that device is never heard from again).
     expect(await w.signIn(col)).toBe(true);
     expect(w.server.accountOf(col.userId)).not.toBeNull();
-    const member = await add(caseId, col);
-    expect(member.keyReady).toBe(true);
+    await add(caseId, col);
+    const people = await w.as(lead, () => lead.store.listMembers(caseId));
+    expect(people[0]).toMatchObject({ userId: col.userId, keyReady: true });
     // The lead's box is for the account row alone (the colleague registered no device at all).
-    const sent = calls(lead, 'addMember');
-    expect((sent[0]!.args[1] as { boxes: Array<{ deviceId: string }> }).boxes.map((b) => b.deviceId)).toEqual([TEAM_ACCOUNT_DEVICE_ID]);
+    const sent = calls(lead, 'putBoxes');
+    expect((sent[0]!.args[1] as Array<{ deviceId: string }>).map((b) => b.deviceId)).toEqual([TEAM_ACCOUNT_DEVICE_ID]);
     expect(accountBoxes(teamId, col)).toHaveLength(1);
 
     // A brand-new device of the colleague: before the password the case waits ...
@@ -86,8 +90,9 @@ describe('the case opens on a brand-new device with only the account and the pas
 
   it("the colleague had NO account lock when invited: after their first sign-in the lead's next pass boxes for it, and every later device opens at once", async () => {
     const { caseId, teamId } = await shared();
-    const member = await add(caseId, col);
-    expect(member.keyReady).toBe(false);
+    await add(caseId, col);
+    const people = await w.as(lead, () => lead.store.listMembers(caseId));
+    expect(people[0]).toMatchObject({ userId: col.userId, keyReady: false });
     expect(w.server.boxesOf(teamId)).toHaveLength(0);
     expect((await listOf(col))[0]).toMatchObject({ locked: true });
 
@@ -147,7 +152,7 @@ describe('the case opens on a brand-new device with only the account and the pas
     await w.enroll(col);
     await w.signIn(col);
     await add(caseId, col);
-    const boxes = (calls(lead, 'addMember')[0]!.args[1] as { boxes: Array<{ deviceId: string; box: string }> }).boxes;
+    const boxes = calls(lead, 'putBoxes')[0]!.args[1] as Array<{ deviceId: string; box: string }>;
     expect(boxes.map((b) => b.deviceId)).toEqual([TEAM_ACCOUNT_DEVICE_ID, col.lock!.deviceId]);
     for (const b of boxes) expect(b.box).toMatch(/^[A-Za-z0-9_-]{342}$/);
     expect(w.server.boxesOf(teamId)).toHaveLength(2);
@@ -214,7 +219,7 @@ describe('a password that was reset', () => {
     // The colleague's first device looks at the case again (its key is kept, its lock is registered).
     await w.as(col, () => col.store.open(teamId));
     expect(accountBoxes(teamId, col)).toHaveLength(1);
-    expect(calls(lead, 'putBoxes')).toHaveLength(0);
+    expect(calls(lead, 'putBoxes')).toHaveLength(1);
     expect((await listOf(third))[0]).toMatchObject({ locked: false });
   });
 
@@ -241,6 +246,7 @@ describe('removal', () => {
     expect(await listOf(col)).toEqual([]);
     expect(await keyRow(col, teamId)).toBeUndefined();
     // Brought back by name: the account lock is still there, so the case opens at once with a new box.
+    w.server.advance(1);
     await add(caseId, col);
     expect((await listOf(col))[0]).toMatchObject({ id: teamId, locked: false });
   });
@@ -252,6 +258,7 @@ describe('removal', () => {
     await listOf(col);
     await w.as(col, () => col.store.leave(teamId));
     expect(accountBoxes(teamId)).toHaveLength(0);
+    w.server.advance(1);
     await add(caseId, col);
     expect(accountBoxes(teamId)).toHaveLength(1);
     await w.as(lead, () => lead.store.stop(caseId));

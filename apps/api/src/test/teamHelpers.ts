@@ -137,19 +137,33 @@ export async function registerDevice(ctx: TestContext, user: TestUser, device: P
 
 export const asDevice = (d: TestDevice | string): Record<string, string> => ({ 'X-Team-Device': typeof d === 'string' ? d : d.deviceId });
 
-/** `POST /v1/team-cases/:id/members` by the lead. */
-export const addByName = (
+/**
+ * Join a named colleague through the real flow: the lead invites them by name, the colleague accepts, and the lead stores any boxes. Success is reported as
+ * 201 so the old "added" assertions keep working; a refusal of any step is returned unchanged.
+ */
+export async function addByName(
   ctx: TestContext,
   c: SharedCase,
   user: TestUser,
-  opts: { role?: 'contributor' | 'viewer'; stageGrant?: string; boxes?: { userId: string; deviceId: string; box: string }[]; by?: TestUser } = {},
-): Promise<Response> =>
-  call(ctx, (opts.by ?? c.lead).token, 'POST', `/v1/team-cases/${c.id}/members`, {
-    userId: user.id,
+  opts: { role?: 'contributor' | 'viewer'; stageGrant?: string; boxes?: { userId: string; deviceId: string; box: string }[]; by?: TestUser; suggestionId?: string } = {},
+): Promise<Response> {
+  const by = opts.by ?? c.lead;
+  const invited = await call(ctx, by.token, 'POST', `/v1/team-cases/${c.id}/invites`, {
     role: opts.role ?? 'contributor',
+    forUserId: user.id,
     ...(opts.stageGrant ? { stageGrant: opts.stageGrant } : {}),
-    boxes: opts.boxes ?? [],
+    ...(opts.suggestionId ? { suggestionId: opts.suggestionId } : {}),
   });
+  if (invited.status !== 201) return invited;
+  const inviteId = (await json(invited)).invite.id as string;
+  const accepted = await accept(ctx, user, inviteId);
+  if (accepted.status !== 200) return accepted;
+  if (opts.boxes?.length) {
+    const boxed = await putBoxes(ctx, by, c.id, opts.boxes);
+    if (boxed.status !== 200) return boxed;
+  }
+  return new Response(await accepted.text(), { status: 201, headers: accepted.headers });
+}
 
 /** `PUT /v1/team-cases/:id/boxes`. */
 export const putBoxes = (ctx: TestContext, by: TestUser, caseId: string, boxes: { userId: string; deviceId: string; box: string }[]): Promise<Response> =>

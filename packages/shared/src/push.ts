@@ -104,6 +104,8 @@ const teamPayloadSchema = z
     fromName: z.string().max(120),
     kind: z.string().max(20).optional(),
     stageId: z.string().regex(/^[A-Za-z0-9_:-]{1,40}$/).optional(),
+    /** `shared_invited` only: the one-use invitation id, so the tap opens the accept screen (never a key or a patient detail). */
+    inviteId: z.string().regex(/^[A-Za-z0-9_-]{16}$/).optional(),
     lang,
   })
   .strict();
@@ -125,7 +127,7 @@ export type AccountPushPayload = z.infer<typeof accountPayloadSchema>;
  * Where a tap on the notification goes: the same place the bell sends the same notice (NotificationBell.tsx, `noticeTarget` in billing/logic.ts; a test pins
  * that). Pure, so the service worker's copy and the tests agree. A support reply opens Home, which opens the support chat for `?support=1`.
  */
-export function pushLink(p: { type: PushNoticeType | PushPatientType; teamCaseId?: string | undefined; stageId?: string | undefined }): string {
+export function pushLink(p: { type: PushNoticeType | PushPatientType; teamCaseId?: string | undefined; stageId?: string | undefined; inviteId?: string | undefined }): string {
   switch (p.type) {
     case 'support_reply':
       return '/?support=1';
@@ -154,6 +156,7 @@ export function pushLink(p: { type: PushNoticeType | PushPatientType; teamCaseId
   }
   if (!p.teamCaseId || p.type === 'shared_removed') return '/cases/shared';
   const base = `/cases/shared/${encodeURIComponent(p.teamCaseId)}`;
+  if (p.type === 'shared_invited' && p.inviteId && /^[A-Za-z0-9_-]{16}$/.test(p.inviteId)) return `${base}?invite=${p.inviteId}`;
   if (p.type === 'shared_mention') return p.stageId ? `${base}?tab=journey&comments=${encodeURIComponent(p.stageId)}` : `${base}?tab=journey`;
   if (p.type === 'shared_activity') return `${base}?tab=activity`;
   return `${base}?tab=overview`;

@@ -68,7 +68,8 @@ function noticePushSql(o: NoticePushOptions): SQL {
   if (o.caseId !== undefined) conditions.push(sql`json_extract(n.data, '$.teamCaseId') = ${o.caseId}`);
   // Driven from the subscriptions of the receiver when it is known (a dentist with no phone registered costs one index probe).
   return sql`select n.type as type, json_extract(n.data, '$.teamCaseId') as team_case_id, json_extract(n.data, '$.fromName') as from_name,
-      json_extract(n.data, '$.kind') as kind, json_extract(n.data, '$.stageId') as stage_id, ${COLUMNS}
+      json_extract(n.data, '$.kind') as kind, json_extract(n.data, '$.stageId') as stage_id,
+      json_extract(n.data, '$.inviteId') as invite_id, ${COLUMNS}
     from notifications n join push_subscriptions s on s.user_id = n.user_id
     where ${sql.join(conditions, sql` and `)} and ${usable(o.now)}`;
 }
@@ -83,7 +84,7 @@ export function commentPushStmt(db: Db, o: { now: number; me: string; caseId: st
   const mentions = noticePushSql({ now: o.now, actor: o.me, caseId: o.caseId, types: ['shared_mention'] });
   return db.all(sql`${mentions}
     union all
-    select 'shared_activity' as type, c.id as team_case_id, a.name as from_name, 'comment' as kind, null as stage_id, ${COLUMNS}
+    select 'shared_activity' as type, c.id as team_case_id, a.name as from_name, 'comment' as kind, null as stage_id, null as invite_id, ${COLUMNS}
     from team_cases c
     join users a on a.id = ${o.me}
     join (select cc.lead_id as user_id from team_cases cc where cc.id = ${o.caseId}
@@ -101,7 +102,7 @@ export function commentPushStmt(db: Db, o: { now: number; me: string; caseId: st
  * the thread's dentist. It selects NO text of the message, only the type. Put it LAST in the batch that writes the reply.
  */
 export function supportReplyPushStmt(db: Db, o: { now: number; threadId: string; clientId: string }): BatchItem<'sqlite'> {
-  return db.all(sql`select 'support_reply' as type, null as team_case_id, null as from_name, null as kind, null as stage_id, ${COLUMNS}
+  return db.all(sql`select 'support_reply' as type, null as team_case_id, null as from_name, null as kind, null as stage_id, null as invite_id, ${COLUMNS}
     from support_messages m
     join support_threads t on t.id = m.thread_id
     join push_subscriptions s on s.user_id = t.user_id
@@ -162,6 +163,7 @@ function jobsFromRows(rows: readonly PushRow[]): PushJob[] {
   for (const row of rows) {
     const kind = textOrUndefined(row.kind);
     const stageId = textOrUndefined(row.stage_id);
+    const inviteId = textOrUndefined(row.invite_id);
     const fromName = typeof row.from_name === 'string' ? row.from_name.slice(0, 120) : '';
     const candidate = isPushTeamType(row.type)
       ? {
@@ -170,6 +172,7 @@ function jobsFromRows(rows: readonly PushRow[]): PushJob[] {
           fromName,
           ...(row.type === 'shared_activity' && kind !== undefined ? { kind } : {}),
           ...(row.type === 'shared_mention' && stageId !== undefined ? { stageId } : {}),
+          ...(row.type === 'shared_invited' && inviteId !== undefined ? { inviteId } : {}),
           lang: row.lang,
         }
       : { type: row.type, ...((row.type === 'stage_specialist' || row.type === 'share_updated') && fromName !== '' ? { fromName } : {}), lang: row.lang };

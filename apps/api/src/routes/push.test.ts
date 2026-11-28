@@ -446,9 +446,10 @@ describe('the other team events', () => {
     expect((await addByName(ctx, t.c, target)).status).toBe(201);
     await settle();
     const added = await received([...everyPhone(t), targetPhone]);
-    expect(added).toHaveLength(1);
-    expect(added[0]!.payload).toEqual({ type: 'shared_invited', teamCaseId: t.c.id, fromName: await nameOf(t.lead), lang: 'en' });
-    expect(added[0]!.phone.endpoint).toBe(targetPhone.endpoint);
+    expect(added).toHaveLength(3); // one invite to the colleague, one "joined" to each of the lead's phones
+    const invited = added.find((g) => g.phone.endpoint === targetPhone.endpoint)!;
+    expect(invited.payload).toEqual({ type: 'shared_invited', teamCaseId: t.c.id, fromName: await nameOf(t.lead), inviteId: expect.any(String), lang: 'en' });
+    for (const g of added.filter((x) => x !== invited)) expect(g.payload).toEqual({ type: 'shared_joined', teamCaseId: t.c.id, fromName: await nameOf(target), lang: g.phone.body.lang });
   });
 
   it('an invite made for a named colleague pushes them; a plain link invite pushes nobody; accepting any invite pushes the lead "joined"', async () => {
@@ -461,7 +462,7 @@ describe('the other team events', () => {
     const first = await received([...everyPhone(t), targetPhone]);
     expect(first).toHaveLength(1);
     expect(first[0]!.phone.endpoint).toBe(targetPhone.endpoint);
-    expect(first[0]!.payload).toEqual({ type: 'shared_invited', teamCaseId: t.c.id, fromName: await nameOf(t.lead), lang: 'ar' });
+    expect(first[0]!.payload).toEqual({ type: 'shared_invited', teamCaseId: t.c.id, fromName: await nameOf(t.lead), inviteId: expect.any(String), lang: 'ar' });
     service.clear();
     tick();
     const link = await call(ctx, t.lead.token, 'POST', `/v1/team-cases/${t.c.id}/invites`, { role: 'viewer' });

@@ -318,7 +318,8 @@ describe('a shared case: the hub', () => {
     expect(spy.mock.calls[0]![1]).toEqual({ userId: nour.userId, name: 'Dr. Nour', role: 'contributor', stageIds: ['p:2'], charts: true });
     expect(link).not.toHaveBeenCalled();
     expect(world.w.server.notices.some((n) => n.type === 'shared_invited' && n.to === nour.userId)).toBe(true);
-    expect(world.w.server.peek(world.teamCaseId)!.members.some((m) => m.userId === nour.userId && m.removedAt === null)).toBe(true);
+    expect(world.w.server.peek(world.teamCaseId)!.members.some((m) => m.userId === nour.userId && m.removedAt === null)).toBe(false);
+    expect((await world.w.as(world.lead, () => world.lead.store.listInvites(world.c.id))).some((i) => i.forUser?.userId === nour.userId)).toBe(true);
   });
 
   it('lists the links waiting (what they give, when they end) and Revoke takes one away', async () => {
@@ -498,15 +499,12 @@ describe('inviting a dentist inside the app', () => {
     await h.click(h.q('[data-testid="team-add-dentist"]'));
     await settle(200);
     expect(spy.mock.calls[0]![1]).toEqual({ userId: nour.userId, name: 'Dr. Nour', role: 'contributor', stageIds: ['p:1'], charts: true });
-    expect(mocks.toast).toHaveBeenCalledWith('Dr. Nour was added. They get a notification.', { tone: 'ok' });
+    expect(mocks.toast).toHaveBeenCalledWith('Dr. Nour was invited. They must accept before joining.', { tone: 'ok' });
     // The form is ready for the next one and the people list shows them, waiting for their device (they have none yet).
     expect(h.q('[data-testid="team-find"]')).not.toBeNull();
-    const member = h.q(`[data-member="${nour.userId}"]`)!;
-    expect(member.textContent).toContain('Dr. Nour');
-    expect(member.textContent).toContain('Waiting for their app');
-    expect(member.textContent).toContain('Their app needs to open once. The case then opens for them by itself.');
-    // No link was made.
-    expect(world.lead.calls.some((x) => x.method === 'createInvite' && x.args[1] && JSON.stringify(x.args[1]).includes(nour.userId))).toBe(false);
+    expect(h.q(`[data-member="${nour.userId}"]`)).toBeNull();
+    expect(h.q('[data-testid="team-pending"]')!.textContent).toContain('Dr. Nour');
+    expect(world.lead.calls.some((x) => x.method === 'createInvite' && x.args[1] && JSON.stringify(x.args[1]).includes(nour.userId))).toBe(true);
   });
 
   it('"Can only view" gives no stages', async () => {
@@ -645,8 +643,8 @@ describe('inviting a dentist inside the app', () => {
     expect(h.btn('دعوة')).toBeDefined();
     await h.click(h.q('[data-testid="team-add-dentist"]'));
     await settle(200);
-    expect(mocks.toast).toHaveBeenCalledWith('تمت إضافة Dr. Nour، وسيصله إشعار.', { tone: 'ok' });
-    expect(h.q(`[data-member="${nour.userId}"]`)!.textContent).toContain('بانتظار تطبيقه');
+    expect(mocks.toast).toHaveBeenCalledWith('أُرسلت دعوة إلى Dr. Nour، ويجب أن يوافق قبل الانضمام.', { tone: 'ok' });
+    expect(h.q('[data-testid="team-pending"]')!.textContent).toContain('Dr. Nour');
     expect(text()).not.toMatch(/\{\{|team\./);
   });
 });

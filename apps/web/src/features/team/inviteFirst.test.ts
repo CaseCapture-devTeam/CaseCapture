@@ -31,7 +31,11 @@ async function shared(): Promise<{ caseId: string; teamId: string }> {
   void (await w.as(lead, () => getCase(c.id)));
   return { caseId: c.id, teamId };
 }
-const add = (caseId: string, who: Person) => w.as(lead, () => lead.store.inviteDentist(caseId, { userId: who.userId, name: who.name, role: 'contributor', stageIds: [] }));
+const add = async (caseId: string, who: Person) => {
+  const invite = await w.as(lead, () => lead.store.inviteDentist(caseId, { userId: who.userId, name: who.name, role: 'contributor', stageIds: [] }));
+  await w.server.as(who.userId).acceptInvite(invite.inviteId);
+  return invite;
+};
 const pass = (caseId: string) => w.as(lead, () => syncNow(caseId, lead.deps));
 const listOf = (p: Person) => w.as(p, () => p.store.listShared());
 /** What the app does at its start for a signed-in dentist (no engine, no switch): the lock goes to the server. */
@@ -42,8 +46,9 @@ describe('a colleague whose app has started once (even with the team switch off)
     const { caseId, teamId } = await shared();
     await appStart(col);
     expect(w.server.devicesOf(col.userId)).toHaveLength(1);
-    const member = await add(caseId, col);
-    expect(member.keyReady).toBe(true);
+    await add(caseId, col);
+    const people = await w.as(lead, () => lead.store.listMembers(caseId));
+    expect(people[0]).toMatchObject({ userId: col.userId, keyReady: true });
     expect(w.server.boxesOf(teamId)).toHaveLength(1);
     expect((await listOf(col))[0]).toMatchObject({ id: teamId, locked: false });
     // nobody had to be woken: the case was not theirs when the lock arrived
@@ -64,8 +69,9 @@ describe('a colleague whose app has started once (even with the team switch off)
 describe('a colleague who had never opened the app when the invitation was sent', () => {
   it('sees the waiting screen, their first start wakes the lead, and the lead\'s open app delivers the key', async () => {
     const { caseId, teamId } = await shared();
-    const member = await add(caseId, col);
-    expect(member.keyReady).toBe(false);
+    await add(caseId, col);
+    const people = await w.as(lead, () => lead.store.listMembers(caseId));
+    expect(people[0]).toMatchObject({ userId: col.userId, keyReady: false });
     expect((await listOf(col))[0]).toMatchObject({ id: teamId, locked: true });
 
     // The colleague opens the app for the first time: the lock is registered and the server wakes the lead of the case.

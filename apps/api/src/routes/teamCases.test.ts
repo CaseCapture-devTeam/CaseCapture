@@ -744,7 +744,7 @@ describe('the notices of a team case', () => {
     await invite(ctx, c, { role: 'viewer', forUserId: colleague.id });
     const [n] = await noticesOf(colleague.id);
     expect(n).toMatchObject({ type: 'shared_invited', actor_id: c.lead.id });
-    expect(JSON.parse(n!.data)).toEqual({ teamCaseId: c.id, fromName: expect.any(String) });
+    expect(JSON.parse(n!.data)).toEqual({ teamCaseId: c.id, fromName: expect.any(String), inviteId: expect.any(String) });
   });
 });
 

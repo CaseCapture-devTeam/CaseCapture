@@ -53,6 +53,35 @@ describe('when notifications arrive', () => {
     expect(deps.refreshSession).toHaveBeenCalledTimes(1);
   });
 
+  it('the sharer reward and "a colleague joined" arriving together pop up as ONE message (the reward); alone, "a colleague joined" still pops up', async () => {
+    const { deps, handle } = setup();
+    const at = '2026-10-01T10:00:00.000Z';
+    const reward = n('rw', 'referral_reward', { data: { role: 'sharer', credits: 1, amount: 2000, trigger: 'first_export' }, createdAt: at });
+    expect(await handle([n('j', 'share_signup', { createdAt: at }), reward])).toBe(2);
+    expect(deps.announce).toHaveBeenCalledTimes(1);
+    expect(deps.announce.mock.calls[0]![0]).toMatchObject({ type: 'referral_reward' });
+    const other = setup();
+    await other.handle([n('j2', 'share_signup')]);
+    expect(other.deps.announce).toHaveBeenCalledTimes(1);
+    // an inviter's reward does not hide a share notice (they are about different colleagues)
+    const mixed = setup();
+    await mixed.handle([n('j3', 'share_signup'), n('rw3', 'referral_reward', { data: { role: 'inviter', credits: 2, amount: 4000, trigger: 'first_export' } })]);
+    expect(mixed.deps.announce).toHaveBeenCalledTimes(2);
+  });
+
+  it('an offline batch with a reward for one colleague does not hide another colleague’s "joined" pop-up', async () => {
+    const { deps, handle } = setup();
+    const joinedA = n('a', 'share_signup', { createdAt: '2026-10-01T09:00:00.000Z' });
+    const joinedB = n('jb', 'share_signup', { createdAt: '2026-10-01T10:00:00.000Z' });
+    const rewardB = n('rwb', 'referral_reward', {
+      data: { role: 'sharer', credits: 1, amount: 2000, trigger: 'first_export' },
+      createdAt: '2026-10-01T10:00:00.000Z',
+    });
+    expect(await handle([joinedA, joinedB, rewardB])).toBe(3);
+    expect(deps.announce).toHaveBeenCalledTimes(2);
+    expect(deps.announce.mock.calls.map(([x]) => x.id).sort()).toEqual(['a', 'rwb']);
+  });
+
   it('already-read notifications are ignored', async () => {
     const { deps, handle } = setup();
     expect(await handle([n('a', 'payment_approved', { readAt: '2026-10-01T01:00:00Z' })])).toBe(0);
@@ -189,10 +218,10 @@ describe('a team case notice', () => {
   });
 
   it('words an invitation, in both languages, with and without a name', () => {
-    expect(say('en', 'shared_invited', { teamCaseId: ID, fromName: 'Mona Adel' })).toEqual({ title: 'Dr Mona Adel added you to a shared case.', body: '' });
-    expect(say('en', 'shared_invited', {}).title).toBe('A colleague added you to a shared case.');
-    expect(say('ar', 'shared_invited', { fromName: 'منى' }).title).toBe('د. منى أضافك إلى حالة مشتركة.');
-    expect(say('ar', 'shared_invited', {}).title).toBe('أحد الزملاء أضافك إلى حالة مشتركة.');
+    expect(say('en', 'shared_invited', { teamCaseId: ID, fromName: 'Mona Adel' })).toEqual({ title: 'Dr Mona Adel invited you to a shared case.', body: '' });
+    expect(say('en', 'shared_invited', {}).title).toBe('A colleague invited you to a shared case.');
+    expect(say('ar', 'shared_invited', { fromName: 'منى' }).title).toBe('د. منى دعاك إلى حالة مشتركة.');
+    expect(say('ar', 'shared_invited', {}).title).toBe('أحد الزملاء دعاك إلى حالة مشتركة.');
   });
 
   it('words a joined notice', () => {
@@ -282,6 +311,24 @@ describe('the invite reward notice, real words', () => {
       await i18n.changeLanguage(lang);
       for (const trigger of ['register', 'first_export', 'first_payment'] as const) {
         const text = notificationText({ type: 'referral_reward', data: { role: 'inviter', credits: 2, amount: 2000, trigger } }, i18n.t.bind(i18n) as never, lang).title;
+        if (lang === 'en') expect(text).toBe(expected[trigger]);
+        else expect(text.startsWith(expected[trigger])).toBe(true);
+      }
+    }
+    await i18n.changeLanguage('en');
+  });
+});
+
+describe('the share reward notice (role sharer), real words', () => {
+  it('English and Arabic, one line per trigger, never a name', async () => {
+    const { default: i18n } = await import('@/i18n');
+    for (const [lang, expected] of [
+      ['en', { register: 'A colleague joined from a case you shared. You got 1 free credit!', first_export: 'A colleague who joined from your shared case exported their first case. You got 1 free credit!', first_payment: 'A colleague who joined from your shared case made their first payment. You got 1 free credit!' }],
+      ['ar', { register: 'انضم زميل من حالة شاركتها. حصلت على', first_export: 'زميل انضم من حالتك المشاركة صدر أول حالة له. حصلت على', first_payment: 'زميل انضم من حالتك المشاركة دفع أول دفعة. حصلت على' }],
+    ] as const) {
+      await i18n.changeLanguage(lang);
+      for (const trigger of ['register', 'first_export', 'first_payment'] as const) {
+        const text = notificationText({ type: 'referral_reward', data: { role: 'sharer', credits: 1, amount: 2000, trigger } }, i18n.t.bind(i18n) as never, lang).title;
         if (lang === 'en') expect(text).toBe(expected[trigger]);
         else expect(text.startsWith(expected[trigger])).toBe(true);
       }

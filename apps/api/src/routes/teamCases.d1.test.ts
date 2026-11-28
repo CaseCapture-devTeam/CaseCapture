@@ -176,13 +176,13 @@ describe('what the team-case endpoints cost, in Cloudflare D1 calls', () => {
     expect(await counted(() => call(ctx, c.lead.token, 'GET', `/v1/dentists/${colleague.id}/team-devices`))).toEqual({ calls: 1, status: 200 });
     expect(await counted(() => call(ctx, c.lead.token, 'GET', `/v1/dentists/${staff.id}/team-devices`))).toEqual({ calls: 1, status: 200 });
     expect(await counted(() => call(ctx, c.lead.token, 'GET', '/v1/dentists/not-a-uuid/team-devices'))).toEqual({ calls: 0, status: 200 });
-    // add a colleague by name
+    // add a colleague through an invitation they accept (invite + accept + boxes are three batches)
     const box = { userId: colleague.id, deviceId: dev.deviceId, box: boxOf() };
-    expect(await counted(() => addByName(ctx, c, colleague, { boxes: [box] }))).toEqual({ calls: 1, status: 201 });
+    expect(await counted(() => addByName(ctx, c, colleague, { boxes: [box] }))).toEqual({ calls: 3, status: 201 });
     expect(await counted(() => addByName(ctx, c, colleague))).toEqual({ calls: 1, status: 409 });
-    expect(await counted(() => addByName(ctx, c, staff))).toEqual({ calls: 1, status: 422 });
+    expect(await counted(() => addByName(ctx, c, staff))).toEqual({ calls: 1, status: 404 });
     expect(await counted(() => addByName(ctx, c, stranger, { by: colleague }))).toEqual({ calls: 1, status: 404 });
-    expect(await counted(() => call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/members`, { userId: 'nope', role: 'viewer', boxes: [] }))).toEqual({ calls: 0, status: 422 });
+    expect(await counted(() => call(ctx, c.lead.token, 'POST', `/v1/team-cases/${c.id}/members`, { userId: 'nope', role: 'viewer', boxes: [] }))).toEqual({ calls: 0, status: 404 });
     // boxes
     expect(await counted(() => putBoxes(ctx, c.lead, c.id, [{ ...box, box: boxOf() }]))).toEqual({ calls: 1, status: 200 });
     expect(await counted(() => putBoxes(ctx, colleague, c.id, [{ ...box, box: boxOf() }]))).toEqual({ calls: 1, status: 200 });
@@ -197,7 +197,8 @@ describe('what the team-case endpoints cost, in Cloudflare D1 calls', () => {
     expect(await counted(() => call(ctx, stranger.token, 'GET', `/v1/team-cases/${c.id}`, undefined, asDevice(dev)))).toEqual({ calls: 1, status: 404 });
     // removing, leaving and forgetting a device
     expect(await counted(() => call(ctx, c.lead.token, 'DELETE', `/v1/team-cases/${c.id}/members/${colleague.id}`))).toEqual({ calls: 1, status: 200 });
-    expect(await counted(() => addByName(ctx, c, colleague, { boxes: [box] }))).toEqual({ calls: 1, status: 201 }); // a removed member comes back
+    ctx.advance(1000); // an invitation cannot be accepted in the same millisecond as the removal
+    expect(await counted(() => addByName(ctx, c, colleague, { boxes: [box] }))).toEqual({ calls: 3, status: 201 }); // a removed member comes back
     expect(await counted(() => call(ctx, colleague.token, 'DELETE', `/v1/team-cases/${c.id}/members/me`))).toEqual({ calls: 1, status: 200 });
     expect(await counted(() => call(ctx, colleague.token, 'DELETE', `/v1/me/team-device/${dev.deviceId}`))).toEqual({ calls: 1, status: 204 });
     expect(await counted(() => call(ctx, colleague.token, 'DELETE', `/v1/me/team-device/${dev.deviceId}`))).toEqual({ calls: 1, status: 204 });
@@ -217,7 +218,7 @@ describe('what the team-case endpoints cost, in Cloudflare D1 calls', () => {
     expect(await counted(() => call(ctx, colleague.token, 'GET', '/v1/me/team-account'))).toEqual({ calls: 1, status: 200 });
     expect(await counted(() => call(ctx, null, 'GET', '/v1/me/team-account'))).toEqual({ calls: 0, status: 401 });
     // a first lock, the same key wrapped again, a new key (every one of them also moves the cases of the account) and the refusals
-    expect(await counted(() => addByName(ctx, c, colleague))).toEqual({ calls: 1, status: 201 });
+    expect(await counted(() => addByName(ctx, c, colleague))).toEqual({ calls: 2, status: 201 });
     expect(await counted(() => putLock(colleague, lock))).toEqual({ calls: 1, status: 200 });
     expect(await counted(() => putLock(colleague, accountLock({ publicKey: lock.publicKey })))).toEqual({ calls: 1, status: 200 });
     expect(await counted(() => putLock(colleague, accountLock()))).toEqual({ calls: 1, status: 200 });

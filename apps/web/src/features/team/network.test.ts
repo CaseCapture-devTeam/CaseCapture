@@ -40,8 +40,11 @@ async function shared(): Promise<{ caseId: string; teamId: string; key: string }
   const key = (await w.as(lead, () => getCase(c.id)))!.team!.key;
   return { caseId: c.id, teamId, key };
 }
-const add = (caseId: string, who: Person, over: { role?: 'viewer' | 'contributor'; stageIds?: string[]; suggestionId?: string } = {}) =>
-  w.as(lead, () => lead.store.inviteDentist(caseId, { userId: who.userId, name: who.name, role: over.role ?? 'contributor', stageIds: over.stageIds ?? [], ...(over.suggestionId ? { suggestionId: over.suggestionId } : {}) }));
+const add = async (caseId: string, who: Person, over: { role?: 'viewer' | 'contributor'; stageIds?: string[]; suggestionId?: string } = {}) => {
+  const invite = await w.as(lead, () => lead.store.inviteDentist(caseId, { userId: who.userId, name: who.name, role: over.role ?? 'contributor', stageIds: over.stageIds ?? [], ...(over.suggestionId ? { suggestionId: over.suggestionId } : {}) }));
+  await w.server.as(who.userId).acceptInvite(invite.inviteId);
+  return invite;
+};
 /** The colleague is enrolled, added by name and has opened the case once (so this device holds the key). */
 const join = async (caseId: string, who: Person, stageIds: string[] = []) => {
   await w.enroll(who);
@@ -171,7 +174,7 @@ describe('suggesting a colleague', () => {
     await add(caseId, third, { suggestionId: sid });
     expect((await w.as(lead, () => lead.store.open(teamId))).suggestions).toEqual([]);
     expect((await w.as(col, () => col.store.open(teamId))).mySuggestions).toEqual([{ id: sid, status: 'approved' }]);
-    expect(calls(lead, 'addMember').at(-1)!.text).toContain(sid);
+    expect(JSON.stringify(calls(lead, 'createInvite').at(-1)!.args)).toContain(sid);
   });
 
   it('a suggestion by e-mail is approved by the invitation by e-mail, and a decline closes it', async () => {

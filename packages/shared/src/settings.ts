@@ -398,21 +398,31 @@ export const weeklyGoalSettingsSchema = z
 export type WeeklyGoalSettings = z.infer<typeof weeklyGoalSettingsSchema>;
 export const DEFAULT_WEEKLY_GOAL_SETTINGS: WeeklyGoalSettings = { enabled: true, cases: 3, giftCredits: 0 };
 
+/** The invite settings without the share reward (shared by the stored shape and the console's PUT body). */
+const referralsBase = {
+  enabled: z.boolean('flag_invalid'),
+  inviterCredits: z.number('referral_invalid').int('referral_invalid').min(0, 'referral_invalid').max(100, 'referral_invalid'),
+  inviteeCredits: z.number('referral_invalid').int('referral_invalid').min(0, 'referral_invalid').max(100, 'referral_invalid'),
+  monthlyCap: z.number('referral_invalid').int('referral_invalid').min(0, 'referral_invalid').max(1000, 'referral_invalid').default(10),
+  trigger: z.enum(REFERRAL_TRIGGERS, 'referral_invalid').default('first_export'),
+};
+/**
+ * "Share a case": free cases for the dentist whose shared case brought in a new colleague (`users.signup_share_owner`, e-mail confirmed). Paid at the same
+ * `trigger` as an invite and counted in the same `monthlyCap`; only the sharer gets them; 0 = off. One reward per new colleague: an invite code wins.
+ * Settings saved before it existed get 1 (the owner's choice, 2026-11-28).
+ */
+const shareCreditsSchema = z.number('referral_invalid').int('referral_invalid').min(0, 'referral_invalid').max(100, 'referral_invalid').default(1);
+
 /** Tiers: 1-5 (one per level id), ids unique, ordered by `minCases` strictly ascending, the first one starts at 0 cases. */
 const engagementShape = {
   celebrations: z.boolean('flag_invalid'),
   /**
    * "Invite a colleague": both dentists get free cases when `trigger` happens to the invited dentist (they register, export their
-   * first case, or make their first approved payment). `monthlyCap` is the most rewarded invites one inviter can earn per calendar
-   * month (UTC); 0 = no limit. Settings saved before the cap / the trigger existed get 10 / 'first_export'.
+   * first case, or make their first approved payment). A dentist who shared a case can also be rewarded when a colleague joins from
+   * it. `monthlyCap` is the most rewarded invites and shared-case joins one dentist can earn per calendar month (UTC); 0 = no limit.
+   * Settings saved before the cap / the trigger existed get 10 / 'first_export'.
    */
-  referrals: z.strictObject({
-    enabled: z.boolean('flag_invalid'),
-    inviterCredits: z.number('referral_invalid').int('referral_invalid').min(0, 'referral_invalid').max(100, 'referral_invalid'),
-    inviteeCredits: z.number('referral_invalid').int('referral_invalid').min(0, 'referral_invalid').max(100, 'referral_invalid'),
-    monthlyCap: z.number('referral_invalid').int('referral_invalid').min(0, 'referral_invalid').max(1000, 'referral_invalid').default(10),
-    trigger: z.enum(REFERRAL_TRIGGERS, 'referral_invalid').default('first_export'),
-  }),
+  referrals: z.strictObject({ ...referralsBase, shareCredits: shareCreditsSchema }),
   /** Device-only "getting started" checklist on the Dashboard. */
   checklist: z.boolean('flag_invalid'),
   /** Device-only "Your practice in <month>" card on the Dashboard. */
@@ -440,11 +450,13 @@ export type EngagementSettings = z.infer<typeof engagementSettingsSchema>;
 
 /**
  * The body the console may send for PUT /v1/admin/settings/engagement: the same as {@link engagementSettingsSchema}, except that `streak` and
- * `weeklyGoal` may be MISSING (an older console tab does not know them). Missing means "keep what is stored"; the server fills them in before
+ * `weeklyGoal` (and `referrals.shareCredits`) may be MISSING (an older console tab does not know them). Missing means "keep what is stored"; the server fills them in before
  * saving (it must not turn a missing key into the defaults, which would wipe the owner's streak and weekly-goal choices).
  */
 export const engagementSettingsPutSchema = z.strictObject({
   ...engagementShape,
+  // An older console tab does not know the share reward: missing = keep what is stored (never the default, which could switch an owner's 0 back on).
+  referrals: z.strictObject({ ...referralsBase, shareCredits: shareCreditsSchema.unwrap().optional() }),
   streak: streakSettingsSchema.optional(),
   weeklyGoal: weeklyGoalSettingsSchema.optional(),
 });
@@ -452,7 +464,7 @@ export type EngagementSettingsPut = z.infer<typeof engagementSettingsPutSchema>;
 
 export const DEFAULT_ENGAGEMENT_SETTINGS: EngagementSettings = {
   celebrations: true,
-  referrals: { enabled: true, inviterCredits: 2, inviteeCredits: 0, monthlyCap: 10, trigger: 'first_export' },
+  referrals: { enabled: true, inviterCredits: 2, inviteeCredits: 0, monthlyCap: 10, trigger: 'first_export', shareCredits: 1 },
   checklist: true,
   monthlySummary: true,
   levels: {

@@ -128,7 +128,8 @@ describe('privacy of the account lock', () => {
 
     // The colleague signs in (an account lock is made) and is added by name; a brand-new device of theirs signs in.
     await enter(col, 'login');
-    await w.as(lead, () => lead.store.inviteDentist(c.id, { userId: col.userId, name: col.name, role: 'contributor', stageIds: [] }));
+    const colInvite = await w.as(lead, () => lead.store.inviteDentist(c.id, { userId: col.userId, name: col.name, role: 'contributor', stageIds: [] }));
+    await w.server.as(col.userId).acceptInvite(colInvite.inviteId);
     const col2 = w.device(col);
     await enter(col2, 'login');
     await w.as(col2, () => col2.store.listShared());
@@ -137,7 +138,8 @@ describe('privacy of the account lock', () => {
     w.server.setPassword(col.userId, 'The-New-Password-7');
     const col3 = w.device(col);
     await enter(col3, 'login', 'The-New-Password-7');
-    await w.as(lead, () => lead.store.inviteDentist(c.id, { userId: lateMate.userId, name: lateMate.name, role: 'viewer', stageIds: [] }));
+    const lateInvite = await w.as(lead, () => lead.store.inviteDentist(c.id, { userId: lateMate.userId, name: lateMate.name, role: 'viewer', stageIds: [] }));
+    await w.server.as(lateMate.userId).acceptInvite(lateInvite.inviteId);
     await enter(lateMate, 'login');
     await w.as(lead, () => syncNow(c.id, lead.deps));
     w.server.advance(NEEDS_CHECK_MS + 1);
@@ -153,9 +155,10 @@ describe('privacy of the account lock', () => {
     await enter(linkMate2, 'login');
     expect((await w.as(linkMate2, () => linkMate2.store.listShared()))[0]).toMatchObject({ id: teamId, locked: false });
     // The "open it now" prompt on an already signed-in device that has no lock and none exists yet: the password check, then the lock.
-    await w.as(lead, () =>
+    const promptInvite = await w.as(lead, () =>
       lead.store.inviteDentist(c.id, { userId: promptMate.userId, name: promptMate.name, role: 'viewer', stageIds: [] }),
     );
+    await w.server.as(promptMate.userId).acceptInvite(promptInvite.inviteId);
     expect(await w.as(promptMate, () => unlockWithPassword(promptMate.password, promptMate.deps.api))).toBe('opened');
     // A typo on a device with no lock to open against goes to the password check alone and makes nothing.
     expect(await w.as(typoMate, () => unlockWithPassword('not-my-password', typoMate.deps.api))).toBe('wrong');
@@ -201,7 +204,7 @@ describe('privacy of the account lock', () => {
     }
     // 4. Boxes (for devices and for accounts) are 342 characters, and the server holds nothing readable.
     const sent = team
-      .filter((x) => x.method === 'addMember' || x.method === 'putBoxes')
+      .filter((x) => x.method === 'putBoxes')
       .flatMap((x) => {
         const body = x.args[1] as { boxes?: Array<{ box: string; deviceId: string }> } | Array<{ box: string; deviceId: string }>;
         return Array.isArray(body) ? body : (body.boxes ?? []);

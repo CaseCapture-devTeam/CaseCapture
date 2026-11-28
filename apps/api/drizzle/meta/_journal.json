@@ -407,6 +407,13 @@
       "when": 1792725200000,
       "tag": "0058_sorter_extras",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "6",
+      "when": 1792728800000,
+      "tag": "0059_share_signup_reward",
+      "breakpoints": true
     }
   ]
 }

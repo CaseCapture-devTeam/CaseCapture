@@ -12,7 +12,7 @@ import { changesEntitlement, describeNotification, formatDate, type NoticeView }
 const SHARED_WORDS = {
   en: {
     who: (name: string) => (name ? `Dr ${name}` : 'A colleague'),
-    shared_invited: '{who} added you to a shared case.',
+    shared_invited: '{who} invited you to a shared case.',
     shared_joined: '{who} joined your shared case.',
     comment: '{who} commented on a shared case.',
     step: '{who} updated a step on a shared case.',
@@ -28,7 +28,7 @@ const SHARED_WORDS = {
   },
   ar: {
     who: (name: string) => (name ? `د. ${name}` : 'أحد الزملاء'),
-    shared_invited: '{who} أضافك إلى حالة مشتركة.',
+    shared_invited: '{who} دعاك إلى حالة مشتركة.',
     shared_joined: '{who} انضم إلى حالتك المشتركة.',
     comment: '{who} علق على حالة مشتركة.',
     step: '{who} حدث خطوة في حالة مشتركة.',
@@ -113,7 +113,9 @@ export function notificationText(
     }
     case 'referral_reward': {
       const cases = t('invite.cases', { count: v.credits });
-      return { title: v.role === 'inviter' ? t(`invite.rewardInviter_${v.trigger}`, { cases }) : t('invite.rewardInvitee', { cases }), body: '' };
+      // 'sharer': a colleague joined from a case this dentist shared. No name, ever.
+      const title = v.role === 'inviter' ? t(`invite.rewardInviter_${v.trigger}`, { cases }) : v.role === 'sharer' ? t(`invite.rewardSharer_${v.trigger}`, { cases }) : t('invite.rewardInvitee', { cases });
+      return { title, body: '' };
     }
     case 'portfolio_taken_down':
       return { title: t('portfolio.noticeTakenDown'), body: t('portfolio.takenDownBody') };
@@ -171,8 +173,13 @@ export function createNotificationHandler(deps: NotificationHandlerDeps) {
     if (fresh.length === 0) return 0;
     // Remember them first, so an overlapping call (sync + the bell) cannot announce the same one twice.
     await deps.seen.add(fresh.map((n) => n.id));
+    // "A colleague joined from a case you shared" says nothing the sharer's reward pop-up does not already say ("A colleague who joined from
+    // your shared case ... You got 1 free case!"). Both notices for ONE confirmation are written at the same time: hide only that pair.
+    // Both stay in the bell. A different colleague's notice in the same sync batch must still pop up.
+    const sharerTimes = new Set(fresh.filter((n) => n.type === 'referral_reward' && (n.data as { role?: unknown } | null)?.role === 'sharer').map((n) => n.createdAt));
+    const shown = fresh.filter((n) => n.type !== 'share_signup' || !sharerTimes.has(n.createdAt));
     // Oldest first, and never bury the screen in pop-ups.
-    const ordered = [...fresh].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const ordered = [...shown].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     for (const n of ordered.slice(-2)) deps.announce(n);
     if (fresh.some(changesEntitlement)) {
       await Promise.allSettled([deps.refreshSession(), deps.refreshBilling()]);

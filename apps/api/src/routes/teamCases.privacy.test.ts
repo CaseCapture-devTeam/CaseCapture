@@ -166,7 +166,7 @@ describe('the privacy scan of team cases', () => {
     expect(notes.map((n) => n.type).sort()).toEqual(expect.arrayContaining(['shared_activity', 'shared_invited', 'shared_joined', 'shared_removed']));
     for (const n of notes) {
       const data = JSON.parse(n.data) as Record<string, unknown>;
-      expect(Object.keys(data).every((k) => ['teamCaseId', 'fromName', 'kind'].includes(k)), n.type).toBe(true);
+      expect(Object.keys(data).every((k) => ['teamCaseId', 'fromName', 'kind', 'inviteId'].includes(k)), n.type).toBe(true);
       expect(teamNoticeDataSchema.parse(data)).toEqual(data);
       expect(data.teamCaseId).toBe(flow.id);
       expect(n.actor_id).not.toBeNull();

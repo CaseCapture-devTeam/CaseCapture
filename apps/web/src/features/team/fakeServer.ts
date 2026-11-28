@@ -25,7 +25,6 @@ import {
   TEAM_INVITE_MAX_USES,
   TEAM_MEMBERS_MAX,
   TEAM_SUGGESTIONS_OPEN_MAX,
-  addTeamMemberBodySchema,
   appendTeamEntryBodySchema,
   createTeamCaseBodySchema,
   createTeamInviteBodySchema,
@@ -184,6 +183,8 @@ export interface FakeNotice {
   kind?: TeamEntryKind;
   /** `shared_mention` only: the stage the mention belongs to. */
   stageId?: string;
+  /** `shared_invited` only: the one-use invite the recipient must accept. */
+  inviteId?: string;
 }
 /** A readable look at one suggestion row, for assertions. */
 export interface FakeSuggestion {
@@ -489,9 +490,9 @@ export class FakeTeamServer {
       .filter((x) => x.caseId === caseId && x.revokedAt === null && x.acceptedUserId === null && x.expiresAt > this.clock)
       .map((x) => ({ id: x.id, email: x.email, role: x.role, createdAt: x.createdAt, expiresAt: x.expiresAt }));
   }
-  private approve(caseId: string, suggestionId: string | undefined): void {
+  private approve(caseId: string, suggestionId: string | undefined, forUserId?: string | null): void {
     if (!suggestionId) return;
-    const s = this.suggestions.find((x) => x.id === suggestionId && x.caseId === caseId);
+    const s = this.suggestions.find((x) => x.id === suggestionId && x.caseId === caseId && (!forUserId || x.targetUserId === forUserId));
     if (s && s.status === 'open') s.status = 'approved';
   }
   private memberDto(m: MemberRow): TeamMemberDto {
@@ -654,7 +655,9 @@ export class FakeTeamServer {
       if (!parsed.success) throw err(422, 'validation_failed');
       if (c.bodyRev < 1) throw err(409, TEAM_ERROR.caseNotReady);
       const b = parsed.data;
-      if (b.forUserId && !this.users.has(b.forUserId)) throw err(404, 'dentist_not_found');
+      if (b.forUserId && (b.forUserId === u || !this.users.has(b.forUserId))) throw err(404, 'dentist_not_found');
+      if (b.forUserId && this.members.some((m) => m.caseId === id && m.userId === b.forUserId && m.removedAt === null)) throw err(409, TEAM_ERROR.memberExists);
+      if (b.forUserId && this.members.filter((m) => m.caseId === id && m.removedAt === null).length >= TEAM_MEMBERS_MAX) throw err(409, TEAM_ERROR.full);
       const inv: InviteRow = {
         id: this.id('invt'),
         caseId: id,
@@ -668,7 +671,12 @@ export class FakeTeamServer {
         revokedAt: null,
       };
       this.invites.set(inv.id, inv);
-      if (b.forUserId) this.notify({ to: b.forUserId, type: 'shared_invited', teamCaseId: id, fromName: this.userName(u) });
+      if (b.forUserId) {
+        const at = this.notices.findIndex((n) => n.to === b.forUserId && n.type === 'shared_invited' && n.teamCaseId === id);
+        if (at >= 0) this.notices.splice(at, 1);
+        this.notify({ to: b.forUserId, type: 'shared_invited', teamCaseId: id, fromName: this.userName(u), inviteId: inv.id });
+      }
+      this.approve(id, b.suggestionId, b.forUserId);
       return this.inviteDto(inv);
     },
 
@@ -688,7 +696,7 @@ export class FakeTeamServer {
       // An active member opening a used-up, expired or revoked link of their own case: the link still unlocks the case for them.
       if (mine && mine.removedAt === null) return { teamCaseId: c.id, role: mine.role, already: true };
       if (inv.revokedAt !== null || inv.expiresAt <= this.clock || inv.uses >= inv.maxUses || (inv.forUserId && inv.forUserId !== u) || c.bodyRev < 1) throw inviteGone();
-      if (mine && mine.removedAt !== null && mine.removedAt > inv.createdAt) throw inviteGone();
+      if (mine && mine.removedAt !== null && mine.removedAt >= inv.createdAt) throw inviteGone();
       if (this.members.filter((m) => m.caseId === c.id && m.removedAt === null).length >= TEAM_MEMBERS_MAX) throw err(409, TEAM_ERROR.full);
       if (mine) {
         mine.role = inv.role;
@@ -786,45 +794,6 @@ export class FakeTeamServer {
         .map((d) => ({ deviceId: d.deviceId, publicKey: d.publicKey }));
     },
 
-    addMember: (u: string, id: string, raw: unknown) => {
-      const { c } = this.caseFor(u, id, ['lead']);
-      const parsed = addTeamMemberBodySchema.safeParse(raw);
-      if (!parsed.success) throw err(422, 'validation_failed');
-      const b = parsed.data;
-      if (b.userId === c.leadId || !this.users.has(b.userId)) throw err(422, TEAM_ERROR.memberNotDentist);
-      const mine = this.members.find((m) => m.caseId === id && m.userId === b.userId);
-      if (mine && mine.removedAt === null) throw err(409, TEAM_ERROR.memberExists);
-      if (this.members.filter((m) => m.caseId === id && m.removedAt === null).length >= TEAM_MEMBERS_MAX) throw err(409, TEAM_ERROR.full);
-      let row: MemberRow;
-      if (mine) {
-        // A removed colleague is brought back.
-        mine.role = b.role;
-        mine.stageGrant = b.stageGrant ?? null;
-        mine.inviteId = null;
-        mine.joinedAt = this.clock;
-        mine.removedAt = null;
-        row = mine;
-      } else {
-        row = { caseId: id, userId: b.userId, role: b.role, stageGrant: b.stageGrant ?? null, inviteId: null, joinedAt: this.clock, removedAt: null };
-        this.members.push(row);
-      }
-      // A box for a device the server does not know is skipped; the others are kept as they are (the server cannot open them).
-      for (const x of b.boxes) {
-        if (!this.devices.some((d) => d.userId === x.userId && d.deviceId === x.deviceId)) continue;
-        this.dropBoxes((o) => o.caseId === id && o.userId === x.userId && o.deviceId === x.deviceId);
-        this.boxes.push({ caseId: id, userId: x.userId, deviceId: x.deviceId, box: x.box });
-      }
-      // One notice per case: a newer one replaces the older (unread) one.
-      for (let i = this.notices.length - 1; i >= 0; i--) {
-        const n = this.notices[i]!;
-        if (n.to === b.userId && n.type === 'shared_invited' && n.teamCaseId === id) this.notices.splice(i, 1);
-      }
-      this.notify({ to: b.userId, type: 'shared_invited', teamCaseId: id, fromName: this.userName(u) });
-      this.approve(id, b.suggestionId);
-      this.touch(c);
-      return this.memberDto(row);
-    },
-
     turn: (u: string, id: string, raw: unknown) => {
       const { c } = this.caseFor(u, id);
       const parsed = teamTurnBodySchema.safeParse(raw);
@@ -913,6 +882,9 @@ export class FakeTeamServer {
       const parsed = putTeamBoxesBodySchema.safeParse(raw);
       if (!parsed.success) throw err(422, 'validation_failed');
       const active = new Set([c.leadId, ...this.members.filter((m) => m.caseId === id && m.removedAt === null).map((m) => m.userId)]);
+      for (const i of this.invites.values()) {
+        if (i.caseId === id && i.forUserId && i.revokedAt === null && i.expiresAt > this.clock && i.uses < i.maxUses) active.add(i.forUserId);
+      }
       // All or nothing: a member's box for somebody else (or anybody's box for a person who is not on the case) stores nothing at all.
       for (const x of parsed.data.boxes) {
         if (role !== 'lead' && (x.userId !== u || !this.devices.some((d) => d.userId === u && d.deviceId === x.deviceId))) throw err(403, TEAM_ERROR.boxForbidden);
@@ -1025,7 +997,6 @@ class FakeTeamClient implements TeamApi {
   putDevice: TeamApi['putDevice'] = async (body) => void (await this.run(() => this.s.r.putDevice(this.u, body)));
   deleteDevice: TeamApi['deleteDevice'] = (deviceId) => this.run(() => this.s.r.deleteDevice(this.u, deviceId));
   dentistDevices: TeamApi['dentistDevices'] = (userId) => this.run(() => this.s.r.dentistDevices(this.u, userId));
-  addMember: TeamApi['addMember'] = (id, body) => this.run(() => this.s.r.addMember(this.u, id, body));
   putBoxes: TeamApi['putBoxes'] = (id, boxes) => this.run(() => this.s.r.putBoxes(this.u, id, { boxes }).stored);
   getAccountLock: TeamApi['getAccountLock'] = () => this.run(() => this.s.r.getAccount(this.u).lock);
   putAccountLock: TeamApi['putAccountLock'] = (lock) => this.run(() => this.s.r.putAccount(this.u, lock).lock);
@@ -1058,7 +1029,7 @@ const hexOf = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).pad
 export function recordingApi(inner: TeamApi): { api: TeamApi; calls: RecordedCall[] } {
   const calls: RecordedCall[] = [];
   const api = {} as Record<string, unknown>;
-  const names = ['list', 'create', 'open', 'getBody', 'putBody', 'patch', 'remove', 'addBlob', 'getBlob', 'deleteBlobs', 'appendEntry', 'createInvite', 'revokeInvite', 'acceptInvite', 'patchMember', 'removeMember', 'publicInvite', 'putDevice', 'deleteDevice', 'dentistDevices', 'addMember', 'putBoxes', 'getAccountLock', 'putAccountLock', 'checkPassword', 'turn', 'suggest', 'declineSuggestion', 'inviteByEmail', 'revokeEmailInvite'] as const;
+  const names = ['list', 'create', 'open', 'getBody', 'putBody', 'patch', 'remove', 'addBlob', 'getBlob', 'deleteBlobs', 'appendEntry', 'createInvite', 'revokeInvite', 'acceptInvite', 'patchMember', 'removeMember', 'publicInvite', 'putDevice', 'deleteDevice', 'dentistDevices', 'putBoxes', 'getAccountLock', 'putAccountLock', 'checkPassword', 'turn', 'suggest', 'declineSuggestion', 'inviteByEmail', 'revokeEmailInvite'] as const;
   for (const name of names) {
     api[name] = (...args: unknown[]) => {
       const text: string[] = [name];

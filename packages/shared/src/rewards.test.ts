@@ -114,6 +114,8 @@ describe('ledger reasons', () => {
     expect(parseRewardReason('level:gold')).toEqual({ kind: 'level', levelId: 'gold' });
     expect(parseRewardReason('level:diamond')).toEqual({ kind: 'level', levelId: 'diamond' });
     expect(parseRewardReason('referral:inviter:user-123')).toEqual({ kind: 'invite', side: 'inviter', inviteeId: 'user-123' });
+    expect(parseRewardReason('referral:sharer:user-123')).toEqual({ kind: 'invite', side: 'sharer', inviteeId: 'user-123' });
+    expect(parseRewardReason('referral:stranger:user-123')).toBeNull();
     expect(parseRewardReason('referral:invitee:3f2b8c1e-5d4a-4b6f-9a7e-1c2d3e4f5a6b')).toEqual({ kind: 'invite', side: 'invitee', inviteeId: '3f2b8c1e-5d4a-4b6f-9a7e-1c2d3e4f5a6b' });
     expect(parseRewardReason('campaign:abc-1')).toEqual({ kind: 'campaign', campaignId: 'abc-1' });
   });

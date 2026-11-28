@@ -43,7 +43,7 @@ const inviteWords = (e: unknown, name: string, t: (k: string, o?: Record<string,
 
 /**
  * "Invite a colleague", two ways. The first is inside the app: search a dentist by name, pick them, say what they may do and which stages they own, and
- * "Invite" adds them at once (they get a notification and find the case in Shared with me; no link). The second, folded away under "Not on CaseCapture
+ * "Invite" sends a named invitation they must accept (they get a notification; the key is stored for their devices). The second, folded away under "Not on CaseCapture
  * yet? Send a link", is the invite link of old: one link for one colleague, sent by WhatsApp or copied.
  */
 export function InviteForm({ store, caseId, lead, stages, stageId, forUser, forEmail, suggestionId, onCreated, onInvited }: InviteFormProps) {
