@@ -128,7 +128,7 @@ export function Dashboard() {
   const shared = useMemo(() => (teamsOn && sharedList.state.kind === 'ready' ? homeShared(sharedList.state.data) : []), [teamsOn, sharedList.state]);
   // PROTOTYPE (new design, owner 2026-11-28): the case in "Continue where you left off" is not shown again as the first Recent card
   const proto = !!readDiagnoseProto();
-  const recent = useMemo(() => mergeRecent(proto && cases.length > 1 ? cases.slice(1) : cases, shared, RECENT_LIMIT), [cases, shared, proto]);
+  const recent = useMemo(() => mergeRecent(proto ? cases.slice(1) : cases, shared, RECENT_LIMIT), [cases, shared, proto]);
   // A brand-new dentist (no cases, never seen it) is taken to the "How it works" story once.
   useFirstRunStory(data ? data.cases.length : null);
   // What to say on a device with no cases, or while cases are coming in from Google Drive. A dentist who has cases elsewhere never gets the first-case card.
@@ -337,8 +337,8 @@ export function Dashboard() {
                     className="flex items-center gap-3 rounded-xl border border-line bg-surface p-3 text-start transition-[border-color,transform] duration-150 hover:-translate-y-0.5 hover:border-accent/50"
                   >
                     <SpecialtyIcon id={id} size="sm" />
-                    {/* PROTOTYPE (new design): a specialty name is never cut in the middle of a word ("Prosthodo / ntics"); the decorative + leaves room for it on a phone */}
-                    <span className={cx('line-clamp-2 min-w-0 flex-1 text-[14px] font-semibold leading-snug text-ink', proto ? 'hyphens-auto [overflow-wrap:normal] max-sm:text-[13px]' : 'break-words')} lang={ar ? 'ar' : 'en'}>
+                    {/* PROTOTYPE (new design): a long specialty name breaks with a hyphen instead of overflowing; the decorative + leaves room for it on a phone */}
+                    <span className={cx('line-clamp-2 min-w-0 flex-1 break-words text-[14px] font-semibold leading-snug text-ink', proto && 'hyphens-auto max-sm:text-[13px]')} lang={ar ? 'ar' : 'en'}>
                       {ar ? sp.nameAr : sp.name}
                     </span>
                     <Plus className={cx('size-4 text-ink-3', proto && 'max-sm:hidden')} />
@@ -405,11 +405,13 @@ function RecentSection({ items, actions, lastMonth = null, summary = null }: { i
         </span>
       </div>
       {summary}
-      <div className={cx('grid sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4', two ? 'grid-cols-2 gap-3' : 'grid-cols-1 gap-4')}>
-        {items.map((it) =>
-          it.kind === 'own' ? <CaseCard key={it.c.id} c={it.c} actions={actions} compact={two} /> : <SharedCard key={`shared-${it.s.id}`} s={it.s} onStopped={noop} onHome />,
-        )}
-      </div>
+      {items.length > 0 && (
+        <div className={cx('grid sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4', two ? 'grid-cols-2 gap-3' : 'grid-cols-1 gap-4')}>
+          {items.map((it) =>
+            it.kind === 'own' ? <CaseCard key={it.c.id} c={it.c} actions={actions} compact={two} /> : <SharedCard key={`shared-${it.s.id}`} s={it.s} onStopped={noop} onHome />,
+          )}
+        </div>
+      )}
     </section>
   );
 }

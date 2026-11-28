@@ -57,9 +57,9 @@ export function readTry(n: 2 | 4 | 5 | 6 | 7 | 8): boolean {
 }
 
 /**
- * PROTOTYPE (owner 2026-11-28, "the side menu feels crowded"): `?menu=a` today's menu with the squeeze fixed (default), `?menu=b` the install
+ * PROTOTYPE (owner 2026-11-28, "the side menu feels crowded"): `?menu=a` today's menu with the squeeze fixed, `?menu=b` the install
  * card becomes one slim line, `?menu=c` as b and "How it works" + "Support" fold into one "Help" line, the sync line goes and the sync icon + bell
- * sit at the end of the logo row (as on a phone's pages), `?menu=d` as c and the dentist's name row is the account fold (look, language, settings, log out).
+ * sit at the end of the logo row (as on a phone's pages), `?menu=d` as c and the dentist's name row is the account fold (look, language, settings, log out). d is the default.
  */
 export function readMenuLook(): 'a' | 'b' | 'c' | 'd' {
   try {
@@ -114,11 +114,11 @@ export function readDiagnoseProto(): DiagnoseProto {
     const s = window.sessionStorage.getItem('diagnoseProto');
     if (s === 'a' || s === 'b') return s;
     if (s === 'off') return null;
-    // the new design is the default for everyone (owner 2026-11-28); `?proto=off` still shows the old screens. VITE_PROTO_DEFAULT can pick another
-    // default for a build or a machine ('a', 'b' or 'off'); the test runner sets 'off' so the old screens' tests keep guarding them.
+    // the new design is the default for everyone, even when storage is blocked (owner 2026-11-28); `?proto=off` still shows the old screens.
+    // VITE_PROTO_DEFAULT can pick another default for a build or a machine ('a', 'b' or 'off'); the test runner sets 'off' so the old screens' tests keep guarding them.
     return protoDefault();
   } catch {
-    return null;
+    return protoDefault();
   }
 }
 

@@ -216,7 +216,18 @@ describe('Dashboard, box v3', () => {
     useSettings.setState({ doctor: '' });
     await db.cases.clear();
     await db.kv.clear();
+    sessionStorage.removeItem('diagnoseProto');
     useInviteDialog.getState().set(false);
+  });
+
+  it('the new look shows the only case in Continue, not again in an empty Recent', async () => {
+    sessionStorage.setItem('diagnoseProto', 'b');
+    await addCase({ patient: { ...blankCase(getSpecialty('endo')).patient, name: 'Solo Case' } });
+    await renderWithLicence();
+    expect(host!.querySelector('[data-continue-slim]')!.textContent).toContain('Solo Case');
+    const recent = host!.querySelector('[data-recent]')!;
+    expect(recent.textContent).not.toContain('Solo Case');
+    expect(recent.querySelectorAll('article')).toHaveLength(0);
   });
 
   it('the page\'s one h1 is the greeting with the dentist\'s name; the box is named by it', async () => {

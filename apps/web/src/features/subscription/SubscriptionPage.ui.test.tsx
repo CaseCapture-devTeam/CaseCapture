@@ -70,12 +70,16 @@ describe('Plans page', () => {
     sessionStorage.removeItem('protoPlans');
     await render();
     const chips = host!.querySelectorAll('[data-invite-chip]');
-    expect(chips).toHaveLength(1);
-    const chip = chips[0]!;
-    expect(pageHeader(host!.querySelector('h1')!).contains(chip)).toBe(false);
+    // two chips: one for the phone, one kept in the header for desktop. CSS picks which one the dentist sees.
+    expect(chips).toHaveLength(2);
     const under = host!.querySelector('[data-testid="plans-invite-under-box"]')!;
-    expect(under.contains(chip)).toBe(true);
     expect(under.className).toContain('md:hidden');
+    const chip = under.querySelector('[data-invite-chip]')!;
+    expect(chip).toBeTruthy();
+    const desktopChip = [...chips].find((c) => !under.contains(c))!;
+    const desktopWrap = desktopChip.closest('span')!;
+    expect(desktopWrap.className).toContain('hidden');
+    expect(desktopWrap.className).toContain('md:inline-flex');
     const hero = host!.querySelector('[data-stub="hero"]')!;
     expect(hero.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(chip.compareDocumentPosition(host!.querySelector('[data-stub="tracks"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

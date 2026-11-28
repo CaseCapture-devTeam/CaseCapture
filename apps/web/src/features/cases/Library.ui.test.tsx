@@ -111,6 +111,19 @@ describe('Cases page, new design (owner 2026-11-28): numbers where they are used
     expect($('[data-testid="cases-tab-count"]')!.textContent).toBe('2');
   });
 
+  it('a sample case is neither counted nor listed: the chips and the "x of y" line agree', async () => {
+    await db.cases.bulkAdd([named('Real Case', { exportedAt: Date.now() }), named('Sample Case', { sample: {} } as Partial<ReturnType<typeof blankCase>>)]);
+    await renderProto();
+    expect($('[data-testid="cases-tab-count"]')!.textContent).toBe('1');
+    expect(host!.textContent).not.toContain('Sample Case');
+    await act(async () => $('[data-testid="filters-open"]')!.click());
+    expect($('[data-testid="chip-month"]')!.textContent).toBe('This month1');
+    expect($('[data-testid="chip-exported"]')!.textContent).toBe('Exported1');
+    await act(async () => $('[data-testid="chip-exported"]')!.click());
+    await act(async () => $('[data-testid="filters-done"]')!.click());
+    expect($('[data-testid="filtered-line"]')!.textContent).toContain('1 of 1 cases');
+  });
+
   it('a phone: search + Filters on one row; Select and Trash always in sight; the filters themselves are only in the sheet', async () => {
     await seed();
     await renderProto();

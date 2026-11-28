@@ -118,6 +118,17 @@ describe('Plans page, look b (owner 2026-11-28)', () => {
     expect(txt(h).split('Renews by request').length - 1).toBe(1);
   });
 
+  it('with the wallet switched off, the rules fold still explains plans, without the credit rule', () => {
+    useBilling.setState((s) => ({ wallet: s.wallet && { ...s.wallet, enabled: false } }) as never);
+    const h = mount();
+    const how = h.querySelector('[data-testid="how-credits-work"]')!;
+    act(() => (how.querySelector('button') as HTMLButtonElement).click());
+    expect(txt(how)).toContain('How plans work');
+    expect(txt(how)).not.toContain('1 credit is used when you export a new case');
+    expect(txt(how)).toContain('Renews by request, no auto-charge');
+    expect(txt(how)).toContain('Unused credits do not carry over');
+  });
+
   it('your plan comes first, then the recommended one, then the rest; one label per card', () => {
     onPro(11);
     const h = mount();

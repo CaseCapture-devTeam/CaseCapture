@@ -73,14 +73,14 @@ export default function SubscriptionPage() {
         <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />
         {t('nav.home')}
       </Link>
-      <PageHeader title={t('subscription.title')} subtitle={slim ? undefined : t('subscription.subtitle')} actions={canInvite && !slim ? <InviteChip /> : undefined} />
+      <PageHeader title={t('subscription.title')} subtitle={slim ? undefined : t('subscription.subtitle')} actions={canInvite ? (slim ? <span className="hidden md:inline-flex"><InviteChip /></span> : <InviteChip />) : undefined} />
 
       <div className={slim ? 'mt-5 flex flex-col gap-8' : 'mt-6 flex flex-col gap-12'}>
         {slim ? (
           // PROTOTYPE (Plans look b, owner 2026-11-28): the invite sits right under the balance it adds to, full width, the same block as on Home (not floating above the box)
           <div className="flex flex-col gap-2.5">
             <CasesHero variant="plans" onSeePlans={scrollToPlans} showRewards={false} />
-            {/* a phone only: from 768px the box itself carries Invite beside Recharge */}
+            {/* a phone only: from 768px the header chip carries Invite instead */}
             {canInvite && (
               <div className="md:hidden" data-testid="plans-invite-under-box">
                 <InviteChip block />

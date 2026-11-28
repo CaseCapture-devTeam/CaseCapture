@@ -107,7 +107,7 @@ export default function Library() {
   const list = useMemo(() => {
     if (!all) return [];
     const needle = q.trim().toLowerCase();
-    let r = all.filter((c) => (trash ? !!c.deletedAt : !c.deletedAt));
+    let r = all.filter((c) => (trash ? !!c.deletedAt : !c.deletedAt) && !isSample(c));
     if (sp !== 'all') r = r.filter((c) => c.specialty === sp);
     if (status !== 'all') r = r.filter((c) => c.status === status);
     if (onlyExported) r = r.filter((c) => !!c.exportedAt);
@@ -233,7 +233,7 @@ export default function Library() {
   // PROTOTYPE (owner 2026-11-28): a phone gets ONE "Filters" button (a sheet) and keeps Select, Trash and the view in plain sight
   const phoneTools = oneRow && !wideHead;
   const filterCount = (sp !== 'all' ? 1 : 0) + (status !== 'all' ? 1 : 0) + (onlyThisMonth ? 1 : 0) + (onlyExported ? 1 : 0);
-  const liveCount = (all ?? []).filter((c) => !c.deletedAt).length;
+  const liveCount = (all ?? []).filter((c) => !c.deletedAt && !isSample(c)).length;
   const clearFilters = () => {
     setSp('all');
     setStatus('all');
@@ -427,7 +427,7 @@ export default function Library() {
           {searchBox}
           {oneRow && (trash ? emptyTrashBtn : selectBtn)}
           {oneRow && !trash && trashBtn}
-          <div className={cx('contents', oneRow && '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-1 flex basis-full max-w-full flex-nowrap items-center gap-2 overflow-x-auto px-1 pb-0.5 [&>*]:shrink-0')} data-filter-row>
+          <div className={oneRow ? '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-1 flex basis-full max-w-full flex-nowrap items-center gap-2 overflow-x-auto px-1 pb-0.5 [&>*]:shrink-0' : 'contents'} data-filter-row>
             {oneRow && chips}
             {specialtySel}
             {statusSel}

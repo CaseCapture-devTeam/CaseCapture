@@ -214,13 +214,13 @@ function SlimWalletBox() {
 }
 
 /** PROTOTYPE (Plans look b): the rules every way of paying shares, said ONCE under the cards instead of in every card. */
-function HowCreditsWork() {
+function HowCreditsWork({ creditsOn }: { creditsOn: boolean }) {
   const { t } = useTranslation();
   // once each: what a credit pays for (with the free first ones), how plans renew, and what a plan's unused credits do (the wallet's "never expire" is on its card)
-  const rows = [t('tracks.credits.b2'), t('tracks.monthly.noAuto'), t('tracks.monthly.noCarry')];
+  const rows = [...(creditsOn ? [t('tracks.credits.b2')] : []), t('tracks.monthly.noAuto'), t('tracks.monthly.noCarry')];
   return (
     // the same fold as "History" below (one look for both)
-    <SectionFold level={3} title={pt('How credits work', 'كيف يعمل الرصيد')} className={SLIM_FOLD} data={{ root: { 'data-testid': 'how-credits-work' } }}>
+    <SectionFold level={3} title={creditsOn ? pt('How credits work', 'كيف يعمل الرصيد') : pt('How plans work', 'كيف تعمل الباقات')} className={SLIM_FOLD} data={{ root: { 'data-testid': 'how-credits-work' } }}>
       <ul className="flex flex-col gap-2.5 pb-1">
         {rows.map((r) => (
           <Bullet key={r}>{r}</Bullet>
@@ -752,7 +752,7 @@ export function TrackCards({ id }: { id: string }) {
         </div>
       </div>
 
-      {slim && creditsOn && slot === 'plans' && <HowCreditsWork />}
+      {slim && slot === 'plans' && <HowCreditsWork creditsOn={creditsOn} />}
       {creditsOn && slot === 'plans' && (
         // PROTOTYPE (Plans look b): the side-by-side table only where it fits (a phone scrolled it sideways)
         <div className={cx(slim ? 'mt-4 max-md:hidden' : 'mt-5')}>

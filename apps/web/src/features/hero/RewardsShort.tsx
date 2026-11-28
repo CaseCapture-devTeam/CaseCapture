@@ -225,9 +225,9 @@ function PrizeRings({
     return () => cancelAnimationFrame(id);
   }, []);
   const plus = (n: number) => (
-    <span dir="ltr" className="flex flex-col items-center leading-none">
-      <span className="text-[17px] font-bold tnum">+{n}</span>
-      <span className="mt-0.5 text-[9.5px] font-semibold uppercase tracking-[0.04em] opacity-90">{pt('free', 'مجانا')}</span>
+    <span className="flex flex-col items-center leading-none">
+      <span dir="ltr" className="text-[17px] font-bold tnum">+{n}</span>
+      <span className="mt-0.5 text-[9.5px] font-semibold opacity-90">{pt('free', 'مجانا')}</span>
     </span>
   );
   const icon = (I: typeof Gift) => <I className="size-5" aria-hidden />;
@@ -308,6 +308,7 @@ function PrizeRings({
                   setInfo(c.key);
                 }}
                 aria-haspopup="dialog"
+                aria-label={pt(`${c.title}: ${c.left} — details`, `${c.title}: ${c.left} — تفاصيل`)}
                 className="flex min-h-11 w-full min-w-0 flex-col items-center rounded-lg px-0.5 py-1.5 text-center transition-colors duration-150 hover:bg-white/10 focus-visible:bg-white/10"
               >
                 <ProgressRing value={filled ? c.value : 0} max={c.max} size={58} stroke={5} tone={c.done || pct >= 0.8 ? 'amber' : 'white'} label={`${c.title}: ${c.left}`} testId={`ring-${c.key}`}>
