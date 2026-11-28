@@ -23,7 +23,7 @@ import { creditsOf, type LicenceRewards, type NotificationDto, type WalletLedger
  * it is what "Got it" remembers. `label` replaces the default reason text. Nothing else is needed: the box picks it up.
  */
 
-type GiftReason = 'invite' | 'shared' | 'invited' | 'level' | 'campaign' | 'granted' | 'gift' | 'streak' | 'weekly';
+type GiftReason = 'invite' | 'shared' | 'colleague' | 'invited' | 'level' | 'campaign' | 'granted' | 'gift' | 'streak' | 'weekly';
 
 export interface Gift {
   /** Every id this one gift is known by (its notification and its ledger row are one gift). */
@@ -119,7 +119,9 @@ export function giftsFromLedger(ledger: NonNullable<GiftInputs['ledger']>, price
 
 /** The gifts the licence card lists. The id is the wallet-ledger row's, so it matches the ledger source exactly. */
 export function giftsFromLicence(recent: LicenceRewards['recent']): Gift[] {
-  const reasons = { level: 'level', streak: 'streak', weekly: 'weekly', invite: 'invite', campaign: 'campaign' } as const;
+  // The card's 'invite' gift can be an invite OR a shared case (it does not say which): a neutral line that is true for both. The bell
+  // notice (merged in first) knows which and wins whenever it is on the device.
+  const reasons = { level: 'level', streak: 'streak', weekly: 'weekly', invite: 'colleague', campaign: 'campaign' } as const;
   return recent.filter((g) => g.cases > 0).map((g) => ({ ids: [`l:${g.id}`], cases: g.cases, reason: reasons[g.kind], ...(g.levelId ? { levelId: g.levelId } : {}), at: g.at }));
 }
 

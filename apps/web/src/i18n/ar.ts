@@ -1006,7 +1006,7 @@ const ar = {
     giftTotal_zero: '+{{count}} حالة مجانية', giftTotal_one: '+حالة مجانية واحدة', giftTotal_two: '+حالتان مجانيتان',
     giftTotal_few: '+{{count}} حالات مجانية', giftTotal_many: '+{{count}} حالة مجانية', giftTotal_other: '+{{count}} حالة مجانية',
     giftReason: {
-      invite: 'لأنك دعوت زميلًا', shared: 'لأنك شاركت حالة', invited: 'هدية ترحيب بانضمامك', level: 'وصلت إلى {{name}}',
+      invite: 'لأنك دعوت زميلًا', shared: 'لأنك شاركت حالة', colleague: 'انضم زميل', invited: 'هدية ترحيب بانضمامك', level: 'وصلت إلى {{name}}',
       campaign: 'هدية من كيس كابتشر', granted: 'هدية من كيس كابتشر', gift: 'هدية من كيس كابتشر',
     },
     giftMore_zero: 'و{{count}} أخرى', giftMore_one: 'وهدية أخرى', giftMore_two: 'وهديتان أخريان',

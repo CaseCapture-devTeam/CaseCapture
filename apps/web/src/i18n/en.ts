@@ -942,7 +942,7 @@ const en = {
     rewardsToggle: '{{summary}}. Show or hide your rewards',
     giftTotal_one: '+{{count}} free case', giftTotal_other: '+{{count}} free cases',
     giftReason: {
-      invite: 'For inviting a colleague', shared: 'For sharing a case', invited: 'A welcome gift for joining', level: 'You reached {{name}}',
+      invite: 'For inviting a colleague', shared: 'For sharing a case', colleague: 'A colleague joined', invited: 'A welcome gift for joining', level: 'You reached {{name}}',
       campaign: 'A gift from CaseCapture', granted: 'A gift from CaseCapture', gift: 'A gift from CaseCapture',
     },
     giftMore_one: 'and {{count}} more', giftMore_other: 'and {{count}} more',

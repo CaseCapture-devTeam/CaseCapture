@@ -93,18 +93,34 @@ let markEpoch = 0;
 /** Changes on reset (sign-out), so an old request does not touch the next account's state. */
 let markGeneration = 0;
 
+/** The load in progress (one per dentist): two deliveries at the same moment (sync + the bell) must share ONE load. */
+let seenLoading: { owner: string | null; promise: Promise<Set<string>> } | null = null;
+
 async function ensureSeen(): Promise<Set<string>> {
   const owner = useSession.getState().user?.id ?? null;
   if (seenIds && seenOwner === owner) return seenIds;
-  let stored: string[] = [];
+  // A second caller waits for the first load instead of starting its own: otherwise the second load would replace the set the first caller
+  // had just added ids to (its write to storage not finished yet), and the same notice would pop up twice.
+  if (seenLoading?.owner === owner) return seenLoading.promise;
+  const promise = (async () => {
+    let stored: string[] = [];
+    try {
+      stored = await kvGet<string[]>(NOTIFIED_KEY, []);
+    } catch {
+      /* database not open: start empty */
+    }
+    // Keep ids this dentist's notices were already announced with while the storage read was on its way.
+    const set = new Set([...stored, ...(seenIds && seenOwner === owner ? seenIds : [])]);
+    seenIds = set;
+    seenOwner = owner;
+    return set;
+  })();
+  seenLoading = { owner, promise };
   try {
-    stored = await kvGet<string[]>(NOTIFIED_KEY, []);
-  } catch {
-    /* database not open: start empty */
+    return await promise;
+  } finally {
+    if (seenLoading?.promise === promise) seenLoading = null;
   }
-  seenIds = new Set(stored);
-  seenOwner = owner;
-  return seenIds;
 }
 
 const handleNotifications = createNotificationHandler({
@@ -335,6 +351,7 @@ export const useBilling = create<BillingState>((set, get) => ({
   reset() {
     seenIds = null;
     seenOwner = null;
+    seenLoading = null;
     markedUpTo = null;
     markedAt = null;
     marksInFlight = 0;
