@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
+import { useAppConfig } from '@/features/appconfig/store';
 import { useSession } from './session';
 import { VERIFY_SNOOZE_MS, VerifyBanner, isVerifySnoozed } from './VerifyBanner';
 
@@ -15,6 +16,7 @@ beforeEach(async () => {
   await i18n.changeLanguage('en');
   localStorage.clear();
   useSession.setState({ user: { id: 'u1', emailVerified: false } as never, online: true });
+  useAppConfig.setState({ config: { emailVerificationRequired: true } as never });
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -36,6 +38,11 @@ describe('the "verify your email" reminder', () => {
     const h = mount();
     expect(h.textContent).toContain('Please verify your email address');
     expect(closeButton(h)).toBeTruthy();
+  });
+
+  it('stays hidden when e-mail verification is switched off (#13)', () => {
+    useAppConfig.setState({ config: { emailVerificationRequired: false } as never });
+    expect(mount().textContent).toBe('');
   });
 
   it('closing hides it and keeps it away for a week on this device, then it comes back', () => {
