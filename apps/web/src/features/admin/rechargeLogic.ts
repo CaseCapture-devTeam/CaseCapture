@@ -9,7 +9,7 @@ import { formatEgp } from './format';
  */
 
 export type AutoCheckId = (typeof AUTO_CHECKS)[number];
-export type AutoLabelKind = 'auto' | 'for_you' | 'suspicious' | 'would_approve' | 'would_hold' | 'manual';
+export type AutoLabelKind = 'auto' | 'for_you' | 'suspicious' | 'would_approve' | 'would_hold' | 'manual' | 'not_read';
 export interface AutoLabel {
   kind: AutoLabelKind;
   tone: 'ok' | 'warn' | 'danger' | 'neutral';
@@ -23,9 +23,11 @@ const SUSPICIOUS: readonly AutoCheckId[] = ['ref_unused', 'image_unique', 'unedi
 export const failedChecks = (auto: AutoDecision | null | undefined): AutoCheckId[] => (auto?.checks ?? []).filter((c) => !c.ok).map((c) => c.id);
 
 /** The label of a row, or null when the system made no decision at all (an older request, or a typed one). A method whose automatic approval is off is still labelled "manual", with its checks. */
-export function autoLabelOf(r: Pick<RechargeFields, 'auto'>): AutoLabel | null {
+export function autoLabelOf(r: Pick<RechargeFields, 'auto' | 'read' | 'ai'>): AutoLabel | null {
   const a = r.auto;
   if (!a) return null;
+  // A failed read means none of the check reasons are real; the receipt simply was not read.
+  if (r.ai?.ok === false) return { kind: 'not_read', tone: 'neutral', failed: [] };
   const failed = failedChecks(a);
   if (a.mode === 'off') return { kind: 'manual', tone: 'neutral', failed };
   if (a.mode === 'dry_run') return a.outcome === 'approve' ? { kind: 'would_approve', tone: 'neutral', failed } : { kind: 'would_hold', tone: 'neutral', failed };
@@ -42,7 +44,7 @@ function reasonTexts(t: TFunction, r: Pick<RechargeFields, 'auto' | 'read'> & { 
 }
 
 /** The sub-line under the label. */
-export function autoSubLine(t: TFunction, r: Pick<RechargeFields, 'auto' | 'read' | 'autoApprovedAt'> & { amount: number }, lang: string, now = Date.now()): string {
+export function autoSubLine(t: TFunction, r: Pick<RechargeFields, 'auto' | 'read' | 'ai' | 'autoApprovedAt'> & { amount: number }, lang: string, now = Date.now()): string {
   const label = autoLabelOf(r);
   if (!label) return '';
   const sep = t('console.payAuto.reasonSep');
@@ -58,6 +60,8 @@ export function autoSubLine(t: TFunction, r: Pick<RechargeFields, 'auto' | 'read
       return t('console.payAuto.subDryApprove');
     case 'would_hold':
       return t('console.payAuto.subDryHold', { reasons });
+    case 'not_read':
+      return t('console.payAuto.subNotRead');
     default:
       return t('console.payAuto.subHeld', { reasons });
   }

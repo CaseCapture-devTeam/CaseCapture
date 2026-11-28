@@ -38,6 +38,10 @@ describe('autoLabelOf', () => {
     expect(autoLabelOf({ auto: d('off', 'hold') })).toMatchObject({ kind: 'manual', tone: 'neutral', failed: [] });
     expect(autoLabelOf({ auto: d('off', 'hold', ['amount', 'ref_unused']) })).toMatchObject({ kind: 'manual', tone: 'neutral', failed: ['amount', 'ref_unused'] });
   });
+  it('shows "Not read" when the AI reader failed, instead of a list of unchecked reasons', () => {
+    const ai = { v: 1 as const, provider: 'none', ms: 0, at: 1, ok: false as const, reason: 'disabled' as const, issues: [], extra: {} };
+    expect(autoLabelOf({ auto: d('dry_run', 'hold', AUTO_CHECKS), ai })).toMatchObject({ kind: 'not_read', tone: 'neutral', failed: [] });
+  });
 });
 
 describe('undo window', () => {

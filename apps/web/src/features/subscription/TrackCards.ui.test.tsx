@@ -542,3 +542,37 @@ describe('TrackCards (one plan)', () => {
     });
   });
 });
+
+describe('TrackCards (plan ended notice)', () => {
+  afterEach(() => {
+    useBilling.setState({ subscription: null } as never);
+    vi.useRealTimers();
+  });
+
+  const endedSub = () =>
+    useBilling.setState({
+      subscription: {
+        current: { id: 's1', planCode: 'pro', planName: PRO.name, billing: 'monthly', status: 'active', startsAt: '2026-10-01T00:00:00Z', endsAt: '2026-11-20T00:00:00Z', extraDays: 0, pricePaid: 30_000, endedReason: null },
+        scheduled: [],
+        history: [],
+        trial: { limit: 3, used: 3, remaining: 0 },
+        usage: { monthlyLimit: 25, usedThisPeriod: 0, periodStart: '2026-10-01T00:00:00Z', periodEnd: '2026-11-20T00:00:00Z', bonusRemaining: 0 },
+      },
+    } as never);
+
+  it('shows a notice with the plan name and end date when the current plan has ended', () => {
+    liveValue = 0;
+    vi.setSystemTime('2026-11-25T00:00:00Z');
+    endedSub();
+    const h = mount();
+    expect(txt(h)).toContain('Your Pro plan ended on 20 November 2026.');
+  });
+
+  it('shows no notice while the plan is still active', () => {
+    liveValue = 0;
+    vi.setSystemTime('2026-11-15T00:00:00Z');
+    endedSub();
+    const h = mount();
+    expect(txt(h)).not.toContain('ended on');
+  });
+});

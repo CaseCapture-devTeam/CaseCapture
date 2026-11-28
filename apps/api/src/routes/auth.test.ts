@@ -68,6 +68,18 @@ describe('POST /v1/auth/register', () => {
     expect(JSON.stringify(me)).not.toMatch(/signup|source|share/i);
   });
 
+  it('allows many registrations from the same network (clinics and classes share one public IP)', async () => {
+    const ctx = await createTestContext();
+    for (let i = 1; i <= 6; i++) {
+      const res = await ctx.app.request('/v1/auth/register', {
+        method: 'POST',
+        headers: jsonHeaders(),
+        body: JSON.stringify({ ...VALID_REGISTER, email: `class${i}@example.com`, phone: `0101234560${i}` }),
+      });
+      expect(res.status).toBe(201);
+    }
+  });
+
   it('remembers a stage-specialist WhatsApp invite as its own source (invite_step), keeps it out of the account answer, and Insights counts it as an invite', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     const register = (n: number, extra: object) =>

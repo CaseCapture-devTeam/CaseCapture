@@ -15,6 +15,7 @@ import { useCreditsBalance } from '@/features/billing/useCreditsBalance';
 import {
   anyYearly,
   casesLeft,
+  formatDate,
   formatMoney,
   formatMoneyApprox,
   hasYearly,
@@ -536,6 +537,7 @@ export function TrackCards({ id }: { id: string }) {
   const current: CurrentRef | null = standing && standing.kind === 'plan' && standing.planCode && standing.billing ? { planCode: standing.planCode, billing: standing.billing } : null;
 
   const billing: BillingCycle = pickedCycle ?? (current?.billing === 'yearly' ? 'yearly' : 'monthly');
+  const planEnded = standing?.kind === 'plan' && !!standing.periodEnd && now > new Date(standing.periodEnd).getTime();
   const showSwitch = anyYearly(list);
   // With no yearly price anywhere the cards are monthly whatever was picked before.
   const cycle: BillingCycle = showSwitch ? billing : 'monthly';
@@ -562,6 +564,12 @@ export function TrackCards({ id }: { id: string }) {
         </h2>
         <p className="mt-1 text-[14px] text-ink-3">{t('tracks.subtitle')}</p>
       </div>
+
+      {planEnded && standing?.kind === 'plan' && (
+        <p className="mb-4 rounded-xl border border-warn bg-warn-soft px-4 py-3 text-[14px] font-medium text-warn" role="status">
+          {t('subscription.planEnded', { name: pick(standing.planName, lang), date: formatDate(standing.periodEnd!, lang) })}
+        </p>
+      )}
 
       {creditsOn && list.length > 0 && <BestForYou rec={rec} planName={pick((recPlan ?? list[0]!).name, lang)} lang={lang} />}
 

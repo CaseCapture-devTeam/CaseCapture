@@ -184,7 +184,7 @@ export function createSessionStore(deps: SessionDeps) {
     }
 
     /** Verify the payload's licence, remember the account on this device, open its database, show the app. */
-    async function enter(payload: AuthPayload, freshSignIn: boolean) {
+    async function enter(payload: AuthPayload, freshSignIn: boolean, remember?: boolean) {
       if (payload.licence === applied && get().status === 'signedIn' && get().user?.id === payload.user.id) {
         set({ user: payload.user, mfaSetupRequired: payload.mfaSetupRequired === true });
         return;
@@ -209,6 +209,7 @@ export function createSessionStore(deps: SessionDeps) {
         licenceToken: payload.licence,
         lastServerTime: Math.max(prev?.lastServerTime ?? 0, serverTime),
         lastSignedInAt: freshSignIn ? deps.now() : (prev?.lastSignedInAt ?? deps.now()),
+        rememberMe: remember ?? prev?.rememberMe ?? true,
       });
       await deps.meta.setCurrentUserId(u.id);
 
@@ -292,7 +293,7 @@ export function createSessionStore(deps: SessionDeps) {
       async login(identifier, password, remember = true) {
         const result = await deps.api.login(identifier, password, remember);
         if (isMfaRequired(result)) return { kind: 'mfa', mfaToken: result.mfaToken };
-        await enter(result, true);
+        await enter(result, true, remember);
         handOver(password, result.user);
         return { kind: 'done' };
       },
