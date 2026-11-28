@@ -61,12 +61,21 @@ function sizeOf(src: CanvasImageSource): { w: number; h: number } {
 }
 
 /** Fill the whole card with a picture, cropped to the card's shape and centred (the picture is never stretched). */
-function drawCover(ctx: Ctx, src: CanvasImageSource): void {
+function drawCover(ctx: Ctx, src: CanvasImageSource, bleed = 0): void {
   const { w, h } = sizeOf(src);
-  const scale = Math.max(W / w, H / h);
+  const scale = Math.max((W + bleed * 2) / w, (H + bleed * 2) / h);
   const dw = w * scale;
   const dh = h * scale;
   ctx.drawImage(src, (W - dw) / 2, (H - dh) / 2, dw, dh);
+}
+
+/** Fit a picture inside a box, never stretched and never cropped. */
+function drawContain(ctx: Ctx, src: CanvasImageSource, x: number, y: number, boxW: number, boxH: number): void {
+  const { w, h } = sizeOf(src);
+  const scale = Math.min(boxW / w, boxH / h);
+  const dw = w * scale;
+  const dh = h * scale;
+  ctx.drawImage(src, x + (boxW - dw) / 2, y + (boxH - dh) / 2, dw, dh);
 }
 
 /** Shrink a text (down to `min`) until it fits `maxWidth`; cut it with an ellipsis if it still does not. Returns the text to draw. */
@@ -167,7 +176,16 @@ export function drawCard(ctx: Ctx, spec: CardSpec, assets: CardAssets): void {
   ctx.textBaseline = 'middle';
 
   if (spec.mode === 'photo' && assets.photo) {
-    drawCover(ctx, assets.photo);
+    const { w: photoW, h: photoH } = sizeOf(assets.photo);
+    const portrait = photoH > photoW;
+    if (portrait) {
+      ctx.save();
+      ctx.filter = 'blur(18px)';
+      drawCover(ctx, assets.photo, 60);
+      ctx.restore();
+    } else {
+      drawCover(ctx, assets.photo);
+    }
     // a soft shade at the top and the bottom so the ribbon and the pill read on any photo
     const top = ctx.createLinearGradient(0, 0, 0, 230);
     top.addColorStop(0, 'rgba(6,24,56,0.50)');
@@ -179,10 +197,20 @@ export function drawCard(ctx: Ctx, spec: CardSpec, assets: CardAssets): void {
     bottom.addColorStop(1, 'rgba(6,24,56,0.55)');
     ctx.fillStyle = bottom;
     ctx.fillRect(0, H - 260, W, 260);
+    if (portrait) {
+      const panelW = 560;
+      const px = rtl ? 0 : W - panelW;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(px, 0, panelW, H);
+      ctx.clip();
+      drawContain(ctx, assets.photo, px, 0, panelW, H);
+      ctx.restore();
+    }
 
     // the ribbon: the words, top-left (top-right in Arabic)
     const pad = 30;
-    const maxText = W - 88 - pad * 2;
+    const maxText = portrait ? 510 : W - 88 - pad * 2;
     const text = fit(ctx, spec.ribbon, maxText, '700', 42, 30, family);
     const tw = ctx.measureText(text).width;
     const bw = tw + pad * 2;
@@ -209,7 +237,7 @@ export function drawCard(ctx: Ctx, spec: CardSpec, assets: CardAssets): void {
     const lw = assets.logo ? (lh * sizeOf(assets.logo).w) / sizeOf(assets.logo).h : 330;
     const pw = lw + 70;
     const ph = lh + 44;
-    const px = 44;
+    const px = portrait && rtl ? W - 44 - pw : 44;
     const py = H - 44 - ph;
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.40)';

@@ -40,6 +40,29 @@ describe('the photo card (the owner\'s design B)', () => {
     expect(f.texts().map((t) => t.text)).toContain('Orthodontics · Non-extraction case');
   });
 
+  it('composes a portrait photo on one side with blurred copy behind, instead of cutting off its top and bottom', () => {
+    const f = fakeCanvas();
+    drawCard(f.ctx, spec(), { photo: image(800, 1200), logo: LOGO });
+    const images = f.images();
+    expect(images.length).toBeGreaterThanOrEqual(3);
+    const [, blurX, , blurW] = (images[0]!.args as number[]);
+    expect(blurX).toBeLessThan(0);
+    expect(blurW).toBeGreaterThan(CARD_WIDTH);
+    const [, , , sharpW, sharpH] = (images[1]!.args as number[]);
+    expect(sharpW! / sharpH!).toBeCloseTo(800 / 1200, 5);
+    expect(sharpW!).toBeLessThan(CARD_WIDTH);
+    expect(sharpH!).toBeLessThanOrEqual(CARD_HEIGHT);
+  });
+
+  it('mirrors the portrait card in Arabic: picture on the left, mark on the right', () => {
+    const f = fakeCanvas();
+    drawCard(f.ctx, spec({ lang: 'ar', ribbon: 'سارة · رحلة علاجك' }), { photo: image(800, 1200), logo: LOGO });
+    const sharp = f.images()[1]!.args as number[];
+    expect(sharp[1]).toBeLessThan(CARD_WIDTH / 2);
+    const logo = f.images().find((c) => c.args[0] === LOGO)!;
+    expect((logo.args as number[])[1]).toBeGreaterThan(CARD_WIDTH / 2);
+  });
+
   it('puts the CaseCapture mark and name in a pill at the bottom left, at least a quarter of the card wide', () => {
     const f = fakeCanvas();
     drawCard(f.ctx, spec(), { photo: image(1200, 630), logo: LOGO });

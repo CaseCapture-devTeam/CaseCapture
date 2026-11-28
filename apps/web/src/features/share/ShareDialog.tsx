@@ -99,7 +99,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   const includeFreeTextRef = useRef(includeFreeText);
   includeFreeTextRef.current = includeFreeText;
   const [keepOld, setKeepOld] = useState(false);
-  // The chat preview (the card a chat app shows): the teeth-only photo picked for it and the patient's agreement. Starts from what the case remembers.
+  // The chat preview (the card a chat app shows): the photo picked for it and the case agreement. Starts from what the case remembers.
   const [previewPick, setPreviewPick] = useState<string | null>(null);
   const [previewAgreedAt, setPreviewAgreedAt] = useState<number | null>(null);
   const [previewSaving, setPreviewSaving] = useState(false);
