@@ -1,3 +1,7 @@
+import { VOCABULARY } from '@casecapture/shared';
+
+const V = VOCABULARY;
+
 /** Texts of the sample case (English and Arabic), merged into the app's translations as `sample.*`. */
 
 const en = {
@@ -24,13 +28,13 @@ const en = {
     photos: 'Tap Export to see the files CaseCapture makes',
     patient: 'The patient is made up. Change anything you like',
     diagnose: 'The tooth chart and records wrote this list for you',
-    plan: 'Each treatment you choose writes its plan line and step',
-    track: 'Tick a step when it is done: progress shows in the files',
-    steps: 'Tick a step when it is done: progress shows in the files',
+    plan: `Each ${V.treatment.en.toLowerCase()} you choose writes its plan line and ${V.step.en.toLowerCase()}`,
+    track: `Tick a ${V.step.en.toLowerCase()} when it is done: progress shows in the files`,
+    steps: `Tick a ${V.step.en.toLowerCase()} when it is done: progress shows in the files`,
     notes: 'Notes are optional: add them when you want them in the files',
     clinical: 'Fill the records; the diagnosis follows from them',
-    findings: 'Key findings come from your records',
-    problem: 'The problem list comes from your records',
+    findings: `Key ${V.findings.en.toLowerCase()} come from your records`,
+    problem: `The ${V.findings.en.toLowerCase()} list comes from your records`,
     justify: 'Give a reason for each plan line',
     export: 'Choose the files to make, then tap Generate',
     exportDone: 'These are the files your own cases will make',
@@ -83,13 +87,13 @@ const ar = {
     photos: 'اضغط تصدير لترى الملفات التي ينتجها كيس كابتشر',
     patient: 'المريض افتراضي. غيّر ما تشاء',
     diagnose: 'مخطط الأسنان والسجلات كتبت لك هذه القائمة',
-    plan: 'كل علاج تختاره يكتب سطر الخطة وخطوته',
-    track: 'ضع علامة على الخطوة عند إنجازها: يظهر التقدّم في الملفات',
-    steps: 'ضع علامة على الخطوة عند إنجازها: يظهر التقدّم في الملفات',
+    plan: `كل ${V.treatment.ar} تختاره يكتب سطر الخطة و${V.step.ar}ه`,
+    track: `ضع علامة على ${V.step.ar} عند إنجازها: يظهر التقدّم في الملفات`,
+    steps: `ضع علامة على ${V.step.ar} عند إنجازها: يظهر التقدّم في الملفات`,
     notes: 'الملاحظات اختيارية: أضفها متى أردت ظهورها في الملفات',
     clinical: 'املأ السجلات وسيأتي التشخيص منها',
-    findings: 'النتائج الأساسية تأتي من سجلاتك',
-    problem: 'قائمة المشكلات تأتي من سجلاتك',
+    findings: `أهم ${V.findings.ar} تأتي من سجلاتك`,
+    problem: `قائمة ${V.findings.ar} تأتي من سجلاتك`,
     justify: 'اكتب سببًا لكل سطر في الخطة',
     export: 'اختر الملفات المطلوبة ثم اضغط إنشاء',
     exportDone: 'هذه هي الملفات التي ستنتجها حالاتك',

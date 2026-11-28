@@ -169,7 +169,7 @@ describe('jaw joint exam form', () => {
     // chips go to the TMD problem list and plan
     const chips = $$('section[data-suggestions] li > button:first-child').map((b) => b.textContent!);
     expect(chips.some((x) => x.includes('Myalgia') && x.includes('Diagnosis (DC/TMD)'))).toBe(true);
-    expect(chips.some((x) => x.includes('Myalgia') && x.includes('Treatment plan · Diagnosis'))).toBe(true);
+    expect(chips.some((x) => x.includes('Myalgia') && x.includes('Treatment · Diagnosis'))).toBe(true);
   });
 });
 
@@ -192,7 +192,7 @@ describe('smile design and shade forms', () => {
     expect($$('option', document.getElementById(target.getAttribute('list')!)!).map((o) => o.getAttribute('value'))).toEqual(expect.arrayContaining(['A2', '2M2', 'BL1']));
     typeInto(target, 'a2');
     const chip = $$<HTMLButtonElement>('section[data-suggestions] li > button:first-child').find((b) => b.textContent!.includes('A2'))!;
-    expect(chip.textContent).toContain('Treatment plan · Shade');
+    expect(chip.textContent).toContain('Treatment · Shade');
     click(button('Add Shade'));
     expect(latest!.records).toHaveLength(1);
   });

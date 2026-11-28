@@ -115,7 +115,7 @@ describe('the Diagnose chapter', () => {
     await click(starOf('Caries · initial: 16'));
     expect(findingTexts(current())).not.toContain('Caries · initial: 16');
     expect(starOf('Caries · initial: 16').getAttribute('aria-pressed')).toBe('false');
-    // the problem itself stays in the list
+    // the finding itself stays in the list
     expect(problemTexts(current())['2']).toContain('Caries · initial: 16');
   });
 
@@ -148,7 +148,7 @@ describe('the Diagnose chapter', () => {
     const inArabic = buildAppWords(c, treeFor(c)).say('Caries · initial: 16', 'ar');
     expect(inArabic).not.toBe('Caries · initial: 16');
     expect(inArabic).toMatch(/: 16$/);
-    expect(starOf(inArabic).getAttribute('aria-label')).toContain('نقطة أساسية');
+    expect(starOf(inArabic).getAttribute('aria-label')).toContain('نتيجة أساسية');
     expect(text()).not.toContain('Caries · initial: 16');
   });
 });
@@ -266,16 +266,16 @@ describe('the Plan chapter', () => {
     writeTool('teeth', chartOf({ '16': ['caries.deep'], '26': ['caries.deep'], '36': ['missing'], '46': ['implant.failing'] }));
   });
   const rows = () => $$('[data-problem-row]');
-  // the tooth badge says which teeth; the words keep the problem only ("Caries · deep")
+  // the tooth badge says which teeth; the words keep the finding only ("Caries · deep")
   const row = (needle: string) => rows().find((r) => clean(r.textContent).includes(needle))!;
 
   it('lists each problem with its treatment, or a warning with a button when its teeth are not planned', async () => {
     useEditor.getState().update((d) => {
-      d.widgets = { ...d.widgets, teethPlan: planOf({ '16': ['rct'], '26': ['rct', 'crown'] }, { _for: { 'caries.deep': ['crown'] } }) }; // a crown is no usual choice for a deep caries: the dentist chose it for this problem
+      d.widgets = { ...d.widgets, teethPlan: planOf({ '16': ['rct'], '26': ['rct', 'crown'] }, { _for: { 'caries.deep': ['crown'] } }) }; // a crown is no usual choice for a deep caries: the dentist chose it for this finding
     });
     await mount(<PlanChapter />);
     expect($('[data-cycle-bar]')).not.toBeNull();
-    expect($('[data-problems-treatment]')?.textContent).toContain('Problems and their treatment');
+    expect($('[data-problems-treatment]')?.textContent).toContain('Findings and their treatment');
     const planned = row('Caries · deep');
     expect(planned.getAttribute('data-status')).toBe('planned');
     expect(planned.textContent).toContain('Root canal');
@@ -299,7 +299,7 @@ describe('the Plan chapter', () => {
     expect(clean(row('Caries · deep').textContent)).toContain('Tooth 26 is not planned yet');
   });
 
-  it('"Choose a treatment" unfolds the planning chart (folded while nothing is planned) and asks it for its pop-up on the teeth of the problem, with no hint line', async () => {
+  it('"Choose a treatment" unfolds the planning chart (folded while nothing is planned) and asks it for its pop-up on the teeth of the finding, with no hint line', async () => {
     await mount(<PlanChapter />);
     expect($('[data-plan-chart="collapsed"]')).not.toBeNull(); // nothing planned yet: the chart is folded away
     await click(row('Missing').querySelector('[data-plan-it]'));
@@ -318,7 +318,7 @@ describe('the Plan chapter', () => {
     expect(badge.getAttribute('aria-label')).toBe('Plan tooth 19');
   });
 
-  it('a problem that is not tied to teeth is listed without a status', async () => {
+  it('a finding that is not tied to teeth is listed without a status', async () => {
     useEditor.getState().update((d) => {
       d.problem['1'] = [{ text: 'Bruxism', hl: false }];
     });
@@ -337,18 +337,18 @@ describe('the Plan chapter', () => {
     await mount(<PlanChapter />);
     const list = $('[data-problems-treatment]')!;
     const plan = $('[data-fold="summary"]')!;
-    expect(plan.textContent).toContain('Plan summary for the files');
+    expect(plan.textContent).toContain('Treatment summary for the files');
     expect(list.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('"Why this plan" is folded to one line, opens on a tap, and stays closed (with its summary) when there are reasons', async () => {
+  it('"Why this treatment" is folded to one line, opens on a tap, and stays closed (with its summary) when there are reasons', async () => {
     await mount(<PlanChapter />);
     const toggle = () => $<HTMLButtonElement>('[data-why-plan] button[aria-expanded]')!;
-    expect(toggle().textContent).toContain('Why this plan');
+    expect(toggle().textContent).toContain('Why this treatment');
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
     await click(toggle());
     expect(toggle().getAttribute('aria-expanded')).toBe('true');
-    expect($('[data-why-plan]')?.textContent).toContain('Fill in the treatment plan first');
+    expect($('[data-why-plan]')?.textContent).toContain('Fill in the treatment first');
     act(() => root?.unmount());
     host?.remove();
     useEditor.getState().update((d) => {
@@ -364,12 +364,12 @@ describe('the Plan chapter', () => {
     await i18n.changeLanguage('ar');
     applyDir('ar');
     await mount(<PlanChapter />);
-    expect($('[data-problems-treatment]')?.textContent).toContain('المشكلات وعلاجها');
+    expect($('[data-problems-treatment]')?.textContent).toContain('النتائج وعلاجها');
     // The problem's name was written in English; the row shows it in Arabic now, with the Arabic "not planned yet".
     const waiting = rows().find((r) => clean(r.textContent).includes('لم تُخطَّط بعد'));
     expect(waiting).toBeTruthy();
     expect(clean(waiting!.textContent)).not.toContain('Missing');
-    expect($('[data-why-plan]')?.textContent).toContain('لماذا هذه الخطة');
+    expect($('[data-why-plan]')?.textContent).toContain('لماذا هذا العلاج');
   });
 });
 

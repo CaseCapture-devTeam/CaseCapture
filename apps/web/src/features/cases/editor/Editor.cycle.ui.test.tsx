@@ -216,7 +216,7 @@ describe('the three chapters share one bar', () => {
 describe('the earlier ten steps when the owner switches the flow off', () => {
   it('lists the ten steps and has no bar', async () => {
     await show('diagnose', { wide: true, cycle: false });
-    expect(railLabels()).toEqual(['Photos', 'Patient', 'Clinical records', 'Key findings', 'Problem list', 'Treatment plan', 'Justification', 'Treatment journey', 'Notes page', 'Review & export']);
+    expect(railLabels()).toEqual(['Photos', 'Patient', 'Clinical records', 'Findings', 'Findings', 'Treatment', 'Justification', 'Treatment journey', 'Notes page', 'Review & export']);
     // an address of the new flow opens the matching earlier step: Diagnose is the clinical records
     expect(currentRail()).toContain('Clinical records');
     expect(bar()).toBeNull();
@@ -229,7 +229,7 @@ describe('the earlier ten steps when the owner switches the flow off', () => {
     act(() => root?.unmount());
     host?.remove();
     await show('diagnose', { wide: true, cycle: false, clinical: false });
-    expect(currentRail()).toContain('Key findings');
+    expect(currentRail()).toContain('Findings');
   });
 });
 
