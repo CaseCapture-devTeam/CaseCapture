@@ -128,6 +128,16 @@ describe('planning tooth chart', () => {
     expect(plan().teeth['16'].plan).toEqual(['rct']);
   });
 
+  it('plans a treatment chosen via search even when Escape closes the picker right after (#8)', () => {
+    start('endo');
+    mount(<Host specialty="endo" />);
+    click(tooth('16'));
+    const pop = panel();
+    chooseBySearch(pop, pathLabel(BUILTIN_TREE.plan, undefined, 'rct', 'en'), 'rct');
+    key(searchBox(pop), 'Escape');
+    expect(plan().teeth['16']?.plan).toContain('rct');
+  });
+
   it('clears one tooth', () => {
     start();
     mount(<Host specialty="ortho" />);
