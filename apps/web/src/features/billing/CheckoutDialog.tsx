@@ -783,16 +783,20 @@ function TopupStep({
           <span className="text-[13.5px] font-semibold text-ink-3">{t('wallet.youPay')}</span>
           <span className="text-[26px] font-bold leading-none text-ink tnum">{formatMoneyExact(amount, lang)}</span>
         </div>
-        {amount >= minTopup && (
-          <div className="mt-3 flex items-end justify-between gap-3 border-t border-line pt-3">
-            <span className="text-[13.5px] font-semibold text-ink-3">{t('wallet.youGet')}</span>
-            <span className="text-end">
-              <span className="block text-[20px] font-bold leading-none text-accent-text tnum">{t('wallet.credits', { count: got.credits })}</span>
-              {got.free > 0 && <span className="mt-1 block text-[12.5px] font-semibold text-reward-text tnum">{t('wallet.includesBonus', { bonus: t('wallet.credits', { count: got.free }) })}</span>}
-              <span className="mt-1 block text-[12.5px] text-ink-3">{t('wallet.oneCredit')}</span>
-            </span>
-          </div>
-        )}
+        <div
+          className={cx(
+            'mt-3 flex items-end justify-between gap-3 border-t pt-3',
+            amount >= minTopup ? 'border-line' : 'invisible border-transparent',
+          )}
+          aria-hidden={amount < minTopup}
+        >
+          <span className="text-[13.5px] font-semibold text-ink-3">{t('wallet.youGet')}</span>
+          <span className="text-end">
+            <span className="block text-[20px] font-bold leading-none text-accent-text tnum">{t('wallet.credits', { count: got.credits })}</span>
+            {got.free > 0 && <span className="mt-1 block text-[12.5px] font-semibold text-reward-text tnum">{t('wallet.includesBonus', { bonus: t('wallet.credits', { count: got.free }) })}</span>}
+            <span className="mt-1 block text-[12.5px] text-ink-3">{t('wallet.oneCredit')}</span>
+          </span>
+        </div>
       </div>
 
       {pv.state === 'loading' && (

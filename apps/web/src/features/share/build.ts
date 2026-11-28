@@ -33,6 +33,8 @@ export interface ShareBuildOptions {
    * flag, all in small `<meta>` tags INSIDE the page (so they are encrypted with it and reach nobody but the viewer's browser). Missing = a plain link.
    */
   pro?: { ask: boolean; specialty?: { en: string; ar: string } | null; city?: string };
+  /** Include free-text the dentist typed (chief complaint) in Highlights. Default false = mask it to protect patient privacy. */
+  includeFreeText?: boolean;
 }
 
 /** The colours of the clinic's bar when the logo gives none: the app's own teal and a warm gold. */
@@ -66,7 +68,7 @@ export async function buildShareHtml(c: CaseRecord, sp: Specialty, photos: Photo
   const english: CaseRecord = { ...c, output: { ...c.output, lang: 'en' } };
   const common = { brand: opts.brand, watermark: opts.watermark ?? null, journey: opts.journey, photoMax: SHARE_PHOTO_MAX, photoQuality: SHARE_PHOTO_QUALITY };
   const ctx = await buildContext(english, sp, photos, { ...common, madeWith: madeWith('en', origin, 'share') });
-  const pageOpts = { hidePatient: opts.hidePatient, compact: true, highlights, bilingual: true };
+  const pageOpts = { hidePatient: opts.hidePatient, compact: true, highlights, bilingual: true, includeFreeText: opts.includeFreeText };
   let html = await buildInteractiveHtml(ctx, pageOpts);
   // The doctor's name, when the page prints it anyway, goes into one small tag so the share page can greet the visitor with it. It never leaves the browser (see visit.ts).
   const meta = doctorMeta(ctx.doctor);

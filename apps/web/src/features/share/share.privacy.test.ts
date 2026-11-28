@@ -116,4 +116,16 @@ describe('what leaves the device when a link is made', () => {
       });
     }
   }
+
+  it('hides the typed chief complaint from Highlights unless the dentist chooses to include it', async () => {
+    const f = fixtureCase('ortho', { photoCount: 1 });
+    f.c.patient.cc = 'Wants a straighter smile';
+    f.photos.forEach((p) => (p.blob = new Blob(['not-a-real-jpeg'], { type: 'image/jpeg' })));
+    const hidden = await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: true, scope: 'highlights', origin: ORIGIN });
+    expect(hidden.html).not.toContain(f.c.patient.cc);
+    const shown = await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: true, scope: 'highlights', includeFreeText: true, origin: ORIGIN });
+    expect(shown.html).toContain(f.c.patient.cc);
+    const full = await buildShareHtml(f.c, f.sp, f.photos, { hidePatient: true, scope: 'full', origin: ORIGIN });
+    expect(full.html).toContain(f.c.patient.cc);
+  });
 });
