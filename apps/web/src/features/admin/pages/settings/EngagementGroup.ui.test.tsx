@@ -112,7 +112,20 @@ describe('Owner Console: Gifts & invites form', () => {
     await act(async () => saveButton().click());
     expect(put).toHaveBeenCalledTimes(1);
     expect(put.mock.calls[0]![0]).toBe('engagement');
-    expect((put.mock.calls[0]![1] as { referrals: unknown }).referrals).toEqual({ enabled: true, inviterCredits: 2, inviteeCredits: 0, monthlyCap: 10, trigger: 'first_payment' });
+    expect((put.mock.calls[0]![1] as { referrals: unknown }).referrals).toEqual({ enabled: true, inviterCredits: 2, inviteeCredits: 0, monthlyCap: 10, trigger: 'first_payment', shareCredits: 1 });
+  });
+
+  it('shows the share reward field (1 by default) with its help, and saves the number the owner types (0 = off)', async () => {
+    put.mockResolvedValue({ ...settings, engagement: { ...DEFAULT_ENGAGEMENT_SETTINGS, referrals: { ...DEFAULT_ENGAGEMENT_SETTINGS.referrals, shareCredits: 0 } } });
+    await show();
+    const field = host!.querySelector('#ref-sharer') as HTMLInputElement;
+    expect(field.value).toBe('1');
+    expect(host!.querySelector('label[for="ref-sharer"]')!.textContent).toContain('Free cases for the dentist who shared a case');
+    expect(host!.textContent).toContain('only the invite pays');
+    type(field, '0');
+    await act(async () => saveButton().click());
+    expect(put).toHaveBeenCalledTimes(1);
+    expect((put.mock.calls[0]![1] as { referrals: { shareCredits: number } }).referrals.shareCredits).toBe(0);
   });
 
   it('saves the cap the owner types (0 = no limit) and leaves the trial group alone when its number did not change', async () => {
@@ -122,7 +135,7 @@ describe('Owner Console: Gifts & invites form', () => {
     await act(async () => saveButton().click());
     expect(put).toHaveBeenCalledTimes(1);
     expect(put.mock.calls[0]![0]).toBe('engagement');
-    expect((put.mock.calls[0]![1] as { referrals: unknown }).referrals).toEqual({ enabled: true, inviterCredits: 2, inviteeCredits: 0, monthlyCap: 0, trigger: 'first_export' });
+    expect((put.mock.calls[0]![1] as { referrals: unknown }).referrals).toEqual({ enabled: true, inviterCredits: 2, inviteeCredits: 0, monthlyCap: 0, trigger: 'first_export', shareCredits: 1 });
   });
 
   it('writes the trial size through the existing trial group (keeping its features), and Settings > Trial then shows the same number', async () => {

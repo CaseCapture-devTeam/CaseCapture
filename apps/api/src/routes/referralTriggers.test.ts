@@ -318,7 +318,7 @@ describe('the selected trigger at that moment decides, and a dentist is rewarded
     const old = { ...DEFAULT_ENGAGEMENT_SETTINGS, referrals: { enabled: true, inviterCredits: 3, inviteeCredits: 3, monthlyCap: 5 } };
     await ctx.db.insert(appSettings).values({ key: 'engagement', value: old }).onConflictDoUpdate({ target: appSettings.key, set: { value: old } });
     expect(await json(await api(ctx, dentist.token, '/v1/referral'))).toMatchObject({ trigger: 'first_export', inviterCredits: 3, monthlyCap: 5 });
-    expect((await json(await ctx.app.request('/v1/app-config'))).engagement.referrals).toEqual({ enabled: true, inviterCredits: 3, inviteeCredits: 3, monthlyCap: 5, trigger: 'first_export' });
+    expect((await json(await ctx.app.request('/v1/app-config'))).engagement.referrals).toEqual({ enabled: true, inviterCredits: 3, inviteeCredits: 3, monthlyCap: 5, trigger: 'first_export', shareCredits: 1 });
     await ctx.close();
   });
 });

@@ -198,12 +198,12 @@ async function chargeOnlineOnce(db: Db, userId: string, input: ChargeRequest, ti
       probeIndex = items.length;
       items.push(db.all(sql`select 1 as exhausted where ${queuedStartDeferSql(userId, ent, now)}`) as unknown as BatchItem<'sqlite'>);
     }
-    // The phone notices this charge may have written (a level reached; the invite reward of the invitee and of the inviter), read in the same batch. Only an export can
+    // The phone notices this charge may have written (a level reached; the invite reward of the invitee and of the inviter or the sharer), read in the same batch. Only an export can
     // earn either, and only while the owner has them on.
     let pushIndex: number | null = null;
     if (kind === 'export' && (levels.enabled || (engagement.referrals.enabled && engagement.referrals.trigger === 'first_export'))) {
       pushIndex = items.length;
-      items.push(noticePushStmt(db, { now, types: ['level_reached', 'referral_reward'], recipientIn: sql`select ${userId} union select referred_by from users where id = ${userId}` }));
+      items.push(noticePushStmt(db, { now, types: ['level_reached', 'referral_reward'], recipientIn: sql`select ${userId} union select coalesce(referred_by, signup_share_owner) from users where id = ${userId}` }));
     }
     // not ok = a guard tripped and NOTHING was written (not even the charge): start again from a fresh read (a later clock, the new state).
     const written = await runAtomicProbe(db, items, probeIndex, { extraProbeIndex: pushIndex });

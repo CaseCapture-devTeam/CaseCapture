@@ -653,6 +653,8 @@ export const referralRewards = sqliteTable(
     inviteeAmount: integer('invitee_amount').notNull(),
     /** Why the inviter got nothing from this invite: 'cap' (monthly limit reached) or 'blocked' (stopped from inviting); null = paid / nothing to pay. */
     inviterHold: text('inviter_hold'),
+    /** What brought the new colleague in: 'invite' (an invite code; `inviter_id` = the inviter) or 'share' (a shared case; `inviter_id` = the sharer). */
+    source: text('source').notNull().default('invite'),
     createdAt: nowColumn('created_at'),
   },
   (table) => [uniqueIndex('referral_rewards_invitee_unique').on(table.inviteeId), index('referral_rewards_inviter_idx').on(table.inviterId)],

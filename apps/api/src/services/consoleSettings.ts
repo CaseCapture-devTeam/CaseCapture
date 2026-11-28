@@ -404,8 +404,14 @@ export async function prepareSettingsWrite(db: Db, group: SettingsGroup, input: 
     case 'engagement': {
       // A body without `streak` / `weeklyGoal` (an older console tab that does not know them) must not wipe what the owner chose: keep the stored values.
       const v = input as EngagementSettingsPut;
-      const stored = v.streak === undefined || v.weeklyGoal === undefined ? await getEngagementSettings(db) : null;
-      const next: EngagementSettings = { ...v, streak: v.streak ?? stored!.streak, weeklyGoal: v.weeklyGoal ?? stored!.weeklyGoal };
+      // The same for the share reward (`referrals.shareCredits`): a missing number keeps the stored one, so an owner's 0 is never switched back on.
+      const stored = v.streak === undefined || v.weeklyGoal === undefined || v.referrals.shareCredits === undefined ? await getEngagementSettings(db) : null;
+      const next: EngagementSettings = {
+        ...v,
+        referrals: { ...v.referrals, shareCredits: v.referrals.shareCredits ?? stored!.referrals.shareCredits },
+        streak: v.streak ?? stored!.streak,
+        weeklyGoal: v.weeklyGoal ?? stored!.weeklyGoal,
+      };
       set('engagement', next);
       return { value: next, statements };
     }

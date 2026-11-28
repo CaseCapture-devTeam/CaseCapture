@@ -168,7 +168,7 @@ describe('gifts from the licence card (rewards.recent)', () => {
       ['l:a', 1, 'streak', undefined],
       ['l:b', 2, 'weekly', undefined],
       ['l:c', 2, 'level', 'silver'],
-      ['l:d', 1, 'invite', undefined],
+      ['l:d', 1, 'colleague', undefined], // the card cannot tell an invite from a shared case: a neutral line
       ['l:e', 1, 'campaign', undefined],
     ]);
   });
@@ -193,6 +193,15 @@ describe('gifts from the licence card (rewards.recent)', () => {
     expect(r.items).toHaveLength(1);
     expect(r.items[0]).toMatchObject({ reason: 'level', levelId: 'silver', cases: 2 });
     expect(r.items[0]!.ids.sort()).toEqual(['l:a', 'n:n1']);
+  });
+
+  it('a share gift: the bell notice (role sharer) wins over the card, so the line says "For sharing a case" and never "For inviting"', () => {
+    const sharer = { id: 's1', type: 'referral_reward' as const, data: { role: 'sharer', credits: 1, amount: 2000, trigger: 'first_export' }, createdAt: iso(5 * MIN) };
+    const r = unseenGifts(inputs({ notifications: [sharer], licence: [recent('a', 'invite', 5 * MIN)] }), NONE);
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0]).toMatchObject({ reason: 'shared', cases: 1 });
+    // before the notice reaches the device, the card alone gives the neutral line
+    expect(unseenGifts(inputs({ licence: [recent('a', 'invite', 5 * MIN)] }), NONE).items[0]).toMatchObject({ reason: 'colleague' });
   });
 
   it('"Got it" works once: acknowledging by any of the ids keeps the same gift from coming back from another source', () => {

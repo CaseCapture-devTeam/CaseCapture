@@ -51,10 +51,11 @@ export type ParsedRewardReason =
   | { kind: 'level'; levelId: string }
   | { kind: 'streak'; week: number; iso: string }
   | { kind: 'weekly'; week: number; iso: string }
-  | { kind: 'invite'; side: 'inviter' | 'invitee'; inviteeId: string }
+  /** 'sharer' = the dentist whose shared case brought the colleague in (still an invite-kind gift, so older apps keep reading the card). */
+  | { kind: 'invite'; side: 'inviter' | 'invitee' | 'sharer'; inviteeId: string }
   | { kind: 'campaign'; campaignId: string };
 
-/** Read a ledger reason (`level:<id>`, `streak:<iso>`, `weekly:<iso>`, `referral:inviter|invitee:<id>`, `campaign:<id>`); null for anything else. */
+/** Read a ledger reason (`level:<id>`, `streak:<iso>`, `weekly:<iso>`, `referral:inviter|invitee|sharer:<id>`, `campaign:<id>`); null for anything else. */
 export function parseRewardReason(reason: string | null | undefined): ParsedRewardReason | null {
   if (!reason) return null;
   const colon = reason.indexOf(':');
@@ -73,7 +74,7 @@ export function parseRewardReason(reason: string | null | undefined): ParsedRewa
     case 'referral': {
       const [side, ...id] = rest.split(':');
       const inviteeId = id.join(':');
-      return (side === 'inviter' || side === 'invitee') && inviteeId !== '' ? { kind: 'invite', side, inviteeId } : null;
+      return (side === 'inviter' || side === 'invitee' || side === 'sharer') && inviteeId !== '' ? { kind: 'invite', side, inviteeId } : null;
     }
     case 'campaign':
       return { kind: 'campaign', campaignId: rest };
