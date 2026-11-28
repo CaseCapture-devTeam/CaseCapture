@@ -91,6 +91,8 @@ export interface HtmlOptions {
   compact?: boolean;
   /** Only the cover strip, before / after, the plan summary and a short "What we did" list; no findings, gallery, records or tables. */
   highlights?: boolean;
+  /** Include free-text the dentist typed (chief complaint) in Highlights. Default false = mask it to protect patient privacy. */
+  includeFreeText?: boolean;
   /** The page the "link for another app" shows: the same page with small edit buttons (see editable.ts). Missing = the page every file and share link has, unchanged. */
   editable?: EditableOptions;
   /** The page is a link page (the shared case): its words are English whatever the case's language, but the dentist's own typed words may be Arabic, so an Arabic-capable font stays behind the page's own. (Old shared pages were built twice, once per language: see langPair.ts.) */
@@ -221,7 +223,7 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
     age: hidePatient ? '' : ctx.ageStr,
     dob: hidePatient ? '' : c.patient.dob,
     gender: c.patient.gender,
-    cc: c.patient.cc,
+    cc: highlights && !opts.includeFreeText ? '' : c.patient.cc,
     doctor: ctx.doctor,
     findings: brief ? [] : c.findings.filter((f) => f.text).map((f) => ({ text: f.text, hl: f.flag, ...dxOf(f.text) })),
     hero: { img: hero?.dataUrl ?? null, ...(hero ? { imgLb: at(hero.dataUrl) } : {}), strip: stripUrls.map((src) => ({ src, ...at(src) })) },

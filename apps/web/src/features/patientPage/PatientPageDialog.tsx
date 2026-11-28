@@ -752,7 +752,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
             {t('patientPage.changeLink.button')}
           </Button>
         )}
-        {!locked && (
+        {page && !locked && (
           <FoldToggle
             icon={<Link2 className="size-4" aria-hidden />}
             open={pasteOpen}
