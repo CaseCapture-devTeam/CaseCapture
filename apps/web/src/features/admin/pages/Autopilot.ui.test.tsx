@@ -348,7 +348,7 @@ describe('Autopilot tab', () => {
       expect(card('plan_ending_3d').textContent).toContain('مرة أخرى بعد يوم واحد');
       expect(card('one_credit_left').textContent).toContain('طبيبان يطابقانها الآن');
       expect(card('one_credit_left').textContent).toContain('مرة أخرى بعد يومين');
-      expect(card('trial_finished').textContent).toContain('طبيبًا يطابقونها الآن');
+      expect(card('trial_finished').textContent).toContain('طبيبا يطابقونها الآن');
       expect(card('trial_finished').textContent).toContain('مرة أخرى بعد ٣ أيام');
       expect(card('would_save_on_monthly').textContent).toContain('لا يطابقها أي طبيب الآن');
       expect(host!.querySelector('[data-whatsapp-only]')!.textContent).toContain('واتساب فقط');

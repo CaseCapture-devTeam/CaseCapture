@@ -325,7 +325,7 @@ describe('Arabic', () => {
     expect(dialog.textContent).toContain('أرسل هذه الحالة إلى زميل');
     expect(q('[data-forward-whatsapp]').textContent).toBe('إرسال عبر واتساب');
     expect(q('[data-forward-copy]').textContent).toBe('نسخ الرابط');
-    expect(q('[data-forward-lifetime]').textContent).toBe('يبقى الرابط مفتوحًا ما دام الناس يفتحونه، وينتهي بعد 7 أيام من آخر فتح.');
+    expect(q('[data-forward-lifetime]').textContent).toBe('يبقى الرابط مفتوحا ما دام الناس يفتحونه، وينتهي بعد 7 أيام من آخر فتح.');
     expect(q('[data-forward-message]').getAttribute('dir')).toBe('rtl');
     expect(q('[data-forward-link]').getAttribute('dir')).toBe('ltr');
     expect(waText()).toBe(`حالة وصلتني عبر CaseCapture، تستحق أن تراها:\n${FULL}`);

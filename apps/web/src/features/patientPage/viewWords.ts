@@ -22,19 +22,19 @@ export const VIEW_WORDS = {
   translate: {
     ar: {
       label: 'اقرأ بلغتك',
-      device: 'يستطيع هاتفك ترجمة هذه الصفحة بنفسه. تبقى الصفحة على هاتفك ولا يُرسل منها شيء إلى أي جهة. تبقى الأسماء والأرقام كما هي.',
-      download: 'في أول مرة يحمّل هاتفك اللغة (بضعة ميغابايت).',
+      device: 'يستطيع هاتفك ترجمة هذه الصفحة بنفسه. تبقى الصفحة على هاتفك ولا يرسل منها شيء إلى أي جهة. تبقى الأسماء والأرقام كما هي.',
+      download: 'في أول مرة يحمل هاتفك اللغة (بضعة ميغابايت).',
       go: (language: string) => `ترجم إلى ${language}`,
-      working: 'جارٍ الترجمة…',
-      downloading: (percent: number) => `جارٍ تحميل اللغة… ${percent}٪`,
-      done: 'تُرجمت بواسطة هاتفك',
+      working: 'جار الترجمة…',
+      downloading: (percent: number) => `جار تحميل اللغة… ${percent}٪`,
+      done: 'ترجمت بواسطة هاتفك',
       showOriginal: 'عرض الأصل',
-      failed: 'تعذّرت الترجمة. حاول مرة أخرى.',
-      checking: 'جارٍ التحقق…',
+      failed: 'تعذرت الترجمة. حاول مرة أخرى.',
+      checking: 'جار التحقق…',
       browser: 'يستطيع متصفح هاتفك ترجمة هذه الصفحة:',
       chrome: 'في Chrome: اضغط ⋮ ثم «ترجمة».',
       safari: 'في Safari: اضغط aA ثم «ترجمة».',
-      honest: 'لإتمام الترجمة يرسل المتصفح نص الصفحة إلى خدمة الترجمة لدى الجهة المصنِّعة له. لا يصل شيء إلى CaseCapture.',
+      honest: 'لإتمام الترجمة يرسل المتصفح نص الصفحة إلى خدمة الترجمة لدى الجهة المصنعة له. لا يصل شيء إلى CaseCapture.',
     },
     en: {
       label: 'Read in your language',
@@ -55,7 +55,7 @@ export const VIEW_WORDS = {
   },
   retry: { ar: 'حاول مرة أخرى', en: 'Try again' },
   loading: {
-    ar: { title: 'جارٍ فتح صفحتك…' },
+    ar: { title: 'جار فتح صفحتك…' },
     en: { title: 'Opening your page…' },
   },
   noKey: {
@@ -63,19 +63,19 @@ export const VIEW_WORDS = {
     en: { title: 'This link is incomplete', body: 'Open the full link your dentist sent you.' },
   },
   gone: {
-    ar: { title: 'هذه الصفحة لم تعد متاحة', body: 'اطلب من طبيبك رابطًا جديدًا.' },
+    ar: { title: 'هذه الصفحة لم تعد متاحة', body: 'اطلب من طبيبك رابطا جديدا.' },
     en: { title: 'This page is no longer available', body: 'Ask your dentist for a new link.' },
   },
   noCrypto: {
-    ar: { title: 'لا يستطيع هذا المتصفح فتح الصفحة', body: 'جرّب فتح الرابط في Chrome أو Safari، أو حدّث المتصفح.' },
+    ar: { title: 'لا يستطيع هذا المتصفح فتح الصفحة', body: 'جرب فتح الرابط في Chrome أو Safari، أو حدث المتصفح.' },
     en: { title: 'This browser cannot open the page', body: 'Try the link in Chrome or Safari, or update your browser.' },
   },
   badKey: {
-    ar: { title: 'تعذّر فتح هذه الصفحة', body: 'قد يكون جزء من الرابط ناقصًا أو متغيّرًا. اطلب من طبيبك إرسال الرابط كاملًا مرة أخرى.' },
+    ar: { title: 'تعذر فتح هذه الصفحة', body: 'قد يكون جزء من الرابط ناقصا أو متغيرا. اطلب من طبيبك إرسال الرابط كاملا مرة أخرى.' },
     en: { title: 'This page could not be opened', body: 'Part of the link may be missing or changed. Ask your dentist to send the full link again.' },
   },
   offline: {
-    ar: { title: 'تعذّر الاتصال', body: 'تحقق من اتصالك بالإنترنت ثم حاول مرة أخرى.' },
+    ar: { title: 'تعذر الاتصال', body: 'تحقق من اتصالك بالإنترنت ثم حاول مرة أخرى.' },
     en: { title: 'No connection', body: 'Check your internet connection and try again.' },
   },
 } satisfies Record<string, unknown>;

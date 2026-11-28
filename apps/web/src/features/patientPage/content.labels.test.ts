@@ -62,8 +62,8 @@ describe('a case with a stage added from another specialty', () => {
   it("looks the steps of that stage up in THAT specialty's wording", async () => {
     const ar = await page(perioWithEndo('Endodontics'), 'ar');
     expect(stage(ar, 'x:e1').steps.map((x) => [x.text, x.source])).toEqual([
-      ['تخدير المنطقة ليكون العلاج مريحًا', 'plain'],
-      ['غطاء مطاطي رقيق حول السن يُبقيه نظيفًا وجافًا ويحميك', 'plain'],
+      ['تخدير المنطقة ليكون العلاج مريحا', 'plain'],
+      ['غطاء مطاطي رقيق حول السن يبقيه نظيفا وجافا ويحميك', 'plain'],
       ['عمل فتحة صغيرة في أعلى السن للوصول إلى العصب', 'plain'],
     ]);
     const en = await page(perioWithEndo('Endodontics'), 'en');

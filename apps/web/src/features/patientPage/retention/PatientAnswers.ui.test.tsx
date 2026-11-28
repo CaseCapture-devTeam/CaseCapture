@@ -356,11 +356,11 @@ describe('the list at the top of Cases', () => {
     await i18n.changeLanguage('ar');
     await mount(await six());
     expect(host!.querySelector('h2')!.textContent).toBe('ردود المرضى');
-    expect(host!.querySelector('[data-testid="answers-need-call"]')!.textContent).toBe('مريض واحد يحتاج اتصالًا');
+    expect(host!.querySelector('[data-testid="answers-need-call"]')!.textContent).toBe('مريض واحد يحتاج اتصالا');
     expect(filterBtn('call').textContent).toContain('اتصل بي');
     expect(rowEls()[0]!.textContent).toContain('سؤال بعد العلاج · اليوم 1');
     expect(waLink(rowEls()[0]!)!.textContent).toBe('اتصل في واتساب');
-    expect(new URL(waLink(rowEls()[0]!)!.href).searchParams.get('text')).toBe('مرحبًا Nour، وصلتني رسالتك. أتصل بك الآن.');
+    expect(new URL(waLink(rowEls()[0]!)!.href).searchParams.get('text')).toBe('مرحبا Nour، وصلتني رسالتك. أتصل بك الآن.');
     expect(rowEls()[5]!.textContent).toContain('2 من 5');
     expect(btn(/^تم$/, rowEls()[0]!)).toBeTruthy();
     await i18n.changeLanguage('en');
@@ -371,3 +371,4 @@ describe('the list at the top of Cases', () => {
     expect(host!.innerHTML).not.toMatch(/class="[^"]*(?:\b(?:ml|mr|pl|pr)-\d|\btext-(?:left|right)\b)/);
   });
 });
+

@@ -176,7 +176,7 @@ describe('how many live links', () => {
     await i18n.changeLanguage('ar');
     mocks.listShares.mockImplementation(async () => list({ shares: five(), active: 5 }));
     await render();
-    expect(q('[data-testid="share-full"]')!.textContent).toContain('تتسع لـ 5 رابط فعّال');
+    expect(q('[data-testid="share-full"]')!.textContent).toContain('تتسع لـ 5 رابط فعال');
     expect(q('[data-testid="share-extra-open"]')!.textContent).toContain('رصيد واحد');
   });
 

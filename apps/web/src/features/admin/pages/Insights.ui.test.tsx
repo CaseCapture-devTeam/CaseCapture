@@ -926,7 +926,7 @@ describe('Insights page: Arabic', () => {
     expect(host!.querySelector('h1')?.textContent).toBe('التحليلات');
     expect([...host!.querySelectorAll('h2')].map((h) => h.textContent)).toEqual(['رحلة الطبيب', 'قبل الرحلة: روابط الحالات المشاركة', 'ماذا تقول الأرقام', 'مزيد من التفاصيل']);
     expect(host!.textContent).not.toMatch(/console\.insights/);
-    expect([...host!.querySelectorAll('[role="radio"]')].map((r) => r.textContent)).toEqual(['٣٠ يومًا', '٩٠ يومًا', '٣٦٥ يومًا']);
+    expect([...host!.querySelectorAll('[role="radio"]')].map((r) => r.textContent)).toEqual(['٣٠ يوما', '٩٠ يوما', '٣٦٥ يوما']);
     expect(i18n.dir('ar')).toBe('rtl');
   });
 
@@ -950,7 +950,7 @@ describe('Insights page: Arabic', () => {
     expect(tile('firstCase').textContent).toContain('جيد');
     expect(tile('money').querySelector('.tnum')!.textContent).toContain('٩٬٥٠٠');
     expect(host!.querySelector('[data-connector="leak"]')!.textContent).toContain('أكبر خسارة');
-    expect(conclusion('leak_pay').textContent).toContain('لم يدفع ١٧ من أصل ٢٤ من الأطباء الذين صدّروا حالة');
+    expect(conclusion('leak_pay').textContent).toContain('لم يدفع ١٧ من أصل ٢٤ من الأطباء الذين صدروا حالة');
     expect(conclusion('quiet').textContent).toContain('١٧ من أطبائك');
     expect(conclusion('moneyUp').textContent).toContain('٪');
   });
@@ -978,10 +978,10 @@ describe('Insights page: Arabic', () => {
     expect(unit('plan_ends_7d')).toBe('طبيب واحد');
     expect(unit('credits_would_save_on_monthly')).toBe('طبيبان');
     expect(unit('one_credit_left')).toContain('أطباء');
-    expect(unit('quiet_14d')).toContain('طبيبًا');
+    expect(unit('quiet_14d')).toContain('طبيبا');
     expect(unit('never_created_case')).toContain('طبيب');
     expect(card('trial_used_up_unpaid').textContent).toContain('لا أحد في هذه المجموعة الآن.');
-    for (const id of OPPORTUNITY_IDS) expect(card(id).textContent).not.toContain('قريبًا'); // messaging is live now: no "coming soon" on the cards
+    for (const id of OPPORTUNITY_IDS) expect(card(id).textContent).not.toContain('قريبا'); // messaging is live now: no "coming soon" on the cards
   });
 
   it('writes the shared-links lane and the folds in Arabic', async () => {

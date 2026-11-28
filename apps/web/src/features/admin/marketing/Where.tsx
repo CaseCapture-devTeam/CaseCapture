@@ -200,8 +200,8 @@ function ChannelCard({ row, total, lang, badges }: { row: MarketingChannelRow; t
 
 /** "12 Oct" for a week's Monday (YYYY-MM-DD). */
 function shortDay(key: string, lang: string): string {
-  return new Date(`${key}T00:00:00Z`).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return new Date(`${key}T00:00:00Z`).toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
 function shortMonth(key: string, lang: string): string {
-  return new Date(`${key}-01T00:00:00Z`).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { month: 'short', timeZone: 'UTC' });
+  return new Date(`${key}-01T00:00:00Z`).toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { month: 'short', timeZone: 'UTC' });
 }

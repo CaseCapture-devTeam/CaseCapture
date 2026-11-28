@@ -17,7 +17,8 @@ import { monthLabel } from '@/features/portfolio/PublicPortfolioView';
 import { usePortfolioStatus } from '@/features/portfolio/store';
 import { fetchReviewSummary } from '@/features/patientPage/retention/api';
 import { usePatientAnswers, refreshAnswers, useAnswers } from '@/features/patientPage/retention/answers';
-import { AnswerRow } from '@/features/patientPage/retention/PatientAnswers';
+import { AnswerRow, PatientAnswers } from '@/features/patientPage/retention/PatientAnswers';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
 import { EngineLockCard, EngineMeter, useEngineLoaded } from '@/features/patientPage/retention/engineUi';
 import { visitDaysOf } from '@/features/patientPage/retention/facts';
 import { Stars } from '@/features/patientPage/retention/RatingParts';
@@ -217,7 +218,7 @@ function Notes({ ratings, candidates, cases, setPick, pending }: { ratings: read
                   {r.visit !== null && <span className="font-semibold text-ink">{t(`${T}notes.visit`, { n: r.visit })}</span>}
                   {r.patient && <span className="text-ink-2">{r.patient}</span>}
                   {sp && <span className="text-ink-3">{lang === 'ar' ? sp.nameAr : sp.name}</span>}
-                  <span className="text-ink-3">{dateText(r.at, lang === 'ar' ? 'ar-EG' : 'en-GB')}</span>
+                  <span className="text-ink-3">{dateText(r.at, lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB')}</span>
                 </div>
                 <p dir="auto" className="m-0 whitespace-pre-line break-words text-[14.5px] leading-snug text-ink">
                   <MessageSquareQuote className="me-1.5 inline size-4 text-ink-3" aria-hidden />
@@ -386,7 +387,12 @@ export default function FeedbackPage() {
           </Tile>
         </div>
 
-        {alerts.length > 0 && (
+        {/* PROTOTYPE (new design, owner 2026-11-28): the Cases page no longer carries the answers; ALL of them are here, the calls and early warnings first */}
+        {readDiagnoseProto() ? (
+          <div id="fb-needs-look" className="scroll-mt-4 [&>section]:mt-0" data-testid="fb-all-answers">
+            <PatientAnswers />
+          </div>
+        ) : alerts.length > 0 && (
           <div id="fb-needs-look" className="scroll-mt-4">
             <Section title={t('patientRetention.ratings.alerts')} hint={t('patientRetention.ratings.alertsHint')} testId="fb-needs-look" aside={<span className="inline-flex items-center gap-1.5 rounded-full bg-warn-soft px-2.5 py-0.5 text-[12.5px] font-semibold text-warn"><TriangleAlert className="size-3.5" aria-hidden />{t('patientRetention.ratings.alertsCount', { n: alerts.length })}</span>}>
               <ul className="m-0 list-none divide-y divide-line p-0">

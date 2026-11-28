@@ -2,7 +2,7 @@ import { BYTES_PER_GB } from './usageCost';
 
 /** Money, sizes and big numbers the way the Usage page writes them (English or Arabic digits, never a raw float). */
 
-const locale = (lang: string) => (lang === 'ar' ? 'ar-EG' : 'en-US');
+const locale = (lang: string) => (lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US');
 
 /** "$7.40", "$0.031", "$148": more digits for small amounts so a tiny cost never shows as zero. */
 export function formatUsd(value: number, lang: string): string {

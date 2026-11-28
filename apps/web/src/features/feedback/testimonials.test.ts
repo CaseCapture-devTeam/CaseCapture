@@ -65,8 +65,8 @@ describe('shortening: one stretch of the patient words, as written, and nothing 
     expect(isShortening(original, '…')).toBe(false);
   });
   it('works for Arabic words too', () => {
-    const ar = 'الدكتورة لطيفة جدًا وشرحت لي كل شيء';
-    expect(isShortening(ar, 'الدكتورة لطيفة جدًا')).toBe(true);
+    const ar = 'الدكتورة لطيفة جدا وشرحت لي كل شيء';
+    expect(isShortening(ar, 'الدكتورة لطيفة جدا')).toBe(true);
     expect(isShortening(ar, 'الدكتورة لطيفة')).toBe(true);
     expect(isShortening(ar, 'الدكتورة غير لطيفة')).toBe(false);
   });

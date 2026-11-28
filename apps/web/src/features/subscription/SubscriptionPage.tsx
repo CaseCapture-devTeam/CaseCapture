@@ -13,6 +13,7 @@ import { PlansSection } from './PlansSection';
 import { RequestsSection } from './RequestsSection';
 import { HistorySection } from './WalletSection';
 import { scrollBehavior } from '@/features/motion/motion';
+import { readPlansLook } from '@/app/diagnoseProto';
 
 const PLANS_ID = 'plans';
 const POLL_MS = 20_000;
@@ -65,16 +66,30 @@ export default function SubscriptionPage() {
     }
   }, [loc.hash]);
 
+  const slim = readPlansLook() === 'b';
   return (
     <div className="mx-auto w-full max-w-[1100px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
       <Link to="/" className="mb-4 inline-flex min-h-11 items-center gap-2 text-[14px] font-semibold text-ink-3 hover:text-ink">
         <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />
         {t('nav.home')}
       </Link>
-      <PageHeader title={t('subscription.title')} subtitle={t('subscription.subtitle')} actions={canInvite ? <InviteChip /> : undefined} />
+      <PageHeader title={t('subscription.title')} subtitle={slim ? undefined : t('subscription.subtitle')} actions={canInvite && !slim ? <InviteChip /> : undefined} />
 
-      <div className="mt-6 flex flex-col gap-12">
-        <CasesHero variant="plans" onSeePlans={scrollToPlans} />
+      <div className={slim ? 'mt-5 flex flex-col gap-8' : 'mt-6 flex flex-col gap-12'}>
+        {slim ? (
+          // PROTOTYPE (Plans look b, owner 2026-11-28): the invite sits right under the balance it adds to, full width, the same block as on Home (not floating above the box)
+          <div className="flex flex-col gap-2.5">
+            <CasesHero variant="plans" onSeePlans={scrollToPlans} showRewards={false} />
+            {/* a phone only: from 768px the box itself carries Invite beside Recharge */}
+            {canInvite && (
+              <div className="md:hidden" data-testid="plans-invite-under-box">
+                <InviteChip block />
+              </div>
+            )}
+          </div>
+        ) : (
+          <CasesHero variant="plans" onSeePlans={scrollToPlans} />
+        )}
         <TrackCards id={PLANS_ID} />
         <PlansSection id="more-plans" />
         <RequestsSection />

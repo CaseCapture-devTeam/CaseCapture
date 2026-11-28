@@ -219,13 +219,13 @@ describe('in Arabic', () => {
     await mount();
     expect(document.documentElement.dir).toBe('rtl');
     await openMenuOf(rowWith('Spacing'));
-    expect(menuItems().map((m) => clean(m.textContent))).toEqual(['لن أعالج هذه المشكلة', 'تعالجها خطوات مخطَّطة بالفعل…', 'إزالة من القائمة']);
+    expect(menuItems().map((m) => clean(m.textContent))).toEqual(['لن أعالج هذه المشكلة', 'تعالجها خطوات مخططة بالفعل…', 'إزالة من القائمة']);
     await click(itemNamed('لن أعالج هذه المشكلة'));
-    expect(clean(rowWith('Spacing').querySelector('[data-not-treated]')?.textContent)).toMatch(/^لن تُعالج.*تراجع$/);
+    expect(clean(rowWith('Spacing').querySelector('[data-not-treated]')?.textContent)).toMatch(/^لن تعالج.*تراجع$/);
     await click(rowWith('Spacing').querySelector('[data-not-treated-undo]'));
     await openMenuOf(rowWith('Spacing'));
-    await click(itemNamed('تعالجها خطوات مخطَّطة بالفعل…'));
-    expect(clean($('[data-link-steps]')?.textContent)).toContain('اضغط على الخطوات التي تعالج هذه المشكلة فعلًا');
+    await click(itemNamed('تعالجها خطوات مخططة بالفعل…'));
+    expect(clean($('[data-link-steps]')?.textContent)).toContain('اضغط على الخطوات التي تعالج هذه المشكلة فعلا');
     await click($('[data-link-step]'));
     await click($('[data-link-steps-done]'));
     expect(clean($('[data-dots-note]')?.textContent)).toBe('لكل مشكلة لونها الخاص، وتحمل الخطوة لون المشكلة التي تعالجها.');

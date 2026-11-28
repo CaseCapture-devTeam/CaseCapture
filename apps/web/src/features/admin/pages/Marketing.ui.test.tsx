@@ -344,12 +344,12 @@ describe('Marketing: Arabic', () => {
     expect(text($('[data-channel="share"]'))).toContain('حالة مشاركة');
     expect(text(document.body)).toContain('أفضل خطوة تالية');
     await click(tab('خطة النمو'));
-    expect(text($('[data-reading="beta_behind"]'))).toContain('خلف إيقاع التسعين يومًا');
+    expect(text($('[data-reading="beta_behind"]'))).toContain('خلف إيقاع التسعين يوما');
     expect($('[data-phase="readiness"]')).toBeTruthy();
     await click(tab('التكلفة والعائد'));
     expect(text($('[data-next="pick"]'))).toContain('حالة مشاركة');
     await click(tab('الرسائل والمحتوى'));
-    expect(text($('[data-stat="opens"]'))).toContain('غير مسجَّل');
+    expect(text($('[data-stat="opens"]'))).toContain('غير مسجل');
     await i18n.changeLanguage('en');
   });
 });

@@ -115,7 +115,7 @@ describe('Edit on a photo card', () => {
     await i18n.changeLanguage('ar');
     await show([photo(0, { orig: pic(9), edit: identityRecipe() }), photo(1)]);
     expect(button('تعديل الصورة: photo0.jpg')).toBeTruthy();
-    expect(q('[id^=photo-]')[0]!.textContent).toContain('معدَّلة');
+    expect(q('[id^=photo-]')[0]!.textContent).toContain('معدلة');
     expect(button('صنع صورة قبل/بعد')).toBeTruthy();
   });
 });

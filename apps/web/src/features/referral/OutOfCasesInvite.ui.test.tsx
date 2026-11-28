@@ -80,8 +80,8 @@ describe('the out-of-cases pop-up', () => {
     const dlg = dialogs()[0]!;
     const block = inviteBlock()!;
     expect(dlg.contains(block)).toBe(true);
-    expect(block.textContent).toContain('Or get free cases');
-    expect(document.querySelector('[data-testid="out-of-cases-invite-text"]')!.textContent).toBe('Invite a colleague. You get 2 free cases when they export their first case.');
+    expect(block.textContent).toContain('Or get free credits');
+    expect(document.querySelector('[data-testid="out-of-cases-invite-text"]')!.textContent).toBe('Invite a colleague. You get 2 free credits when they export their first case.');
     expect(buttonIn(block, 'Invite a colleague')).toBeDefined();
     // Paying works as always: Not now and Recharge are still in the footer, Recharge is still the one primary action.
     expect(buttonIn(dlg, 'Recharge')).toBeDefined();
@@ -95,14 +95,14 @@ describe('the out-of-cases pop-up', () => {
   it('follows the owner\'s trigger and number (register / first payment, one free case)', async () => {
     referral({ trigger: 'register', inviterCredits: 1 });
     await showQuota();
-    expect(document.querySelector('[data-testid="out-of-cases-invite-text"]')!.textContent).toBe('Invite a colleague. You get 1 free case when they register.');
+    expect(document.querySelector('[data-testid="out-of-cases-invite-text"]')!.textContent).toBe('Invite a colleague. You get 1 free credit when they register.');
     await act(async () => root!.unmount());
     host!.remove();
     root = host = null;
     useQuotaDialog.getState().hide();
     referral({ trigger: 'first_payment', inviterCredits: 3 });
     await showQuota('trial_exhausted');
-    expect(document.querySelector('[data-testid="out-of-cases-invite-text"]')!.textContent).toBe('Invite a colleague. You get 3 free cases when they make their first payment.');
+    expect(document.querySelector('[data-testid="out-of-cases-invite-text"]')!.textContent).toBe('Invite a colleague. You get 3 free credits when they make their first payment.');
   });
 
   it('Invite opens the invite pop-up OVER this one: the out-of-cases pop-up stays, so the dentist can still pay after', async () => {
@@ -111,7 +111,7 @@ describe('the out-of-cases pop-up', () => {
     await settle(200);
     expect(useQuotaDialog.getState().reason).toBe('limit_reached');
     expect(dialogs()).toHaveLength(2);
-    expect(dialogs().some((d) => d.querySelector('h2')?.textContent === 'Invite a colleague, get 2 free cases')).toBe(true);
+    expect(dialogs().some((d) => d.querySelector('h2')?.textContent === 'Invite a colleague, get 2 free credits')).toBe(true);
     expect(useInviteDialog.getState().open).toBe(true);
   });
 
@@ -122,7 +122,7 @@ describe('the out-of-cases pop-up', () => {
       expect(dialogs()).toHaveLength(1);
       expect(inviteBlock(), JSON.stringify(data) + state).toBeNull();
       expect(buttonIn(dialogs()[0]!, 'Recharge')).toBeDefined();
-      expect(dialogs()[0]!.textContent).not.toContain('free cases when');
+      expect(dialogs()[0]!.textContent).not.toContain('free credits when');
       await act(async () => root!.unmount());
       host!.remove();
       root = host = null;
@@ -134,9 +134,9 @@ describe('the out-of-cases pop-up', () => {
     await i18n.changeLanguage('ar');
     referral({ inviterCredits: 2 });
     await showQuota();
-    expect(document.querySelector('[data-testid="out-of-cases-invite-text"]')!.textContent).toBe('ادعُ زميلًا. تحصل على حالتين مجانيتين عندما يصدّر أول حالة له.');
-    expect(inviteBlock()!.textContent).toContain('أو احصل على حالات مجانية');
-    expect(buttonIn(inviteBlock()!, 'ادعُ زميلًا')).toBeDefined();
+    expect(document.querySelector('[data-testid="out-of-cases-invite-text"]')!.textContent).toBe('ادع زميلا. تحصل على 2 رصيد مجاني عندما يصدر أول حالة له.');
+    expect(inviteBlock()!.textContent).toContain('أو احصل على رصيد مجاني');
+    expect(buttonIn(inviteBlock()!, 'ادع زميلا')).toBeDefined();
     await i18n.changeLanguage('en');
   });
 });
@@ -150,11 +150,11 @@ describe('the blocked export card', () => {
     const block = inviteBlock()!;
     expect(card.contains(block)).toBe(true);
     expect(add.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(block.textContent).toContain('You get 2 free cases when they export their first case.');
+    expect(block.textContent).toContain('You get 2 free credits when they export their first case.');
     await act(async () => buttonIn(block, 'Invite a colleague')!.click());
     await settle(200);
     expect(dialogs()).toHaveLength(1);
-    expect(dialogs()[0]!.querySelector('h2')!.textContent).toBe('Invite a colleague, get 2 free cases');
+    expect(dialogs()[0]!.querySelector('h2')!.textContent).toBe('Invite a colleague, get 2 free credits');
   });
 
   it('is not there when invites are off, and not on the cards that are not about running out', async () => {

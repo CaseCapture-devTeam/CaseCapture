@@ -142,7 +142,7 @@ describe('the "/" route', () => {
 describe('the home page', () => {
   it.each([
     ['en', 'Your case photos, ready to present.', 'Start free', 'See how it works'],
-    ['ar', 'صور حالاتك، جاهزة للعرض.', 'ابدأ مجانًا', 'شاهد كيف يعمل'],
+    ['ar', 'صور حالاتك، جاهزة للعرض.', 'ابدأ مجانا', 'شاهد كيف يعمل'],
   ] as const)('renders in %s with its headline and the two main buttons', async (lang, headline, start, how) => {
     await i18n.changeLanguage(lang);
     mountPage();

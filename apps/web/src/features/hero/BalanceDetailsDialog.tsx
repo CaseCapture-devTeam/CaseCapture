@@ -240,6 +240,19 @@ export function BalanceDetailsDialog({
             {sources.map(card)}
           </ol>
         )}
+        {/* what a credit is for, said once (owner 2026-11-28): one item per line, never a comma list */}
+        <div data-testid="balance-buys" className="rounded-xl border border-line px-4 py-3">
+          <p className="m-0 text-[13px] font-semibold text-ink">{t('hero.details.buysTitle')}</p>
+          <ul className="m-0 mt-1.5 flex list-none flex-col gap-1 p-0 text-[13.5px] leading-snug text-ink-2">
+            {(['export', 'page', 'team', 'extra'] as const).map((k) => (
+              <li key={k} className="flex items-start gap-2">
+                <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-reward" aria-hidden />
+                {t(`hero.details.buys.${k}`)}
+              </li>
+            ))}
+          </ul>
+          <p className="m-0 mt-1.5 text-[12.5px] leading-snug text-ink-3">{t('hero.details.buysNote')}</p>
+        </div>
         {order && (
           <p data-testid="balance-order" className="flex items-start gap-2 text-[13px] leading-snug text-ink-3">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden />

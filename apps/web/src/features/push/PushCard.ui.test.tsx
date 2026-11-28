@@ -54,7 +54,7 @@ describe('the ask', () => {
     await show();
     expect(card()!.textContent).toContain('احصل على الإشعارات على هذا الهاتف');
     expect(card()!.textContent).toContain('عندما يكون هناك جديد من فريقك أو من الدعم لدينا أو في حسابك');
-    expect(card()!.textContent).toContain('لا يحتوي الإشعار أبدًا على أي بيانات عن المريض.');
+    expect(card()!.textContent).toContain('لا يحتوي الإشعار أبدا على أي بيانات عن المريض.');
     expect(button('تشغيل الإشعارات')).not.toBeNull();
     expect(button('ليس الآن')).not.toBeNull();
   });

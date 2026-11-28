@@ -83,7 +83,7 @@ describe('chips', () => {
   });
   it('knows a name without the title, and an Arabic name', () => {
     expect(splitMentions('@Sara Adel look', team).find((p) => p.userId)?.userId).toBe('sara');
-    expect(splitMentions('شكرًا @د. سارة علي.', team).find((p) => p.userId)?.userId).toBe('ar');
+    expect(splitMentions('شكرا @د. سارة علي.', team).find((p) => p.userId)?.userId).toBe('ar');
   });
   it('a text with no @, or no matching member, is one plain part', () => {
     expect(splitMentions('no sign here', team)).toEqual([{ text: 'no sign here' }]);

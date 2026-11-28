@@ -30,7 +30,7 @@ export async function seedSimpleTestCatalog(handle: Pick<DbHandle, 'db'>): Promi
     nameEn: 'Monthly',
     nameAr: 'شهري',
     descEn: '15 cases every month. Unused cases do not carry over.',
-    descAr: '١٥ حالة كل شهر. الحالات غير المستخدمة لا تُرحَّل.',
+    descAr: '15 حالة كل شهر. الحالات غير المستخدمة لا ترحل.',
     priceMonthly: 10_000,
     priceYearly: 0,
     casesPerMonth: 15,

@@ -297,7 +297,7 @@ describe('pop-up', () => {
   it('a gift message says how many cases were added', async () => {
     await mount([make('g', { display: 'popup', gift: { credits: 2 } })]);
     await tick(POPUP_DELAY_MS + 50);
-    expect(popup()!.textContent).toContain('2 free cases were added to your credits.');
+    expect(popup()!.textContent).toContain('2 free credits were added to your balance.');
   });
 });
 
@@ -311,7 +311,7 @@ describe('Arabic', () => {
     expect(b.textContent).toContain('عنوان a');
     expect(b.textContent).toContain('نص a');
     expect(b.textContent).toContain('اشحن الرصيد');
-    expect(b.textContent).toContain('أُضيفت حالة مجانية واحدة إلى رصيدك.');
+    expect(b.textContent).toContain('أضيف رصيد مجاني واحد إلى حسابك.');
     expect(b.textContent).not.toContain('Title a');
     expect(host!.querySelector('button[aria-label="إخفاء هذه الرسالة"]')).not.toBeNull();
   });

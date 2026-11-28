@@ -80,7 +80,7 @@ describe('the words', () => {
   it('an Arabic patient page is written in Arabic, right to left', () => {
     const w = previewWords({ ...named, doctor: 'يوسف سامي عباس', output: { ...named.output, lang: 'ar' } }, ortho, { kind: 'patient', showName: false, settingsDoctor: '' });
     expect(w.title).toBe('رحلة علاجك · د. يوسف سامي عباس');
-    expect(w.message).toBe('أهلاً، هذه رحلة علاجك مع د. يوسف:');
+    expect(w.message).toBe('أهلا، هذه رحلة علاجك مع د. يوسف:');
   });
 });
 

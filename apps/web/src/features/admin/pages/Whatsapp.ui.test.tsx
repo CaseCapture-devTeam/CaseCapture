@@ -43,7 +43,7 @@ const item = (n: number, over: Partial<WhatsappItemDto> = {}): WhatsappItemDto =
 });
 const page = (items: WhatsappItemDto[], over: Partial<WhatsappListResponse> = {}): WhatsappListResponse => ({
   segment: { id: QUIET, name: 'Quiet for 14 days', builtinId: 'quiet_14d' },
-  template: { templateEn: 'Hello Dr {{firstName}}, we miss you!', templateAr: 'مرحبًا دكتور {{firstName}}، اشتقنا لك!', language: 'ar' },
+  template: { templateEn: 'Hello Dr {{firstName}}, we miss you!', templateAr: 'مرحبا دكتور {{firstName}}، اشتقنا لك!', language: 'ar' },
   templateSaved: false,
   items,
   total: items.length,
@@ -142,7 +142,7 @@ describe('WhatsApp lists tab', () => {
     await show();
     const a = chat('Dr Person 2');
     expect(a.getAttribute('href')!.startsWith('https://wa.me/201000000022?text=')).toBe(true);
-    expect(textOf(a.getAttribute('href')!)).toBe('مرحبًا دكتور Person2، اشتقنا لك!');
+    expect(textOf(a.getAttribute('href')!)).toBe('مرحبا دكتور Person2، اشتقنا لك!');
     expect(a.getAttribute('rel')).toBe('noopener noreferrer');
     expect(a.getAttribute('href')).not.toMatch(/[؀-ۿ ]/);
     expect(a.getAttribute('aria-label')).toBe('Open WhatsApp chat with Dr Person 2');
@@ -251,7 +251,7 @@ describe('WhatsApp lists tab', () => {
       await show();
       expect(byId<HTMLTextAreaElement>('wa-template-en').value).toBe('Hello Dr {{firstName}}, we miss you!');
       expect(byId<HTMLTextAreaElement>('wa-template-ar').getAttribute('dir')).toBe('rtl');
-      expect(host!.querySelector('[data-template-preview]')!.textContent).toContain('مرحبًا دكتور Person1، اشتقنا لك!');
+      expect(host!.querySelector('[data-template-preview]')!.textContent).toContain('مرحبا دكتور Person1، اشتقنا لك!');
       expect(text()).toContain('Standard text');
       await write(byId('wa-template-en'), 'Hello {{surname}}');
       expect(host!.querySelector('[data-unknown-variable]')!.textContent).toContain('Not a known variable: {{surname}}');
@@ -281,7 +281,7 @@ describe('WhatsApp lists tab', () => {
       await click(find(host!, 'button[role="radio"]', /^English$/));
       await click(find(host!, 'button', /Save message/));
       await settle();
-      expect(m.saveTemplate).toHaveBeenCalledWith(QUIET, { templateEn: 'Hi Dr {{firstName}}, {{casesLeft}} left!', templateAr: 'مرحبًا دكتور {{firstName}}، اشتقنا لك!', language: 'en' });
+      expect(m.saveTemplate).toHaveBeenCalledWith(QUIET, { templateEn: 'Hi Dr {{firstName}}, {{casesLeft}} left!', templateAr: 'مرحبا دكتور {{firstName}}، اشتقنا لك!', language: 'en' });
       expect(text()).toContain('Message saved');
       expect(textOf(chat('Dr Person 1').getAttribute('href')!)).toBe('Hi Dr Person1, 1 left!');
       expect(text()).toContain('Saved for this list');
@@ -304,7 +304,7 @@ describe('WhatsApp lists tab', () => {
     expect(text()).toContain('الرسالة');
     expect(text()).toContain('طبيبان في هذه القائمة');
     expect(text()).toContain('واتساب');
-    expect(text()).toContain('علّم بأنه تم التواصل');
+    expect(text()).toContain('علم بأنه تم التواصل');
     expect(text()).toContain('يظهر تنبيه للطبيب الذي تم التواصل معه من أي قائمة خلال آخر ٧ أيام.');
     expect(text()).not.toMatch(/console\.messaging/);
     expect(chat('Dr Person 1').getAttribute('aria-label')).toBe('فتح محادثة واتساب مع Dr Person 1');

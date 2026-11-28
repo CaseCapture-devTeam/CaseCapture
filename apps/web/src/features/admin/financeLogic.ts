@@ -49,7 +49,7 @@ export function saveCurrency(currency: FinanceCurrency): void {
 
 /* ------------------------------ money ------------------------------ */
 
-const numberLocale = (lang: string) => (lang === 'ar' ? 'ar-EG' : 'en-US');
+const numberLocale = (lang: string) => (lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US');
 
 /** An amount in minor units (piasters or cents) as words: "EGP 1,250" / "$48.50". Pounds go through the console's own helper. */
 export function formatMoney(minor: number, currency: FinanceCurrency, lang: string): string {
@@ -84,7 +84,7 @@ export const formatRate = (egpPerUsd: number, lang: string): string => new Intl.
 export function monthLabel(month: string, lang: string, style: 'short' | 'long' | 'longYear' = 'long'): string {
   const [y, m] = month.split('-').map(Number) as [number, number];
   const date = new Date(Date.UTC(y, m - 1, 1));
-  const locale = lang === 'ar' ? 'ar-EG' : 'en-GB';
+  const locale = lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
   if (style === 'short') return new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(date);
   if (style === 'long') return new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(date);
   return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(date);

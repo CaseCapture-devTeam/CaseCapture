@@ -63,7 +63,7 @@ export function autoSubLine(t: TFunction, r: Pick<RechargeFields, 'auto' | 'read
   }
 }
 
-const locale = (lang: string) => (lang === 'ar' ? 'ar-EG' : 'en-GB');
+const locale = (lang: string) => (lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
 
 /** "2 minutes ago", in the language in use. */
 export function agoText(at: number, lang: string, now = Date.now()): string {

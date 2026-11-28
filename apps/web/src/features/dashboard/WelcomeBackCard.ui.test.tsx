@@ -137,7 +137,7 @@ describe('the connect card', () => {
     setUp({ doctor: 'منى علي' });
     await mount('connect', 12);
     const card = host!.querySelector('[data-welcome-back="connect"]')!;
-    expect(card.querySelector('h2')!.textContent).toBe('أهلًا بعودتك، د. منى');
+    expect(card.querySelector('h2')!.textContent).toBe('أهلا بعودتك، د. منى');
     expect(card.textContent).toContain('⁨cases@example.com⁩');
     expect(card.textContent).toContain('حالاتك الـ 12 محفوظة بأمان في جوجل درايف');
     expect(byText('ربط جوجل درايف')).toBeDefined();
@@ -249,7 +249,7 @@ describe('the bringing card', () => {
 
     await i18n.changeLanguage('ar');
     await act(async () => useDrive.setState({ restore: { done: 2, total: 4 } }));
-    expect(host!.querySelector('h2')!.textContent).toBe('جارٍ جلب حالاتك إلى هذا الجهاز');
+    expect(host!.querySelector('h2')!.textContent).toBe('جار جلب حالاتك إلى هذا الجهاز');
     expect(host!.textContent).toContain('2 من 4 حالات');
   });
 });

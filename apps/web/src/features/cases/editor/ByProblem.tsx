@@ -37,7 +37,7 @@ export function ByProblem({ view, ctx, next, onMoveStep }: { view: JourneyView; 
   const [teethFor, setTeethFor] = useState<{ stageId: string; key?: string } | null>(null);
   const [photoFor, setPhotoFor] = useState<{ stageId: string; key: string } | null>(null);
   const [photoUsed, setPhotoUsed] = useState(false);
-  const fmt = new Intl.DateTimeFormat(i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const fmt = new Intl.DateTimeFormat(i18n.language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   const stageOf = (id: string) => view.stages.find((s) => s.id === id);
   const dialogStage = stageOf(teethFor?.stageId ?? photoFor?.stageId ?? '') ?? view.stages[0];
 

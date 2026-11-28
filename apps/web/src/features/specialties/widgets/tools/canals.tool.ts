@@ -67,8 +67,8 @@ const PULPAL: SelectField = {
     { value: 'sip', label: both('Symptomatic irreversible pulpitis', 'التهاب لب لا عكوس مع أعراض'), suggest: [problem('Pulpal diagnosis', 'Symptomatic irreversible pulpitis')] },
     { value: 'aip', label: both('Asymptomatic irreversible pulpitis', 'التهاب لب لا عكوس دون أعراض'), suggest: [problem('Pulpal diagnosis', 'Asymptomatic irreversible pulpitis')] },
     { value: 'necrosis', label: both('Pulp necrosis', 'نخر اللب'), suggest: [problem('Pulpal diagnosis', 'Pulp necrosis')] },
-    { value: 'treated', label: both('Previously treated', 'معالج سابقًا'), suggest: [problem('Pulpal diagnosis', 'Previously treated'), plan('Technique', 'Non-surgical retreatment')] },
-    { value: 'initiated', label: both('Previously initiated therapy', 'علاج بدأ سابقًا'), suggest: [problem('Pulpal diagnosis', 'Previously initiated')] },
+    { value: 'treated', label: both('Previously treated', 'معالج سابقا'), suggest: [problem('Pulpal diagnosis', 'Previously treated'), plan('Technique', 'Non-surgical retreatment')] },
+    { value: 'initiated', label: both('Previously initiated therapy', 'علاج بدأ سابقا'), suggest: [problem('Pulpal diagnosis', 'Previously initiated')] },
   ],
 };
 
@@ -140,7 +140,7 @@ const RECALL: SelectField = {
   options: [
     { value: '3m', label: both('3 months', '3 أشهر') },
     { value: '6m', label: both('6 months', '6 أشهر') },
-    { value: '12m', label: both('12 months', '12 شهرًا') },
+    { value: '12m', label: both('12 months', '12 شهرا') },
   ],
 };
 
@@ -160,8 +160,8 @@ const WORKING_LENGTH: NumberField = {
   source: 'Sanity range, not a clinical norm (average tooth lengths in Wheeler’s Dental Anatomy are about 19–27 mm)',
   docRules: [`Values outside ${CANAL_NORMS.workingLength.min}–${CANAL_NORMS.workingLength.max} mm are refused as typing slips; values outside ${CANAL_NORMS.usualWorkingLength.low}–${CANAL_NORMS.usualWorkingLength.high} mm are kept and marked "please re-check".`],
   bands: [
-    { at: 'low', label: both('Unusually short: please re-check the measurement', 'قصير على غير المعتاد: يُرجى إعادة القياس') },
-    { at: 'high', label: both('Unusually long: please re-check the measurement', 'طويل على غير المعتاد: يُرجى إعادة القياس') },
+    { at: 'low', label: both('Unusually short: please re-check the measurement', 'قصير على غير المعتاد: يرجى إعادة القياس') },
+    { at: 'high', label: both('Unusually long: please re-check the measurement', 'طويل على غير المعتاد: يرجى إعادة القياس') },
   ],
 };
 
@@ -362,7 +362,7 @@ const PROBING: NumberField = {
   norm: { low: 0, high: 3 },
   source: 'Tonetti, Greenwell & Kornman 2018 (J Periodontol 89 Suppl 1:S159–S172): a pocket is deeper than 3 mm; endodontic–periodontal lesions: Herrera et al. 2018 (J Clin Periodontol 45 Suppl 20:S78–S94)',
   docRules: ['Above 3 mm the reading says to probe all around the tooth. The words about a crack or root fracture remind what an isolated narrow pocket can mean; they are not a diagnosis.'],
-  bands: [{ at: 'high', label: both('Deeper than 3 mm: probe all around; one isolated narrow pocket may mean a crack, a root fracture or a combined endodontic–periodontal lesion', 'أعمق من 3 مم: افحص حول السن كله؛ جيب ضيق معزول قد يعني شرخًا أو كسر جذر أو آفة لبية لثوية مشتركة'), tone: 'flag' }],
+  bands: [{ at: 'high', label: both('Deeper than 3 mm: probe all around; one isolated narrow pocket may mean a crack, a root fracture or a combined endodontic–periodontal lesion', 'أعمق من 3 مم: افحص حول السن كله؛ جيب ضيق معزول قد يعني شرخا أو كسر جذر أو آفة لبية لثوية مشتركة'), tone: 'flag' }],
 };
 const MOBILITY: SelectField = {
   kind: 'select',
@@ -373,8 +373,8 @@ const MOBILITY: SelectField = {
   options: [
     { value: '0', label: both('0: none', '0: لا توجد'), tone: 'normal' },
     { value: '1', label: both('1: just more than normal', '1: أكثر من الطبيعي بقليل') },
-    { value: '2', label: both('2: moves sideways up to about 1 mm', '2: يتحرك جانبيًا حتى نحو 1 مم'), tone: 'flag' },
-    { value: '3', label: both('3: moves more than 1 mm, or up and down', '3: يتحرك أكثر من 1 مم أو عموديًا'), tone: 'flag' },
+    { value: '2', label: both('2: moves sideways up to about 1 mm', '2: يتحرك جانبيا حتى نحو 1 مم'), tone: 'flag' },
+    { value: '3', label: both('3: moves more than 1 mm, or up and down', '3: يتحرك أكثر من 1 مم أو عموديا'), tone: 'flag' },
   ],
 };
 
@@ -546,23 +546,23 @@ export function canalReview(g: Record<string, unknown>): readonly GroupNote[] {
   const notes: GroupNote[] = [];
   const tooth = Array.isArray(g.tooth) && typeof g.tooth[0] === 'string' ? g.tooth[0] : '';
   const canals = canalsOf(g);
-  if (tooth && canals.length === 0) notes.push({ key: 'noCanals', tone: 'info', text: both('No canals recorded for this tooth yet', 'لم تُسجَّل قنوات لهذا السن بعد') });
+  if (tooth && canals.length === 0) notes.push({ key: 'noCanals', tone: 'info', text: both('No canals recorded for this tooth yet', 'لم تسجل قنوات لهذا السن بعد') });
   if ((tooth === '16' || tooth === '26') && canals.length > 0 && !canals.some((c) => /mb2/i.test(nameOf(c)))) {
-    notes.push({ key: 'mb2', tone: 'info', text: both('MB2 not recorded for an upper first molar: confirm', 'لم تُسجَّل القناة MB2 للرحى العلوية الأولى: يُرجى التأكد') });
+    notes.push({ key: 'mb2', tone: 'info', text: both('MB2 not recorded for an upper first molar: confirm', 'لم تسجل القناة MB2 للرحى العلوية الأولى: يرجى التأكد') });
   }
   const noWl = canals.filter((c) => nameOf(c) && c.wl === undefined).map(nameOf);
-  if (noWl.length) notes.push({ key: 'wl', tone: 'info', text: both(`Working length not recorded for ${noWl.join(', ')}`, `لم يُسجَّل طول العمل لـ ${noWl.join('، ')}`) });
+  if (noWl.length) notes.push({ key: 'wl', tone: 'info', text: both(`Working length not recorded for ${noWl.join(', ')}`, `لم يسجل طول العمل لـ ${noWl.join('، ')}`) });
   // Quiet prompts about the tests (the form only; never written on a slide).
   const pick = (k: string) => (typeof g[k] === 'string' ? (g[k] as string) : undefined);
   const testAnswers = { cold: pick('coldTest'), heat: pick('heatTest'), ept: pick('eptTest') };
   const anyTest = Object.values(testAnswers).some((v) => v !== undefined && v !== 'unreliable');
   if (pick('controlResponse') === 'none') {
-    notes.push({ key: 'controlNone', tone: 'info', text: both('The control tooth did not respond: the pulp test results cannot be relied on, so no pulpal diagnosis is suggested', 'السن الشاهد لم يستجب: لا يمكن الاعتماد على نتائج اختبارات اللب، لذا لا يُقترح تشخيص للب') });
+    notes.push({ key: 'controlNone', tone: 'info', text: both('The control tooth did not respond: the pulp test results cannot be relied on, so no pulpal diagnosis is suggested', 'السن الشاهد لم يستجب: لا يمكن الاعتماد على نتائج اختبارات اللب، لذا لا يقترح تشخيص للب') });
   } else if (anyTest && pick('controlResponse') === undefined) {
-    notes.push({ key: 'noControl', tone: 'info', text: both('Pulp tests entered without a control tooth: record the control tooth’s response to the same tests', 'أُدخلت اختبارات اللب دون سن شاهد: سجّل استجابة السن الشاهد للاختبارات نفسها') });
+    notes.push({ key: 'noControl', tone: 'info', text: both('Pulp tests entered without a control tooth: record the control tooth’s response to the same tests', 'أدخلت اختبارات اللب دون سن شاهد: سجل استجابة السن الشاهد للاختبارات نفسها') });
   }
   if (testsDisagree({ cold: testAnswers.cold, heat: testAnswers.heat, ept: testAnswers.ept })) {
-    notes.push({ key: 'testsDisagree', tone: 'info', text: both('The pulp tests disagree (some respond, some do not): repeat them before deciding; no pulpal diagnosis is suggested', 'اختبارات اللب غير متفقة (بعضها يستجيب وبعضها لا): كرّرها قبل القرار؛ ولا يُقترح تشخيص للب') });
+    notes.push({ key: 'testsDisagree', tone: 'info', text: both('The pulp tests disagree (some respond, some do not): repeat them before deciding; no pulpal diagnosis is suggested', 'اختبارات اللب غير متفقة (بعضها يستجيب وبعضها لا): كررها قبل القرار؛ ولا يقترح تشخيص للب') });
   }
   if (pick('recallSymptoms') === 'present' && (pick('paiRecall') === '1' || pick('paiRecall') === '2')) {
     notes.push({ key: 'symptoms', tone: 'info', text: both('Symptoms at the review: the outcome is yours to call', 'أعراض عند المراجعة: النتيجة قرارك أنت') });

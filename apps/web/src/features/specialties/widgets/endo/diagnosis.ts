@@ -50,7 +50,7 @@ export function rootTreated(x: Inputs): boolean {
  * "no response" there is never read as necrosis.
  */
 export function proposePulpal(x: Inputs): Proposal | undefined {
-  if (rootTreated(x)) return { value: 'treated', reason: t('the tooth chart marks this tooth as root canal treated (AAE: previously treated; pulp tests do not apply)', 'مخطط الأسنان يحدد هذا السن معالجًا لبيًا (AAE: معالج سابقًا؛ ولا تنطبق اختبارات اللب)') };
+  if (rootTreated(x)) return { value: 'treated', reason: t('the tooth chart marks this tooth as root canal treated (AAE: previously treated; pulp tests do not apply)', 'مخطط الأسنان يحدد هذا السن معالجا لبيا (AAE: معالج سابقا؛ ولا تنطبق اختبارات اللب)') };
   if (str(x.control) === 'none') return undefined; // the control tooth did not respond: no reading can be trusted
   const tests = readableTests(x);
   if (!tests.length) return undefined;
@@ -61,7 +61,7 @@ export function proposePulpal(x: Inputs): Proposal | undefined {
       value: 'necrosis',
       reason: cat(
         t(`no response to ${names(none.map((n) => n.key)).en}`, `لا استجابة لـ ${names(none.map((n) => n.key)).ar}`),
-        controlOk ? t(' while the control tooth responded normally (AAE: the pulp is usually non-responsive to testing)', ' بينما استجاب السن الشاهد بشكل طبيعي (AAE: اللب لا يستجيب عادةً للاختبارات)') : t('. The control tooth was not recorded, so a false negative cannot be excluded', '. لم يُسجَّل السن الشاهد، لذا لا يمكن استبعاد نتيجة سلبية كاذبة'),
+        controlOk ? t(' while the control tooth responded normally (AAE: the pulp is usually non-responsive to testing)', ' بينما استجاب السن الشاهد بشكل طبيعي (AAE: اللب لا يستجيب عادة للاختبارات)') : t('. The control tooth was not recorded, so a false negative cannot be excluded', '. لم يسجل السن الشاهد، لذا لا يمكن استبعاد نتيجة سلبية كاذبة'),
       ),
     };
   }
@@ -99,7 +99,7 @@ export function proposePeriapical(x: Inputs): Proposal | undefined {
   // Swelling with no pain or tenderness recorded is not enough for an abscess, and an "asymptomatic" periodontitis cannot sit beside a swelling: nothing is proposed.
   if (soft === 'swelling') return undefined;
   if (tender.length) {
-    return { value: 'sap', reason: t(`painful on ${tenderEn} (AAE: symptomatic apical periodontitis gives a painful response to biting, percussion or palpation)`, `ألم عند ${tenderAr} (AAE: التهاب الذروة مع أعراض يعطي ألمًا عند العض أو القرع أو الجس)`) };
+    return { value: 'sap', reason: t(`painful on ${tenderEn} (AAE: symptomatic apical periodontitis gives a painful response to biting, percussion or palpation)`, `ألم عند ${tenderAr} (AAE: التهاب الذروة مع أعراض يعطي ألما عند العض أو القرع أو الجس)`) };
   }
   const answered = str(x.percussion) === 'normal' || str(x.palpation) === 'normal';
   if (hasPai && pai >= 3 && answered) {
@@ -125,7 +125,7 @@ export function proposeOutcome(x: Inputs): Proposal | undefined {
   if (!hasPre) return undefined;
   if (pre <= 2) return { value: 'notHealed', reason: t(`PAI ${post} at the review, but ${pre} before treatment: disease has appeared`, `PAI ${post} عند المراجعة بينما كان ${pre} قبل العلاج: ظهر مرض`) };
   if (post < pre) return { value: 'healing', reason: t(`PAI fell from ${pre} to ${post} but is still 3 or more: the lesion is getting smaller`, `انخفض PAI من ${pre} إلى ${post} لكنه ما زال 3 أو أكثر: الآفة تتناقص`) };
-  return { value: 'notHealed', reason: t(`PAI ${post} at the review, not lower than ${pre} before treatment (if the review is early, healing may still be under way)`, `PAI ${post} عند المراجعة وليس أقل من ${pre} قبل العلاج (إن كانت المراجعة مبكرة فقد يكون الالتئام جاريًا)`) };
+  return { value: 'notHealed', reason: t(`PAI ${post} at the review, not lower than ${pre} before treatment (if the review is early, healing may still be under way)`, `PAI ${post} عند المراجعة وليس أقل من ${pre} قبل العلاج (إن كانت المراجعة مبكرة فقد يكون الالتئام جاريا)`) };
 }
 
 /** Do the readable pulp tests disagree (some respond, some do not)? Used for a quiet prompt. */

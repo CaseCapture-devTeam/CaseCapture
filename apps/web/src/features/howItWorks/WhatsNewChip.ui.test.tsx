@@ -176,7 +176,7 @@ describe('the "See what\'s new" chip on Home', () => {
     await i18n.changeLanguage('ar');
     document.documentElement.dir = 'rtl';
     await mount(2);
-    expect(openBtn().textContent).toBe('اطّلع على الجديد');
+    expect(openBtn().textContent).toBe('اطلع على الجديد');
     expect(closeBtn().getAttribute('aria-label')).toBe('إغلاق');
   });
 });
@@ -305,7 +305,7 @@ describe('the chip and the Team cases switch (scenes 22 and 26)', () => {
     await i18n.changeLanguage('ar');
     document.documentElement.dir = 'rtl';
     await mount(2);
-    expect(openBtn().textContent).toBe('اطّلع على الجديد');
+    expect(openBtn().textContent).toBe('اطلع على الجديد');
   });
 });
 

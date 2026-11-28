@@ -96,7 +96,7 @@ const BORDER: SelectField = {
   label: both('Border', 'الحدود'),
   source: 'Standard record item',
   options: [
-    opt('well', 'Well defined', 'محددة جيدًا', { tone: 'normal', suggest: [problem('Lesion description', 'Well-defined')] }),
+    opt('well', 'Well defined', 'محددة جيدا', { tone: 'normal', suggest: [problem('Lesion description', 'Well-defined')] }),
     opt('ill', 'Ill defined', 'غير محددة', { suggest: [problem('Lesion description', 'Ill-defined')] }),
     opt('raised', 'Raised or rolled edge', 'حافة مرتفعة أو ملتفة'),
     opt('irregular', 'Irregular', 'غير منتظمة'),
@@ -111,7 +111,7 @@ const CONSISTENCY: SelectField = {
   options: [
     opt('soft', 'Soft', 'لين', { tone: 'normal' }),
     opt('firm', 'Firm', 'متماسك'),
-    opt('indurated', 'Indurated (hard, infiltrating)', 'متصلب (قاسٍ ومتسلل)', { tone: 'flag', suggest: [problem('Lesion description', 'Indurated')] }),
+    opt('indurated', 'Indurated (hard, infiltrating)', 'متصلب (قاس ومتسلل)', { tone: 'flag', suggest: [problem('Lesion description', 'Indurated')] }),
     opt('fluctuant', 'Fluctuant (fluid under it)', 'متموج (سائل تحته)'),
   ],
 };
@@ -142,7 +142,7 @@ const HABITS: SelectField = {
   source: 'Standard record item (risk habits for oral cancer and potentially malignant disorders)',
   options: [
     opt('smoking', 'Smoked tobacco', 'تدخين التبغ', { suggest: [problem('Risk factors', 'Smoking')] }),
-    opt('smokeless', 'Smokeless tobacco', 'تبغ غير مدخَّن'),
+    opt('smokeless', 'Smokeless tobacco', 'تبغ غير مدخن'),
     opt('alcohol', 'Alcohol', 'الكحول', { suggest: [problem('Risk factors', 'Alcohol')] }),
     opt('betel', 'Betel quid or areca nut', 'مضغ البان أو الأريكا', { suggest: [problem('Risk factors', 'Betel / areca')] }),
     opt('none', 'None', 'لا يوجد', { tone: 'normal' }),
@@ -168,7 +168,7 @@ const OPMD: SelectField = {
     'The consensus found too little evidence to list chronic hyperplastic candidosis and oral exophytic verrucous hyperplasia, and moved epidermolysis bullosa to the “limited evidence” group: none of these is offered as a type.',
   ],
   options: [
-    opt('none', 'Not a potentially malignant disorder', 'ليست اضطرابًا محتمل التحول الخبيث', { tone: 'normal' }),
+    opt('none', 'Not a potentially malignant disorder', 'ليست اضطرابا محتمل التحول الخبيث', { tone: 'normal' }),
     opt('leukoplakia', 'Leukoplakia', 'ابيضاض (Leukoplakia)', { tone: 'flag', suggest: [problem('Differential diagnosis', 'Leukoplakia'), plan('Working diagnosis', 'Leukoplakia')] }),
     opt('pvl', 'Proliferative verrucous leukoplakia', 'ابيضاض ثؤلولي متكاثر', { tone: 'flag', suggest: [problem('Differential diagnosis', 'Leukoplakia')] }),
     opt('erythroplakia', 'Erythroplakia', 'احمرار (Erythroplakia)', { tone: 'flag' }),
@@ -176,11 +176,11 @@ const OPMD: SelectField = {
     opt('oll', 'Oral lichenoid lesion', 'آفة حزازية فموية', { tone: 'flag' }),
     opt('osmf', 'Oral submucous fibrosis', 'التليف تحت المخاطية الفموي', { tone: 'flag' }),
     opt('actinic', 'Actinic cheilitis (actinic keratosis of the lip)', 'التهاب الشفة الشعاعي (التقرن الشعاعي للشفة)', { tone: 'flag' }),
-    opt('reverseSmoking', 'Palatal lesion in a reverse smoker', 'آفة حنكية عند مدخّن بالمقلوب', { tone: 'flag' }),
+    opt('reverseSmoking', 'Palatal lesion in a reverse smoker', 'آفة حنكية عند مدخن بالمقلوب', { tone: 'flag' }),
     opt('lupus', 'Lupus erythematosus (discoid)', 'الذئبة الحمامية (القرصية)', { tone: 'flag' }),
     opt('dyskeratosis', 'Dyskeratosis congenita', 'خلل التقرن الخلقي', { tone: 'flag' }),
     opt('gvhd', 'Chronic graft-versus-host disease', 'مرض الطعم ضد المضيف المزمن', { tone: 'flag' }),
-    opt('unsure', 'Not decided yet', 'لم يُحدَّد بعد'),
+    opt('unsure', 'Not decided yet', 'لم يحدد بعد'),
   ],
 };
 const BIOPSY: SelectField = {
@@ -237,8 +237,8 @@ export function urgentReasons(x: Inputs): L10n[] {
   // The type the dentist chose counts whatever the colour ticks say: an erythroplakia is red by definition and carries the highest malignant-transformation risk of the list.
   if (x.opmdType === 'erythroplakia') out.push(both('the type chosen is erythroplakia (a red patch that cannot be called anything else; WHO Collaborating Centre 2021, NICE NG12)', 'النوع المختار هو الاحمرار (Erythroplakia): بقعة حمراء لا يمكن تسميتها بغير ذلك (WHO Collaborating Centre 2021، NICE NG12)'));
   if (list(x, 'surface').includes('ulcer') && weeks !== undefined && weeks > W.weeks) out.push(both('an ulcer present for more than 3 weeks (NICE NG12)', 'قرحة موجودة منذ أكثر من 3 أسابيع (NICE NG12)'));
-  if (x.consistency === 'indurated') out.push(both('induration (a firm infiltration under the mucosa; Scully 2008)', 'تصلب (تسلل قاسٍ تحت المخاطية؛ Scully 2008)'));
-  if (x.histology === 'severe' || x.histology === 'highGrade' || x.histology === 'carcinoma') out.push(both('histopathology reports severe or high-grade dysplasia, or carcinoma', 'الفحص النسيجي يُظهر خلل تنسج شديدًا أو عالي الدرجة أو سرطانًا'));
+  if (x.consistency === 'indurated') out.push(both('induration (a firm infiltration under the mucosa; Scully 2008)', 'تصلب (تسلل قاس تحت المخاطية؛ Scully 2008)'));
+  if (x.histology === 'severe' || x.histology === 'highGrade' || x.histology === 'carcinoma') out.push(both('histopathology reports severe or high-grade dysplasia, or carcinoma', 'الفحص النسيجي يظهر خلل تنسج شديدا أو عالي الدرجة أو سرطانا'));
   return out;
 }
 const joinReasons = (rs: L10n[]): L10n => both(rs.map((r) => r.en).join('; '), rs.map((r) => r.ar).join('؛ '));
@@ -250,7 +250,7 @@ export function proposeReferral(x: Inputs): { value: string; reason: L10n } | un
   const slow: L10n[] = [];
   if (weeks !== undefined && weeks > W.weeks) slow.push(both('present for more than 3 weeks (Scully 2008)', 'موجودة منذ أكثر من 3 أسابيع (Scully 2008)'));
   if (typeof x.opmdType === 'string' && x.opmdType !== 'none' && x.opmdType !== 'unsure') slow.push(both('a potentially malignant disorder type is chosen (WHO Collaborating Centre 2021)', 'اختير نوع اضطراب محتمل التحول الخبيث (WHO Collaborating Centre 2021)'));
-  if (x.histology === 'mild' || x.histology === 'moderate' || x.histology === 'lowGrade') slow.push(both('dysplasia is reported', 'يُذكر خلل تنسج'));
+  if (x.histology === 'mild' || x.histology === 'moderate' || x.histology === 'lowGrade') slow.push(both('dysplasia is reported', 'يذكر خلل تنسج'));
   if (slow.length) return { value: 'specialist', reason: joinReasons(slow) };
   return undefined;
 }

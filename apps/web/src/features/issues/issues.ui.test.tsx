@@ -153,6 +153,6 @@ describe('Settings > Report a problem', () => {
   it('works in Arabic', async () => {
     await i18n.changeLanguage('ar');
     await openDialog();
-    expect(document.body.textContent).toContain('ما الذي سيُرسَل');
+    expect(document.body.textContent).toContain('ما الذي سيرسل');
   });
 });

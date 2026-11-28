@@ -59,7 +59,7 @@ export const AUTOPILOT_TEMPLATES: Record<AutopilotKey, AutopilotTemplate> = {
     key: 'plan_ending_3d',
     audience: { rule: { all: [{ field: 'planEndsInDays', op: 'lte', value: 3 }] } },
     cooldownDays: 7,
-    content: banner('Your plan ends in a few days', 'تنتهي باقتك خلال أيام', 'Renew now so your cases keep exporting without a break.', 'جدّد الآن لتستمر حالاتك في التصدير دون انقطاع.', { kind: 'plans' }),
+    content: banner('Your plan ends in a few days', 'تنتهي باقتك خلال أيام', 'Renew now so your cases keep exporting without a break.', 'جدد الآن لتستمر حالاتك في التصدير دون انقطاع.', { kind: 'plans' }),
   },
   one_credit_left: {
     key: 'one_credit_left',
@@ -71,7 +71,7 @@ export const AUTOPILOT_TEMPLATES: Record<AutopilotKey, AutopilotTemplate> = {
     key: 'first_export_invite',
     audience: { rule: { all: [{ field: 'daysSinceFirstExport', op: 'lte', value: 7 }, { field: 'invitedCount', op: 'lte', value: 0 }] } },
     cooldownDays: 30,
-    content: banner('Invite a colleague and get free cases', 'ادعُ زميلًا واحصل على حالات مجانية', 'Share CaseCapture with a colleague. You both benefit.', 'شارك كيس كابتشر مع زميل. تستفيدان معًا.', { kind: 'invite' }),
+    content: banner('Invite a colleague and get free cases', 'ادع زميلا واحصل على حالات مجانية', 'Share CaseCapture with a colleague. You both benefit.', 'شارك كيس كابتشر مع زميل. تستفيدان معا.', { kind: 'invite' }),
   },
   would_save_on_monthly: {
     key: 'would_save_on_monthly',
@@ -189,27 +189,27 @@ export function renderWhatsappTemplate(template: string, vars: WhatsappVars): st
 export const DEFAULT_WHATSAPP_TEMPLATES: Record<string, { en: string; ar: string }> = {
   generic: {
     en: 'Hello Dr {{firstName}}, this is the CaseCapture team. Can we help you with anything?',
-    ar: 'مرحبًا دكتور {{firstName}}، معك فريق كيس كابتشر. هل نستطيع مساعدتك في شيء؟',
+    ar: 'مرحبا دكتور {{firstName}}، معك فريق كيس كابتشر. هل نستطيع مساعدتك في شيء؟',
   },
   quiet_14d: {
     en: 'Hello Dr {{firstName}}, we have not seen you on CaseCapture for a while. Is there anything we can help with? Open the app here: {{inviteLink}}',
-    ar: 'مرحبًا دكتور {{firstName}}، لم نرك على كيس كابتشر منذ فترة. هل هناك ما نساعدك به؟',
+    ar: 'مرحبا دكتور {{firstName}}، لم نرك على كيس كابتشر منذ فترة. هل هناك ما نساعدك به؟',
   },
   never_created_case: {
     en: 'Hello Dr {{firstName}}, welcome to CaseCapture. Want a quick hand creating your first case? Just reply here.',
-    ar: 'مرحبًا دكتور {{firstName}}، أهلًا بك في كيس كابتشر. هل تريد مساعدة سريعة لإنشاء أول حالة؟ ردّ علينا هنا.',
+    ar: 'مرحبا دكتور {{firstName}}، أهلا بك في كيس كابتشر. هل تريد مساعدة سريعة لإنشاء أول حالة؟ رد علينا هنا.',
   },
   trial_used_up_unpaid: {
     en: 'Hello Dr {{firstName}}, you have used all your free cases. Reply here and we will help you pick the best way to continue.',
-    ar: 'مرحبًا دكتور {{firstName}}، استخدمت كل حالاتك المجانية. ردّ علينا لنساعدك في اختيار أفضل طريقة للاستمرار.',
+    ar: 'مرحبا دكتور {{firstName}}، استخدمت كل حالاتك المجانية. رد علينا لنساعدك في اختيار أفضل طريقة للاستمرار.',
   },
   plan_ends_7d: {
     en: 'Hello Dr {{firstName}}, your plan ends on {{planEnds}}. Reply here if you would like to renew.',
-    ar: 'مرحبًا دكتور {{firstName}}، تنتهي باقتك في {{planEnds}}. ردّ علينا إن أردت التجديد.',
+    ar: 'مرحبا دكتور {{firstName}}، تنتهي باقتك في {{planEnds}}. رد علينا إن أردت التجديد.',
   },
   one_credit_left: {
     en: 'Hello Dr {{firstName}}, you have {{casesLeft}} case(s) of credit left. Reply here if you would like to top up.',
-    ar: 'مرحبًا دكتور {{firstName}}، تبقّى لديك {{casesLeft}} من الحالات في رصيدك. ردّ علينا إن أردت الشحن.',
+    ar: 'مرحبا دكتور {{firstName}}، تبقى لديك {{casesLeft}} من الحالات في رصيدك. رد علينا إن أردت الشحن.',
   },
 };
 

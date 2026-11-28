@@ -293,7 +293,7 @@ describe('a link that was already used (the colleague joined on an earlier tap)'
     const col = w!.person('Dr. Colleague', 'perio');
     await w!.server.as(col.userId).acceptInvite(inviteId);
     await visit(link());
-    expect(h.q('[data-teaser-state="used-signed-out"]')!.textContent).toContain('استُخدم من قبل');
+    expect(h.q('[data-teaser-state="used-signed-out"]')!.textContent).toContain('استخدم من قبل');
     expect(h.body()).not.toMatch(/\{\{|team\./);
     await h.unmount();
     const other = w!.person('Dr. Other', 'perio');

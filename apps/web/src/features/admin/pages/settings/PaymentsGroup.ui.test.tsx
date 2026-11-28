@@ -96,6 +96,6 @@ describe('Owner Console: Settings -> Payments -> "InstaPay phone number"', () =>
     await i18n.changeLanguage('ar');
     await show();
     expect(host!.querySelector('label[for="inum"]')?.textContent).toBe('رقم هاتف إنستاباي');
-    expect(host!.textContent).toContain('الرقم الذي يحوّل إليه الأطباء');
+    expect(host!.textContent).toContain('الرقم الذي يحول إليه الأطباء');
   });
 });

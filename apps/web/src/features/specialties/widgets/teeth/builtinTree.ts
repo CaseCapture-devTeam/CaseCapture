@@ -97,10 +97,10 @@ const FINDING_BRANCHES: Readonly<Record<string, readonly Branch[]>> = {
     ['failing', 'Failing / loose', 'فاشلة / متحركة'],
   ],
   impacted: [
-    ['partial', 'Partially erupted', 'بازغ جزئياً'],
+    ['partial', 'Partially erupted', 'بازغ جزئيا'],
     ['full', 'Fully impacted', 'مطمور بالكامل'],
     ['horizontal', 'Horizontal', 'أفقي'],
-    ['mesioAngular', 'Mesio-angular', 'مائل أنسياً'],
+    ['mesioAngular', 'Mesio-angular', 'مائل أنسيا'],
   ],
   extraction: [
     ['simple', 'Simple', 'بسيط'],
@@ -113,7 +113,7 @@ const FINDING_BRANCHES: Readonly<Record<string, readonly Branch[]>> = {
         ['bone', 'With bone removal', 'مع إزالة عظم'],
       ],
     ],
-    ['retainedRoot', 'Retained root', 'جذر متبقٍّ'],
+    ['retainedRoot', 'Retained root', 'جذر متبق'],
   ],
   mobile: [
     ['grade1', 'Grade 1 (slight)', 'الدرجة الأولى (خفيفة)'],
@@ -135,7 +135,7 @@ const FINDING_BRANCHES: Readonly<Record<string, readonly Branch[]>> = {
     ['cracked', 'Cracked tooth', 'سن مشروخ'],
   ],
   missing: [
-    ['congenital', 'Congenitally missing', 'مفقود خلقياً'],
+    ['congenital', 'Congenitally missing', 'مفقود خلقيا'],
     ['extracted', 'Extracted', 'مخلوع'],
     ['unerupted', 'Not erupted yet', 'لم يبزغ بعد'],
   ],
@@ -162,7 +162,7 @@ const PLAN_BRANCHES: Readonly<Record<string, readonly Branch[]>> = {
         ['sectioning', 'With sectioning', 'مع تقسيم السن'],
       ],
     ],
-    ['socket', 'With socket preservation', 'مع حفظ الحُفرة'],
+    ['socket', 'With socket preservation', 'مع حفظ الحفرة'],
     ['rootTip', 'Root tip', 'طرف الجذر'],
   ],
   restoration: [
@@ -226,7 +226,7 @@ const PLAN_BRANCHES: Readonly<Record<string, readonly Branch[]>> = {
         ['crestal', 'Crestal approach', 'من قمة العرف'],
       ],
     ],
-    ['gbr', '=GBR (guided bone regeneration)', 'تجديد العظم الموجَّه'],
+    ['gbr', '=GBR (guided bone regeneration)', 'تجديد العظم الموجه'],
     ['immediateLoading', 'Immediate loading', 'تحميل فوري'],
   ],
   scaling: [
@@ -236,7 +236,7 @@ const PLAN_BRANCHES: Readonly<Record<string, readonly Branch[]>> = {
   ],
   perioSurgery: [
     ['flap', 'Flap surgery', 'جراحة شريحة'],
-    ['graft', 'Gum graft', 'طُعم لثوي'],
+    ['graft', 'Gum graft', 'طعم لثوي'],
     ['crownLengthening', 'Crown lengthening', 'إطالة التاج'],
     ['regenerative', 'Regenerative', 'علاج تجديدي'],
   ],
@@ -245,7 +245,7 @@ const PLAN_BRANCHES: Readonly<Record<string, readonly Branch[]>> = {
     ['extrusion', 'Extrusion', 'سحب السن للخارج'],
     ['uprighting', 'Uprighting', 'تعديل الميلان'],
     ['derotation', 'De-rotation', 'تدوير السن'],
-    ['ipr', '=IPR (slenderising)', 'تحجيم بين السنّي'],
+    ['ipr', '=IPR (slenderising)', 'تحجيم بين السني'],
     ['tad', '=TAD (mini-screw)', 'مسمار تثبيت مؤقت'],
   ],
   whitening: [
@@ -295,7 +295,7 @@ const FINDING_EXTRA: Readonly<Record<string, readonly Branch[]>> = {
   restoration: [
     ['lost', 'Lost / fractured', 'مفقودة / مكسورة'],
     ['overhang', 'Overhanging margin', 'حافة زائدة'],
-    ['sealant', 'Fissure sealant', 'سادّ شقوق'],
+    ['sealant', 'Fissure sealant', 'ساد شقوق'],
     ['ceramic', 'Ceramic', 'خزفية'],
   ],
   rct: [
@@ -314,7 +314,7 @@ const FINDING_EXTRA: Readonly<Record<string, readonly Branch[]>> = {
   implant: [['mucositis', 'Peri-implant mucositis', 'التهاب الغشاء حول الزرعة']],
   impacted: [
     ['vertical', 'Vertical', 'عمودي'],
-    ['distoAngular', 'Disto-angular', 'مائل وحشياً'],
+    ['distoAngular', 'Disto-angular', 'مائل وحشيا'],
     ['pericoronitis', 'With pericoronitis', 'مع التهاب حول التاج'],
   ],
   fractured: [
@@ -322,14 +322,14 @@ const FINDING_EXTRA: Readonly<Record<string, readonly Branch[]>> = {
     ['verticalRoot', 'Vertical root fracture', 'كسر جذر عمودي'],
   ],
   missing: [
-    ['denture', 'Replaced by a removable denture', 'معوّض بطقم متحرك'],
+    ['denture', 'Replaced by a removable denture', 'معوض بطقم متحرك'],
     ['spaceClosed', 'Space closed', 'المسافة مغلقة'],
   ],
   // --- the new roots
   pulp: [
     ['reversible', 'Reversible pulpitis', 'التهاب لب عكوس'],
     ['irreversible', 'Irreversible pulpitis', 'التهاب لب غير عكوس'],
-    ['necrosis', 'Pulp necrosis', 'تموّت اللب'],
+    ['necrosis', 'Pulp necrosis', 'تموت اللب'],
     ['apicalPeriodontitis', 'Apical periodontitis', 'التهاب حول الذروة'],
     ['acuteAbscess', 'Acute abscess', 'خراج حاد'],
     ['sinusTract', 'Chronic abscess / sinus tract', 'خراج مزمن / ناسور'],
@@ -375,9 +375,9 @@ const FINDING_EXTRA: Readonly<Record<string, readonly Branch[]>> = {
     ['whiteSpot', 'White spot', 'بقعة بيضاء'],
   ],
   enamelDefect: [
-    ['hypoplasia', 'Hypoplasia', 'نقص تنسّج'],
+    ['hypoplasia', 'Hypoplasia', 'نقص تنسج'],
     ['mih', '=MIH (molar-incisor hypomineralisation)', 'نقص تمعدن الأرحاء والقواطع (MIH)'],
-    ['amelogenesis', 'Amelogenesis imperfecta', 'تكوّن المينا الناقص'],
+    ['amelogenesis', 'Amelogenesis imperfecta', 'تكون المينا الناقص'],
   ],
   malposition: [
     ['rotated', 'Rotated', 'ملتف'],
@@ -391,7 +391,7 @@ const FINDING_EXTRA: Readonly<Record<string, readonly Branch[]>> = {
     ['diastema', 'Diastema / spacing', 'فراغ بين الأسنان'],
   ],
   developmental: [
-    ['retainedPrimary', 'Retained primary tooth', 'سن لبني متبقٍّ'],
+    ['retainedPrimary', 'Retained primary tooth', 'سن لبني متبق'],
     ['supernumerary', 'Supernumerary', 'سن زائد'],
     ['pegShaped', 'Peg-shaped / small', 'وتدي / صغير'],
     ['fused', 'Fused / geminated', 'ملتحم / توأمي'],
@@ -407,7 +407,7 @@ const FINDING_EXTRA: Readonly<Record<string, readonly Branch[]>> = {
   ],
   appliance: [
     ['bracket', 'Bracket / band', 'حاصرة / طوق'],
-    ['retainer', 'Fixed retainer', 'مثبّت ثابت'],
+    ['retainer', 'Fixed retainer', 'مثبت ثابت'],
     ['spaceMaintainer', 'Space maintainer', 'حافظ مسافة'],
     ['splint', 'Splint', 'جبيرة'],
     ['clasp', 'Denture clasp', 'مشبك طقم'],
@@ -454,7 +454,7 @@ const PLAN_EXTRA: Readonly<Record<string, readonly Branch[]>> = {
     ['secondStage', 'Second stage (uncovering)', 'المرحلة الثانية (كشف الزرعة)'],
     ['removal', 'Implant removal', 'إزالة زرعة'],
     ['periTreatment', 'Peri-implantitis treatment', 'علاج التهاب حول الزرعة'],
-    ['softTissue', 'Soft-tissue graft', 'طُعم نسيج رخو'],
+    ['softTissue', 'Soft-tissue graft', 'طعم نسيج رخو'],
     ['attachment', 'Overdenture attachment', 'وصلة طقم فوق الزرعات'],
   ],
   scaling: [
@@ -473,7 +473,7 @@ const PLAN_EXTRA: Readonly<Record<string, readonly Branch[]>> = {
     ['distalisation', 'Distalisation', 'إرجاع للخلف'],
     ['torque', 'Torque', 'تورك'],
     ['bracket', 'Bracket / band', 'حاصرة / طوق'],
-    ['attachment', 'Aligner attachment', 'ملحق للمصفّف'],
+    ['attachment', 'Aligner attachment', 'ملحق للمصفف'],
   ],
   sealant: [
     ['resin', 'Resin', 'راتنجي'],
@@ -489,8 +489,8 @@ const PLAN_EXTRA: Readonly<Record<string, readonly Branch[]>> = {
   ],
   splint: [
     ['periodontal', 'Periodontal splint', 'جبيرة لثوية'],
-    ['trauma', 'Trauma splint', 'جبيرة رضّية'],
-    ['retainer', 'Fixed orthodontic retainer', 'مثبّت تقويمي ثابت'],
+    ['trauma', 'Trauma splint', 'جبيرة رضية'],
+    ['retainer', 'Fixed orthodontic retainer', 'مثبت تقويمي ثابت'],
   ],
   occlusalAdjust: [
     ['selective', 'Selective grinding', 'سحل انتقائي'],
@@ -506,7 +506,7 @@ const PLAN_EXTRA: Readonly<Record<string, readonly Branch[]>> = {
     ['clasp', 'Clasp / rest on this tooth', 'مشبك / مرتكز على هذا السن'],
   ],
   exposure: [
-    ['bonding', 'Exposure and bonding (traction)', 'كشف ولصق (شدّ تقويمي)'],
+    ['bonding', 'Exposure and bonding (traction)', 'كشف ولصق (شد تقويمي)'],
     ['operculectomy', 'Operculectomy', 'استئصال الغطاء اللثوي'],
   ],
   lesionSurgery: [
@@ -544,9 +544,9 @@ const FINDING_SHORTS: Shorts = {
  * path, or, when it already carries a word of its main option ("Root caries", "Missed canal", "Horizontal bone loss"), as its own name (see `plainLabels` in the shared package).
  */
 const FINDING_PLAINS: Plains = {
-  'missing.congenital': ['Congenitally missing', 'مفقود خلقياً'],
+  'missing.congenital': ['Congenitally missing', 'مفقود خلقيا'],
   'missing.unerupted': ['Not erupted yet', 'لم يبزغ بعد'],
-  'missing.denture': ['Missing, has a denture', 'مفقود ومعوّض بطقم'],
+  'missing.denture': ['Missing, has a denture', 'مفقود ومعوض بطقم'],
   'missing.spaceClosed': ['Missing, space closed', 'مفقود والمسافة مغلقة'],
   'caries.surface.occlusal': ['Caries · occlusal', 'تسوس · إطباقي'],
   'caries.surface.mesial': ['Caries · mesial', 'تسوس · أنسي'],
@@ -562,7 +562,7 @@ const FINDING_PLAINS: Plains = {
   'restoration.defective': ['Defective filling', 'حشوة معيبة'],
   'restoration.lost': ['Lost / fractured filling', 'حشوة مفقودة / مكسورة'],
   'restoration.overhang': ['Overhanging filling', 'حشوة بحافة زائدة'],
-  'restoration.sealant': ['Fissure sealant', 'سادّ شقوق'],
+  'restoration.sealant': ['Fissure sealant', 'ساد شقوق'],
   'restoration.ceramic': ['Ceramic restoration', 'ترميم خزفي'],
   'rct.pulpotomy': ['Pulpotomy', 'بتر لب'],
   'crown.ssc': ['Stainless steel crown', 'تاج فولاذي'],
@@ -570,7 +570,7 @@ const FINDING_PLAINS: Plains = {
   'implant.mucositis': ['Peri-implant mucositis', 'التهاب الغشاء حول الزرعة'],
   'impacted.full': ['Fully impacted', 'مطمور بالكامل'],
   'impacted.pericoronitis': ['Pericoronitis', 'التهاب حول التاج'],
-  'extraction.retainedRoot': ['Retained root', 'جذر متبقٍّ'],
+  'extraction.retainedRoot': ['Retained root', 'جذر متبق'],
   'fractured.crown': ['Crown fracture', 'كسر في التاج'],
   'fractured.crown.noPulp': ['Crown fracture, pulp not exposed', 'كسر في التاج دون انكشاف اللب'],
   'fractured.crown.pulp': ['Crown fracture, pulp exposed', 'كسر في التاج مع انكشاف اللب'],
@@ -580,7 +580,7 @@ const FINDING_PLAINS: Plains = {
   'fractured.verticalRoot': ['Vertical root fracture', 'كسر جذر عمودي'],
   'pulp.reversible': ['Reversible pulpitis', 'التهاب لب عكوس'],
   'pulp.irreversible': ['Irreversible pulpitis', 'التهاب لب غير عكوس'],
-  'pulp.necrosis': ['Pulp necrosis', 'تموّت اللب'],
+  'pulp.necrosis': ['Pulp necrosis', 'تموت اللب'],
   'pulp.apicalPeriodontitis': ['Apical periodontitis', 'التهاب حول الذروة'],
   'pulp.acuteAbscess': ['Acute abscess', 'خراج حاد'],
   'pulp.sinusTract': ['Chronic abscess', 'خراج مزمن'],
@@ -603,9 +603,9 @@ const FINDING_PLAINS: Plains = {
   'discoloured.tetracycline': ['Tetracycline stain', 'تصبغ التتراسيكلين'],
   'discoloured.nonVital': ['Dark tooth', 'سن داكن'],
   'discoloured.whiteSpot': ['White spot', 'بقعة بيضاء'],
-  'enamelDefect.hypoplasia': ['Enamel hypoplasia', 'نقص تنسّج المينا'],
+  'enamelDefect.hypoplasia': ['Enamel hypoplasia', 'نقص تنسج المينا'],
   'enamelDefect.mih': ['MIH', 'نقص التمعدن (MIH)'],
-  'enamelDefect.amelogenesis': ['Amelogenesis imperfecta', 'تكوّن المينا الناقص'],
+  'enamelDefect.amelogenesis': ['Amelogenesis imperfecta', 'تكون المينا الناقص'],
   'malposition.rotated': ['Rotated tooth', 'سن ملتف'],
   'malposition.tipped': ['Tipped tooth', 'سن مائل'],
   'malposition.drifted': ['Drifted tooth', 'سن منزاح'],
@@ -615,7 +615,7 @@ const FINDING_PLAINS: Plains = {
   'malposition.crossbite': ['Crossbite', 'عضة معكوسة'],
   'malposition.crowded': ['Crowding', 'ازدحام'],
   'malposition.diastema': ['Diastema', 'فراغ بين الأسنان'],
-  'developmental.retainedPrimary': ['Retained primary tooth', 'سن لبني متبقٍّ'],
+  'developmental.retainedPrimary': ['Retained primary tooth', 'سن لبني متبق'],
   'developmental.supernumerary': ['Extra tooth', 'سن زائد'],
   'developmental.pegShaped': ['Peg-shaped tooth', 'سن وتدي'],
   'developmental.fused': ['Fused teeth', 'أسنان ملتحمة'],

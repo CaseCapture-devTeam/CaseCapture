@@ -221,12 +221,12 @@ describe('the sharer row on the rewards card', () => {
     await render();
     expect(text('[data-testid="share-title"]')).toBe('انضم 3 زملاء من مشاركاتك');
     expect(text('[data-testid="share-medal"]')).toBe('مشارك برونزي');
-    expect(text('[data-testid="share-next"]')).toBe('باقٍ 2 للوصول إلى مشارك فضي');
+    expect(text('[data-testid="share-next"]')).toBe('باق 2 للوصول إلى مشارك فضي');
     await act(async () => root?.unmount());
     host!.remove();
     setup(0);
     await render();
-    expect(text('[data-testid="share-title"]')).toBe('شارك حالة وادعُ زميلًا');
+    expect(text('[data-testid="share-title"]')).toBe('شارك حالة وادع زميلا');
     expect($('[data-testid="share-row-action"]')!.textContent).toBe('شارك حالة');
     // nothing in the row is a gift: no free cases, no code
     expect($('[data-testid="share-row"]')!.textContent).not.toMatch(/مجان|free/i);

@@ -118,7 +118,7 @@ function Weekly({ data, lang }: { data: Data; lang: string }) {
   const { last, before } = lastWeeks(weeks);
   const points: ColumnPoint[] = weeks.map((w, i) => ({
     key: w.key,
-    label: new Date(`${w.key}T00:00:00Z`).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+    label: new Date(`${w.key}T00:00:00Z`).toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }),
     running: i === weeks.length - 1,
     segments: [{ id: 'exports', label: t('console.marketing.plan.weekly.series'), value: w.count, color: 'var(--chart-1)' }],
   }));
@@ -206,10 +206,10 @@ function Tasks({ data, lang, onTask, now }: { data: Data; lang: string; onTask: 
                     />
                     <label htmlFor={`mk-task-${task.id}`} className={cx('min-w-0 flex-1 cursor-pointer text-[14px] leading-snug', task.doneAt ? 'text-ink-3 line-through' : 'text-ink')}>
                       {t(`console.marketing.plan.task.${task.id}`)}
-                      {task.doneAt && dateText(task.doneAt, lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short' }) && (
+                      {task.doneAt && dateText(task.doneAt, lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short' }) && (
                         <span className="ms-2 inline-flex items-center gap-1 text-[12px] font-normal text-ok no-underline">
                           <Check className="size-3.5" aria-hidden />
-                          {dateText(task.doneAt, lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short' })}
+                          {dateText(task.doneAt, lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short' })}
                         </span>
                       )}
                     </label>

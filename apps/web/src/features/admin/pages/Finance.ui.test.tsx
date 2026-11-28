@@ -289,16 +289,16 @@ describe('Finance page in Arabic', () => {
     expect($('h1')?.textContent).toBe('المالية');
     expect(text(tile('income'))).toContain('الدخل هذا الشهر');
     expect(text(tile('income'))).toMatch(/[٠-٩]/);
-    expect(text(tile('income'))).toContain('١٨٤ طبيبًا يدفعون');
+    expect(text(tile('income'))).toContain('١٨٤ طبيبا يدفعون');
     expect(text(tile('expenses'))).toContain('الأكبر: التسويق');
     expect(text(tile('keep'))).toContain('ما تحتفظ به من كل 100 EGP');
-    expect([...document.querySelectorAll('[role="radio"]')].map((r) => norm(r.textContent)).slice(2, 5)).toEqual(['٣ أشهر', '٦ أشهر', '١٢ شهرًا']);
+    expect([...document.querySelectorAll('[role="radio"]')].map((r) => norm(r.textContent)).slice(2, 5)).toEqual(['٣ أشهر', '٦ أشهر', '١٢ شهرا']);
     expect(part('chart')!.querySelector('svg title')?.textContent).toBe('آخر ٦ أشهر في لمحة');
     expect(text(part('income-list'))).toContain('شحن الرصيد');
     expect(text(part('money-list'))).toContain('الأدوات والاشتراكات');
-    expect(text(figure('breakEven'))).toContain('٦٢ طبيبًا يدفعون');
+    expect(text(figure('breakEven'))).toContain('٦٢ طبيبا يدفعون');
     expect(text(figure('breakEven'))).toContain('أعلى بكثير');
-    expect(text(part('footer'))).toBe('عرض للإدارة وليس محاسبة ضريبية. تُحسب عمليات الشحن عند وصول المال.');
+    expect(text(part('footer'))).toBe('عرض للإدارة وليس محاسبة ضريبية. تحسب عمليات الشحن عند وصول المال.');
     expect(text(part('download'))).toContain('تنزيل كملف Excel');
     expect(text(document.body)).not.toMatch(/console\.finance/);
   });
@@ -312,7 +312,7 @@ describe('Finance page in Arabic', () => {
     expect(text(fold)).toContain('إجمالي الدخل');
     expect(text(fold)).toContain('الكشف الشهري');
     const meter = $('[data-expense="meter-2026-10"]')!;
-    expect(text(meter)).toContain('يُملأ من الاستخدام؛ اكتب الفاتورة الحقيقية لتحلّ محله.');
+    expect(text(meter)).toContain('يملأ من الاستخدام؛ اكتب الفاتورة الحقيقية لتحل محله.');
   });
 });
 

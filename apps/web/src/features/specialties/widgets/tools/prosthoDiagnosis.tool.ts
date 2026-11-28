@@ -180,7 +180,7 @@ const THIRD_MOLARS: SelectField = {
   key: 'thirdMolarsUsed',
   multi: true,
   abbr: '3rd molars',
-  label: both('Third molars to count (to be replaced, or used as abutments)', 'أضراس العقل المحسوبة (ستُعوَّض أو تُستخدم دعامات)'),
+  label: both('Third molars to count (to be replaced, or used as abutments)', 'أضراس العقل المحسوبة (ستعوض أو تستخدم دعامات)'),
   source: KENNEDY,
   docRules: ['A third molar that is not ticked is left out of the Kennedy class, whether it is present or missing.'],
   options: ['18', '28', '38', '48'].map((t) => ({ value: t, label: both(`Tooth ${t}`, `السن ${t}`) })),
@@ -191,7 +191,7 @@ const SECOND_MOLARS: SelectField = {
   key: 'secondMolarsNotReplaced',
   multi: true,
   abbr: '2nd molars',
-  label: both('Missing second molars that will not be replaced', 'أضراس الـ12 سنة المفقودة التي لن تُعوَّض'),
+  label: both('Missing second molars that will not be replaced', 'أضراس الـ12 سنة المفقودة التي لن تعوض'),
   source: KENNEDY,
   docRules: ['Applegate rule 4: a missing second molar that is not to be replaced is not considered in the classification. Tick the ones that will not be replaced (one tick per tooth, so each arch and side can differ). A second molar that is present is never left out.'],
   options: ['17', '27', '37', '47'].map((t) => ({ value: t, label: both(`Tooth ${t}`, `السن ${t}`) })),
@@ -205,8 +205,8 @@ const EXTRACTIONS_AS: SelectField = {
   source: 'Convention of this app',
   docRules: ['Left empty, the teeth marked “extraction planned” count as MISSING (Applegate rule 1: the class is read after the planned extractions). Choose “count as present” to classify the mouth as it is today.'],
   options: [
-    { value: 'missing', label: both('Count as missing (the class after the extractions; the default)', 'تُحسب مفقودة (الصنف بعد الخلع؛ الافتراضي)') },
-    { value: 'present', label: both('Count as present (the mouth as it is today)', 'تُحسب موجودة (الفم كما هو اليوم)') },
+    { value: 'missing', label: both('Count as missing (the class after the extractions; the default)', 'تحسب مفقودة (الصنف بعد الخلع؛ الافتراضي)') },
+    { value: 'present', label: both('Count as present (the mouth as it is today)', 'تحسب موجودة (الفم كما هو اليوم)') },
   ],
 };
 
@@ -215,7 +215,7 @@ const EXTRACTIONS_AS: SelectField = {
 const pdiOptions = (parts: readonly [string, string, string][]): SelectField['options'] => parts.map(([value, en, ar]) => ({ value, label: both(en, ar) }));
 
 const PDI_CLASS_WORDS: Record<1 | 2 | 3 | 4, L10n> = {
-  1: both('Class I: ideal or only slightly compromised', 'Class I: مثالية أو متأثرة قليلًا'),
+  1: both('Class I: ideal or only slightly compromised', 'Class I: مثالية أو متأثرة قليلا'),
   2: both('Class II: moderately compromised', 'Class II: متأثرة بدرجة متوسطة'),
   3: both('Class III: substantially compromised', 'Class III: متأثرة بدرجة كبيرة'),
   4: both('Class IV: severely compromised', 'Class IV: متأثرة بدرجة شديدة'),
@@ -254,10 +254,10 @@ const MAX_RIDGE: SelectField = {
   source: PDI_COMPLETE,
   docRules: ['A = class I, B = class II, C = class III, D = class IV (our wording of the four ridge types).'],
   options: pdiOptions([
-    ['A', 'Type A: firm ridge that resists both vertical and sideways force, good hamular notch, no tori', 'النوع A: حافة ثابتة تقاوم القوى العمودية والجانبية، ثلمة هاميولار جيدة، بلا تورَي'],
-    ['B', 'Type B: no cheek-side vestibule, poor hamular notch, no tori', 'النوع B: لا يوجد دهليز جهة الخد، ثلمة هاميولار ضعيفة، بلا تورَي'],
+    ['A', 'Type A: firm ridge that resists both vertical and sideways force, good hamular notch, no tori', 'النوع A: حافة ثابتة تقاوم القوى العمودية والجانبية، ثلمة هاميولار جيدة، بلا توري'],
+    ['B', 'Type B: no cheek-side vestibule, poor hamular notch, no tori', 'النوع B: لا يوجد دهليز جهة الخد، ثلمة هاميولار ضعيفة، بلا توري'],
     ['C', 'Type C: no front vestibule, little support, mobile front ridge', 'النوع C: لا يوجد دهليز أمامي، دعم قليل، حافة أمامية متحركة'],
-    ['D', 'Type D: no front or back vestibule, tori, loose redundant tissue', 'النوع D: لا يوجد دهليز أمامي أو خلفي، تورَي، نسيج رخو زائد'],
+    ['D', 'Type D: no front or back vestibule, tori, loose redundant tissue', 'النوع D: لا يوجد دهليز أمامي أو خلفي، توري، نسيج رخو زائد'],
   ]),
 };
 
@@ -333,8 +333,8 @@ const OCCLUSION: SelectField = {
   options: pdiOptions([
     ['I', 'Class I: nothing to correct, Class I molar and jaw relationship', 'Class I: لا شيء للتصحيح، علاقة أرحاء وفكين Class I'],
     ['II', 'Class II: a local correction (for example reshaping a premature contact), Class I relationship', 'Class II: تصحيح موضعي (مثل تعديل تماس مبكر)، علاقة Class I'],
-    ['III', 'Class III: the whole scheme must be rebuilt at the same vertical dimension, or a Class II relationship', 'Class III: يجب إعادة بناء المخطط كاملًا بنفس البعد العمودي، أو علاقة Class II'],
-    ['IV', 'Class IV: the whole scheme must be rebuilt with a change of vertical dimension, or a Class II division 2 or Class III relationship', 'Class IV: يجب إعادة بناء المخطط كاملًا مع تغيير البعد العمودي، أو علاقة Class II division 2 أو Class III'],
+    ['III', 'Class III: the whole scheme must be rebuilt at the same vertical dimension, or a Class II relationship', 'Class III: يجب إعادة بناء المخطط كاملا بنفس البعد العمودي، أو علاقة Class II'],
+    ['IV', 'Class IV: the whole scheme must be rebuilt with a change of vertical dimension, or a Class II division 2 or Class III relationship', 'Class IV: يجب إعادة بناء المخطط كاملا مع تغيير البعد العمودي، أو علاقة Class II division 2 أو Class III'],
   ]),
 };
 
@@ -380,7 +380,7 @@ const PDI_CLASS: ProposalField = {
   kind: 'proposal',
   key: 'pdiClass',
   abbr: 'PDI class',
-  label: both('Complexity class (based on the ACP PDI, not an official ACP form)', 'صنف التعقيد (مبني على ACP PDI، وليس نموذجًا رسميًا من ACP)'),
+  label: both('Complexity class (based on the ACP PDI, not an official ACP form)', 'صنف التعقيد (مبني على ACP PDI، وليس نموذجا رسميا من ACP)'),
   source: `${PDI_PARTIAL}; ${PDI_COMPLETE}`,
   docRules: [
     'Proposed as the most complex class given by any criterion that is filled in (the PDI rule: one criterion of a more complex class places the patient in that class). Nothing is guessed for criteria left empty.',
@@ -394,7 +394,7 @@ const PDI_CLASS: ProposalField = {
     if (!w) return undefined;
     const by = w.by.map((l) => l.en).join(', ');
     const byAr = w.by.map((l) => l.ar).join('، ');
-    return { value: ROMAN[w.cls], reason: both(`decided by ${by}`, `حُدد بواسطة ${byAr}`) };
+    return { value: ROMAN[w.cls], reason: both(`decided by ${by}`, `حدد بواسطة ${byAr}`) };
   },
 };
 
@@ -405,7 +405,7 @@ const cawoodOptions = (): SelectField['options'] =>
     ['I', 'I: dentate, the tooth sockets are still there', 'I: ذو أسنان، الأسناخ موجودة'],
     ['II', 'II: just after extraction', 'II: بعد الخلع مباشرة'],
     ['III', 'III: rounded ridge with good height and width', 'III: حافة مستديرة بارتفاع وعرض جيدين'],
-    ['IV', 'IV: knife-edge ridge: enough height, not enough width', 'IV: حافة حادة كحد السكين: ارتفاع كافٍ وعرض غير كافٍ'],
+    ['IV', 'IV: knife-edge ridge: enough height, not enough width', 'IV: حافة حادة كحد السكين: ارتفاع كاف وعرض غير كاف'],
     ['V', 'V: flat ridge: low height and width', 'V: حافة مسطحة: ارتفاع وعرض منخفضان'],
     ['VI', 'VI: depressed, cup-shaped ridge with bone loss into the basal bone', 'VI: حافة منخفضة على شكل كأس مع فقد عظمي يصل إلى العظم القاعدي'],
   ]);
@@ -415,7 +415,7 @@ const seibertOptions = (): SelectField['options'] =>
     ['none', 'No ridge defect', 'لا يوجد عيب في الحافة'],
     ['I', 'Class I: loss of width (cheek to tongue), normal height', 'Class I: فقد في العرض (من الخد إلى اللسان)، ارتفاع طبيعي'],
     ['II', 'Class II: loss of height, normal width', 'Class II: فقد في الارتفاع، عرض طبيعي'],
-    ['III', 'Class III: loss of both width and height', 'Class III: فقد في العرض والارتفاع معًا'],
+    ['III', 'Class III: loss of both width and height', 'Class III: فقد في العرض والارتفاع معا'],
   ]);
 
 const ridgeField = (key: string, arch: ArchName): SelectField => ({
@@ -443,7 +443,7 @@ export const PROSTHO_SCHEMA: WidgetSchema = {
   version: 1,
   title: both('Prosthodontic diagnosis', 'التشخيص التعويضي'),
   slideTitle: both('Prosthodontic diagnosis', 'التشخيص التعويضي'),
-  standard: both('Kennedy classification with Applegate rules; complexity class based on the ACP PDI (not an official ACP form); Cawood & Howell and Seibert ridge classes', 'تصنيف Kennedy مع قواعد Applegate؛ صنف التعقيد مبني على ACP PDI (وليس نموذجًا رسميًا من ACP)؛ تصنيفا Cawood & Howell وSeibert للحافة'),
+  standard: both('Kennedy classification with Applegate rules; complexity class based on the ACP PDI (not an official ACP form); Cawood & Howell and Seibert ridge classes', 'تصنيف Kennedy مع قواعد Applegate؛ صنف التعقيد مبني على ACP PDI (وليس نموذجا رسميا من ACP)؛ تصنيفا Cawood & Howell وSeibert للحافة'),
   sections: [
     {
       id: 'kennedy',

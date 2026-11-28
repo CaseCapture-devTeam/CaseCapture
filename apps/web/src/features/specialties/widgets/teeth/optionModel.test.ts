@@ -286,7 +286,7 @@ describe('toothStory', () => {
     expect(toothStory({ widgets: { teeth: made } }).teeth[0].findings[0].path).toEqual({ en: 'Erosion', ar: 'تآكل' });
   });
   it('reads the tree it is given', () => {
-    const t = mergeTrees(BUILTIN_TREE, { findings: [{ id: 'caries', children: [{ id: 'caries.deep', label: { en: 'Deep!', ar: 'عميق!' }, short: { en: 'very deep', ar: 'عميق جداً' } }] }] });
+    const t = mergeTrees(BUILTIN_TREE, { findings: [{ id: 'caries', children: [{ id: 'caries.deep', label: { en: 'Deep!', ar: 'عميق!' }, short: { en: 'very deep', ar: 'عميق جدا' } }] }] });
     expect(toothStory({ widgets }, t).teeth[0].findings[0].path.en).toBe('Caries · very deep');
   });
 });

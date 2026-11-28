@@ -123,13 +123,13 @@ describe('the history of charges shows shared team cases with their own labels',
       expect.arrayContaining(['Free shared case', 'Shared case', 'Free patient page', 'Patient page', 'Case export']),
     );
     expect(text).toContain('One of your free first shared cases');
-    expect(text).toContain('Case from your plan');
+    expect(text).toContain('Credit from your plan');
     const rows = [...host!.querySelectorAll('li')];
     expect(rows.find((r) => r.textContent?.includes('Free shared case'))!.textContent).toContain('Free');
     const planRow = rows.find(
-      (r) => r.querySelector('div > div')?.textContent === 'Shared case' && r.textContent?.includes('Case from your plan'),
+      (r) => r.querySelector('div > div')?.textContent === 'Shared case' && r.textContent?.includes('Credit from your plan'),
     );
-    expect(planRow?.textContent).toContain('1 case');
+    expect(planRow?.textContent).toContain('1 credit');
     expect(
       rows.find((r) => r.querySelector('div > div')?.textContent === 'Shared case' && r.textContent?.includes('1 credit')),
     ).toBeTruthy();
@@ -142,6 +142,6 @@ describe('the history of charges shows shared team cases with their own labels',
     expect(text).toContain('حالة مشتركة مجانية');
     expect(text).toContain('حالة مشتركة');
     expect(text).toContain('إحدى حالاتك المشتركة الأولى المجانية');
-    expect(text).toContain('مجانًا');
+    expect(text).toContain('مجانا');
   });
 });

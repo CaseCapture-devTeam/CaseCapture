@@ -410,8 +410,8 @@ describe('the page a share link opens', () => {
     mocks.decrypt.mockImplementation(async () => PAGE.replace('<html', '<html lang="ar" dir="rtl"'));
     await render();
     expect(text()).toContain('حالة تمت مشاركتها معك عبر CaseCapture');
-    expect(text()).toContain('اصنع حالة مثل هذه مجانًا');
-    expect(text()).toContain('جرّب مجانًا');
+    expect(text()).toContain('اصنع حالة مثل هذه مجانا');
+    expect(text()).toContain('جرب مجانا');
     expect(document.title).toBe('حالة مشاركة — CaseCapture');
   });
 });

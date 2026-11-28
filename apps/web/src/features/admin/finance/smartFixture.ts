@@ -94,7 +94,7 @@ export const PROPOSALS: FinanceProposalDto[] = [
     startsAt: ISO(SMART_NOW + 5 * 86_400_000),
     noticeOn: true,
     noticeShowing: true,
-    notice: { titleEn: 'The Monthly plan changes', titleAr: 'باقة الشهرية تتغيّر', bodyEn: 'From 19 October 2026 the Monthly plan costs 180 EGP a month instead of 150 EGP.', bodyAr: 'من ١٩ أكتوبر ٢٠٢٦ تكلّف الباقة ١٨٠ جنيه شهريًا بدلاً من ١٥٠ جنيه.' },
+    notice: { titleEn: 'The Monthly plan changes', titleAr: 'باقة الشهرية تتغير', bodyEn: 'From 19 October 2026 the Monthly plan costs 180 EGP a month instead of 150 EGP.', bodyAr: 'من 19 أكتوبر 2026 تكلف الباقة 180 جنيه شهريا بدلا من 150 جنيه.' },
     decided: { at: ISO(SMART_NOW - 2 * 86_400_000), by: 'owner-1' },
   }),
   makeProposal({

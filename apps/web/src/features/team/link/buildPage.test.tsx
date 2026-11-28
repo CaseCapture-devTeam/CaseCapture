@@ -169,7 +169,7 @@ describe('buildLinkPage', () => {
   it('is in Arabic when asked: right-to-left and the buttons\' names in Arabic', async () => {
     const { html } = await buildLinkPage({ shared: await openCase(), lang: 'ar', full: () => null });
     expect(html).toContain('dir="rtl"');
-    expect(html).toContain('aria-label="علّم كمنجز: ');
+    expect(html).toContain('aria-label="علم كمنجز: ');
   });
 
   it('puts the place to scroll back to into the page', async () => {

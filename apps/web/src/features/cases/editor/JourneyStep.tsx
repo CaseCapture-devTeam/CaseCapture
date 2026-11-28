@@ -621,7 +621,7 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
       lang={lang}
     />
   );
-  const fmt = new Intl.DateTimeFormat(i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const fmt = new Intl.DateTimeFormat(i18n.language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   // Track: the pieces of a step's row that are the same wherever the step is listed (see TrackRow.tsx)
   const stepFor = useStepFor();
   const resolveRow: ResolveRow = (v) => {

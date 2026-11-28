@@ -439,9 +439,9 @@ describe('the words of the rows (English and Arabic)', () => {
     });
     await mount(<PlanChapter />);
     const r = $$('[data-problem-row]')[0]!;
-    expect(clean(r.querySelector('[data-not-planned]')!.textContent)).toContain('29 سنًا لم تُخطَّط بعد');
+    expect(clean(r.querySelector('[data-not-planned]')!.textContent)).toContain('29 سنا لم تخطط بعد');
     expect(clean(r.querySelector('[data-problem-teeth]')!.textContent)).toBe('الفم كامل');
-    expect(r.querySelector('[data-problem-teeth]')!.getAttribute('aria-label')).toBe('خطّط: الفم كامل');
+    expect(r.querySelector('[data-problem-teeth]')!.getAttribute('aria-label')).toBe('خطط: الفم كامل');
     await click(r.querySelector('[data-plan-it]'));
     expect(heading()).toBe('الفم كامل');
   });

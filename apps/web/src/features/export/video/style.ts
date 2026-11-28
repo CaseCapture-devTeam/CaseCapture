@@ -109,7 +109,7 @@ export const VIDEO_STYLES: Readonly<Record<VideoStyleId, VideoStyle>> = {
   elegant: {
     id: 'elegant',
     name: { en: 'Elegant dark', ar: 'أنيق داكن' },
-    blurb: { en: 'Dark, slow and refined, with gold touches.', ar: 'داكن وهادئ وراقٍ بلمسات ذهبية.' },
+    blurb: { en: 'Dark, slow and refined, with gold touches.', ar: 'داكن وهادئ وراق بلمسات ذهبية.' },
     dark: true,
     bg: '#0e1117',
     surface: '#181d27',
@@ -155,7 +155,7 @@ export const VIDEO_STYLES: Readonly<Record<VideoStyleId, VideoStyle>> = {
   words: {
     id: 'words',
     name: { en: 'Big moving words', ar: 'كلمات كبيرة متحركة' },
-    blurb: { en: 'Bold words pop on the beat, with big captions you can read with the sound off.', ar: 'كلمات كبيرة تظهر مع الإيقاع وعناوين واضحة تُقرأ بدون صوت.' },
+    blurb: { en: 'Bold words pop on the beat, with big captions you can read with the sound off.', ar: 'كلمات كبيرة تظهر مع الإيقاع وعناوين واضحة تقرأ بدون صوت.' },
     dark: true,
     bg: '#0b0d12',
     surface: '#171a22',

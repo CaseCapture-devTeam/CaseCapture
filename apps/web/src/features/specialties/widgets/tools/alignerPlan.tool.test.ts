@@ -174,7 +174,7 @@ describe('slides', () => {
 
   it('Arabic: titles, headings and the total', () => {
     const pages = widgetPages(ctx(plan, 'ar'), 'alignerPlan');
-    expect(pages.map((p) => p.suffix)).toEqual([undefined, 'التفريز بين السنّي', 'جولات التحسين']);
+    expect(pages.map((p) => p.suffix)).toEqual([undefined, 'التفريز بين السني', 'جولات التحسين']);
     expect(pages[1].table.head).toEqual(['نقطة التماس', 'القوس', 'IPR (مم)', 'عند المصفف']);
     expect(pages[1].table.rows[0][1]).toBe('علوي');
     expect(pages[1].note).toBe('مجموع IPR — العلوي 0.75 مم · السفلي 0 مم');

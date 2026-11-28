@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useDebouncedLiveQuery } from '@/lib/liveQuery';
 import { ArrowRight, CalendarDays, Camera, CirclePlay, FileDown, FolderOpen, Plus, ShieldCheck, Sparkles } from 'lucide-react';
 import { db, kvGet, kvSet } from '@/storage/db';
-import { Button, Card, EmptyState } from '@/ui/primitives';
+import { Button, Card, EmptyState, cx } from '@/ui/primitives';
 import { FoldToggle } from '@/ui/fold';
 import { BrandLogo } from '@/ui/BrandLogo';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
@@ -49,6 +49,8 @@ import { SampleCard } from '@/features/sample/SampleCard';
 import { isSample } from '@/features/sample/flag';
 import { shouldRemember, showSampleCard } from '@/features/sample/homeRules';
 import { useSession } from '@/features/auth/session';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
+import { pt } from '@/lib/protoText';
 
 const CHECKLIST_DISMISSED_KEY = 'engage.checklist.dismissed';
 const SUMMARY_SEEN_KEY = 'engage.summary.seen';
@@ -124,7 +126,9 @@ export function Dashboard() {
   const teamsOn = useGlobalFeatures().teams;
   const sharedList = useSharedList(teamsOn);
   const shared = useMemo(() => (teamsOn && sharedList.state.kind === 'ready' ? homeShared(sharedList.state.data) : []), [teamsOn, sharedList.state]);
-  const recent = useMemo(() => mergeRecent(cases, shared, RECENT_LIMIT), [cases, shared]);
+  // PROTOTYPE (new design, owner 2026-11-28): the case in "Continue where you left off" is not shown again as the first Recent card
+  const proto = !!readDiagnoseProto();
+  const recent = useMemo(() => mergeRecent(proto && cases.length > 1 ? cases.slice(1) : cases, shared, RECENT_LIMIT), [cases, shared, proto]);
   // A brand-new dentist (no cases, never seen it) is taken to the "How it works" story once.
   useFirstRunStory(data ? data.cases.length : null);
   // What to say on a device with no cases, or while cases are coming in from Google Drive. A dentist who has cases elsewhere never gets the first-case card.
@@ -196,12 +200,15 @@ export function Dashboard() {
       {/* One welcoming box: logo, the dentist's name (the page's h1), how many cases are ready and where they come from, one smart line, New case, invite */}
       <CasesHero variant="home" work={work} />
 
+      {/* PROTOTYPE (new design): "Last month" moves into the Recent cases line, so this row is gone */}
+      {!proto && (
       <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="text-[15px] font-medium text-ink-2">{t('dashboard.subtitle')}</p>
         {canShowSummary && (
           <FoldToggle icon={<CalendarDays className="size-4" aria-hidden />} open={summaryOpen} controls="month-summary" onClick={() => setSummaryOpen((v) => !v)} word={t('summary.lastMonth')} className="border-transparent bg-transparent" />
         )}
       </div>
+      )}
 
       {/* One-time, after a story update: a quiet pill that opens the new scenes. */}
       <WhatsNewChip caseCount={data ? cases.length : null} />
@@ -213,7 +220,7 @@ export function Dashboard() {
       {/* The other dentists meet the same card among the cards of this grid; the grid collapses when none of them has anything to show. */}
       {cases.length > 0 && welcome.state !== 'bringing' && (
         <div className="mt-6 grid gap-4 empty:hidden">
-          {summaryOpen && canShowSummary && summary && (
+          {!proto && summaryOpen && canShowSummary && summary && (
             <div id="month-summary">
               <MonthSummaryCard summary={summary} onClose={() => setSummaryOpen(false)} />
             </div>
@@ -258,7 +265,26 @@ export function Dashboard() {
         </>
       ) : (
         <>
+          {proto && last && (
+            // PROTOTYPE (new design, owner 2026-11-28): "Continue where you left off" as one slim line
+            <Link
+              to={`/cases/${last.id}`}
+              className="mt-5 flex min-h-14 items-center gap-3 rounded-[var(--radius)] bg-grad-hero px-4 py-2.5 text-white transition-transform duration-150 hover:-translate-y-0.5"
+              data-continue-slim
+            >
+              <SpecialtyIcon id={last.specialty} size="sm" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[12px] font-semibold uppercase tracking-[0.06em] text-white/85">{t('dashboard.continue')}</span>
+                <span className="block truncate text-[15.5px] font-bold">
+                  <span data-patient-field>{last.patient.name || t('editor.untitled')}</span>
+                  <span className="font-medium text-white/85">{` · ${ar ? getSpecialty(last.specialty).nameAr : getSpecialty(last.specialty).name}`}</span>
+                </span>
+              </span>
+              <ArrowRight className="size-5 shrink-0 rtl:rotate-180" aria-hidden />
+            </Link>
+          )}
           {/* Hero row: continue + stats */}
+          {!proto && (
           <div className="mt-7 grid gap-4 lg:grid-cols-[1.35fr_1fr]">
             {last ? (
               <Link
@@ -291,8 +317,10 @@ export function Dashboard() {
               <Stat label={t('dashboard.statPhotos')} value={data?.photos ?? 0} />
             </div>
           </div>
+          )}
 
-          {/* Quick start */}
+          {/* Quick start (not in the new design: New case already offers every specialty) */}
+          {!proto && (
           <section className="mt-9">
             <h2 className="mb-3 text-[15px] font-bold text-ink">{t('dashboard.quickStart')}</h2>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -309,21 +337,50 @@ export function Dashboard() {
                     className="flex items-center gap-3 rounded-xl border border-line bg-surface p-3 text-start transition-[border-color,transform] duration-150 hover:-translate-y-0.5 hover:border-accent/50"
                   >
                     <SpecialtyIcon id={id} size="sm" />
-                    <span className="line-clamp-2 min-w-0 flex-1 break-words text-[14px] font-semibold leading-snug text-ink">{ar ? sp.nameAr : sp.name}</span>
-                    <Plus className="size-4 text-ink-3" />
+                    {/* PROTOTYPE (new design): a specialty name is never cut in the middle of a word ("Prosthodo / ntics"); the decorative + leaves room for it on a phone */}
+                    <span className={cx('line-clamp-2 min-w-0 flex-1 text-[14px] font-semibold leading-snug text-ink', proto ? 'hyphens-auto [overflow-wrap:normal] max-sm:text-[13px]' : 'break-words')} lang={ar ? 'ar' : 'en'}>
+                      {ar ? sp.nameAr : sp.name}
+                    </span>
+                    <Plus className={cx('size-4 text-ink-3', proto && 'max-sm:hidden')} />
                   </button>
                 );
               })}
             </div>
           </section>
+          )}
 
-          <RecentSection items={recent} actions={actions} />
+          <RecentSection
+            items={recent}
+            actions={actions}
+            lastMonth={
+              proto && canShowSummary ? (
+                <button
+                  type="button"
+                  aria-expanded={summaryOpen}
+                  aria-controls="month-summary"
+                  onClick={() => setSummaryOpen((v) => !v)}
+                  data-testid="recent-last-month"
+                  className={cx('inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-[13.5px] font-semibold transition-colors duration-150', summaryOpen ? 'text-accent-text' : 'text-ink-2 hover:text-ink')}
+                >
+                  <CalendarDays className="size-4 shrink-0" aria-hidden />
+                  {t('summary.lastMonth')}
+                </button>
+              ) : null
+            }
+            summary={
+              proto && summaryOpen && canShowSummary && summary ? (
+                <div id="month-summary" className="mb-4">
+                  <MonthSummaryCard summary={summary} onClose={() => setSummaryOpen(false)} />
+                </div>
+              ) : null
+            }
+          />
         </>
       )}
 
       <p className="mt-10 flex items-center gap-2 text-[12.5px] text-ink-3">
         <ShieldCheck className="size-4 shrink-0 text-ok" />
-        {t('dashboard.privacy')}
+        {proto ? pt('Patient photos and notes stay on your device and in your own Google Drive.', 'صور المرضى وملاحظاتهم تبقى على جهازك وفي حساب جوجل درايف الخاص بك.') : t('dashboard.privacy')}
       </p>
       {teamShare.dialog}
     </div>
@@ -331,20 +388,26 @@ export function Dashboard() {
 }
 
 /** "Recent": the dentist's own cases and the ones shared with them, newest activity first. A shared case is the same card as in "Shared with me", with a "Shared with you" chip; it is one link to the shared case. */
-function RecentSection({ items, actions }: { items: RecentItem[]; actions: CaseActions }) {
+function RecentSection({ items, actions, lastMonth = null, summary = null }: { items: RecentItem[]; actions: CaseActions; lastMonth?: ReactNode; summary?: ReactNode }) {
   const { t } = useTranslation();
+  // PROTOTYPE (new design, owner 2026-11-28): two cards per row on a phone, so Home is about half as long
+  const two = !!readDiagnoseProto();
   return (
-    <section className="mt-9" data-recent>
+    <section className={two ? 'mt-6' : 'mt-9'} data-recent>
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-[15px] font-bold text-ink">{t('dashboard.recent')}</h2>
-        <Link to="/cases" className="inline-flex min-h-11 items-center gap-1 text-[13.5px] font-semibold text-accent-text hover:underline">
-          <FolderOpen className="size-4" />
-          {t('dashboard.viewAll')}
-        </Link>
+        <span className="flex items-center gap-1">
+          {lastMonth}
+          <Link to="/cases" className="inline-flex min-h-11 items-center gap-1 text-[13.5px] font-semibold text-accent-text hover:underline">
+            <FolderOpen className="size-4" />
+            {t('dashboard.viewAll')}
+          </Link>
+        </span>
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {summary}
+      <div className={cx('grid sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4', two ? 'grid-cols-2 gap-3' : 'grid-cols-1 gap-4')}>
         {items.map((it) =>
-          it.kind === 'own' ? <CaseCard key={it.c.id} c={it.c} actions={actions} /> : <SharedCard key={`shared-${it.s.id}`} s={it.s} onStopped={noop} onHome />,
+          it.kind === 'own' ? <CaseCard key={it.c.id} c={it.c} actions={actions} compact={two} /> : <SharedCard key={`shared-${it.s.id}`} s={it.s} onStopped={noop} onHome />,
         )}
       </div>
     </section>

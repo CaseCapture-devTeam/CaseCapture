@@ -246,7 +246,7 @@ describe('split and join, by the dentist only', () => {
     await mount(<PlanChapter />);
     await choose(same('scaling', ['16', '26']));
     await openMenu($<HTMLButtonElement>('[data-group-menu]', $$('[data-problem-row]')[0]!)!);
-    expect(menuItems().map((i) => clean(i.textContent))).toEqual(['قسّم لكل سن خطوة', 'افصل بعض الأسنان…']);
+    expect(menuItems().map((i) => clean(i.textContent))).toEqual(['قسم لكل سن خطوة', 'افصل بعض الأسنان…']);
   });
 });
 

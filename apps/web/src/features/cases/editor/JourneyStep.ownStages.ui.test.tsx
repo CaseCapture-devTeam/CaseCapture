@@ -268,7 +268,7 @@ describe('write my own stage', () => {
     expect(select.selectedOptions[0]!.textContent).toBe('بدون اقتراحات');
     expect(dialogButton(/رجوع|السابق|عودة/)).toBeDefined();
     await tap(dialogButton(/^إضافة مرحلة$/));
-    expect(dialog()!.querySelector('[role="alert"]')?.textContent).toBe('اكتب اسمًا للمرحلة.');
+    expect(dialog()!.querySelector('[role="alert"]')?.textContent).toBe('اكتب اسما للمرحلة.');
     type(dialogInput(), 'تطعيم العظم');
     await tap(dialogButton(/^إضافة مرحلة$/));
     await settle();

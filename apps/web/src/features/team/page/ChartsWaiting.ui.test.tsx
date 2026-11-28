@@ -269,7 +269,7 @@ describe('where the lead reviews', () => {
     const x = await world();
     await send(x, planBatch);
     await open(x);
-    expect(h.q('[data-testid="team-charts-waiting"]')!.textContent).toContain('إضافات على مخطط الأسنان بانتظار ردّك');
+    expect(h.q('[data-testid="team-charts-waiting"]')!.textContent).toContain('إضافات على مخطط الأسنان بانتظار ردك');
     expect(card().textContent).toContain('أضاف على مخطط خطة العلاج');
     expect(card().querySelector('[data-chart-approve]')!.textContent).toBe('موافقة');
     expect(card().querySelector('[data-chart-refuse]')!.textContent).toBe('رفض');

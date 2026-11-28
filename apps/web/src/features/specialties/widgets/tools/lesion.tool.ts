@@ -38,9 +38,9 @@ const CLINICAL: SelectField = {
     { value: 'paraesthesia', label: both('Altered sensation (paraesthesia or numbness): can go with an aggressive lesion', 'تغير في الإحساس (خدر أو تنميل): قد يرافق آفة عدوانية'), tone: 'flag' },
     { value: 'mobility', label: both('Loose or displaced teeth', 'أسنان متحركة أو مزاحة'), suggest: [problem('Clinical / Radiographic', 'Tooth mobility')] },
     { value: 'expansion', label: both('Bony expansion', 'تمدد عظمي'), suggest: [problem('Clinical / Radiographic', 'Bony expansion')] },
-    { value: 'sinus', label: both('Draining sinus or pus', 'ناسور نازّ أو صديد') },
+    { value: 'sinus', label: both('Draining sinus or pus', 'ناسور ناز أو صديد') },
     { value: 'ulcer', label: both('Ulceration', 'تقرح') },
-    { value: 'none', label: both('No symptoms (found on a radiograph)', 'بلا أعراض (اكتُشفت على الأشعة)') },
+    { value: 'none', label: both('No symptoms (found on a radiograph)', 'بلا أعراض (اكتشفت على الأشعة)') },
   ],
 };
 
@@ -48,7 +48,7 @@ const LOCULARITY: SelectField = {
   kind: 'select',
   key: 'locularity',
   abbr: 'Locularity',
-  label: both('Radiograph: one space or several', 'الأشعة: حيّز واحد أم عدة'),
+  label: both('Radiograph: one space or several', 'الأشعة: حيز واحد أم عدة'),
   source: TEXTBOOK,
   options: [
     { value: 'uni', label: both('Unilocular (one space)', 'وحيد الحيز') },
@@ -63,8 +63,8 @@ const BORDER: SelectField = {
   label: both('Radiograph: border', 'الأشعة: الحدود'),
   source: TEXTBOOK,
   options: [
-    { value: 'corticated', label: both('Well defined with a thin dense rim', 'محددة جيدًا بحافة كثيفة رقيقة') },
-    { value: 'defined', label: both('Well defined without a dense rim', 'محددة جيدًا دون حافة كثيفة') },
+    { value: 'corticated', label: both('Well defined with a thin dense rim', 'محددة جيدا بحافة كثيفة رقيقة') },
+    { value: 'defined', label: both('Well defined without a dense rim', 'محددة جيدا دون حافة كثيفة') },
     { value: 'ill', label: both('Ill defined or moth-eaten: an aggressive or malignant lesion must be considered', 'غير محددة أو بنمط أكل العث: يجب التفكير بآفة عدوانية أو خبيثة'), tone: 'flag' },
   ],
 };
@@ -153,9 +153,9 @@ export function lesionReview(g: Record<string, unknown>): readonly GroupNote[] {
   if (has('clinical', 'paraesthesia')) aggressive.push(both('altered sensation', 'تغير في الإحساس'));
   if (has('effects', 'perforation')) aggressive.push(both('cortical perforation', 'ثقب في القشرة العظمية'));
   if (has('effects', 'resorption')) aggressive.push(both('root resorption', 'امتصاص الجذور'));
-  if (aggressive.length) notes.push({ key: 'aggressive', tone: 'info', text: both(`Features that can go with an aggressive lesion: ${aggressive.map((a) => a.en).join(', ')}. A prompt to consider it, not a diagnosis`, `موجودات قد ترافق آفة عدوانية: ${aggressive.map((a) => a.ar).join('، ')}. تنبيه للتفكير بذلك وليس تشخيصًا`) });
+  if (aggressive.length) notes.push({ key: 'aggressive', tone: 'info', text: both(`Features that can go with an aggressive lesion: ${aggressive.map((a) => a.en).join(', ')}. A prompt to consider it, not a diagnosis`, `موجودات قد ترافق آفة عدوانية: ${aggressive.map((a) => a.ar).join('، ')}. تنبيه للتفكير بذلك وليس تشخيصا`) });
   const taken = g.biopsy === 'incisional' || g.biopsy === 'excisional';
-  if (taken && (typeof g.histo !== 'string' || !g.histo.trim())) notes.push({ key: 'histo', tone: 'info', text: both('Biopsy taken: the histopathology result is not recorded yet', 'أُخذت خزعة: لم تُسجَّل نتيجة الفحص النسيجي بعد') });
+  if (taken && (typeof g.histo !== 'string' || !g.histo.trim())) notes.push({ key: 'histo', tone: 'info', text: both('Biopsy taken: the histopathology result is not recorded yet', 'أخذت خزعة: لم تسجل نتيجة الفحص النسيجي بعد') });
   return notes;
 }
 

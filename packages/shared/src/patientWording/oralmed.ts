@@ -8,7 +8,7 @@ export default wordingMap([
   ['Ulcer', 'A sore (ulcer) in the mouth', 'قرحة في الفم'],
   ['Vesiculobullous', 'Small fluid-filled blisters in the mouth', 'بثور صغيرة مملوءة بسائل في الفم'],
   ['Pigmented', 'A dark-coloured spot in the mouth', 'بقعة داكنة اللون في الفم'],
-  ['Swelling / mass', 'A swelling or lump in the mouth', 'تورّم أو كتلة في الفم'],
+  ['Swelling / mass', 'A swelling or lump in the mouth', 'تورم أو كتلة في الفم'],
   ['Well-defined', 'The edges of the area are clear and sharp', 'حدود المنطقة واضحة ومحددة'],
   ['Ill-defined', 'The edges of the area are blurred and not clear', 'حدود المنطقة غير واضحة'],
   ['Indurated', 'The area feels firm or hard to the touch', 'المنطقة صلبة الملمس'],
@@ -23,25 +23,25 @@ export default wordingMap([
   ['Retromolar area', 'The area behind the last back tooth', 'المنطقة خلف آخر ضرس'],
 
   // ---- Problem list / Risk factors
-  ['Smoking', 'Smoking, which can irritate and harm the lining of the mouth', 'التدخين، وقد يهيّج بطانة الفم ويضرّها'],
-  ['Alcohol', 'Alcohol, which can irritate the lining of the mouth', 'الكحول، وقد يهيّج بطانة الفم'],
+  ['Smoking', 'Smoking, which can irritate and harm the lining of the mouth', 'التدخين، وقد يهيج بطانة الفم ويضرها'],
+  ['Alcohol', 'Alcohol, which can irritate the lining of the mouth', 'الكحول، وقد يهيج بطانة الفم'],
   ['Betel / areca', 'Chewing betel or areca nut, which can harm the lining of the mouth', 'مضغ التنبول أو الأريكا، وقد يضر ببطانة الفم'],
   ['Immunosuppression', 'Lowered body defences, which make mouth problems more likely', 'ضعف مناعة الجسم، مما يزيد احتمال مشاكل الفم'],
   ['Sun exposure', 'Strong sun exposure, which can affect the lips', 'التعرض الشديد للشمس، وقد يؤثر في الشفتين'],
-  ['Chronic trauma', 'Long-term rubbing or irritation, for example from a sharp tooth or dental work', 'احتكاك أو تهيّج طويل الأمد، مثل سن حاد أو تركيبة'],
+  ['Chronic trauma', 'Long-term rubbing or irritation, for example from a sharp tooth or dental work', 'احتكاك أو تهيج طويل الأمد، مثل سن حاد أو تركيبة'],
 
   // ---- Problem list / Differential diagnosis (the possibilities being considered)
-  ['Lichen planus', 'Lichen planus: a common, non-contagious condition that causes white or red patches', 'الحزاز المسطح: حالة شائعة غير معدية تسبب بقعًا بيضاء أو حمراء'],
+  ['Lichen planus', 'Lichen planus: a common, non-contagious condition that causes white or red patches', 'الحزاز المسطح: حالة شائعة غير معدية تسبب بقعا بيضاء أو حمراء'],
   ['Leukoplakia', 'Leukoplakia: a white patch that cannot be rubbed off and needs watching', 'ليوكوبلاكيا: بقعة بيضاء لا تزول بالحك وتحتاج إلى متابعة'],
   ['Candidiasis', 'Thrush: a yeast infection of the mouth', 'القلاع: التهاب فطري في الفم'],
-  ['Aphthous ulcer', 'A common small mouth ulcer that usually heals by itself', 'قرحة فموية صغيرة شائعة تلتئم عادةً من تلقاء نفسها'],
-  ['Traumatic ulcer', 'An ulcer caused by a bite, rubbing or a sharp edge', 'قرحة سببها عضّة أو احتكاك أو حافة حادة'],
+  ['Aphthous ulcer', 'A common small mouth ulcer that usually heals by itself', 'قرحة فموية صغيرة شائعة تلتئم عادة من تلقاء نفسها'],
+  ['Traumatic ulcer', 'An ulcer caused by a bite, rubbing or a sharp edge', 'قرحة سببها عضة أو احتكاك أو حافة حادة'],
   ['Mucocele', 'A small fluid-filled bump from a blocked saliva gland', 'كتلة صغيرة مملوءة بسائل بسبب انسداد غدة لعابية'],
-  ['Fibroma', 'A firm, non-cancerous bump of tissue, often caused by irritation', 'نتوء متين غير سرطاني من النسيج، وغالبًا سببه التهيّج'],
-  ['SCC — rule out', 'Checking carefully that this is not a type of mouth cancer', 'الفحص الدقيق للتأكد من أن الحالة ليست نوعًا من سرطان الفم'],
+  ['Fibroma', 'A firm, non-cancerous bump of tissue, often caused by irritation', 'نتوء متين غير سرطاني من النسيج، وغالبا سببه التهيج'],
+  ['SCC — rule out', 'Checking carefully that this is not a type of mouth cancer', 'الفحص الدقيق للتأكد من أن الحالة ليست نوعا من سرطان الفم'],
 
   // ---- Treatment plan / Working diagnosis
-  ['Oral lichen planus', 'Lichen planus: a common, non-contagious condition that causes white or red patches', 'الحزاز المسطح: حالة شائعة غير معدية تسبب بقعًا بيضاء أو حمراء'],
+  ['Oral lichen planus', 'Lichen planus: a common, non-contagious condition that causes white or red patches', 'الحزاز المسطح: حالة شائعة غير معدية تسبب بقعا بيضاء أو حمراء'],
   ['Pseudomembranous candidiasis', 'Thrush: white, creamy patches caused by an overgrowth of yeast', 'القلاع: بقع بيضاء كريمية سببها نمو زائد للفطريات'],
   ['Recurrent aphthous stomatitis', 'Mouth ulcers that come back from time to time', 'قرح فموية تتكرر من وقت لآخر'],
 
@@ -59,12 +59,12 @@ export default wordingMap([
   ['Specialist referral', 'A visit to a specialist for further care', 'تحويل إلى طبيب أخصائي لاستكمال الرعاية'],
 
   // ---- Treatment steps / Investigation
-  ['Photograph lesion', 'Taking a photo of the area to compare any change over time', 'تصوير المنطقة لمقارنة أي تغيّر مع الوقت'],
+  ['Photograph lesion', 'Taking a photo of the area to compare any change over time', 'تصوير المنطقة لمقارنة أي تغير مع الوقت'],
   ['Swab / culture', 'Taking a gentle swab to find out what is causing the problem', 'أخذ مسحة لطيفة لمعرفة سبب المشكلة'],
   ['Imaging', 'An X-ray or scan to see the area in more detail', 'أشعة أو مسح لرؤية المنطقة بتفصيل أكبر'],
 
   // ---- Treatment steps / Treatment
-  ['Remove irritant', 'Removing or smoothing whatever is irritating the area', 'إزالة أو تنعيم ما يسبب تهيّج المنطقة'],
+  ['Remove irritant', 'Removing or smoothing whatever is irritating the area', 'إزالة أو تنعيم ما يسبب تهيج المنطقة'],
   ['Topical steroid', 'A steroid gel or rinse applied to the area to calm the inflammation', 'جل أو غسول ستيرويدي يوضع على المنطقة لتهدئة الالتهاب'],
   ['Antifungal', 'Medicine that treats a fungal (yeast) infection', 'دواء لعلاج الالتهاب الفطري'],
   ['Analgesic mouthwash', 'A mouthwash that eases the pain', 'غسول فم يخفف الألم'],

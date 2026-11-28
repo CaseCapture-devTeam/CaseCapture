@@ -316,11 +316,11 @@ describe('the pop-up of the planning chart in the connected flow', () => {
     start();
     mount(<Host />);
     click(tooth('16'));
-    expect(block().textContent).toContain('اختر علاجاً من الأعلى');
+    expect(block().textContent).toContain('اختر علاجا من الأعلى');
     choose(pathLabel(BUILTIN_TREE.plan, undefined, 'rct', 'ar'), 'rct');
     expect($('[data-decide-title]')!.textContent).toContain('أصبح الآن في خطتك وخطواتك');
     expect(block().textContent).toContain('لماذا هذا العلاج؟');
-    expect(block().textContent).toContain('اكتب سبباً');
+    expect(block().textContent).toContain('اكتب سببا');
     click($('[data-plan-item="rct"]', panel()));
     act(() => void tooth('26').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true })));
     choose(pathLabel(BUILTIN_TREE.plan, undefined, 'rct', 'ar'), 'rct');

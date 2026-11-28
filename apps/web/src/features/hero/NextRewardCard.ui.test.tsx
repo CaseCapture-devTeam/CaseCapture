@@ -163,7 +163,7 @@ describe('the Next reward card: its states', () => {
     setup({ level: level('bronze', 0, SILVER_NEXT) });
     await render();
     expect(text('[data-testid="reward-headline"]')).toBe('25 more cases to Silver');
-    expect(text('[data-testid="reward-prize"]')).toBe('Prize: +2 free cases');
+    expect(text('[data-testid="reward-prize"]')).toBe('Prize: +2 free credits');
     const ring = $('[data-testid="reward-ring"]')!;
     expect(ring.getAttribute('aria-valuenow')).toBe('0');
     expect(ring.getAttribute('aria-valuemax')).toBe('25');
@@ -184,7 +184,7 @@ describe('the Next reward card: its states', () => {
     const ring = $('[data-testid="reward-ring"]')!;
     expect(ring.textContent).toBe('22/25');
     expect(ring.getAttribute('data-pct')).toBe('88');
-    expect(ring.getAttribute('aria-valuetext')).toBe('3 more cases to Silver. Prize: +2 free cases');
+    expect(ring.getAttribute('aria-valuetext')).toBe('3 more cases to Silver. Prize: +2 free credits');
     expect(ring.getAttribute('aria-label')).toBe('Next reward');
     // The text inside the ring is hidden from screen readers (the value text says it all).
     expect(ring.querySelector('[aria-hidden="true"]:not(svg)')).not.toBeNull();
@@ -205,7 +205,7 @@ describe('the Next reward card: its states', () => {
     setup({ level: level('bronze', 8, SILVER_NEXT), rewards: rewardsOf({ weekly: { cases: 1 } }) }, PRIZES);
     await render();
     expect(text('[data-testid="reward-headline"]')).toBe('2 more cases for this week’s goal');
-    expect(text('[data-testid="reward-prize"]')).toBe('Prize: +1 free case');
+    expect(text('[data-testid="reward-prize"]')).toBe('Prize: +1 free credit');
     const weekly = $('[data-testid="weekly-goal"]')!;
     expect(weekly.textContent).toContain('Weekly goal');
     expect(weekly.textContent).toContain('1 of 3 this week');
@@ -228,7 +228,7 @@ describe('the Next reward card: its states', () => {
     setup({ level: level('bronze', 8, SILVER_NEXT), rewards: rewardsOf({ streak: { weeks: 3, lastWeek: WEEK - 1 } }) }, { ...PRIZES, weeklyGoal: { enabled: true, cases: 3, giftCredits: 0 } });
     await render();
     expect(text('[data-testid="reward-headline"]')).toBe('One case this week completes 4 weeks in a row');
-    expect(text('[data-testid="reward-prize"]')).toBe('Prize: +1 free case');
+    expect(text('[data-testid="reward-prize"]')).toBe('Prize: +1 free credit');
     expect(text('[data-testid="streak"]')).toContain('3 weeks in a row');
     expect(text('[data-testid="streak"]')).toContain('Add a case this week to keep it going');
     expect($('[data-testid="streak-gift"]')).toBeNull(); // the headline already says it
@@ -293,8 +293,8 @@ describe('the Next reward card: its states', () => {
     useAppConfig.setState({ config: { globalFeatures: { ...DEFAULT_GLOBAL_FEATURES }, engagement: { ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { ...DEFAULT_ENGAGEMENT_SETTINGS.levels, enabled: false } } } as never });
     await render();
     expect(text('[data-testid="reward-headline"]')).toBe('Invite a colleague');
-    expect(text('[data-testid="reward-prize"]')).toBe('Prize: +2 free cases');
-    expect(text('[data-testid="reward-note"]')).toBe('You both get free cases.');
+    expect(text('[data-testid="reward-prize"]')).toBe('Prize: +2 free credits');
+    expect(text('[data-testid="reward-note"]')).toBe('You both get free credits.');
     expect($('[data-testid="reward-ring"]')!.getAttribute('role')).toBeNull(); // nothing to count: decoration
   });
 
@@ -303,7 +303,7 @@ describe('the Next reward card: its states', () => {
     setup({ level: level('bronze', 22, SILVER_NEXT), rewards: rewardsOf({ weekly: { cases: 2 } }) }, { weeklyGoal: { enabled: true, cases: 3, giftCredits: 1 } });
     await render();
     expect(text('[data-testid="reward-headline"]')).toBe('بقيت حالة واحدة لبلوغ هدف هذا الأسبوع');
-    expect(text('[data-testid="reward-prize"]')).toBe('الجائزة: +حالة مجانية واحدة');
+    expect(text('[data-testid="reward-prize"]')).toBe('الجائزة: +رصيد مجاني واحد');
     expect(text('[data-testid="weekly-goal"]')).toContain('2 من 3 هذا الأسبوع');
     expect(text('[data-testid="medals-see-all"]')).toBe('عرض الكل');
     expect(host!.querySelector('[data-testid="medals"] [data-medal="10"]')!.getAttribute('aria-label')).toBe('يد ثابتة، 10 حالات: تم تحقيقه');
@@ -357,7 +357,7 @@ describe('the level-up moment', () => {
     const moment = $('[data-testid="level-up"]')!;
     expect(moment.getAttribute('role')).toBe('status');
     expect(text('[data-testid="level-up-title"]')).toBe('You reached Silver');
-    expect(text('[data-testid="gift-total"]')).toBe('+2 free cases');
+    expect(text('[data-testid="gift-total"]')).toBe('+2 free credits');
     expect(moment.textContent).not.toContain('For reaching'); // the level's own gift line is not repeated under the title
     expect($('[data-testid="gift-row"]')).toBeNull(); // one panel, not two
     expect($('[data-testid="rewards"]')!.hasAttribute('data-glow')).toBe(true);
@@ -446,7 +446,7 @@ describe('streak and weekly-goal gifts from the licence card', () => {
     setup({ level: level('bronze', 8, SILVER_NEXT), rewards: rewardsOf({ giftsEarned: 1, recent: [recent('w1', 'weekly')] }) }, PRIZES);
     await render();
     const row = $('[data-testid="gift-row"]')!;
-    expect(row.textContent).toContain('+1 free case');
+    expect(row.textContent).toContain('+1 free credit');
     expect(row.textContent).toContain('You reached this week’s goal');
     await click($('[data-testid="gift-got-it"]'));
     await settle();
@@ -460,7 +460,7 @@ describe('streak and weekly-goal gifts from the licence card', () => {
   it('a streak gift is worded as such, and two gifts stack into one total', async () => {
     setup({ level: level('bronze', 8, SILVER_NEXT), rewards: rewardsOf({ giftsEarned: 3, recent: [recent('s1', 'streak', 1, 120_000), recent('w1', 'weekly', 2, 60_000)] }) }, PRIZES);
     await render();
-    expect(text('[data-testid="gift-total"]')).toBe('+3 free cases');
+    expect(text('[data-testid="gift-total"]')).toBe('+3 free credits');
     const lines = [...host!.querySelectorAll('[data-testid="gift-line"]')].map((l) => l.textContent);
     expect(lines).toEqual(['+2 · You reached this week’s goal', '+1 · For keeping your streak going']);
   });
@@ -540,18 +540,18 @@ describe('the gift history pop-up', () => {
     });
     setup({ level: level('bronze', 8, SILVER_NEXT), rewards: rewardsOf({ giftsEarned: 9 }) }, PRIZES);
     await render();
-    expect(text('[data-testid="gifts-earned"]')).toBe('9 free cases earned so far');
+    expect(text('[data-testid="gifts-earned"]')).toBe('9 free credits earned so far');
     expect(gifts).not.toHaveBeenCalled(); // never on the page
     await click($('[data-testid="gifts-earned"]'));
     await settle(220);
     expect(gifts).toHaveBeenCalledTimes(1);
     const rows = [...body().querySelectorAll('li')].map((li) => li.textContent);
     expect(rows).toEqual([
-      `Reached Silver · +2 cases · ${on(Date.UTC(2026, 8, 12, 10))}`,
-      `4 weeks in a row · +1 case · ${on(Date.UTC(2026, 8, 5, 10))}`,
-      `Weekly goal · +1 case · ${on(Date.UTC(2026, 7, 29, 10))}`,
-      `Invited a colleague · +2 cases · ${on(Date.UTC(2026, 7, 20, 10))}`,
-      `A gift from CaseCapture · +3 cases · ${on(Date.UTC(2026, 7, 1, 10))}`,
+      `Reached Silver · +2 credits · ${on(Date.UTC(2026, 8, 12, 10))}`,
+      `4 weeks in a row · +1 credit · ${on(Date.UTC(2026, 8, 5, 10))}`,
+      `Weekly goal · +1 credit · ${on(Date.UTC(2026, 7, 29, 10))}`,
+      `Invited a colleague · +2 credits · ${on(Date.UTC(2026, 7, 20, 10))}`,
+      `A gift from CaseCapture · +3 credits · ${on(Date.UTC(2026, 7, 1, 10))}`,
     ]);
   });
 
@@ -584,7 +584,7 @@ describe('the gift history pop-up', () => {
     await click([...body().querySelectorAll('button')].find((b) => b.textContent === 'Try again'));
     await settle(80);
     expect(gifts).toHaveBeenCalledTimes(2);
-    expect(body().querySelector('li')!.textContent).toBe(`Weekly goal · +1 case · ${on(Date.UTC(2026, 8, 12, 10))}`);
+    expect(body().querySelector('li')!.textContent).toBe(`Weekly goal · +1 credit · ${on(Date.UTC(2026, 8, 12, 10))}`);
   });
 
   it('offline: no request is made and it says so; it loads by itself when the connection is back', async () => {
@@ -623,9 +623,9 @@ describe('the gift history pop-up', () => {
     await open();
     const rows = [...body().querySelectorAll('li')].map((li) => li.textContent ?? '');
     expect(rows[0]).toContain('الهدف الأسبوعي');
-    expect(rows[0]).toContain('+حالتان');
-    expect(rows[1]).toContain('+5 حالات');
-    expect(rows[2]).toContain('+11 حالة');
+    expect(rows[0]).toContain('+2 رصيد');
+    expect(rows[1]).toContain('+5 رصيد');
+    expect(rows[2]).toContain('+11 رصيد');
     await i18n.changeLanguage('en');
   });
 });
@@ -644,7 +644,7 @@ describe('the level-up moment: Invite beside Got it', () => {
     const gotIt = $('[data-testid="gift-got-it"]') as HTMLButtonElement;
     expect(invite).not.toBeNull();
     expect(invite.textContent).toBe('Invite +2'); // the owner's number, the same wording as the chip on a phone
-    expect(invite.getAttribute('aria-label')).toBe('Invite a colleague, get 2 free cases');
+    expect(invite.getAttribute('aria-label')).toBe('Invite a colleague, get 2 free credits');
     expect(invite.getAttribute('aria-haspopup')).toBe('dialog');
     expect(invite.parentElement).toBe(gotIt.parentElement);
     expect(invite.compareDocumentPosition(gotIt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // Got it is last
@@ -658,7 +658,7 @@ describe('the level-up moment: Invite beside Got it', () => {
     await click($('[data-testid="level-up-invite"]'));
     await settle(200);
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-    expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('Invite a colleague, get 2 free cases');
+    expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('Invite a colleague, get 2 free credits');
     expect($('[data-testid="level-up"]')).not.toBeNull();
     useInviteDialog.getState().set(false);
     await settle(200);
@@ -702,7 +702,7 @@ describe('the level-up moment: Invite beside Got it', () => {
     mockMedia({ phone: true });
     await reach();
     const invite = $('[data-testid="level-up-invite"]')!;
-    expect(invite.textContent).toBe('ادعُ +2');
+    expect(invite.textContent).toBe('ادع +2');
     expect(invite.getAttribute('aria-label')).toBe(i18n.t('invite.headline', { count: 2 }));
     expect($('[data-testid="level-up"]')!.contains(invite)).toBe(true);
     await i18n.changeLanguage('en');

@@ -47,13 +47,13 @@ const FINDINGS: SelectField = {
   kind: 'select',
   key: 'findings',
   abbr: 'Findings',
-  label: both('What was found', 'ما وُجد'),
+  label: both('What was found', 'ما وجد'),
   multi: true,
   source: SRC_EXAM,
   docRules: ['“Nothing abnormal found” is the expected answer; every other answer is flagged.'],
   options: [
     { value: 'none', label: both('Nothing abnormal found', 'لا شيء غير طبيعي'), tone: 'normal' },
-    { value: 'white', label: both('White patch that does not wipe off', 'بقعة بيضاء لا تُزال بالمسح'), tone: 'flag' },
+    { value: 'white', label: both('White patch that does not wipe off', 'بقعة بيضاء لا تزال بالمسح'), tone: 'flag' },
     { value: 'red', label: both('Red patch', 'بقعة حمراء'), tone: 'flag' },
     { value: 'mixed', label: both('Mixed red and white patch', 'بقعة حمراء وبيضاء مختلطة'), tone: 'flag' },
     { value: 'ulcer', label: both('Ulcer', 'تقرح'), tone: 'flag' },
@@ -61,7 +61,7 @@ const FINDINGS: SelectField = {
     { value: 'hard', label: both('Hard (indurated) area', 'منطقة صلبة (متصلبة)'), tone: 'flag' },
     { value: 'pigment', label: both('Dark or pigmented patch', 'بقعة داكنة أو مصطبغة'), tone: 'flag' },
     { value: 'node', label: both('Enlarged or hard neck node', 'عقدة لمفاوية متضخمة أو صلبة في الرقبة'), tone: 'flag' },
-    { value: 'numb', label: both('Numbness or unexplained pain', 'خدر أو ألم غير مفسَّر'), tone: 'flag' },
+    { value: 'numb', label: both('Numbness or unexplained pain', 'خدر أو ألم غير مفسر'), tone: 'flag' },
   ],
 };
 
@@ -79,14 +79,14 @@ const WEEKS: NumberField = {
   decimals: 0,
   source: SRC_REFER,
   docRules: [`More than ${SOFT_TISSUE.ulcerWeeks} weeks is flagged: an ulcer, a white patch or a pigmented patch with no explanation that lasts longer than that is referred (NICE NG12 for the ulcer; the white and pigmented lines are the app's own, after the ADA guideline).`],
-  bands: [{ when: { gt: SOFT_TISSUE.ulcerWeeks }, label: both(`More than ${SOFT_TISSUE.ulcerWeeks} weeks: a lesion with no explanation that has lasted this long should be referred`, `أكثر من ${SOFT_TISSUE.ulcerWeeks} أسابيع: الآفة غير المفسَّرة التي استمرت هذه المدة تُحال`), tone: 'flag' }],
+  bands: [{ when: { gt: SOFT_TISSUE.ulcerWeeks }, label: both(`More than ${SOFT_TISSUE.ulcerWeeks} weeks: a lesion with no explanation that has lasted this long should be referred`, `أكثر من ${SOFT_TISSUE.ulcerWeeks} أسابيع: الآفة غير المفسرة التي استمرت هذه المدة تحال`), tone: 'flag' }],
 };
 
 const HABITS: SelectField = {
   kind: 'select',
   key: 'habits',
   abbr: 'Habits',
-  label: both('Risk habits and history', 'العادات والتاريخ المرضي الخطِرة'),
+  label: both('Risk habits and history', 'العادات والتاريخ المرضي الخطرة'),
   multi: true,
   source: SRC_EXAM,
   docRules: ['Shown for the record; they change no suggestion.'],
@@ -115,15 +115,15 @@ export function proposeReferral(x: Inputs): { value: 'none' | 'review' | 'refer'
   if (hasOf(f, 'lump')) urgent.push(both('a lump or swelling', 'كتلة أو تورم'));
   if (hasOf(f, 'hard')) urgent.push(both('a hard area', 'منطقة صلبة'));
   if (hasOf(f, 'node')) urgent.push(both('an enlarged or hard neck node', 'عقدة رقبية متضخمة أو صلبة'));
-  if (hasOf(f, 'numb')) urgent.push(both('numbness or unexplained pain', 'خدر أو ألم غير مفسَّر'));
+  if (hasOf(f, 'numb')) urgent.push(both('numbness or unexplained pain', 'خدر أو ألم غير مفسر'));
   if (hasOf(f, 'ulcer') && long) urgent.push(both(`an ulcer for more than ${SOFT_TISSUE.ulcerWeeks} weeks`, `تقرح لأكثر من ${SOFT_TISSUE.ulcerWeeks} أسابيع`));
   if (hasOf(f, 'white') && long) urgent.push(both(`a white patch for more than ${SOFT_TISSUE.ulcerWeeks} weeks`, `بقعة بيضاء لأكثر من ${SOFT_TISSUE.ulcerWeeks} أسابيع`));
   // Pigmentation seldom has a cause that goes away: a patch present for more than 3 weeks, or for a time nobody recorded, is referred (a pigmented lesion that is new, changing or unexplained needs assessment).
-  if (hasOf(f, 'pigment') && (long || weeks === undefined)) urgent.push(both(long ? `a pigmented patch for more than ${SOFT_TISSUE.ulcerWeeks} weeks` : 'a pigmented patch with no duration recorded (unexplained)', long ? `بقعة مصطبغة لأكثر من ${SOFT_TISSUE.ulcerWeeks} أسابيع` : 'بقعة مصطبغة دون تسجيل مدتها (غير مفسَّرة)'));
-  if (urgent.length) return { value: 'refer', reason: both(`${urgent.map((u) => u.en).join(', ')} (NICE NG12 and the ADA guideline: refer for assessment)`, `${urgent.map((u) => u.ar).join('، ')} (NICE NG12 وإرشادات ADA: تُحال للتقييم)`) };
+  if (hasOf(f, 'pigment') && (long || weeks === undefined)) urgent.push(both(long ? `a pigmented patch for more than ${SOFT_TISSUE.ulcerWeeks} weeks` : 'a pigmented patch with no duration recorded (unexplained)', long ? `بقعة مصطبغة لأكثر من ${SOFT_TISSUE.ulcerWeeks} أسابيع` : 'بقعة مصطبغة دون تسجيل مدتها (غير مفسرة)'));
+  if (urgent.length) return { value: 'refer', reason: both(`${urgent.map((u) => u.en).join(', ')} (NICE NG12 and the ADA guideline: refer for assessment)`, `${urgent.map((u) => u.ar).join('، ')} (NICE NG12 وإرشادات ADA: تحال للتقييم)`) };
   const watch = ['ulcer', 'white'].filter((k) => hasOf(f, k));
-  if (watch.length) return { value: 'review', reason: both('a lesion that may have a local cause: remove the cause, re-examine, and refer if it is still there', 'آفة قد يكون لها سبب موضعي: أزل السبب وأعد الفحص وأحِل إن بقيت') };
-  if (hasOf(f, 'pigment')) return { value: 'review', reason: both(`a pigmented patch present for ${SOFT_TISSUE.ulcerWeeks} weeks or less: if a recent injury, bruise or filling explains it, re-examine at ${SOFT_TISSUE.ulcerWeeks} weeks and refer if it is still there`, `بقعة مصطبغة موجودة منذ ${SOFT_TISSUE.ulcerWeeks} أسابيع أو أقل: إن فسّرتها إصابة حديثة أو كدمة أو حشوة فأعد الفحص بعد ${SOFT_TISSUE.ulcerWeeks} أسابيع وأحِل إن بقيت`) };
+  if (watch.length) return { value: 'review', reason: both('a lesion that may have a local cause: remove the cause, re-examine, and refer if it is still there', 'آفة قد يكون لها سبب موضعي: أزل السبب وأعد الفحص وأحل إن بقيت') };
+  if (hasOf(f, 'pigment')) return { value: 'review', reason: both(`a pigmented patch present for ${SOFT_TISSUE.ulcerWeeks} weeks or less: if a recent injury, bruise or filling explains it, re-examine at ${SOFT_TISSUE.ulcerWeeks} weeks and refer if it is still there`, `بقعة مصطبغة موجودة منذ ${SOFT_TISSUE.ulcerWeeks} أسابيع أو أقل: إن فسرتها إصابة حديثة أو كدمة أو حشوة فأعد الفحص بعد ${SOFT_TISSUE.ulcerWeeks} أسابيع وأحل إن بقيت`) };
   if (hasOf(f, 'none')) return { value: 'none', reason: both('nothing abnormal found', 'لا شيء غير طبيعي') };
   return undefined;
 }
@@ -142,8 +142,8 @@ const REFERRAL: ProposalField = {
   ],
   options: [
     { value: 'none', label: both('No referral needed', 'لا حاجة للإحالة'), tone: 'normal' },
-    { value: 'review', label: both('Re-examine after removing any local cause; refer if it is still there', 'أعد الفحص بعد إزالة أي سبب موضعي؛ وأحِل إن بقيت الآفة') },
-    { value: 'refer', label: both('Refer now for assessment (oral medicine, oral surgery or a head and neck team)', 'أحِل الآن للتقييم (طب الفم أو جراحة الفم أو فريق الرأس والرقبة)'), tone: 'flag', suggest: [finding('Oral lesion referred for assessment', true)] },
+    { value: 'review', label: both('Re-examine after removing any local cause; refer if it is still there', 'أعد الفحص بعد إزالة أي سبب موضعي؛ وأحل إن بقيت الآفة') },
+    { value: 'refer', label: both('Refer now for assessment (oral medicine, oral surgery or a head and neck team)', 'أحل الآن للتقييم (طب الفم أو جراحة الفم أو فريق الرأس والرقبة)'), tone: 'flag', suggest: [finding('Oral lesion referred for assessment', true)] },
   ],
   inputs: {
     found: { key: 'findings', type: 'multi', optional: true },
@@ -160,7 +160,7 @@ const review: WidgetSchema['review'] = (d) => {
   if (!sites.length) return [];
   const missing = SITES.options.filter((o) => !sites.includes(o.value));
   return missing.length
-    ? [{ key: 'notExamined', tone: 'info', text: both(`Not ticked: ${missing.map((m) => m.label.en.split(' (')[0]).join('; ')}`, `لم تُحدَّد: ${missing.map((m) => m.label.ar.split(' (')[0]).join('؛ ')}`) }]
+    ? [{ key: 'notExamined', tone: 'info', text: both(`Not ticked: ${missing.map((m) => m.label.en.split(' (')[0]).join('; ')}`, `لم تحدد: ${missing.map((m) => m.label.ar.split(' (')[0]).join('؛ ')}`) }]
     : [];
 };
 
@@ -169,7 +169,7 @@ export const SOFT_TISSUE_SCHEMA: WidgetSchema = {
   version: 1,
   title: both('Oral cancer screening', 'فحص سرطان الفم'),
   slideTitle: both('Soft-tissue and oral cancer screening', 'فحص الأنسجة الرخوة وسرطان الفم'),
-  standard: both('Own checklist, after the ADA expert panel (2010) and NICE NG12 referral lines', 'قائمة فحص مستقلة، استنادًا إلى لجنة خبراء ADA (2010) وخطوط الإحالة في NICE NG12'),
+  standard: both('Own checklist, after the ADA expert panel (2010) and NICE NG12 referral lines', 'قائمة فحص مستقلة، استنادا إلى لجنة خبراء ADA (2010) وخطوط الإحالة في NICE NG12'),
   review,
   sections: [
     { id: 'exam', title: both('Examination', 'الفحص'), fields: [SITES, FINDINGS, SITE, WEEKS, HABITS] },

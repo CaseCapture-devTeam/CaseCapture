@@ -26,12 +26,12 @@ export const BPE_CODES: readonly { code: 0 | 1 | 2 | 3 | 4; meaning: L10n; next:
   {
     code: 0,
     meaning: both('0: healthy; pockets under 3.5 mm, no bleeding, no calculus or overhang', '0: سليم؛ جيوب أقل من 3.5 مم دون نزف أو جير أو حواف زائدة'),
-    next: both('No periodontal treatment needed. Record the BPE at every routine examination.', 'لا حاجة لعلاج لثوي. سجّل BPE في كل فحص دوري.'),
+    next: both('No periodontal treatment needed. Record the BPE at every routine examination.', 'لا حاجة لعلاج لثوي. سجل BPE في كل فحص دوري.'),
   },
   {
     code: 1,
     meaning: both('1: bleeding on probing; pockets under 3.5 mm, no calculus or overhang', '1: نزف عند الجس؛ جيوب أقل من 3.5 مم دون جير أو حواف زائدة'),
-    next: both('Oral hygiene instruction. Record the BPE at every routine examination.', 'تعليمات العناية بالفم. سجّل BPE في كل فحص دوري.'),
+    next: both('Oral hygiene instruction. Record the BPE at every routine examination.', 'تعليمات العناية بالفم. سجل BPE في كل فحص دوري.'),
   },
   {
     code: 2,
@@ -40,13 +40,13 @@ export const BPE_CODES: readonly { code: 0 | 1 | 2 | 3 | 4; meaning: L10n; next:
   },
   {
     code: 3,
-    meaning: both('3: pocket 3.5 to 5.5 mm (the black band of the probe is partly hidden)', '3: جيب 3.5 إلى 5.5 مم (الشريط الأسود للمسبار مخفي جزئيًا)'),
-    next: both('As for code 2, plus root surface debridement where needed. After this first treatment record a 6-point pocket chart of that sextant. Radiographs of the sextant should be available.', 'كما في الرمز 2، مع تنظيف أسطح الجذور عند الحاجة. بعد هذا العلاج الأول سجّل مخطط جيوب بست نقاط لهذا السدس. ويجب توفر أشعة للسدس.'),
+    meaning: both('3: pocket 3.5 to 5.5 mm (the black band of the probe is partly hidden)', '3: جيب 3.5 إلى 5.5 مم (الشريط الأسود للمسبار مخفي جزئيا)'),
+    next: both('As for code 2, plus root surface debridement where needed. After this first treatment record a 6-point pocket chart of that sextant. Radiographs of the sextant should be available.', 'كما في الرمز 2، مع تنظيف أسطح الجذور عند الحاجة. بعد هذا العلاج الأول سجل مخطط جيوب بست نقاط لهذا السدس. ويجب توفر أشعة للسدس.'),
   },
   {
     code: 4,
     meaning: both('4: pocket deeper than 5.5 mm (the black band disappears)', '4: جيب أعمق من 5.5 مم (يختفي الشريط الأسود)'),
-    next: both('Oral hygiene instruction and root surface debridement. Record a 6-point pocket chart of the whole mouth, with radiographs, and consider more complex treatment or referral to a specialist.', 'تعليمات العناية بالفم وتنظيف أسطح الجذور. سجّل مخطط جيوب بست نقاط للفم كله مع أشعة، وفكّر في علاج أكثر تعقيدًا أو إحالة إلى أخصائي.'),
+    next: both('Oral hygiene instruction and root surface debridement. Record a 6-point pocket chart of the whole mouth, with radiographs, and consider more complex treatment or referral to a specialist.', 'تعليمات العناية بالفم وتنظيف أسطح الجذور. سجل مخطط جيوب بست نقاط للفم كله مع أشعة، وفكر في علاج أكثر تعقيدا أو إحالة إلى أخصائي.'),
   },
 ];
 
@@ -114,7 +114,7 @@ export function bpeReview(_data: Record<string, unknown>, ctx?: ReadContext): re
       tone: 'info',
       text: both(
         'Under 18 the BSP uses a separate, simplified BPE (its own document for younger patients): this form is the adult BPE, so read the codes with that in mind',
-        'دون 18 سنة تعتمد BSP فحص BPE مبسطًا ومستقلًا (في وثيقة خاصة بالمرضى الأصغر سنًا): هذا النموذج هو BPE للبالغين، فاقرأ الرموز بناءً على ذلك',
+        'دون 18 سنة تعتمد BSP فحص BPE مبسطا ومستقلا (في وثيقة خاصة بالمرضى الأصغر سنا): هذا النموذج هو BPE للبالغين، فاقرأ الرموز بناء على ذلك',
       ),
     });
   }
@@ -125,7 +125,7 @@ export function bpeReview(_data: Record<string, unknown>, ctx?: ReadContext): re
       tone: 'info',
       text: both(
         'The BSP says the BPE is not used around implants: probe an implant with a 4 or 6-point pocket chart instead, and leave it out of the sextant code',
-        'تقول BSP إن BPE لا يُستعمل حول الزرعات: افحص الزرعة بمخطط جيوب بأربع أو ست نقاط، واتركها خارج رمز السدس',
+        'تقول BSP إن BPE لا يستعمل حول الزرعات: افحص الزرعة بمخطط جيوب بأربع أو ست نقاط، واتركها خارج رمز السدس',
       ),
     });
   }
@@ -137,7 +137,7 @@ export const BPE_SCHEMA: WidgetSchema = {
   version: 1,
   title: both('Gum screening (BPE)', 'فحص اللثة السريع (BPE)'),
   slideTitle: both('Periodontal screening (BPE)', 'فحص اللثة السريع (BPE)'),
-  standard: both('BSP Basic Periodontal Examination 2019, in the app’s own words (adult BPE; a separate simplified BPE applies under 18; not used around implants)', 'الفحص اللثوي الأساسي BPE من BSP 2019 بصياغة مستقلة (BPE للبالغين؛ ويُطبَّق BPE مبسط ومستقل دون 18 سنة؛ ولا يُستعمل حول الزرعات)'),
+  standard: both('BSP Basic Periodontal Examination 2019, in the app’s own words (adult BPE; a separate simplified BPE applies under 18; not used around implants)', 'الفحص اللثوي الأساسي BPE من BSP 2019 بصياغة مستقلة (BPE للبالغين؛ ويطبق BPE مبسط ومستقل دون 18 سنة؛ ولا يستعمل حول الزرعات)'),
   review: bpeReview,
   // the code bands are the published BPE treatment guidance
   fixedReads: ['highest'],

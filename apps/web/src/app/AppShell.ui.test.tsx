@@ -19,6 +19,8 @@ const realMatchMedia = window.matchMedia;
 beforeEach(async () => {
   await i18n.changeLanguage('en');
   localStorage.clear();
+  // these tests guard today's menu (look a); the new menu (look d) has its own file, AppShell.menuD.ui.test.tsx
+  sessionStorage.setItem('protoMenu', 'a');
   // A wide screen: the rail is expanded (the slim rail shows the group as one icon with a menu instead).
   window.matchMedia = ((q: string) => ({ matches: q.includes('min-width'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
 });

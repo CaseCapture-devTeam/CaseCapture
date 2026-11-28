@@ -245,7 +245,7 @@ describe('root canal form', () => {
     expect(cards()[0].getAttribute('aria-label')).toBe('السن 16');
     expect(nested(cards()[0])[0].getAttribute('aria-label')).toBe('القناة MB1');
     expect(button('إضافة MB2')).toBeTruthy();
-    expect(cards()[0].textContent).toContain('لم تُسجَّل القناة MB2 للرحى العلوية الأولى');
+    expect(cards()[0].textContent).toContain('لم تسجل القناة MB2 للرحى العلوية الأولى');
     document.documentElement.dir = 'ltr';
   });
 });

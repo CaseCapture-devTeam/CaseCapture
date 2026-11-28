@@ -61,7 +61,7 @@ export const recipe: SampleRecipe = {
     },
   },
   problems: {
-    'Clinical / Radiographic': [{ en: 'Over-erupted upper 18 biting on the gum flap', ar: 'السن العلوي 18 بازغ زائدًا ويعضّ على الغطاء اللثوي' }],
+    'Clinical / Radiographic': [{ en: 'Over-erupted upper 18 biting on the gum flap', ar: 'السن العلوي 18 بازغ زائدا ويعض على الغطاء اللثوي' }],
   },
   keyFindings: [{ text: 'Cystic radiolucency' }],
   treatments: [
@@ -78,7 +78,7 @@ export const recipe: SampleRecipe = {
     'Follow-up': [
       { value: 'Review in 1 week', why: ['Assess healing'] },
       { value: 'Suture removal', why: ['Assess healing'] },
-      { value: { en: 'Chlorhexidine 0.2% rinse twice a day for a week', ar: 'غسول كلورهيكسيدين 0.2% مرتين يوميًا لمدة أسبوع' }, why: [{ en: 'Keep the wound clean', ar: 'إبقاء الجرح نظيفًا' }] },
+      { value: { en: 'Chlorhexidine 0.2% rinse twice a day for a week', ar: 'غسول كلورهيكسيدين 0.2% مرتين يوميا لمدة أسبوع' }, why: [{ en: 'Keep the wound clean', ar: 'إبقاء الجرح نظيفا' }] },
       { value: 'Histopathology', why: ['Confirm diagnosis'] },
     ],
   },

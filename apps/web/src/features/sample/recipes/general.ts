@@ -56,7 +56,7 @@ export const recipe: SampleRecipe = {
       findings: ['none'],
       where: { en: 'Linea alba on both cheeks along the bite line', ar: 'خط أبيض (لينيا ألبا) على الخدين على امتداد خط العض' },
       referral: { value: 'none', decision: 'accepted', suggested: 'none' },
-      notes: { en: 'Benign, bite-line friction; no action, reviewed at each visit', ar: 'حميد، ناتج عن احتكاك خط العض؛ لا يحتاج علاجًا ويُراجع في كل زيارة' },
+      notes: { en: 'Benign, bite-line friction; no action, reviewed at each visit', ar: 'حميد، ناتج عن احتكاك خط العض؛ لا يحتاج علاجا ويراجع في كل زيارة' },
     },
   },
   problems: {
@@ -77,7 +77,7 @@ export const recipe: SampleRecipe = {
   },
   steps: {
     'Phase 1': ['Oral hygiene instruction'],
-    'Phase 3': ['Review', { en: 'Bitewings at 12 to 24 months', ar: 'أشعة العض بعد 12 إلى 24 شهرًا' }],
+    'Phase 3': ['Review', { en: 'Bitewings at 12 to 24 months', ar: 'أشعة العض بعد 12 إلى 24 شهرا' }],
   },
   done: [
     { of: 'Oral hygiene instruction', daysAgo: 14 },

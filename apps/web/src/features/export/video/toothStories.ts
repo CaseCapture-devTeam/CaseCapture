@@ -79,7 +79,7 @@ export function toothLabel(fdis: readonly string[], system: NumberingSystem, den
   if (sorted.length <= 4) return `${W.teeth} ${sorted.map((f) => toothText(f, system)).join(', ')}`;
   // many teeth that are no group: how many, in the plural the language uses for that number
   const n = sorted.length;
-  return lang === 'ar' ? (n > 10 ? `${n} سنًّا` : `${n} أسنان`) : `${n} teeth`;
+  return lang === 'ar' ? (n > 10 ? `${n} سنا` : `${n} أسنان`) : `${n} teeth`;
 }
 
 interface Unit {

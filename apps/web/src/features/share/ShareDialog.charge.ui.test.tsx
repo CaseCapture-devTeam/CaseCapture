@@ -139,7 +139,7 @@ describe('the cost line', () => {
   it('a case that was never charged says what its first link uses and that it counts as its export', async () => {
     await render();
     const line = q('[data-testid="share-cost"]')!;
-    expect(line.textContent).toContain('Uses 1 of your free trial cases');
+    expect(line.textContent).toContain('Uses 1 of your free trial credits');
     expect(line.textContent).toContain("This also counts as this case's export. More links and re-exports of this case are free until");
     expect(charge).not.toHaveBeenCalled();
   });
@@ -147,7 +147,7 @@ describe('the cost line', () => {
   it('says where the case comes from: a plan case, the wallet', async () => {
     useSession.setState({ licence: claims({ isTrial: false, monthlyLimit: 10, usedThisPeriod: 2 }, { plan: { id: 'pro', name: 'Pro', billing: 'monthly' } as never }) });
     await render();
-    expect(q('[data-testid="share-cost"]')!.textContent).toContain('Uses 1 case from your plan');
+    expect(q('[data-testid="share-cost"]')!.textContent).toContain('Uses 1 credit from your plan');
     await unmountDialog();
     useSession.setState({ licence: claims({ trialUsed: 3 }, { wallet: { balance: 1000, pricePerCase: 500, enabled: true } as never }) });
     await render();
@@ -169,8 +169,8 @@ describe('the cost line', () => {
     await i18n.changeLanguage('ar');
     await render();
     const line = q('[data-testid="share-cost"]')!;
-    expect(line.textContent).toContain('تُخصم حالة واحدة من حالاتك التجريبية المجانية');
-    expect(line.textContent).toContain('يُحسب هذا أيضًا تصديرًا لهذه الحالة');
+    expect(line.textContent).toContain('يخصم رصيد واحد من رصيدك التجريبي المجاني');
+    expect(line.textContent).toContain('يحسب هذا أيضا تصديرا لهذه الحالة');
   });
 
   it('an old licence card (no quota numbers) says nothing', async () => {
@@ -312,7 +312,7 @@ describe('when the case cannot be paid for', () => {
   it('a used-up free trial: the Recharge card, the button is off, nothing is asked or uploaded, no second dialog opens', async () => {
     useSession.setState({ licence: claims({ trialUsed: 3 }) });
     await render();
-    expect(q('[data-testid="out-of-cases"]')!.textContent).toContain('You have used all your free trial cases. Recharge to share this case.');
+    expect(q('[data-testid="out-of-cases"]')!.textContent).toContain('You have used all your free trial credits. Recharge to share this case.');
     expect(q('[data-testid="out-of-cases"]')!.textContent).toContain('Recharge');
     expect(createBtn().disabled).toBe(true);
     expect(charge).not.toHaveBeenCalled();
@@ -329,7 +329,7 @@ describe('when the case cannot be paid for', () => {
     await settle(150);
     expect(charge).toHaveBeenCalledTimes(1);
     expect(mocks.createShare).not.toHaveBeenCalled();
-    expect(q('[data-testid="out-of-cases"]')!.textContent).toContain('You have no cases left. Recharge to share this case.');
+    expect(q('[data-testid="out-of-cases"]')!.textContent).toContain('You have no credits left. Recharge to share this case.');
     expect(useQuotaDialog.getState().reason).toBeNull();
     expect((await stored())!.charge).toBeNull();
     expect(body()).not.toContain('Your link is ready');
@@ -373,6 +373,6 @@ describe('when the case cannot be paid for', () => {
     await i18n.changeLanguage('ar');
     useSession.setState({ licence: claims({ trialUsed: 3 }) });
     await render();
-    expect(q('[data-testid="out-of-cases"]')!.textContent).toContain('استخدمتَ كل حالاتك التجريبية المجانية. اشحن رصيدك لتشارك هذه الحالة.');
+    expect(q('[data-testid="out-of-cases"]')!.textContent).toContain('استخدمت كل رصيد التجربة المجانية. اشحن رصيدك لتشارك هذه الحالة.');
   });
 });

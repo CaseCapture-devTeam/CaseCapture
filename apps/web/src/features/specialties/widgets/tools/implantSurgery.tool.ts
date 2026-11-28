@@ -43,8 +43,8 @@ const TORQUE: NumberField = {
   source: `${GALLUCCI}; ${TORQUE_REVIEW}`,
   docRules: [`${N.torqueImmediate} Ncm or more is the figure most often used as the lower limit for immediate loading; published protocols range from 20 to 45 Ncm. The app only describes the value; it never decides the loading.`],
   bands: [
-    { when: { lt: N.torqueImmediate }, label: both('Under 35 Ncm: below the figure most often used for immediate loading', 'أقل من 35 Ncm: دون الرقم الأكثر استخدامًا للتحميل الفوري') },
-    { when: { gte: N.torqueImmediate }, label: both('35 Ncm or more: at or above the figure most often used for immediate loading', '35 Ncm أو أكثر: عند الرقم الأكثر استخدامًا للتحميل الفوري أو فوقه'), tone: 'normal' },
+    { when: { lt: N.torqueImmediate }, label: both('Under 35 Ncm: below the figure most often used for immediate loading', 'أقل من 35 Ncm: دون الرقم الأكثر استخداما للتحميل الفوري') },
+    { when: { gte: N.torqueImmediate }, label: both('35 Ncm or more: at or above the figure most often used for immediate loading', '35 Ncm أو أكثر: عند الرقم الأكثر استخداما للتحميل الفوري أو فوقه'), tone: 'normal' },
   ],
 };
 
@@ -62,7 +62,7 @@ const ISQ: NumberField = {
   bands: [
     { when: { lt: N.isq.medium }, label: both('ISQ under 60: low stability', 'ISQ أقل من 60: ثبات منخفض'), tone: 'flag', suggest: [plan('Loading protocol', 'Delayed / conventional')] },
     { when: { gte: N.isq.medium, lte: N.isq.high }, label: both('ISQ 60 to 70: medium stability', 'ISQ من 60 إلى 70: ثبات متوسط') },
-    { when: { gt: N.isq.high }, label: both('ISQ over 70: high stability', 'ISQ أكثر من 70: ثبات عالٍ'), tone: 'normal' },
+    { when: { gt: N.isq.high }, label: both('ISQ over 70: high stability', 'ISQ أكثر من 70: ثبات عال'), tone: 'normal' },
   ],
 };
 
@@ -101,7 +101,7 @@ const LZ_QUALITY: SelectField = {
   source: LEKHOLM,
   docRules: ['An alternative to Misch. Quality 4 suggests the "Delayed / conventional" loading chip.'],
   options: [
-    { value: '1', label: both('Quality 1: almost all compact (homogeneous) bone', 'الجودة 1: عظم مضغوط متجانس تقريبًا') },
+    { value: '1', label: both('Quality 1: almost all compact (homogeneous) bone', 'الجودة 1: عظم مضغوط متجانس تقريبا') },
     { value: '2', label: both('Quality 2: thick compact layer around dense trabecular bone', 'الجودة 2: طبقة مضغوطة سميكة حول عظم إسفنجي كثيف') },
     { value: '3', label: both('Quality 3: thin compact layer around dense trabecular bone', 'الجودة 3: طبقة مضغوطة رقيقة حول عظم إسفنجي كثيف') },
     { value: '4', label: both('Quality 4: thin compact layer around low-density trabecular bone', 'الجودة 4: طبقة مضغوطة رقيقة حول عظم إسفنجي منخفض الكثافة'), tone: 'flag', suggest: [plan('Loading protocol', 'Delayed / conventional')] },
@@ -119,7 +119,7 @@ export const surgeryHeading = (g: Record<string, unknown>, index: number): L10n 
 export function surgeryReview(g: Record<string, unknown>): readonly GroupNote[] {
   const notes: GroupNote[] = [];
   const placed = ['system', 'diameter', 'length', 'torque', 'isq'].some((k) => g[k] !== undefined);
-  if (placed && (typeof g.lot !== 'string' || !g.lot.trim())) notes.push({ key: 'lot', tone: 'info', text: both('Lot number not recorded: it is needed to trace the implant', 'لم يُسجَّل رقم الدفعة: يلزم لتتبع الزرعة') });
+  if (placed && (typeof g.lot !== 'string' || !g.lot.trim())) notes.push({ key: 'lot', tone: 'info', text: both('Lot number not recorded: it is needed to trace the implant', 'لم يسجل رقم الدفعة: يلزم لتتبع الزرعة') });
   return notes;
 }
 
@@ -142,7 +142,7 @@ export const IMPLANT_SURGERY_SCHEMA: WidgetSchema = {
   version: 1,
   title: both('Implant surgery record', 'سجل جراحة الزرعة'),
   slideTitle: both('Implant surgery record', 'سجل جراحة الزرعة'),
-  standard: both('Insertion torque and ISQ as commonly used for loading decisions; bone quality by Misch or Lekholm & Zarb', 'عزم الإدخال وISQ كما يُستخدمان عادةً لقرارات التحميل؛ جودة العظم حسب Misch أو Lekholm & Zarb'),
+  standard: both('Insertion torque and ISQ as commonly used for loading decisions; bone quality by Misch or Lekholm & Zarb', 'عزم الإدخال وISQ كما يستخدمان عادة لقرارات التحميل؛ جودة العظم حسب Misch أو Lekholm & Zarb'),
   sections: [
     {
       id: 'implants',

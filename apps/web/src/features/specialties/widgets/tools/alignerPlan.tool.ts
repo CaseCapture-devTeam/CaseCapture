@@ -145,7 +145,7 @@ const HOURS: NumberField = {
   kind: 'number',
   key: 'hoursPerDay',
   abbr: 'Hours/day',
-  label: both('Hours of wear each day', 'ساعات الارتداء يومياً'),
+  label: both('Hours of wear each day', 'ساعات الارتداء يوميا'),
   unit: 'h',
   min: 1,
   max: 24,
@@ -224,7 +224,7 @@ const IPR_AMOUNT: NumberField = {
   kind: 'number',
   key: 'amount',
   abbr: 'IPR',
-  label: both('Amount removed (mm, both surfaces together)', 'الكمية المزالة (مم، السطحان معاً)'),
+  label: both('Amount removed (mm, both surfaces together)', 'الكمية المزالة (مم، السطحان معا)'),
   unit: 'mm',
   min: 0.05,
   max: 2,
@@ -237,7 +237,7 @@ const IPR_STAGE: NumberField = {
   kind: 'number',
   key: 'stage',
   abbr: 'At aligner',
-  label: both('Done at aligner number', 'تُنفَّذ عند المصفف رقم'),
+  label: both('Done at aligner number', 'تنفذ عند المصفف رقم'),
   min: 0,
   max: 150,
   step: 1,
@@ -250,11 +250,11 @@ export function contactReview(g: Record<string, unknown>): readonly GroupNote[] 
   const notes: GroupNote[] = [];
   if (teeth.length) {
     const issue = contactIssue(teeth);
-    if (issue === 'count') notes.push({ key: 'count', tone: 'info', text: both('Choose the two teeth of the contact.', 'اختر السنين المكوّنين لنقطة التماس.') });
-    if (issue === 'arch') notes.push({ key: 'arch', tone: 'flag', text: both('These two teeth are in different arches: this amount is not counted.', 'السنان في قوسين مختلفين: لا تُحسب هذه الكمية.') });
-    if (issue === 'neighbours') notes.push({ key: 'neighbours', tone: 'flag', text: both('These two teeth are not neighbours: this amount is not counted.', 'السنان غير متجاورين: لا تُحسب هذه الكمية.') });
+    if (issue === 'count') notes.push({ key: 'count', tone: 'info', text: both('Choose the two teeth of the contact.', 'اختر السنين المكونين لنقطة التماس.') });
+    if (issue === 'arch') notes.push({ key: 'arch', tone: 'flag', text: both('These two teeth are in different arches: this amount is not counted.', 'السنان في قوسين مختلفين: لا تحسب هذه الكمية.') });
+    if (issue === 'neighbours') notes.push({ key: 'neighbours', tone: 'flag', text: both('These two teeth are not neighbours: this amount is not counted.', 'السنان غير متجاورين: لا تحسب هذه الكمية.') });
   }
-  if (teeth.length && g.amount === undefined) notes.push({ key: 'amount', tone: 'info', text: both('Amount not recorded.', 'لم تُسجَّل الكمية.') });
+  if (teeth.length && g.amount === undefined) notes.push({ key: 'amount', tone: 'info', text: both('Amount not recorded.', 'لم تسجل الكمية.') });
   return notes;
 }
 
@@ -266,7 +266,7 @@ const iprHeading = (g: Record<string, unknown>, index: number): L10n => {
 const IPR: RepeatField = {
   kind: 'repeat',
   key: 'ipr',
-  label: both('Interproximal reduction (IPR)', 'التفريز بين السنّي (IPR)'),
+  label: both('Interproximal reduction (IPR)', 'التفريز بين السني (IPR)'),
   itemLabel: both('Contact', 'نقطة تماس'),
   max: 30,
   heading: iprHeading,
@@ -325,7 +325,7 @@ export function alignerReview(data: Record<string, unknown>): readonly GroupNote
 export const ALIGNER_SECTIONS = [
   { id: 'plan', title: both('Plan and wear', 'الخطة والارتداء'), fields: [ARCHES, UPPER_ALIGNERS, LOWER_ALIGNERS, DAYS, HOURS, MONTHS] },
   { id: 'attach', title: both('Attachments, elastics and auxiliaries', 'المرفقات والمطاطات والملحقات'), fields: [ATTACHMENTS, ATTACHMENT_NOTE, AUXILIARIES, AUX_NOTE] },
-  { id: 'ipr', title: both('Interproximal reduction', 'التفريز بين السنّي'), fields: [IPR] },
+  { id: 'ipr', title: both('Interproximal reduction', 'التفريز بين السني'), fields: [IPR] },
   { id: 'refine', title: both('Refinements', 'جولات التحسين'), fields: [REFINEMENTS] },
 ] as const;
 
@@ -334,7 +334,7 @@ export const ALIGNER_SCHEMA: WidgetSchema = {
   version: 1,
   title: both('Aligner plan', 'خطة المصففات'),
   slideTitle: both('Aligner plan', 'خطة المصففات'),
-  standard: both('A record of the dentist’s own plan; it applies no clinical limits.', 'سجل لخطة الطبيب نفسه؛ ولا يطبّق أي حدود سريرية.'),
+  standard: both('A record of the dentist’s own plan; it applies no clinical limits.', 'سجل لخطة الطبيب نفسه؛ ولا يطبق أي حدود سريرية.'),
   sections: ALIGNER_SECTIONS,
   review: alignerReview,
 };
@@ -388,7 +388,7 @@ export function alignerPages(schema: WidgetSchema, data: unknown, lang: Lang, rc
     const note = t.contacts ? (lang === 'ar' ? `مجموع IPR — العلوي ${mm(t.upper)} · السفلي ${mm(t.lower)}` : `IPR total — upper ${mm(t.upper)} · lower ${mm(t.lower)}`) : undefined;
     parts.forEach((part, i) => {
       pages.push({
-        suffix: parts.length > 1 ? `${lang === 'ar' ? 'التفريز بين السنّي' : 'IPR'} ${i + 1}/${parts.length}` : lang === 'ar' ? 'التفريز بين السنّي' : 'IPR',
+        suffix: parts.length > 1 ? `${lang === 'ar' ? 'التفريز بين السني' : 'IPR'} ${i + 1}/${parts.length}` : lang === 'ar' ? 'التفريز بين السني' : 'IPR',
         table: { head, rows: part, colW: [3, 2, 2.5, 2.5] },
         note: i === parts.length - 1 ? note : undefined,
       });

@@ -97,7 +97,7 @@ export function PriceHelper({ month, currency, lang, real }: { month: FinanceMon
             </p>
           )}
           <Slider label={t('console.finance.helper.price')} value={inputs.pricePerCase} {...bounds.price} text={money(inputs.pricePerCase)} onChange={(v) => set({ pricePerCase: v })} />
-          <Slider label={t('console.finance.helper.cases')} value={inputs.casesPerDentist} {...bounds.cases} text={new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 1 }).format(inputs.casesPerDentist)} onChange={(v) => set({ casesPerDentist: v })} />
+          <Slider label={t('console.finance.helper.cases')} value={inputs.casesPerDentist} {...bounds.cases} text={new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { maximumFractionDigits: 1 }).format(inputs.casesPerDentist)} onChange={(v) => set({ casesPerDentist: v })} />
           <Slider label={t('console.finance.helper.paying')} value={inputs.payingDentists} {...bounds.paying} text={n(inputs.payingDentists)} onChange={(v) => set({ payingDentists: v })} />
           <AmountInput
             id="helper-cost"

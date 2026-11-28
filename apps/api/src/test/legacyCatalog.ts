@@ -39,7 +39,7 @@ export async function seedLegacyTestCatalog(handle: Pick<DbHandle, 'db'>): Promi
         nameEn: 'Basic',
         nameAr: 'الأساسية',
         descEn: 'For a growing practice: 20 cases every month.',
-        descAr: 'لعيادة في نمو: ٢٠ حالة كل شهر.',
+        descAr: 'لعيادة في نمو: 20 حالة كل شهر.',
         priceMonthly: 30_000,
         priceYearly: 300_000,
         casesPerMonth: 20,
@@ -64,6 +64,6 @@ export async function seedLegacyTestCatalog(handle: Pick<DbHandle, 'db'>): Promi
     .onConflictDoNothing({ target: plans.code });
   await handle.db
     .insert(packs)
-    .values({ code: 'plus5', nameEn: '+5 cases', nameAr: '+٥ حالات', cases: 5, price: 10_000, sort: 1 })
+    .values({ code: 'plus5', nameEn: '+5 cases', nameAr: '+5 حالات', cases: 5, price: 10_000, sort: 1 })
     .onConflictDoNothing({ target: packs.code });
 }

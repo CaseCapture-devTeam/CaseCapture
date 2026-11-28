@@ -152,7 +152,7 @@ describe.each([
   it('works in Arabic (right to left) with the same chips', async () => {
     await i18n.changeLanguage('ar');
     await show([photo(1, 'intraoral', { unsure: true })]);
-    expect(group()!.textContent).toContain('لم تُصنَّف بعد');
+    expect(group()!.textContent).toContain('لم تصنف بعد');
     expect(q('[data-sort-chip]', group()!).length).toBeGreaterThan(3);
   });
 });

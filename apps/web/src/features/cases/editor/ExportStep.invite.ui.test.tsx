@@ -125,9 +125,9 @@ describe('the invite line after a successful export', () => {
 
   it('says when the cases arrive, in the owner words for the trigger, never "now"', async () => {
     const lines: Record<string, string> = {
-      register: 'Happy with it? Invite a colleague. You get 2 free cases when they register.',
-      first_export: 'Happy with it? Invite a colleague. You get 2 free cases when they export their first case.',
-      first_payment: 'Happy with it? Invite a colleague. You get 2 free cases when they make their first payment.',
+      register: 'Happy with it? Invite a colleague. You get 2 free credits when they register.',
+      first_export: 'Happy with it? Invite a colleague. You get 2 free credits when they export their first case.',
+      first_payment: 'Happy with it? Invite a colleague. You get 2 free credits when they make their first payment.',
     };
     for (const [trigger, expected] of Object.entries(lines)) {
       referral({ trigger: trigger as ReferralDto['trigger'] });
@@ -146,7 +146,7 @@ describe('the invite line after a successful export', () => {
     await render();
     await generateNow();
     await waitForLine();
-    expect($('export-invite-text')!.textContent).toBe('Happy with it? Invite a colleague. You get 1 free case when they export their first case.');
+    expect($('export-invite-text')!.textContent).toBe('Happy with it? Invite a colleague. You get 1 free credit when they export their first case.');
     await unmount();
     for (const data of [{ inviterCredits: 0 }, { monthlyCap: 3, rewardedThisMonth: 3 }]) {
       referral(data);
@@ -171,7 +171,7 @@ describe('the invite line after a successful export', () => {
     await act(async () => open.click());
     await settle(200);
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1); // the chip under Generate lives on this page too: still ONE pop-up
-    expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('Invite a colleague, get 2 free cases');
+    expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('Invite a colleague, get 2 free credits');
     expect(line()).not.toBeNull(); // opening it does not hide the line
   });
 
@@ -258,13 +258,13 @@ describe('the invite line after a successful export', () => {
 
   it('works in Arabic: Arabic wording with the right plural, the close button name, and logical spacing', async () => {
     await i18n.changeLanguage('ar');
-    for (const [credits, expected] of [[1, 'حالة مجانية واحدة'], [2, 'حالتين مجانيتين'], [5, '5 حالات مجانية'], [12, '12 حالة مجانية']] as const) {
+    for (const [credits, expected] of [[1, 'رصيد مجاني واحد'], [2, '2 رصيد مجاني'], [5, '5 رصيد مجاني'], [12, '12 رصيد مجاني']] as const) {
       referral({ inviterCredits: credits });
       await seed();
       await render();
       await generateNow();
       await waitForLine();
-      expect($('export-invite-text')!.textContent, String(credits)).toBe(`سعيد بالنتيجة؟ ادعُ زميلًا. تحصل على ${expected} عندما يصدّر أول حالة له.`);
+      expect($('export-invite-text')!.textContent, String(credits)).toBe(`سعيد بالنتيجة؟ ادع زميلا. تحصل على ${expected} عندما يصدر أول حالة له.`);
       await unmount();
     }
     referral({});

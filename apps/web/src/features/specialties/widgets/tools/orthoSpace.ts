@@ -179,7 +179,7 @@ const LITTLE_CONTACTS: Record<'lower' | 'upper', NumberField[]> = {
 
 /** Little's scale: 0 perfect alignment, 1–3 minimal, 4–6 moderate, 7–9 severe, 10 or more very severe (read on the continuous total). */
 const littleBands = (arch: 'Upper' | 'Lower'): readonly Band[] => [
-  { when: { gte: 10 }, label: both('Very severe irregularity', 'عدم انتظام شديد جداً'), tone: 'flag', suggest: [problem(DENTAL, `${arch} crowding`)] },
+  { when: { gte: 10 }, label: both('Very severe irregularity', 'عدم انتظام شديد جدا'), tone: 'flag', suggest: [problem(DENTAL, `${arch} crowding`)] },
   { when: { gte: 7, lt: 10 }, label: both('Severe irregularity', 'عدم انتظام شديد'), tone: 'high', suggest: [problem(DENTAL, `${arch} crowding`)] },
   { when: { gte: 4, lt: 7 }, label: both('Moderate irregularity', 'عدم انتظام متوسط'), tone: 'high', suggest: [problem(DENTAL, `${arch} crowding`)] },
   { when: { gt: 0, lt: 4 }, label: both('Minimal irregularity', 'عدم انتظام طفيف') },

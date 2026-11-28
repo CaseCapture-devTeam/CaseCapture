@@ -490,15 +490,15 @@ describe('Usage & hosting page (Arabic)', () => {
     await show();
     expect(host!.querySelector('h1')?.textContent).toBe('الاستخدام والاستضافة');
     expect(flat(tile('cost'))).toContain('تكلفة الخادم هذا الشهر');
-    expect(flat(tile('cost'))).toContain('٢٤٠ طبيبًا نشطًا');
+    expect(flat(tile('cost'))).toContain('٢٤٠ طبيبا نشطا');
     const plain = (el: Element | null) => flat(el).replace(/؜/g, ''); // the mark Arabic puts after a percent sign
     expect(plain(conclusion('heavy-feature-live'))).toContain('«الفحص المباشر» يصنع ٦٢٪ من كل الطلبات.');
     expect(plain(conclusion('few-dentists'))).toContain('٣ أطباء يصنعون ٤٧٪ من التكلفة.');
     const cards = [...host!.querySelectorAll('[data-hosting]')].map(flat);
     expect(cards[0]).toContain('البقاء على Cloudflare');
-    expect(cards[0]).toContain('الآن (٢٤٠ طبيبًا)');
+    expect(cards[0]).toContain('الآن (٢٤٠ طبيبا)');
     expect(cards[1]).toContain('خادم مستأجر');
-    expect(cards[2]).toContain('خدمة قاعدة بيانات مُدارة');
+    expect(cards[2]).toContain('خدمة قاعدة بيانات مدارة');
     const figure = [...host!.querySelectorAll('figure')].find((f) => f.textContent?.includes('الطلبات حسب نوع العمل'))!;
     expect(flat(figure.querySelector('table tbody tr'))).toContain('الفحص المباشر');
     expect(bodyRows()).toHaveLength(10);
@@ -531,7 +531,7 @@ describe('Usage & hosting page (Arabic)', () => {
 
   it('opens the price list in Arabic', async () => {
     await show();
-    await click(button('عدّل الأسعار'));
+    await click(button('عدل الأسعار'));
     await tick();
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain('تعديل الأسعار');
@@ -552,6 +552,6 @@ describe('the Developer (usage.view, not team.manage)', () => {
     await i18n.changeLanguage('ar');
     useAdmin.setState({ status: 'ready', me: { permissions: ['usage.view'] } as unknown as AdminMeResponse });
     await show();
-    expect(button('عدّل الأسعار')).toBeUndefined();
+    expect(button('عدل الأسعار')).toBeUndefined();
   });
 });

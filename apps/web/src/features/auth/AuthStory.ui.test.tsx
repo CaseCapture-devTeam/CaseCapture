@@ -140,7 +140,7 @@ describe('the story on the sign-in screens', () => {
     document.documentElement.dir = 'rtl';
     mount(<LoginPage />);
     await storyArrives('strip');
-    expect(q('[data-testid="story-embed-title"]')!.textContent).toBe('أسقط صورك وسترتّب نفسها');
+    expect(q('[data-testid="story-embed-title"]')!.textContent).toBe('أسقط صورك وسترتب نفسها');
     expect(q('[data-testid="story-embed-textlink"]')!.textContent).toContain('شاهد كيف يعمل');
     expect(q('[data-testid="story-embed-pause"]')!.getAttribute('aria-label')).toBe('إيقاف مؤقت');
     expect(q('[data-testid="story-embed"]')!.getAttribute('aria-label')).toBe('كيف يعمل كيس كابتشر');

@@ -24,10 +24,10 @@ export const SHARE_MEDAL_SEEN_KEY = 'hero.shareMedalSeen';
 /** Where "Share a case" leads: the case library, with a small line saying what to do there. */
 const SHARE_CASE_PATH = '/cases?hint=share';
 
-const shareTierName = (t: TFunction, id: ShareMedalId): string => t(`rewards.shares.tier.${id}`);
+export const shareTierName = (t: TFunction, id: ShareMedalId): string => t(`rewards.shares.tier.${id}`);
 
 /** The "Share a case" action: the case library with the hint line. */
-function useShareCase(): () => void {
+export function useShareCase(): () => void {
   const nav = useNavigate();
   return () => nav(SHARE_CASE_PATH);
 }

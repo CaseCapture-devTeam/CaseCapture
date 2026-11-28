@@ -41,7 +41,7 @@ export function ShareLane({ data, lang, rangeText }: RangeSec) {
   const readText = read === null ? null : formatPercent(read * 100, lang);
   const timeText = f.medianSeconds > 0 ? duration(f.medianSeconds) : null;
   const bullets: string[] = [];
-  if (perLink !== null) bullets.push(t('console.insights.lane.plain.perLink', { perLink: new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 1 }).format(perLink) }));
+  if (perLink !== null) bullets.push(t('console.insights.lane.plain.perLink', { perLink: new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { maximumFractionDigits: 1 }).format(perLink) }));
   if (timeText && readText) bullets.push(t('console.insights.lane.plain.timeAndRead', { time: timeText, percent: readText }));
   else if (timeText) bullets.push(t('console.insights.lane.plain.timeOnly', { time: timeText }));
   else if (readText) bullets.push(t('console.insights.lane.plain.readOnly', { percent: readText }));

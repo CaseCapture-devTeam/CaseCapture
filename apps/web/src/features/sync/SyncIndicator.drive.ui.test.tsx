@@ -156,7 +156,7 @@ describe('SyncIndicator while cases are brought in from Google Drive', () => {
     await i18n.changeLanguage('ar');
     setup('restoring', { restore: { done: 3, total: 12 } });
     await render();
-    expect(label()).toBe('جارٍ جلب حالاتك 3/12');
+    expect(label()).toBe('جار جلب حالاتك 3/12');
   });
 
   it('is not shown where Drive is not available, and a plain backup pass is still "Syncing"-free', async () => {

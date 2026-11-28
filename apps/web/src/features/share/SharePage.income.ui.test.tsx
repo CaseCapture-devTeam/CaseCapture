@@ -364,7 +364,7 @@ describe('Ask the doctor', () => {
     await click(q('[data-share-ask-consent]'));
     await click(q('[data-share-ask-send]'));
     await settle();
-    expect(text()).toContain('تعذّر إرسال السؤال');
+    expect(text()).toContain('تعذر إرسال السؤال');
   });
 });
 

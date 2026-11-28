@@ -584,7 +584,7 @@ describe('Share a link in Arabic', () => {
     await i18n.changeLanguage('ar');
     await render();
     expect(body()).toContain('مشاركة رابط');
-    expect(body()).toContain('يبقى الرابط مفتوحًا ما دام الناس يفتحونه، وينتهي بعد 7 أيام من آخر فتح. يمكنك إيقافه في أي وقت.');
+    expect(body()).toContain('يبقى الرابط مفتوحا ما دام الناس يفتحونه، وينتهي بعد 7 أيام من آخر فتح. يمكنك إيقافه في أي وقت.');
     expect(create().textContent).toBe('إنشاء الرابط');
     expect(q('[data-testid="share-size-highlights"]')!.textContent).toBe('حوالي 0.6 ميغابايت');
     await click(create());
@@ -597,10 +597,10 @@ describe('Share a link in Arabic', () => {
   it('counts the opens with the right plural form', async () => {
     await i18n.changeLanguage('ar');
     const states: [number, string][] = [
-      [1, 'فُتح مرة واحدة'],
-      [2, 'فُتح مرتين'],
-      [3, 'فُتح 3 مرات'],
-      [11, 'فُتح 11 مرة'],
+      [1, 'فتح مرة واحدة'],
+      [2, 'فتح مرتين'],
+      [3, 'فتح 3 مرات'],
+      [11, 'فتح 11 مرة'],
     ];
     for (const [count, text] of states) {
       await rememberShare(local(OLD_ID, 'case-1'));

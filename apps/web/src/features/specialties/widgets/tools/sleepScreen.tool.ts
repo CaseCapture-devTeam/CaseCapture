@@ -32,8 +32,8 @@ const RISK_SRC =
   'Factors: Young, Skatrud & Peppard 2004 (JAMA 291:2013–2016) and Peppard et al. 2013 (Am J Epidemiol 177:1006–1014). The counts 3 and 5 follow the published validation of an eight-item screening tool (Chung et al. 2016, Chest 149:631–638); that tool is licensed and is NOT reproduced here';
 
 const RISK_ITEMS: ScoreField['items'] = [
-  { key: 'snoring', label: both('Snores loudly (louder than talking, or heard through a door)', 'يشخر بصوت عالٍ (أعلى من الكلام أو يُسمع من خلف الباب)') },
-  { key: 'tired', label: both('Often tired or sleepy in the daytime', 'متعب أو ناعس غالبًا خلال النهار') },
+  { key: 'snoring', label: both('Snores loudly (louder than talking, or heard through a door)', 'يشخر بصوت عال (أعلى من الكلام أو يسمع من خلف الباب)') },
+  { key: 'tired', label: both('Often tired or sleepy in the daytime', 'متعب أو ناعس غالبا خلال النهار') },
   { key: 'observed', label: both('Breathing has been seen to stop in sleep', 'لوحظ توقف التنفس أثناء النوم') },
   { key: 'pressure', label: both('Has high blood pressure (treated or not)', 'لديه ضغط دم مرتفع (معالج أو لا)') },
   { key: 'bmi', label: both('BMI over 35', 'مؤشر كتلة الجسم فوق 35') },
@@ -47,7 +47,7 @@ const RISK_COUNT: ScoreField = {
   key: 'stopbang',
   abbr: 'Risk factors',
   label: both('General OSA risk-factor count', 'عدد عوامل الخطر العامة لانقطاع النفس الانسدادي'),
-  help: both('A plain count of well-known risk factors, not a validated questionnaire score and not a diagnosis.', 'عدّ بسيط لعوامل خطر معروفة، وليس نتيجة استبيان معتمد وليس تشخيصًا.'),
+  help: both('A plain count of well-known risk factors, not a validated questionnaire score and not a diagnosis.', 'عد بسيط لعوامل خطر معروفة، وليس نتيجة استبيان معتمد وليس تشخيصا.'),
   source: RISK_SRC,
   docRules: [
     'Our own plain list of eight factors (snoring, tiredness, observed breathing pauses, blood pressure, BMI, age, neck size, sex), counted one point each. It is NOT called, scored or laid out like a licensed questionnaire, and it is not a diagnosis; a sleep study decides.',
@@ -86,10 +86,10 @@ const MALLAMPATI: SelectField = {
   label: both('Mallampati class', 'تصنيف Mallampati'),
   source: 'Mallampati et al. 1985 (Can Anaesth Soc J 32:429–434); Samsoon & Young 1987',
   options: [
-    { value: 'I', label: both('I: soft palate, uvula and pillars seen', 'I: يُرى الحنك الرخو واللهاة والأعمدة'), tone: 'normal' },
-    { value: 'II', label: both('II: soft palate and uvula seen', 'II: يُرى الحنك الرخو واللهاة'), tone: 'normal' },
-    { value: 'III', label: both('III: soft palate and base of the uvula seen', 'III: يُرى الحنك الرخو وقاعدة اللهاة'), tone: 'flag', suggest: [problem('Screening', 'Mallampati III–IV')] },
-    { value: 'IV', label: both('IV: only the hard palate seen', 'IV: يُرى الحنك الصلب فقط'), tone: 'flag', suggest: [problem('Screening', 'Mallampati III–IV')] },
+    { value: 'I', label: both('I: soft palate, uvula and pillars seen', 'I: يرى الحنك الرخو واللهاة والأعمدة'), tone: 'normal' },
+    { value: 'II', label: both('II: soft palate and uvula seen', 'II: يرى الحنك الرخو واللهاة'), tone: 'normal' },
+    { value: 'III', label: both('III: soft palate and base of the uvula seen', 'III: يرى الحنك الرخو وقاعدة اللهاة'), tone: 'flag', suggest: [problem('Screening', 'Mallampati III–IV')] },
+    { value: 'IV', label: both('IV: only the hard palate seen', 'IV: يرى الحنك الصلب فقط'), tone: 'flag', suggest: [problem('Screening', 'Mallampati III–IV')] },
   ],
 };
 const HEIGHT: NumberField = { kind: 'number', key: 'height', abbr: 'Height', label: both('Height', 'الطول'), unit: 'cm', min: 100, max: 230, step: 1, decimals: 0, source: 'Standard measurement' };
@@ -149,10 +149,10 @@ const AHI: NumberField = {
     { when: { lt: Z.ahi.mildFrom }, label: both('Within the normal range (under 5)', 'ضمن المعدل الطبيعي (أقل من 5)'), tone: 'normal' },
     { when: { gte: Z.ahi.mildFrom, lt: Z.ahi.moderateFrom }, label: both('Mild obstructive sleep apnoea (5 to under 15)', 'انقطاع نفس انسدادي خفيف (5 إلى أقل من 15)'), tone: 'high', suggest: [plan('Diagnosis', 'Mild OSA')] },
     { when: { gte: Z.ahi.moderateFrom, lt: Z.ahi.severeFrom }, label: both('Moderate obstructive sleep apnoea (15 to under 30)', 'انقطاع نفس انسدادي متوسط (15 إلى أقل من 30)'), tone: 'high', suggest: [plan('Diagnosis', 'Moderate OSA')] },
-    { when: { gte: Z.ahi.severeFrom }, label: both('Severe (30 or more): CPAP is usually first-line; an oral appliance is considered when it is not tolerated', 'شديد (30 فأكثر): يكون CPAP عادةً الخيار الأول؛ ويُنظر في الجهاز الفموي إذا لم يُتحمل'), tone: 'flag', suggest: [plan('Diagnosis', 'Severe OSA (AHI >= 30)')] },
+    { when: { gte: Z.ahi.severeFrom }, label: both('Severe (30 or more): CPAP is usually first-line; an oral appliance is considered when it is not tolerated', 'شديد (30 فأكثر): يكون CPAP عادة الخيار الأول؛ وينظر في الجهاز الفموي إذا لم يتحمل'), tone: 'flag', suggest: [plan('Diagnosis', 'Severe OSA (AHI >= 30)')] },
   ],
 };
-const ADVANCEMENT: NumberField = { kind: 'number', key: 'advancement', abbr: 'Advancement', label: both('Appliance advancement (now)', 'تقدّم الجهاز (الآن)'), unit: 'mm', min: 0, max: 15, step: 0.5, source: 'Standard record item' };
+const ADVANCEMENT: NumberField = { kind: 'number', key: 'advancement', abbr: 'Advancement', label: both('Appliance advancement (now)', 'تقدم الجهاز (الآن)'), unit: 'mm', min: 0, max: 15, step: 0.5, source: 'Standard record item' };
 const TITRATION: TextField = { kind: 'text', key: 'titration', abbr: 'Titration', label: both('Appliance titration notes', 'ملاحظات معايرة الجهاز'), maxLength: 120, source: 'Standard record item' };
 
 /* ---------------------------------------------------------------- the oral appliance record */
@@ -173,7 +173,7 @@ const START_PCT: NumberField = {
   kind: 'number',
   key: 'startPct',
   abbr: 'Start %',
-  label: both('Starting advancement (% of the protrusive range)', 'التقدّم الابتدائي (% من مدى الحركة الأمامية)'),
+  label: both('Starting advancement (% of the protrusive range)', 'التقدم الابتدائي (% من مدى الحركة الأمامية)'),
   unit: '%',
   min: 0,
   max: 100,
@@ -185,7 +185,7 @@ const ADVANCEMENT_PCT: ComputedField = {
   kind: 'computed',
   key: 'advancementPct',
   abbr: 'Advancement %',
-  label: both('Advancement now (% of the protrusive range)', 'التقدّم الآن (% من مدى الحركة الأمامية)'),
+  label: both('Advancement now (% of the protrusive range)', 'التقدم الآن (% من مدى الحركة الأمامية)'),
   unit: '%',
   min: 0,
   max: 150,
@@ -249,14 +249,14 @@ const sideEffectOptions: SelectField['options'] = [
 ];
 const symptomOptions: SelectField['options'] = [
   { value: 'snoring', label: both('Snoring', 'الشخير') },
-  { value: 'observedApnoea', label: both('Breathing pauses seen', 'توقف التنفس الملاحَظ') },
+  { value: 'observedApnoea', label: both('Breathing pauses seen', 'توقف التنفس الملاحظ') },
   { value: 'sleepiness', label: both('Daytime sleepiness', 'النعاس النهاري') },
   { value: 'morningHeadache', label: both('Morning headache', 'صداع الصباح') },
   { value: 'wakeTired', label: both('Wakes up unrefreshed', 'يستيقظ غير مرتاح') },
   { value: 'dryMouth', label: both('Dry mouth on waking', 'جفاف الفم عند الاستيقاظ') },
 ];
 const LOG_DATE: DateField = { kind: 'date', key: 'date', abbr: 'Date', label: both('Date of the visit', 'تاريخ الزيارة'), source: 'Standard record item' };
-const LOG_ADVANCEMENT: NumberField = { kind: 'number', key: 'advance', abbr: 'Advancement', label: both('Advancement at this visit', 'التقدّم في هذه الزيارة'), unit: 'mm', min: 0, max: 25, step: 0.5, source: 'Standard record item' };
+const LOG_ADVANCEMENT: NumberField = { kind: 'number', key: 'advance', abbr: 'Advancement', label: both('Advancement at this visit', 'التقدم في هذه الزيارة'), unit: 'mm', min: 0, max: 25, step: 0.5, source: 'Standard record item' };
 const LOG_SYMPTOMS: SelectField = { kind: 'select', key: 'symptoms', abbr: 'Symptoms', label: both('Symptoms still present', 'الأعراض المتبقية'), multi: true, source: 'Standard record item', options: symptomOptions };
 const LOG_SIDE_EFFECTS: SelectField = { kind: 'select', key: 'sideEffects', abbr: 'Side effects', label: both('Side effects', 'الآثار الجانبية'), multi: true, source: 'Standard record item; the guideline asks for periodic dental follow-up (Ramar et al. 2015)', options: sideEffectOptions };
 const TITRATION_LOG: RepeatField = {
@@ -280,15 +280,15 @@ export function sleepReview(d: Record<string, unknown>): readonly GroupNote[] {
   const picked = (d.stopbang && typeof d.stopbang === 'object' ? (d.stopbang as Record<string, boolean>) : {});
   const total = Object.values(picked).filter(Boolean).length;
   const bmi = bmiOf(d);
-  if (bmi !== undefined && bmi > Z.bmi.over35 && !picked.bmi) notes.push({ key: 'bmi', tone: 'info', text: both('BMI is over 35: the BMI screening factor is not ticked', 'مؤشر الكتلة فوق 35: لم يُحدَّد عامل المؤشر في الفحص') });
-  if (typeof d.neck === 'number' && d.neck > Z.neckAbove && !picked.neck) notes.push({ key: 'neck', tone: 'info', text: both('Neck circumference is over 40 cm: the neck screening factor is not ticked', 'محيط الرقبة فوق 40 سم: لم يُحدَّد عامل الرقبة في الفحص') });
-  if (total >= Z.riskCount.severalFrom && d.ahi === undefined) notes.push({ key: 'study', tone: 'info', text: both('No sleep study recorded: a screening score is not a diagnosis', 'لا توجد دراسة نوم مسجلة: نتيجة الفحص ليست تشخيصًا') });
+  if (bmi !== undefined && bmi > Z.bmi.over35 && !picked.bmi) notes.push({ key: 'bmi', tone: 'info', text: both('BMI is over 35: the BMI screening factor is not ticked', 'مؤشر الكتلة فوق 35: لم يحدد عامل المؤشر في الفحص') });
+  if (typeof d.neck === 'number' && d.neck > Z.neckAbove && !picked.neck) notes.push({ key: 'neck', tone: 'info', text: both('Neck circumference is over 40 cm: the neck screening factor is not ticked', 'محيط الرقبة فوق 40 سم: لم يحدد عامل الرقبة في الفحص') });
+  if (total >= Z.riskCount.severalFrom && d.ahi === undefined) notes.push({ key: 'study', tone: 'info', text: both('No sleep study recorded: a screening score is not a diagnosis', 'لا توجد دراسة نوم مسجلة: نتيجة الفحص ليست تشخيصا') });
   const adv = typeof d.advancement === 'number' ? d.advancement : undefined;
   const range = typeof d.protrusiveRange === 'number' ? d.protrusiveRange : undefined;
-  if (adv !== undefined && range !== undefined && adv > range) notes.push({ key: 'advancement', tone: 'info', text: both('The advancement is larger than the recorded protrusive range: check both entries', 'التقدّم أكبر من مدى الحركة الأمامية المسجل: يُرجى مراجعة القيمتين') });
+  if (adv !== undefined && range !== undefined && adv > range) notes.push({ key: 'advancement', tone: 'info', text: both('The advancement is larger than the recorded protrusive range: check both entries', 'التقدم أكبر من مدى الحركة الأمامية المسجل: يرجى مراجعة القيمتين') });
   const before = typeof d.ahi === 'number' ? d.ahi : undefined;
   const during = typeof d.ahiAppliance === 'number' ? d.ahiAppliance : undefined;
-  if (during !== undefined && before === undefined) notes.push({ key: 'noBaseline', tone: 'info', text: both('AHI with the appliance is entered but the AHI before it is not: the change cannot be worked out', 'أُدخل AHI مع الجهاز لكن AHI قبله غير مُدخل: لا يمكن حساب التغيّر') });
+  if (during !== undefined && before === undefined) notes.push({ key: 'noBaseline', tone: 'info', text: both('AHI with the appliance is entered but the AHI before it is not: the change cannot be worked out', 'أدخل AHI مع الجهاز لكن AHI قبله غير مدخل: لا يمكن حساب التغير') });
   if (before !== undefined && during !== undefined) {
     const cut = ahiReduction(before, during);
     const under5 = during < Z.appliance.ahiUnder;

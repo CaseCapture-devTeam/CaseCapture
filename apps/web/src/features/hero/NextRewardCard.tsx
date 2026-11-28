@@ -14,7 +14,7 @@ import { useRewardTexts, type RewardTexts } from './rewardText';
 import type { HeroModel } from './heroModel';
 
 /** The ring and its middle: "22" over "/25" (a week count for a streak), or an icon when there is nothing to count. */
-function RewardRing({ model, texts }: { model: HeroModel; texts: RewardTexts }) {
+export function RewardRing({ model, texts }: { model: HeroModel; texts: RewardTexts }) {
   const { t } = useTranslation();
   const { ring } = texts;
   const valueText = `${texts.headline}${texts.prize ? `. ${texts.prize}` : ''}`;

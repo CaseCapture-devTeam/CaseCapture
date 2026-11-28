@@ -68,7 +68,7 @@ export function rateText(part: number, whole: number, lang: string): string {
   if (whole <= 0) return '—';
   const pct = (part / whole) * 100;
   const digits = pct > 0 && pct < 10 ? 1 : 0;
-  return `${new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(pct)}%`;
+  return `${new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(pct)}%`;
 }
 
 /** A rate that is already a fraction (0.1 = 10 %), written like {@link rateText}. */
@@ -77,7 +77,7 @@ export const fractionText = (fraction: number, lang: string): string => rateText
 /** "6×" / "٦×" (a multiplier, never more than 99). */
 export function timesText(times: number, lang: string): string {
   const n = Math.min(99, Math.round(times * 10) / 10);
-  return `${new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 1 }).format(n)}×`;
+  return `${new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { maximumFractionDigits: 1 }).format(n)}×`;
 }
 
 /** How the number of requests moved against the period before, as a signed percent; null when there was nothing before. */

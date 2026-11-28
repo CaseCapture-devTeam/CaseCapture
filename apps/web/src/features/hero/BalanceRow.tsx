@@ -144,7 +144,8 @@ export function BalanceRow({
           {empty && <TriangleAlert className="size-[18px] shrink-0" aria-hidden />}
           <span className={cx('min-w-0 break-words', (compact || wide) && 'text-center')}>{shown}</span>
         </span>
-        <ChevronRight className="size-[18px] shrink-0 opacity-80 rtl:-scale-x-100" aria-hidden />
+        {/* No arrow where the number is centred (phone cell, wide column): it pushed the number off the middle, away from the name above (owner 2026-11-28). */}
+        {!(compact || wide) && <ChevronRight className="size-[18px] shrink-0 opacity-80 rtl:-scale-x-100" aria-hidden />}
       </button>
       {/* The balance changing (an export used a case, a recharge added some) is announced politely; the button's own name does not speak up by itself. */}
       <span className="sr-only" aria-live="polite" aria-atomic="true" data-testid="hero-total-live">

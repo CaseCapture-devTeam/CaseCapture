@@ -18,7 +18,9 @@
     "db:migrate:prod": "wrangler d1 migrations apply casecapture-db --remote",
     "db:seed:sql": "tsx src/scripts/seedSql.ts",
     "catalog:simplify": "tsx src/scripts/simplifyCatalog.ts",
-    "worker:dev": "wrangler dev --env preview --local"
+    "worker:dev": "wrangler dev --env preview --local",
+    "demo:seed": "tsx src/scripts/demoSeed.ts",
+    "demo:clear": "tsx src/scripts/demoSeed.ts clear"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.133.0",

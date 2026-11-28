@@ -34,7 +34,7 @@ function Step({ stage, step, canEdit, isNext, say, tt, lang, onTap, forLine }: {
   // printed in the language in use; the tap still acts on the step by its stored text (`step.key`)
   const name = stepNameOnly(say(step.text), step.teeth, tt.system);
   const word = t(`team.step.${step.status}`);
-  const date = isRealTime(step.doneAt) ? dateText(step.doneAt, i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short' }) : null;
+  const date = isRealTime(step.doneAt) ? dateText(step.doneAt, i18n.language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short' }) : null;
   const cls = cx(
     'flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-1.5 text-start',
     step.status === 'done' ? 'border-transparent bg-surface-2' : isNext ? 'border-accent/60 bg-accent-soft/50' : 'border-line bg-surface',

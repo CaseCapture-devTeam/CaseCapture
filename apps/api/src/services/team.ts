@@ -226,7 +226,7 @@ const ROLE_NAMES: Record<StaffRole, { en: string; ar: string }> = {
   support: { en: 'Support', ar: 'الدعم' },
   content: { en: 'Content', ar: 'المحتوى' },
   marketing: { en: 'Marketing', ar: 'التسويق' },
-  developer: { en: 'Developer', ar: 'مطوّر' },
+  developer: { en: 'Developer', ar: 'مطور' },
   viewer: { en: 'Viewer', ar: 'مشاهد' },
 };
 
@@ -236,7 +236,7 @@ function promotedEmail(appUrl: string, role: StaffRole) {
   return linkEmail({
     subject: 'You were added to the CaseCapture console / تمت إضافتك إلى لوحة تحكم CaseCapture',
     introEn: `You were added to the CaseCapture console as ${names.en}. Your dentist account and data stay as they are. The next time you sign in to the console you will be asked to set up two-step login with an authenticator app.`,
-    introAr: `تمت إضافتك إلى لوحة تحكم CaseCapture بدور ${names.ar}. يبقى حسابك وبياناتك كطبيب كما هي. عند دخولك التالي إلى لوحة التحكم سيُطلب منك إعداد التحقق بخطوتين بتطبيق المصادقة.`,
+    introAr: `تمت إضافتك إلى لوحة تحكم CaseCapture بدور ${names.ar}. يبقى حسابك وبياناتك كطبيب كما هي. عند دخولك التالي إلى لوحة التحكم سيطلب منك إعداد التحقق بخطوتين بتطبيق المصادقة.`,
     url: `${appUrl}/admin`,
     ctaEn: 'Open the console',
     ctaAr: 'فتح لوحة التحكم',

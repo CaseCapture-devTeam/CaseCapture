@@ -101,7 +101,7 @@ describe('Owner Console: "Free case videos per dentist"', () => {
       (b) => b.type === 'submit' || /حفظ/.test(b.textContent ?? ''),
     ) as HTMLButtonElement;
     await act(async () => save.click());
-    expect(host!.textContent).toContain('أدخل عددًا صحيحًا بين 0 و20.');
+    expect(host!.textContent).toContain('أدخل عددا صحيحا بين 0 و20.');
   });
 
   it('an empty box is sent as nothing valid, not as zero', async () => {

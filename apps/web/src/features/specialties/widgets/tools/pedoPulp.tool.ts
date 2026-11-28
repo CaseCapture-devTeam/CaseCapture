@@ -38,7 +38,7 @@ const EXPOSURE: SelectField = {
   options: [
     { value: 'none', label: both('No exposure', 'لا انكشاف'), tone: 'normal' },
     { value: 'mechanical', label: both('Small mechanical exposure', 'انكشاف ميكانيكي صغير') },
-    { value: 'traumatic', label: both('Traumatic exposure', 'انكشاف رضّي') },
+    { value: 'traumatic', label: both('Traumatic exposure', 'انكشاف رضي') },
     { value: 'carious', label: both('Carious exposure', 'انكشاف نخري') },
   ],
 };
@@ -86,10 +86,10 @@ const CAP_MATERIAL: SelectField = {
   options: [
     { value: 'calciumSilicate', label: both('Calcium silicate cement (MTA type)', 'إسمنت سيليكات الكالسيوم (نوع MTA)') },
     { value: 'calciumHydroxide', label: both('Calcium hydroxide', 'هيدروكسيد الكالسيوم') },
-    { value: 'rmgi', label: both('Resin-modified glass ionomer', 'زجاج أيونومر معدّل بالراتنج') },
+    { value: 'rmgi', label: both('Resin-modified glass ionomer', 'زجاج أيونومر معدل بالراتنج') },
     { value: 'glassIonomer', label: both('Glass ionomer', 'زجاج أيونومر') },
     { value: 'bonding', label: both('Dentin bonding agent', 'مادة لاصقة للعاج') },
-    { value: 'zoe', label: both('Reinforced zinc oxide–eugenol', 'أكسيد الزنك واليوجينول المقوّى') },
+    { value: 'zoe', label: both('Reinforced zinc oxide–eugenol', 'أكسيد الزنك واليوجينول المقوى') },
   ],
 };
 const PULPOTOMY_AGENT: SelectField = {
@@ -103,7 +103,7 @@ const PULPOTOMY_AGENT: SelectField = {
     'The “MTA” entry keeps the stored value used before (calciumSilicate), so saved cases are unchanged.',
   ],
   options: [
-    { value: 'calciumSilicate', label: both('MTA (mineral trioxide aggregate)', 'MTA (رُكام ثلاثي أكسيد المعادن)') },
+    { value: 'calciumSilicate', label: both('MTA (mineral trioxide aggregate)', 'MTA (ركام ثلاثي أكسيد المعادن)') },
     { value: 'formocresol', label: both('Formocresol', 'الفورموكريزول') },
     { value: 'ferricSulfate', label: both('Ferric sulfate', 'كبريتات الحديديك') },
     { value: 'laser', label: both('Laser', 'الليزر') },
@@ -121,7 +121,7 @@ const OBTURATION: SelectField = {
   source: AAPD,
   docRules: ['AAPD: a resorbable material fills the canals of a primary tooth: non-reinforced zinc oxide–eugenol, an iodoform-based paste, or an iodoform and calcium hydroxide paste. A radiograph right after a pulpectomy documents the fill.'],
   options: [
-    { value: 'zoe', label: both('Non-reinforced zinc oxide–eugenol', 'أكسيد الزنك واليوجينول غير المقوّى') },
+    { value: 'zoe', label: both('Non-reinforced zinc oxide–eugenol', 'أكسيد الزنك واليوجينول غير المقوى') },
     { value: 'iodoform', label: both('Iodoform-based paste', 'معجون يودوفورم') },
     { value: 'iodoformCaOH', label: both('Iodoform and calcium hydroxide paste', 'معجون يودوفورم وهيدروكسيد الكالسيوم') },
     { value: 'other', label: both('Other', 'أخرى') },
@@ -167,7 +167,7 @@ const RECALL: SelectField = {
   docRules: ['AAPD: clinical assessment of a pulp-treated tooth generally every six months; radiographs of primary pulpotomies at least yearly; young permanent teeth radiographically at 6 and 12 months. Non-vital treatments (pulpectomy, LSTR) are evaluated clinically and radiographically at least every 12 months (AAPD 2025); a prompt asks when no recall is recorded for them.'],
   options: [
     { value: '6m', label: both('6 months', '6 أشهر') },
-    { value: '12m', label: both('12 months', '12 شهرًا') },
+    { value: '12m', label: both('12 months', '12 شهرا') },
   ],
 };
 /* ---------------------------------------------------------------- prompts */
@@ -183,7 +183,7 @@ export function pulpReview(g: Record<string, unknown>): readonly GroupNote[] {
     notes.push({ key: 'needsPulpectomy', tone: 'info', text: both('The AAPD uses indirect pulp treatment and pulpotomy for a normal pulp or reversible pulpitis; irreversible pulpitis or necrosis calls for pulpectomy (or extraction): confirm the pulp status', 'تستعمل AAPD المعالجة غير المباشرة وبتر اللب للب الطبيعي أو الالتهاب العكوس؛ أما الالتهاب اللاعكوس أو النخر فيستدعي استئصال اللب (أو الخلع): تأكد من حالة اللب') });
   }
   if (treatment === 'lstr' && vital) {
-    notes.push({ key: 'vitalLstr', tone: 'info', text: both('The AAPD uses LSTR for irreversible pulpitis or necrosis of a primary tooth; the pulp is recorded as normal or reversible: confirm the pulp status', 'تستعمل AAPD تقنية LSTR في الالتهاب اللاعكوس أو النخر في السن اللبني؛ واللب مسجل طبيعيًا أو عكوسًا: تأكد من حالة اللب') });
+    notes.push({ key: 'vitalLstr', tone: 'info', text: both('The AAPD uses LSTR for irreversible pulpitis or necrosis of a primary tooth; the pulp is recorded as normal or reversible: confirm the pulp status', 'تستعمل AAPD تقنية LSTR في الالتهاب اللاعكوس أو النخر في السن اللبني؛ واللب مسجل طبيعيا أو عكوسا: تأكد من حالة اللب') });
   }
   if (treatment === 'lstr' && tooth && !isPrimary(tooth)) {
     notes.push({ key: 'lstrPrimary', tone: 'info', text: both('The AAPD describes LSTR for primary teeth only', 'تصف AAPD تقنية LSTR للأسنان اللبنية فقط') });
@@ -192,10 +192,10 @@ export function pulpReview(g: Record<string, unknown>): readonly GroupNote[] {
     notes.push({ key: 'caOHPulpotomy', tone: 'info', text: both('The AAPD recommends against calcium hydroxide for pulpotomy of a primary tooth (MTA and formocresol are recommended; ferric sulfate, lasers, sodium hypochlorite and tricalcium silicate conditionally): confirm the medicament', 'توصي AAPD بعدم استعمال هيدروكسيد الكالسيوم في بتر لب السن اللبني (الموصى به: MTA والفورموكريزول؛ وبشروط: كبريتات الحديديك والليزر وهيبوكلوريت الصوديوم وسيليكات ثلاثي الكالسيوم): تأكد من الدواء') });
   }
   if ((treatment === 'pulpectomy' || treatment === 'lstr') && g.recall === undefined) {
-    notes.push({ key: 'recallNonvital', tone: 'info', text: both('Recall not recorded: the AAPD reviews non-vital pulp treatments clinically and radiographically at least every 12 months', 'لم تُسجَّل المراجعة: تراجع AAPD علاجات اللب غير الحي سريريًا وشعاعيًا مرة كل 12 شهرًا على الأقل') });
+    notes.push({ key: 'recallNonvital', tone: 'info', text: both('Recall not recorded: the AAPD reviews non-vital pulp treatments clinically and radiographically at least every 12 months', 'لم تسجل المراجعة: تراجع AAPD علاجات اللب غير الحي سريريا وشعاعيا مرة كل 12 شهرا على الأقل') });
   }
   if (treatment === 'pulpectomy' && vital) {
-    notes.push({ key: 'vitalPulpectomy', tone: 'info', text: both('The AAPD uses pulpectomy for irreversible pulpitis or necrosis; the pulp is recorded as normal or reversible: confirm the pulp status', 'تستعمل AAPD استئصال اللب في الالتهاب اللاعكوس أو النخر؛ واللب مسجل طبيعيًا أو عكوسًا: تأكد من حالة اللب') });
+    notes.push({ key: 'vitalPulpectomy', tone: 'info', text: both('The AAPD uses pulpectomy for irreversible pulpitis or necrosis; the pulp is recorded as normal or reversible: confirm the pulp status', 'تستعمل AAPD استئصال اللب في الالتهاب اللاعكوس أو النخر؛ واللب مسجل طبيعيا أو عكوسا: تأكد من حالة اللب') });
   }
   if (treatment === 'direct' && tooth && isPrimary(tooth) && g.exposure === 'carious') {
     notes.push({ key: 'carious', tone: 'info', text: both('The AAPD describes direct pulp capping of a primary tooth only for a non-carious pinpoint exposure (under 1 mm), not for a carious exposure', 'تصف AAPD التغطية المباشرة للب في السن اللبني فقط عند انكشاف غير نخري بحجم رأس الدبوس (أقل من 1 مم)، وليس عند انكشاف نخري') });
@@ -204,10 +204,10 @@ export function pulpReview(g: Record<string, unknown>): readonly GroupNote[] {
     notes.push({ key: 'pinpoint', tone: 'info', text: both('Direct pulp capping is for a pinpoint exposure under 1 mm: for a larger exposure the AAPD points to pulpotomy', 'التغطية المباشرة للب لانكشاف بحجم رأس الدبوس أقل من 1 مم؛ وللانكشاف الأكبر تشير AAPD إلى بتر اللب') });
   }
   if (treatment === 'pulpectomy' && g.obturation === undefined) {
-    notes.push({ key: 'obturation', tone: 'info', text: both('Root filling material not recorded for the pulpectomy', 'لم تُسجَّل مادة حشو الجذر لاستئصال اللب') });
+    notes.push({ key: 'obturation', tone: 'info', text: both('Root filling material not recorded for the pulpectomy', 'لم تسجل مادة حشو الجذر لاستئصال اللب') });
   }
   if (treatment === 'pulpotomy' && g.pulpotomyAgent === undefined) {
-    notes.push({ key: 'agent', tone: 'info', text: both('Pulpotomy medicament not recorded', 'لم يُسجَّل دواء بتر اللب') });
+    notes.push({ key: 'agent', tone: 'info', text: both('Pulpotomy medicament not recorded', 'لم يسجل دواء بتر اللب') });
   }
   return notes;
 }

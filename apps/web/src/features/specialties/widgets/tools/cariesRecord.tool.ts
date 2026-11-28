@@ -126,7 +126,7 @@ const MATERIAL: SelectField = {
     { value: 'composite', label: both('Direct composite', 'كومبوزيت مباشر'), suggest: [plan('Restoration type', 'Direct composite')] },
     { value: 'bulkFill', label: both('Bulk-fill composite', 'كومبوزيت كتلي'), suggest: [plan('Restoration type', 'Bulk-fill composite')] },
     { value: 'gic', label: both('Glass ionomer', 'زجاج أيونومر'), suggest: [plan('Restoration type', 'GIC')] },
-    { value: 'rmgic', label: both('Resin-modified glass ionomer', 'زجاج أيونومر معدّل بالراتنج'), suggest: [plan('Material', 'RMGIC')] },
+    { value: 'rmgic', label: both('Resin-modified glass ionomer', 'زجاج أيونومر معدل بالراتنج'), suggest: [plan('Material', 'RMGIC')] },
     { value: 'amalgam', label: both('Amalgam', 'أملغم'), suggest: [plan('Restoration type', 'Amalgam')] },
     { value: 'inlay', label: both('Inlay', 'إنلاي'), suggest: [plan('Restoration type', 'Inlay')] },
     { value: 'onlay', label: both('Onlay', 'أونلاي'), suggest: [plan('Restoration type', 'Onlay')] },
@@ -145,8 +145,8 @@ export function cariesReview(g: Record<string, unknown>): readonly GroupNote[] {
   const code = Number(str(g, 'icdas'));
   const depth = str(g, 'depth');
   const tooth = Array.isArray(g.tooth) && typeof g.tooth[0] === 'string';
-  if (tooth && !Array.isArray(g.surfaces)) notes.push({ key: 'surfaces', tone: 'info', text: both('No surface chosen for this lesion yet', 'لم تُحدَّد أسطح لهذه الآفة بعد') });
-  if (tooth && Number.isFinite(code) && code >= 1 && str(g, 'activity') === undefined) notes.push({ key: 'activity', tone: 'info', text: both('Activity (active or arrested) not recorded', 'لم يُسجَّل النشاط (نشط أو متوقف)') });
+  if (tooth && !Array.isArray(g.surfaces)) notes.push({ key: 'surfaces', tone: 'info', text: both('No surface chosen for this lesion yet', 'لم تحدد أسطح لهذه الآفة بعد') });
+  if (tooth && Number.isFinite(code) && code >= 1 && str(g, 'activity') === undefined) notes.push({ key: 'activity', tone: 'info', text: both('Activity (active or arrested) not recorded', 'لم يسجل النشاط (نشط أو متوقف)') });
   // chips: a lesion that needs more than watching (ICDAS 3 or more, or a radiolucency into the middle third of the dentine or deeper).
   // D1 (outer third of the dentine) is RA3 in the ICCMS radiographic staging: still an INITIAL lesion, managed non-operatively, so it gives no chip.
   const operative = (Number.isFinite(code) && code >= 3) || depth === 'D2' || depth === 'D3' || depth === 'pulp';

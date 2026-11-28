@@ -692,7 +692,7 @@ describe('the hint line', () => {
   it('says the photo can be dragged to another category too, in English and Arabic', async () => {
     setPhone(false);
     await show(five(), WIDE);
-    const hint = () => q('p').filter((p) => p.textContent?.startsWith('Hold a photo') || p.textContent?.startsWith('اضغط مطولًا'));
+    const hint = () => q('p').filter((p) => p.textContent?.startsWith('Hold a photo') || p.textContent?.startsWith('اضغط مطولا'));
     expect(hint().map((p) => p.textContent)).toEqual(['Hold a photo and drag to change its order, or drop it on another category to move it']);
     // under the first category's header
     expect(section(catA)!.contains(hint()[0]!)).toBe(true);
@@ -701,7 +701,7 @@ describe('the hint line', () => {
     await i18n.changeLanguage('ar');
     document.documentElement.setAttribute('dir', 'rtl');
     await show(five(), WIDE);
-    expect(hint().map((p) => p.textContent)).toEqual(['اضغط مطولًا على الصورة واسحبها لتغيير ترتيبها، أو أفلتها على تصنيف آخر لنقلها']);
+    expect(hint().map((p) => p.textContent)).toEqual(['اضغط مطولا على الصورة واسحبها لتغيير ترتيبها، أو أفلتها على تصنيف آخر لنقلها']);
   });
 });
 

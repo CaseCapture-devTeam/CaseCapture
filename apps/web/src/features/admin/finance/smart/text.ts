@@ -28,7 +28,7 @@ const P = 'console.finance.smart';
  * the UTC day. A change of price starts at 00:00 in Egypt, so its start reads the same for every Egyptian dentist (see {@link startDayText}).
  */
 export function formatDay(ms: number | string, lang: string): string {
-  return dateText(ms, lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return dateText(ms, lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /** The day a change of price starts, on Egypt's calendar (the prices are for Egypt). */

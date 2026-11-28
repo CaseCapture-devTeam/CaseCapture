@@ -112,7 +112,7 @@ export const WIDGET_CATALOGUE = [
   { id: 'faceAnalysis', name: { en: 'Facial analysis', ar: 'تحليل الوجه' }, help: { en: 'Incisal plane, facial thirds, profile, lips and smile.', ar: 'المستوى القاطع وثلاثات الوجه والجانب والشفتان والابتسامة.' } },
   { id: 'oralLesion', name: { en: 'Oral mucosal lesion record', ar: 'سجل آفة الغشاء المخاطي للفم' }, help: { en: 'Soft-tissue (mucosal) lesion: look, type, biopsy result and a referral proposal. For jaw-bone lesions and cysts use the jaw lesion record.', ar: 'آفة في الأنسجة الرخوة (الغشاء المخاطي): الشكل والنوع ونتيجة الخزعة واقتراح الإحالة. لآفات عظم الفك والأكياس استخدم سجل آفة / كيس الفك.' } },
   { id: 'orthoAnalysis', name: { en: 'Orthodontic analysis', ar: 'تحليل التقويم' }, help: { en: 'Bite and alignment analysis.', ar: 'تحليل الإطباق والاصطفاف.' } },
-  { id: 'ceph', name: { en: 'Cephalometric tracing', ar: 'تتبّع الأشعة السيفالومترية' }, help: { en: 'Cephalometric measurements.', ar: 'القياسات السيفالومترية.' } },
+  { id: 'ceph', name: { en: 'Cephalometric tracing', ar: 'تتبع الأشعة السيفالومترية' }, help: { en: 'Cephalometric measurements.', ar: 'القياسات السيفالومترية.' } },
   { id: 'caseComplexity', name: { en: 'Case complexity', ar: 'تعقيد الحالة' }, help: { en: 'A complexity total based on the ABO Discrepancy Index.', ar: 'مجموع تعقيد مبني على مؤشر ABO للتباين.' } },
   { id: 'alignerPlan', name: { en: 'Aligner plan', ar: 'خطة المصففات' }, help: { en: 'Aligner count, IPR, attachments, elastics and refinements.', ar: 'عدد المصففات، التفريز، المرفقات، المطاطات وجولات التحسين.' } },
   { id: 'cariesRecord', name: { en: 'Caries record', ar: 'سجل التسوس' }, help: { en: 'Decay by tooth: surfaces, ICDAS code, depth, plan.', ar: 'التسوس حسب السن: الأسطح ورمز ICDAS والعمق والخطة.' } },
@@ -125,7 +125,7 @@ export const WIDGET_CATALOGUE = [
   { id: 'implantSurgery', name: { en: 'Implant surgery record', ar: 'سجل جراحة الزرعة' }, help: { en: 'Torque, ISQ, brand, lot and bone quality per implant.', ar: 'عزم الإدخال وISQ والماركة والدفعة وجودة العظم لكل زرعة.' } },
   { id: 'thirdMolar', name: { en: 'Third molar record', ar: 'سجل ضرس العقل' }, help: { en: 'Winter, Pell & Gregory, nerve signs and difficulty.', ar: 'Winter وPell & Gregory وعلامات العصب والصعوبة.' } },
   { id: 'lesion', name: { en: 'Jaw lesion / cyst record', ar: 'سجل آفة / كيس الفك' }, help: { en: 'Bone lesion or cyst of the jaws: site, size, radiographic features, biopsy and histopathology. For mouth-lining (mucosal) lesions use the oral mucosal lesion record.', ar: 'آفة عظمية أو كيس في الفكين: الموضع والحجم والموجودات الشعاعية والخزعة والفحص النسيجي. لآفات بطانة الفم (المخاطية) استخدم سجل آفة الغشاء المخاطي للفم.' } },
-  { id: 'teethPlan', name: { en: 'Treatment plan chart', ar: 'مخطط خطة العلاج' }, help: { en: 'Plan what to do on each tooth, on the tooth chart, inside the Treatment plan step.', ar: 'خطط لما سيُجرى على كل سن على مخطط الأسنان، داخل خطوة خطة العلاج.' }, step: 'plan' },
+  { id: 'teethPlan', name: { en: 'Treatment plan chart', ar: 'مخطط خطة العلاج' }, help: { en: 'Plan what to do on each tooth, on the tooth chart, inside the Treatment plan step.', ar: 'خطط لما سيجرى على كل سن على مخطط الأسنان، داخل خطوة خطة العلاج.' }, step: 'plan' },
 ] as const satisfies readonly WidgetCatalogueEntry[];
 
 export type KnownWidgetId = (typeof WIDGET_CATALOGUE)[number]['id'];
@@ -935,7 +935,7 @@ export const BUILTIN_EXPORT_DEFAULTS: ExportDefaults = {
   bgfx: 'plain',
   transition: 'fade',
   lang: 'en',
-  watermarkText: { en: 'Made with CaseCapture', ar: 'صُنع بواسطة CaseCapture' },
+  watermarkText: { en: 'Made with CaseCapture', ar: 'صنع بواسطة CaseCapture' },
 };
 
 /**

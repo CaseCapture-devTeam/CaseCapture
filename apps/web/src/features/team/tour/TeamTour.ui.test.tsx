@@ -516,13 +516,13 @@ describe('in Arabic', () => {
   it('the welcome pop-up, the steps and the buttons are in Arabic and the card mirrors', async () => {
     await i18n.changeLanguage('ar');
     await mount({ role: 'contributor', myStages: ['الجراحة', 'التركيبات'] });
-    expect(welcomeTitle()).toBe('مرحبًا بك في الحالة، Dr Nour');
+    expect(welcomeTitle()).toBe('مرحبا بك في الحالة، Dr Nour');
     expect(document.body.textContent).toContain('جولة سريعة · 30 ثانية');
-    expect(pointTitles()).toEqual(['شاهد الحالة كاملة', 'مرحلتك مُعلَّمة', 'أضف صورك', 'علّق أو اقترح']);
+    expect(pointTitles()).toEqual(['شاهد الحالة كاملة', 'مرحلتك معلمة', 'أضف صورك', 'علق أو اقترح']);
     expect(document.querySelector('[data-tour-welcome]')!.textContent).toMatch(/الجراحة|التركيبات/);
     await showMe();
     expect(count()).toBe('1 من 8');
-    expect(card()!.textContent).toContain('الصور دائمًا هنا');
+    expect(card()!.textContent).toContain('الصور دائما هنا');
     expect(card()!.querySelector('[data-tour-next]')!.textContent).toContain('التالي');
     expect(card()!.querySelector('[data-tour-back]')!.textContent).toContain('السابق');
     // The arrows on the buttons turn around.
@@ -532,7 +532,7 @@ describe('in Arabic', () => {
   it('the lead version in Arabic', async () => {
     await i18n.changeLanguage('ar');
     await mount({ role: 'lead', myStages: [] });
-    expect(welcomeTitle()).toBe('تمّت مشاركة حالتك');
-    expect(pointTitles()).toEqual(['ادعُ فريقك', 'اتخذ القرار في الاقتراحات', 'اعملوا معًا على المراحل', 'تابع كل شيء']);
+    expect(welcomeTitle()).toBe('تمت مشاركة حالتك');
+    expect(pointTitles()).toEqual(['ادع فريقك', 'اتخذ القرار في الاقتراحات', 'اعملوا معا على المراحل', 'تابع كل شيء']);
   });
 });

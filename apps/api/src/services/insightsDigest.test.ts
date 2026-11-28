@@ -93,7 +93,7 @@ describe('the digest message', () => {
     const digest = await buildDigest(ctx.db, NOW, 'https://app.example');
     expect(digest.empty).toBe(true);
     expect(digest.text).toContain('Not enough activity yet to say anything useful.');
-    expect(digest.text).toContain('لا يوجد نشاط كافٍ بعد لقول شيء مفيد.');
+    expect(digest.text).toContain('لا يوجد نشاط كاف بعد لقول شيء مفيد.');
     expect(digest.html).toContain('Not enough activity yet to say anything useful.');
     expect(digest.text).toContain('- New dentists: 0');
     expect(digest.text).not.toContain('[Fix this]');

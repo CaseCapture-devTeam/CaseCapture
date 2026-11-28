@@ -730,10 +730,10 @@ describe('Arabic', () => {
     mount(<Harness lang="ar" held={['rct']} usage={{ crown: 2 }} suggestions={[{ id: 'onlay', reason: 'تسوس · عميق' }]} />);
     expect(block('held')!.querySelector('h3')!.textContent).toBe('على هذا السن');
     expect(block('suggested')!.querySelector('h3')!.textContent).toBe('مقترح لهذا السن');
-    expect(block('used')!.querySelector('h3')!.textContent).toBe('الأكثر استخداماً عندك');
+    expect(block('used')!.querySelector('h3')!.textContent).toBe('الأكثر استخداما عندك');
     expect(opt('onlay')!.textContent).toContain('تسوس · عميق');
     expect(searchBox()!.getAttribute('placeholder')).toBe('ابحث عن علاج…');
-    click(button('تصفّح الكل حسب التخصص'));
+    click(button('تصفح الكل حسب التخصص'));
     expect($('[data-group-tile="endo"]')!.textContent).toBe('علاج الجذور3 عناصر');
     expect($('[data-group-tile="implant"]')!.textContent).toBe('الزراعةعنصر واحد');
     expect($('[data-group-tile="prostho"]')!.textContent).toBe('التركيبات7 عناصر');
@@ -763,7 +763,7 @@ describe('Arabic', () => {
     expect(opt('@bridge')!.textContent).toContain('دعامة أو وسيط');
     click(opt('@bridge'));
     expect(opt('bridgeAbutment')!.textContent).toContain('دعامة (السن الحامل)');
-    expect(opt('bridgePontic')!.textContent).toContain('وسيط (السن المعوَّض)');
+    expect(opt('bridgePontic')!.textContent).toContain('وسيط (السن المعوض)');
   });
 
   it('names “No match” in Arabic', async () => {

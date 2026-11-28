@@ -181,6 +181,6 @@ describe('Settings -> Patient reminders: the review links', () => {
     await i18n.changeLanguage('ar');
     await mount();
     expect(host!.textContent).toContain('رابط تقييم صفحة فيسبوك');
-    expect(host!.querySelector('[data-testid="reminders-lock"]')!.textContent).toContain('برو يذكّر المرضى المتأخرين');
+    expect(host!.querySelector('[data-testid="reminders-lock"]')!.textContent).toContain('برو يذكر المرضى المتأخرين');
   });
 });

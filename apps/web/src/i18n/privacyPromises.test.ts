@@ -25,7 +25,7 @@ describe('the privacy promises', () => {
     expect(typeof e, `en ${key}`).toBe('string');
     expect(typeof a, `ar ${key}`).toBe('string');
     expect(e as string).toMatch(/encrypted/);
-    expect(a as string).toContain('مشفّرة');
+    expect(a as string).toContain('مشفرة');
     expect(e as string).toMatch(/cannot read/);
     expect(a as string).toContain('لا يمكننا قراءتها');
   });

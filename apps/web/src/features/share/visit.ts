@@ -301,11 +301,11 @@ export const END_WORDS = {
     how: 'How it works',
   },
   ar: {
-    label: 'جرّب CaseCapture',
-    line: 'أُعدّت هذه الحالة بواسطة CaseCapture في دقائق.',
-    lineDoctor: 'أعدّ {{doctor}} هذه الحالة بواسطة CaseCapture في دقائق.',
+    label: 'جرب CaseCapture',
+    line: 'أعدت هذه الحالة بواسطة CaseCapture في دقائق.',
+    lineDoctor: 'أعد {{doctor}} هذه الحالة بواسطة CaseCapture في دقائق.',
     sub: 'صور وملاحظات تدخل، وحالة مثل هذه تخرج: عرض تقديمي وPDF وهذه الصفحة.',
-    cta: 'اصنع حالة مثل هذه مجانًا',
+    cta: 'اصنع حالة مثل هذه مجانا',
     how: 'كيف يعمل',
   },
 } as const;

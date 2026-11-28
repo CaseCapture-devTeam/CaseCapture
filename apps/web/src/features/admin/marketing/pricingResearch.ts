@@ -37,7 +37,7 @@ const RESEARCH: readonly ResearchItem[] = [
     label: { en: 'Canva Pro (resold)', ar: 'كانفا برو (إعادة بيع)' },
     low: 50,
     unit: 'month',
-    note: { en: 'Local resellers, about 50 EGP', ar: 'عند البائعين المحليين، نحو 50 جنيهًا' },
+    note: { en: 'Local resellers, about 50 EGP', ar: 'عند البائعين المحليين، نحو 50 جنيها' },
     source: { url: 'https://tech.amwaly.com/blog/192095', name: 'tech.amwaly.com' },
   },
   {
@@ -94,7 +94,7 @@ const RESEARCH: readonly ResearchItem[] = [
     label: { en: 'ChatGPT Plus', ar: 'شات جي بي تي بلس' },
     low: 1048,
     unit: 'month',
-    note: { en: 'About 20 USD', ar: 'نحو 20 دولارًا' },
+    note: { en: 'About 20 USD', ar: 'نحو 20 دولارا' },
     source: { url: 'https://openai.com/chatgpt/pricing/', name: 'openai.com' },
   },
   {
@@ -104,7 +104,7 @@ const RESEARCH: readonly ResearchItem[] = [
     low: 966,
     high: 2490,
     unit: 'month',
-    note: { en: 'From 966 to 2,490 a month', ar: 'من 966 إلى 2,490 شهريًا' },
+    note: { en: 'From 966 to 2,490 a month', ar: 'من 966 إلى 2,490 شهريا' },
     source: { url: 'https://wafeq.com/en-eg/pricing', name: 'wafeq.com' },
   },
   {
@@ -114,7 +114,7 @@ const RESEARCH: readonly ResearchItem[] = [
     low: 5000,
     high: 15000,
     unit: 'month',
-    note: { en: 'What a clinic is quoted: 5,000 to 15,000', ar: 'ما يُطلب من العيادة: من 5,000 إلى 15,000' },
+    note: { en: 'What a clinic is quoted: 5,000 to 15,000', ar: 'ما يطلب من العيادة: من 5,000 إلى 15,000' },
     source: { url: 'https://www.sortlist.com/social-media/egypt-eg', name: 'sortlist.com' },
   },
   {

@@ -228,7 +228,7 @@ describe('the sections, in order', () => {
     const named = page(ortho(), { showName: true });
     expect(en(named)).toContain('<p class="kicker"><bdi>Hello <bdi translate="no">Mona</bdi></bdi></p>');
     expect(named).not.toContain('Hassan Ali');
-    expect(ar(named)).toContain('أهلًا <bdi translate="no">Mona</bdi>');
+    expect(ar(named)).toContain('أهلا <bdi translate="no">Mona</bdi>');
   });
 
   it('puts before and after side by side with their captions, and other photos below, every picture through <use>', () => {
@@ -297,7 +297,7 @@ describe('the progress', () => {
     expect(en(html)).toContain('A good start. Every visit moves you one step forward.');
     expect(ar(html)).toContain('aria-label="الخطوات المنجزة: 1 من 3"');
     expect(ar(html)).toContain('<b><bdi translate="no">1</bdi> من <bdi translate="no">3</bdi></b><span>الخطوات المنجزة</span>');
-    expect(ar(html)).toContain('بداية طيبة. كل زيارة تقرّبك خطوة.');
+    expect(ar(html)).toContain('بداية طيبة. كل زيارة تقربك خطوة.');
   });
 
   it('draws the ring from a dash worked out in TypeScript: nothing for 0 %, 43 % and a full circle for 100 %', () => {
@@ -419,7 +419,7 @@ describe('Made with CaseCapture', () => {
   it('links to the app home when on, and is absent when off', () => {
     expect(en(page())).toContain('<a href="https://app.test/" target="_blank" rel="noopener">Made with CaseCapture</a>');
     expect(page(ortho(), { madeWith: false })).not.toContain('Made with CaseCapture');
-    expect(ar(page())).toContain('صُنع بواسطة CaseCapture');
+    expect(ar(page())).toContain('صنع بواسطة CaseCapture');
   });
 
   it('is printed without a link when the address is not known', () => {

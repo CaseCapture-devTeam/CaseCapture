@@ -683,7 +683,7 @@ describe('the states around it', () => {
     await open();
     expect(text()).toContain('الأدوات في خطوة السجلات السريرية');
     expect(text()).toContain('قيد الاستخدام: 5');
-    expect(tool('ceph').textContent).toContain('تتبّع الأشعة السيفالومترية');
+    expect(tool('ceph').textContent).toContain('تتبع الأشعة السيفالومترية');
     expect(tool('ceph').textContent).toContain('القياسات السيفالومترية');
     await expand('ceph', '[data-norm-field="sna"]');
     expect(norm('sna').textContent).toContain('القياسي: 82');

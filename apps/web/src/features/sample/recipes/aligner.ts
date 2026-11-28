@@ -72,8 +72,8 @@ export const recipe: SampleRecipe = {
       daysPerAligner: 7,
       hoursPerDay: 22,
       attachments: ATTACHED,
-      attachmentNote: { en: 'Optimised rotation attachment on 22; conventional rectangular attachments on 13, 23, 33 and 43 for tracking and anchorage', ar: 'مرفق محسّن لتدوير 22؛ ومرفقات مستطيلة تقليدية على 13 و23 و33 و43 لتحسين التتبع والتثبيت' },
-      auxNote: { en: 'No elastics needed: Class I molars and canines, overjet and overbite already normal', ar: 'لا حاجة إلى مطاطات: الأرحاء والأنياب Class I والبروز والعضة طبيعيان أصلاً' },
+      attachmentNote: { en: 'Optimised rotation attachment on 22; conventional rectangular attachments on 13, 23, 33 and 43 for tracking and anchorage', ar: 'مرفق محسن لتدوير 22؛ ومرفقات مستطيلة تقليدية على 13 و23 و33 و43 لتحسين التتبع والتثبيت' },
+      auxNote: { en: 'No elastics needed: Class I molars and canines, overjet and overbite already normal', ar: 'لا حاجة إلى مطاطات: الأرحاء والأنياب Class I والبروز والعضة طبيعيان أصلا' },
       ipr: [
         { id: 'i1', teeth: ['33', '32'], amount: 0.3, stage: 3 },
         { id: 'i2', teeth: ['32', '31'], amount: 0.3, stage: 3 },
@@ -84,7 +84,7 @@ export const recipe: SampleRecipe = {
         { id: 'i7', teeth: ['21', '22'], amount: 0.3, stage: 5 },
         { id: 'i8', teeth: ['22', '23'], amount: 0.3, stage: 5 },
       ],
-      refinements: [{ id: 'r1', reason: ['rotation', 'gaps'], aligners: 6, note: { en: 'Kept in reserve if the rotation of 22 lags behind the plan', ar: 'محجوزة احتياطاً إذا تأخر تدوير 22 عن الخطة' } }],
+      refinements: [{ id: 'r1', reason: ['rotation', 'gaps'], aligners: 6, note: { en: 'Kept in reserve if the rotation of 22 lags behind the plan', ar: 'محجوزة احتياطا إذا تأخر تدوير 22 عن الخطة' } }],
     },
     caseComplexity: {
       impinging: 'no',

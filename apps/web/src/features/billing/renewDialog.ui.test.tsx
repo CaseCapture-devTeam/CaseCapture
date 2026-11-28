@@ -253,17 +253,17 @@ describe('the "How long?" step', () => {
     expect(year).toContain('1 year');
     expect(year).toContain('Best value');
     expect(year).toContain('EGP 1,000');
-    expect(year).toContain('200 cases');
+    expect(year).toContain('200 credits');
     expect(year).toContain('+20 free');
     expect(year).toContain('Use them any time, even all in one month.');
     expect(year).toContain('Save EGP 200');
-    expect(year).toContain('EGP 5.00 per case');
-    expect(year).toContain('Unused cases end with the year.');
+    expect(year).toContain('EGP 5.00 per credit');
+    expect(year).toContain('Unused credits end with the year.');
     const month = clean(card('monthly').textContent);
     expect(month).toContain('1 month');
     expect(month).toContain('EGP 100');
-    expect(month).toContain('15 cases');
-    expect(month).toContain('EGP 6.67 per case');
+    expect(month).toContain('15 credits');
+    expect(month).toContain('EGP 6.67 per credit');
     expect(month).not.toContain('Best value');
     expect(month).not.toContain('Save');
   });
@@ -277,7 +277,7 @@ describe('the "How long?" step', () => {
     expect(year).not.toContain('Best value');
     expect(year).not.toContain('Save');
     expect(year).not.toContain('free');
-    expect(year).toContain('180 cases');
+    expect(year).toContain('180 credits');
     // Cheaper than twelve months but not per case (the bonus is what makes the per-case price): only true claims remain.
     await act(async () => root?.unmount());
     host?.remove();
@@ -307,7 +307,7 @@ describe('the "How long?" step', () => {
     openRenewCheckout();
     await mountHost();
     const year = clean(card('yearly').textContent);
-    expect(year).toContain('180 cases');
+    expect(year).toContain('180 credits');
     expect(year).not.toContain('NaN');
     expect(year).not.toContain('free');
   });
@@ -325,9 +325,9 @@ describe('the "How long?" step', () => {
     useBilling.setState({ plans: response([{ ...PLAN, casesPerMonth: null, yearlyBonusCases: 0 }]) });
     openRenewCheckout();
     await mountHost();
-    expect(clean(card('yearly').textContent)).toContain('Unlimited cases for 12 months');
+    expect(clean(card('yearly').textContent)).toContain('Unlimited credits for 12 months');
     expect(clean(card('yearly').textContent)).not.toContain('per case');
-    expect(clean(card('monthly').textContent)).toContain('Unlimited cases');
+    expect(clean(card('monthly').textContent)).toContain('Unlimited credits');
   });
 
   it('a used-up yearly pool: the month card says plainly that the year ends when the month starts', async () => {
@@ -357,8 +357,8 @@ describe('the "How long?" step', () => {
     expect(planCalls()).toHaveLength(2);
     expect(planCalls()[1]).toEqual({ kind: 'plan', planCode: 'monthly', billing: 'yearly' });
     expect(Object.keys(planCalls()[1]!).sort()).toEqual(['billing', 'kind', 'planCode']);
-    expect(text()).toContain('Yearly · 365 days · 200 cases for the whole year');
-    expect(text()).toContain('Your new year starts as soon as we confirm your payment, with 200 cases for the whole year.');
+    expect(text()).toContain('Yearly · 365 days · 200 credits for the whole year');
+    expect(text()).toContain('Your new year starts as soon as we confirm your payment, with 200 credits for the whole year.');
 
     await click(card('monthly'));
     await click(card('yearly'));
@@ -366,7 +366,7 @@ describe('the "How long?" step', () => {
     await flush();
     expect(planCalls()).toHaveLength(2); // both cycles are kept
     expect(card('monthly').getAttribute('aria-pressed')).toBe('true');
-    expect(text()).toContain('Monthly · 30 days · 15 cases every month');
+    expect(text()).toContain('Monthly · 30 days · 15 credits every month');
   });
 
   it('a queued renewal behind a used-up year or a monthly plan words its start honestly', async () => {
@@ -374,7 +374,7 @@ describe('the "How long?" step', () => {
     useSession.setState({ licence: licence('pool', 188) });
     openRenewCheckout();
     await mountHost();
-    expect(text()).toContain('when your current year ends. You still have 12 cases until then. If you use them all first, it starts right away.');
+    expect(text()).toContain('when your current year ends. You still have 12 credits until then. If you use them all first, it starts right away.');
   });
 
   it('Continue goes on to the payment steps with the chosen cycle\'s price', async () => {
@@ -558,14 +558,14 @@ describe('the out-of-cases sentence for a yearly pool uses the right Arabic plur
   it('1, 2, 3-10, 11-99 and 100 read correctly; 108 (a pool of 9 a month) says "حالات", not "حالة"', async () => {
     await i18n.changeLanguage('ar');
     const body = (count: number) => clean(i18n.t('quota.limitBodyYear', { count, date: '1 Oct' }));
-    expect(body(108)).toContain('108 حالات للسنة كلها');
-    expect(body(180)).toContain('180 حالة للسنة كلها');
-    expect(body(1)).toContain('حالة واحدة للسنة كلها');
-    expect(body(2)).toContain('حالتين للسنة كلها');
-    expect(body(5)).toContain('5 حالات للسنة كلها');
+    expect(body(108)).toContain('108 رصيد للسنة كلها');
+    expect(body(180)).toContain('180 رصيد للسنة كلها');
+    expect(body(1)).toContain('رصيد واحد للسنة كلها');
+    expect(body(2)).toContain('2 رصيد للسنة كلها');
+    expect(body(5)).toContain('5 رصيد للسنة كلها');
     await i18n.changeLanguage('en');
-    expect(clean(i18n.t('quota.limitBodyYear', { count: 1, date: '1 Oct' }))).toContain('1 case for the year, and it’s used');
-    expect(clean(i18n.t('quota.limitBodyYear', { count: 180, date: '1 Oct' }))).toContain('180 cases for the year, and they’re all used');
+    expect(clean(i18n.t('quota.limitBodyYear', { count: 1, date: '1 Oct' }))).toContain('1 credit for the year, and it’s used');
+    expect(clean(i18n.t('quota.limitBodyYear', { count: 180, date: '1 Oct' }))).toContain('180 credits for the year, and they’re all used');
   });
 });
 
@@ -577,10 +577,10 @@ describe('Arabic and the other entry', () => {
     await mountHost();
     const year = clean(card('yearly').textContent);
     expect(year).toContain('سنة واحدة');
-    expect(year).toContain('180 حالة');
+    expect(year).toContain('180 رصيد');
     expect(year).toContain('الأوفر');
-    expect(year).toContain('الحالات غير المستخدمة تنتهي مع نهاية السنة.');
-    expect(clean(card('monthly').textContent)).toContain('15 حالة');
+    expect(year).toContain('الرصيد غير المستخدم ينتهي مع نهاية السنة.');
+    expect(clean(card('monthly').textContent)).toContain('15 رصيد');
     expect(text()).toContain('كم المدة؟');
     expect(text()).toContain('تجديد شهري');
   });

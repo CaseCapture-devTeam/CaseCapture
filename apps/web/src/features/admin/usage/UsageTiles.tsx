@@ -50,13 +50,13 @@ function Formula({ costs, prices, lang }: { costs: UsageCosts; prices: HostingPr
     ...COST_PART_IDS.map((id) => ({
       key: id,
       label: t(`console.usage.formula.part.${id}`),
-      formula: t('console.usage.formula.perM', { units: new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 2 }).format(units[id] / 1_000_000), price: formatUsdPrice(price[id], lang) }),
+      formula: t('console.usage.formula.perM', { units: new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { maximumFractionDigits: 2 }).format(units[id] / 1_000_000), price: formatUsdPrice(price[id], lang) }),
       amount: amounts[id],
     })),
     {
       key: 'files',
       label: t('console.usage.formula.files'),
-      formula: t('console.usage.formula.perGb', { gb: new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 2 }).format(costs.storageGb), price: formatUsdPrice(prices.cloudflare.r2PerGb, lang) }),
+      formula: t('console.usage.formula.perGb', { gb: new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { maximumFractionDigits: 2 }).format(costs.storageGb), price: formatUsdPrice(prices.cloudflare.r2PerGb, lang) }),
       amount: costs.storageMonthly,
     },
   ];

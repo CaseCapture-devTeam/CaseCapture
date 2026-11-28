@@ -459,7 +459,7 @@ describe('campaign form: Arabic and touch', () => {
     expect(byId('f-title-ar').getAttribute('dir')).toBe('rtl');
     expect(text()).not.toMatch(/console\.messaging/);
     await click(find(/حفظ المسودة/));
-    expect(text()).toContain('اكتب عنوانًا');
+    expect(text()).toContain('اكتب عنوانا');
   });
 
   it('every control is at least 44px tall on touch screens', async () => {

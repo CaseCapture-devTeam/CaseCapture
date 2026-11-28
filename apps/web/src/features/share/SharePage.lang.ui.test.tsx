@@ -182,7 +182,7 @@ describe('a page made before links were English only', () => {
     expect(host!.querySelector('[data-link-lang]')).toBeNull();
     expect(host!.querySelector('[data-link-lang-toggle]')).toBeNull();
     expect(srcdoc()).toContain('مرحبا بالحالة');
-    expect(text()).toContain('اصنع حالة مثل هذه مجانًا');
+    expect(text()).toContain('اصنع حالة مثل هذه مجانا');
     expect(document.documentElement.dir).toBe('rtl');
   });
 

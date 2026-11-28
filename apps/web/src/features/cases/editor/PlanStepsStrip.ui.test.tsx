@@ -317,8 +317,8 @@ describe('PlanStepsStrip: Arabic', () => {
     expect(text).not.toMatch(/\{\{|journey\.|widgets\./);
     for (const b of strip()!.querySelectorAll('button')) expect(b.getAttribute('aria-label') ?? b.textContent ?? '').not.toMatch(/\{\{|journey\.planSteps|[A-Za-z]+\.[a-z]+\./);
     await tap(mainBtn('extraction'));
-    expect(toasts().some((x) => x.includes('أُضيفت الخطوة إلى'))).toBe(true);
-    expect(chip('extraction').textContent).toContain('أُضيفت ←');
+    expect(toasts().some((x) => x.includes('أضيفت الخطوة إلى'))).toBe(true);
+    expect(chip('extraction').textContent).toContain('أضيفت ←');
     expect(go).not.toHaveBeenCalled();
     expect(document.body.textContent).not.toMatch(/\{\{/);
     await i18n.changeLanguage('en');

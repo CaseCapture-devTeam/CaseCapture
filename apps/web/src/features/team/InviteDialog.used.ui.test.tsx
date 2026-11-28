@@ -114,7 +114,7 @@ describe('a used invite link in the lead\'s list', () => {
     await open((await db.cases.get(x.c.id))!);
     const row = pending().querySelector('[data-invite-used]')!;
     expect(row.querySelector('[data-testid="team-link-used-by"]')!.textContent).toBe('استخدمه Dr. Colleague');
-    expect(row.querySelector('[data-testid="team-link-again"]')!.textContent).toBe('أنشئ رابطًا جديدًا');
+    expect(row.querySelector('[data-testid="team-link-again"]')!.textContent).toBe('أنشئ رابطا جديدا');
     expect(row.textContent).not.toMatch(/\{\{|team\./);
   });
 });

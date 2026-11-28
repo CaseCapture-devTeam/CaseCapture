@@ -32,7 +32,7 @@ const openingField = (key: string, abbr: string, label: string, ar: string, band
 const PAIN_FREE: NumberField = openingField('painFree', 'Pain-free', 'Pain-free opening', 'الفتح دون ألم');
 const MAX_OPEN: NumberField = openingField('maxOpening', 'Max opening', 'Maximum unassisted opening', 'أقصى فتح دون مساعدة', [
   { when: { lt: T.opening.limited }, label: both('Limited opening', 'فتح محدود'), tone: 'flag', suggest: [problem('Examination', 'Limited opening')] },
-  { when: { gte: T.opening.limited, lt: T.opening.borderline }, label: both('Borderline: under the 40 mm commonly used', 'حدّي: أقل من 40 مم المستخدمة عادةً'), tone: 'low' },
+  { when: { gte: T.opening.limited, lt: T.opening.borderline }, label: both('Borderline: under the 40 mm commonly used', 'حدي: أقل من 40 مم المستخدمة عادة'), tone: 'low' },
   { when: { gte: T.opening.borderline }, label: both('Normal opening', 'فتح طبيعي'), tone: 'normal' },
 ]);
 MAX_OPEN.docRules = ['Measured between the incisal edges plus the vertical overlap. The DC/TMD limited-opening criterion uses ASSISTED opening under 40 mm; for unassisted opening 35–40 mm are the commonly used cut-offs.'];
@@ -185,7 +185,7 @@ const PAIN_LOCATION: SelectField = {
   kind: 'select',
   key: 'painLocation',
   abbr: 'Pain where',
-  label: both('Pain in the last 30 days: where', 'الألم في آخر 30 يومًا: أين'),
+  label: both('Pain in the last 30 days: where', 'الألم في آخر 30 يوما: أين'),
   multi: true,
   source: DCTMD,
   docRules: ['History part of the pain diagnoses: pain in the jaw, temple, ear or in front of the ear, in the last 30 days (the time frame the DC/TMD validity figures were measured in).'],
@@ -198,7 +198,7 @@ const PAIN_LOCATION: SelectField = {
 };
 const PAIN_MODIFIED = yesNo('painModified', 'Pain modified', 'Pain changes with jaw movement, function or habits', 'يتغير الألم مع حركة الفك أو وظيفته أو العادات', ['Required by the DC/TMD for every pain diagnosis (myalgia, arthralgia): pain made better or worse by jaw movement, function or parafunction.']);
 const HEADACHE_MODIFIED = yesNo('headacheModified', 'Headache modified', 'Temple headache changes with jaw movement, function or habits', 'يتغير صداع الصدغ مع حركة الفك أو وظيفته أو العادات', ['Used with “Headache: temple area” (existing item). Both are needed for the DC/TMD history of headache attributed to TMD.']);
-const NOISE_HISTORY = yesNo('noiseHistory', 'Joint noise', 'Joint noise in the last 30 days, or noticed during the exam', 'أصوات في المفصل في آخر 30 يومًا أو لاحظها المريض أثناء الفحص');
+const NOISE_HISTORY = yesNo('noiseHistory', 'Joint noise', 'Joint noise in the last 30 days, or noticed during the exam', 'أصوات في المفصل في آخر 30 يوما أو لاحظها المريض أثناء الفحص');
 const LOCK_CLOSED: SelectField = {
   kind: 'select',
   key: 'lockClosed',
@@ -212,7 +212,7 @@ const LOCK_CLOSED: SelectField = {
   ],
   options: [
     { value: 'none', label: both('None', 'لا يوجد'), tone: 'normal' },
-    { value: 'intermittent', label: both('Locks briefly, then unlocks (last 30 days)', 'ينقفل لحظة ثم ينفك (آخر 30 يومًا)'), tone: 'flag', suggest: [problem('Symptoms', 'Locking')] },
+    { value: 'intermittent', label: both('Locks briefly, then unlocks (last 30 days)', 'ينقفل لحظة ثم ينفك (آخر 30 يوما)'), tone: 'flag', suggest: [problem('Symptoms', 'Locking')] },
     { value: 'persistent', label: both('Locked: could not open fully and it interfered with eating', 'انقفل: لم يستطع الفتح الكامل وأعاق الأكل'), tone: 'flag', suggest: [problem('Symptoms', 'Locking')] },
   ],
 };
@@ -222,14 +222,14 @@ const LOCK_SIDE: SelectField = {
   abbr: 'Lock side',
   label: both('Side of the closed lock', 'جانب الانقفال'),
   source: 'Used by this app to place a locking diagnosis on a side; the DC/TMD history is not sided',
-  help: both('Needed so a locking diagnosis can be proposed for the right or the left joint.', 'مطلوب كي يُقترح تشخيص الانقفال للمفصل الأيمن أو الأيسر.'),
+  help: both('Needed so a locking diagnosis can be proposed for the right or the left joint.', 'مطلوب كي يقترح تشخيص الانقفال للمفصل الأيمن أو الأيسر.'),
   options: [
     { value: 'right', label: both('Right', 'اليمين') },
     { value: 'left', label: both('Left', 'اليسار') },
     { value: 'both', label: both('Both', 'الجانبان') },
   ],
 };
-const LOCK_OPEN = yesNo('lockOpen', 'Open lock', 'Locked or caught wide open and could not close without a manoeuvre (last 30 days)', 'انقفل أو علق مفتوحًا بالكامل ولم يستطع الإغلاق دون مناورة (آخر 30 يومًا)', ['The DC/TMD diagnoses subluxation from the history alone (both parts must be true).']);
+const LOCK_OPEN = yesNo('lockOpen', 'Open lock', 'Locked or caught wide open and could not close without a manoeuvre (last 30 days)', 'انقفل أو علق مفتوحا بالكامل ولم يستطع الإغلاق دون مناورة (آخر 30 يوما)', ['The DC/TMD diagnoses subluxation from the history alone (both parts must be true).']);
 
 const plainSites = (kind: 'muscle' | 'joint'): SelectOption[] => sites(kind).map((o) => ({ value: o.value, label: o.label }));
 const MUSCLE_SPREAD: SelectField = {
@@ -246,7 +246,7 @@ const MUSCLE_REFERRAL: SelectField = {
   kind: 'select',
   key: 'muscleReferral',
   abbr: 'Referred',
-  label: both('Pain felt outside the muscle (referred)', 'ألم يُحَسّ خارج العضلة (محوَّل)'),
+  label: both('Pain felt outside the muscle (referred)', 'ألم يحس خارج العضلة (محول)'),
   multi: true,
   source: DCTMD,
   docRules: ['Pain at a site beyond the boundary of the palpated muscle: “myofascial pain with referral”. Spreading pain may also be present.'],
@@ -329,12 +329,12 @@ export function proposeMuscle(x: Inputs, s: Side): Dx {
   const w = sideWord(s);
   if (palp.length) {
     if (palp.some((m) => list(x, 'muscleReferral').includes(m))) {
-      return { value: 'myofascialReferral', reason: both(`${w.en} masseter or temporalis: familiar pain on palpation that is felt outside the muscle, and pain that changes with jaw use`, `الماضغة أو الصدغية ${w.ar}: ألم مألوف عند الجس يُحَسّ خارج العضلة، وألم يتغير مع استعمال الفك`) };
+      return { value: 'myofascialReferral', reason: both(`${w.en} masseter or temporalis: familiar pain on palpation that is felt outside the muscle, and pain that changes with jaw use`, `الماضغة أو الصدغية ${w.ar}: ألم مألوف عند الجس يحس خارج العضلة، وألم يتغير مع استعمال الفك`) };
     }
     if (palp.some((m) => list(x, 'muscleSpread').includes(m))) {
       return { value: 'myofascialPain', reason: both(`${w.en} masseter or temporalis: familiar pain on palpation that spreads inside the muscle, and pain that changes with jaw use`, `الماضغة أو الصدغية ${w.ar}: ألم مألوف عند الجس ينتشر داخل العضلة، وألم يتغير مع استعمال الفك`) };
     }
-    return { value: 'localMyalgia', reason: both(`${w.en} masseter or temporalis: familiar pain on palpation, no spreading or referral recorded (confirm that the 5-second palpation was done), and pain that changes with jaw use`, `الماضغة أو الصدغية ${w.ar}: ألم مألوف عند الجس دون انتشار أو تحويل مسجل (تأكد من إجراء الجس 5 ثوانٍ)، وألم يتغير مع استعمال الفك`) };
+    return { value: 'localMyalgia', reason: both(`${w.en} masseter or temporalis: familiar pain on palpation, no spreading or referral recorded (confirm that the 5-second palpation was done), and pain that changes with jaw use`, `الماضغة أو الصدغية ${w.ar}: ألم مألوف عند الجس دون انتشار أو تحويل مسجل (تأكد من إجراء الجس 5 ثوان)، وألم يتغير مع استعمال الفك`) };
   }
   if (move.length) return { value: 'myalgia', reason: both(`${w.en} masseter or temporalis: familiar pain on opening, and pain that changes with jaw use (the type needs palpation)`, `الماضغة أو الصدغية ${w.ar}: ألم مألوف عند الفتح، وألم يتغير مع استعمال الفك (تحديد النوع يحتاج إلى الجس)`) };
   return undefined;
@@ -375,14 +375,14 @@ export function proposeDjd(x: Inputs, s: Side): Dx {
 
 export function proposeSubluxation(x: Inputs): Dx {
   if (str(x, 'lockOpen') !== 'yes') return undefined;
-  return { value: 'subluxation', reason: both('History of the jaw locking or catching wide open and not closing without a manoeuvre by the patient (history alone: sensitivity 0.98, specificity 1.00)', 'قصة انقفال الفك أو تعلقه مفتوحًا بالكامل وعدم إغلاقه دون مناورة من المريض (بالقصة وحدها: حساسية 0.98، نوعية 1.00)') };
+  return { value: 'subluxation', reason: both('History of the jaw locking or catching wide open and not closing without a manoeuvre by the patient (history alone: sensitivity 0.98, specificity 1.00)', 'قصة انقفال الفك أو تعلقه مفتوحا بالكامل وعدم إغلاقه دون مناورة من المريض (بالقصة وحدها: حساسية 0.98، نوعية 1.00)') };
 }
 
 export function proposeHeadache(x: Inputs): Dx {
   if (str(x, 'headache') !== 'temporal' || str(x, 'headacheModified') !== 'yes' || list(x, 'headacheFamiliar').length === 0) return undefined;
   const painTmd = (['R', 'L'] as const).some((s) => proposeMuscle(x, s) || proposeArthralgia(x, s));
   if (!painTmd) return undefined;
-  return { value: 'headache', reason: both('Temple headache that changes with jaw use, familiar headache on palpation or movement, and a pain-related TMD (myalgia or arthralgia) is proposed. The headache must not be better explained by another headache diagnosis', 'صداع صدغي يتغير مع استعمال الفك، وصداع مألوف عند الجس أو الحركة، ويُقترح اضطراب مفصلي فكي مؤلم (ألم عضلي أو مفصلي). ويجب ألا يُفسَّر الصداع بتشخيص صداع آخر') };
+  return { value: 'headache', reason: both('Temple headache that changes with jaw use, familiar headache on palpation or movement, and a pain-related TMD (myalgia or arthralgia) is proposed. The headache must not be better explained by another headache diagnosis', 'صداع صدغي يتغير مع استعمال الفك، وصداع مألوف عند الجس أو الحركة، ويقترح اضطراب مفصلي فكي مؤلم (ألم عضلي أو مفصلي). ويجب ألا يفسر الصداع بتشخيص صداع آخر') };
 }
 
 const DX_NOTE = 'PROPOSED by the app from the DC/TMD criteria; the dentist confirms, changes or leaves it. The app never stores a diagnosis the dentist did not choose.';
@@ -462,7 +462,7 @@ export function tmdReview(d: Record<string, unknown>): readonly GroupNote[] {
       key: 'myalgia',
       tone: 'flag',
       label,
-      text: both('Myalgia (DC/TMD): familiar pain on palpation of a masseter or temporalis. The history criterion, pain modified by jaw movement or function, must also be met', 'ألم عضلي (DC/TMD): ألم مألوف عند جس الماضغة أو الصدغية. ويجب أيضًا تحقق معيار القصة: ألم يتأثر بحركة الفك أو وظيفته'),
+      text: both('Myalgia (DC/TMD): familiar pain on palpation of a masseter or temporalis. The history criterion, pain modified by jaw movement or function, must also be met', 'ألم عضلي (DC/TMD): ألم مألوف عند جس الماضغة أو الصدغية. ويجب أيضا تحقق معيار القصة: ألم يتأثر بحركة الفك أو وظيفته'),
       suggest: [problem('Diagnosis (DC/TMD)', 'Myalgia'), tmdPlan('Myalgia')],
     });
   }
@@ -471,7 +471,7 @@ export function tmdReview(d: Record<string, unknown>): readonly GroupNote[] {
       key: 'arthralgia',
       tone: 'flag',
       label,
-      text: both('Arthralgia (DC/TMD): familiar pain on palpation of the lateral pole. The history criterion, joint pain modified by movement or function, must also be met', 'ألم مفصلي (DC/TMD): ألم مألوف عند جس القطب الجانبي. ويجب أيضًا تحقق معيار القصة: ألم المفصل يتأثر بالحركة أو الوظيفة'),
+      text: both('Arthralgia (DC/TMD): familiar pain on palpation of the lateral pole. The history criterion, joint pain modified by movement or function, must also be met', 'ألم مفصلي (DC/TMD): ألم مألوف عند جس القطب الجانبي. ويجب أيضا تحقق معيار القصة: ألم المفصل يتأثر بالحركة أو الوظيفة'),
       suggest: [problem('Diagnosis (DC/TMD)', 'Arthralgia'), tmdPlan('Arthralgia')],
     });
   }
@@ -481,7 +481,7 @@ export function tmdReview(d: Record<string, unknown>): readonly GroupNote[] {
       key: 'limited',
       tone: 'flag',
       label,
-      text: both('The limited-opening criterion of disc displacement without reduction (DC/TMD); it also needs a history of the jaw locking', 'معيار الفتح المحدود في انزياح القرص دون ارتداد (DC/TMD)؛ ويحتاج أيضًا إلى قصة انقفال الفك'),
+      text: both('The limited-opening criterion of disc displacement without reduction (DC/TMD); it also needs a history of the jaw locking', 'معيار الفتح المحدود في انزياح القرص دون ارتداد (DC/TMD)؛ ويحتاج أيضا إلى قصة انقفال الفك'),
     });
   }
   return notes;

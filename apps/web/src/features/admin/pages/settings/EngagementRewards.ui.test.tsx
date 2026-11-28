@@ -205,7 +205,7 @@ describe('Owner Console: streak reward and weekly goal', () => {
     expect(cost('2')).toContain('حالتين مجانيتين');
     expect(cost('5')).toContain('5 حالات مجانية');
     expect(cost('11')).toContain('11 حالة مجانية');
-    expect(host!.textContent).toContain('تُحسب الحالات الجديدة المدفوعة فقط.');
+    expect(host!.textContent).toContain('تحسب الحالات الجديدة المدفوعة فقط.');
     expect(host!.textContent).toContain('الاستمرارية');
     expect(host!.textContent).toContain('الهدف الأسبوعي');
     expect(host!.textContent).toContain('إضافة مستوى');

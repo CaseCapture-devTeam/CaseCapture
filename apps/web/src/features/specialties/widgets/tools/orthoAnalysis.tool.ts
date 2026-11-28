@@ -233,7 +233,7 @@ const SPEE: NumberField = {
   norm: { low: 0, high: 2 },
   source: 'Andrews 1972 (six keys to normal occlusion)',
   bands: [
-    { when: { gt: 4 }, label: both('Markedly deep curve of Spee', 'منحنى Spee عميق جداً'), tone: 'flag', suggest: [problem(DENTAL, 'Deep curve of Spee')] },
+    { when: { gt: 4 }, label: both('Markedly deep curve of Spee', 'منحنى Spee عميق جدا'), tone: 'flag', suggest: [problem(DENTAL, 'Deep curve of Spee')] },
     { when: { gt: 2 }, label: both('Deep curve of Spee', 'منحنى Spee عميق (Deep curve of Spee)'), tone: 'high', suggest: [problem(DENTAL, 'Deep curve of Spee')] },
     { when: { lte: 2 }, label: both('Curve of Spee within the usual range', 'منحنى Spee ضمن المعتاد'), tone: 'normal' },
   ],
@@ -352,7 +352,7 @@ const SKELETAL_CLASS: SelectField = fromCeph(
   { confirmed: { tool: 'ceph', key: 'skeletalClass', type: 'choice', optional: true }, anb: bandOf('anb') },
   (x) => {
     const sure = x.confirmed;
-    if (sure === 'I' || sure === 'II' || sure === 'III') return { value: sure, reason: both('Class confirmed in the cephalometric analysis', 'الصنف المؤكَّد في التحليل السيفالومتري'), basis: both('Class confirmed', 'الصنف المؤكَّد') };
+    if (sure === 'I' || sure === 'II' || sure === 'III') return { value: sure, reason: both('Class confirmed in the cephalometric analysis', 'الصنف المؤكد في التحليل السيفالومتري'), basis: both('Class confirmed', 'الصنف المؤكد') };
     return bySide(['anb'], { low: 'III', normal: 'I', high: 'II' })(x);
   },
 );

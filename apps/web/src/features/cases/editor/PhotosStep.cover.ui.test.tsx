@@ -226,7 +226,7 @@ describe('the cover strip', () => {
     const d = dialog()!;
     expect(d.textContent).toContain('صور شريط الغلاف');
     expect(d.textContent).toContain('1 من 5');
-    expect(d.textContent).toContain('إن لم تختر شيئًا');
+    expect(d.textContent).toContain('إن لم تختر شيئا');
     expect(button('تم', d)).toBeTruthy();
     expect(button('إلغاء', d)).toBeTruthy();
   });

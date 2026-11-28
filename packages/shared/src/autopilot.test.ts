@@ -103,7 +103,7 @@ describe('WhatsApp message templates', () => {
 
   it('Arabic text and a link survive the trip into a wa.me address', () => {
     const text = renderWhatsappTemplate(DEFAULT_WHATSAPP_TEMPLATES.plan_ends_7d!.ar, { ...VARS, firstName: 'منى' });
-    expect(text).toContain('مرحبًا دكتور منى');
+    expect(text).toContain('مرحبا دكتور منى');
     const url = whatsappUrl('+201001234567', text);
     expect(url.startsWith('https://wa.me/201001234567?text=')).toBe(true);
     expect(url).not.toMatch(/[؀-ۿ ]/); // everything is percent-encoded

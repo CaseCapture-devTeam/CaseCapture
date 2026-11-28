@@ -65,6 +65,6 @@ describe('"Send me tips and offers by email" in the profile form', () => {
     await show(profileToForm(null));
     expect(host!.textContent).toContain('Send me tips and offers by email');
     await act(async () => void i18n.changeLanguage('ar'));
-    expect(host!.textContent).toContain('أرسلوا لي نصائح وعروضًا بالبريد الإلكتروني');
+    expect(host!.textContent).toContain('أرسلوا لي نصائح وعروضا بالبريد الإلكتروني');
   });
 });

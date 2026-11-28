@@ -321,7 +321,7 @@ describe('Progress in the mouth', () => {
     plugSampleStore(withBody(FULL));
     await h.mount(page, '/cases/shared/sample-1');
     const card = await mouth();
-    expect(card.querySelector('h2')!.textContent).toContain('التقدّم داخل الفم');
+    expect(card.querySelector('h2')!.textContent).toContain('التقدم داخل الفم');
     expect(count()).toBe('انتهى علاج 2 من 6 أسنان · قيد التنفيذ: 2');
     expect(card.textContent).toContain('نقطة: قيد التنفيذ');
     await tap(tooth('36'));
@@ -497,7 +497,7 @@ describe('Make your own case', () => {
     plugSampleStore(real);
     await h.mount(page, '/cases/shared/sample-1');
     await flush(80);
-    expect(guest()!.querySelector('h2')!.textContent).toBe('أنشئ حالتك الخاصة وادعُ فريقك');
+    expect(guest()!.querySelector('h2')!.textContent).toBe('أنشئ حالتك الخاصة وادع فريقك');
     expect(h.btn('حالة جديدة')).toBeDefined();
     expect(h.btn('شاهد كيف يعمل')).toBeDefined();
   });

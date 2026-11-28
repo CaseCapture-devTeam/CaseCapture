@@ -413,7 +413,7 @@ describe('when the phone translates by itself', () => {
     await click('[data-testid="pv-translate-go"]');
     const d = new DOMParser().parseFromString(srcdoc(), 'text/html');
     expect(d.querySelector('.L-en')!.getAttribute('dir')).toBe('rtl');
-    expect(sheetText()).toContain('تُرجمت بواسطة هاتفك');
+    expect(sheetText()).toContain('ترجمت بواسطة هاتفك');
     expect(sheetText()).toContain('عرض الأصل');
   });
 });

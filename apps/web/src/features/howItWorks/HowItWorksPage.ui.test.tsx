@@ -550,21 +550,21 @@ describe('How it works: the three parts', () => {
     expect(host!.querySelector('[data-testid="story-parts"]')!.getAttribute('aria-label')).toBe('أجزاء القصة');
     expect(card(1).textContent).toContain('أنشئ حالة');
     expect(card(1).textContent).toContain('من الصور إلى عرض جاهز');
-    expect(card(1).textContent).toContain('12 مشهدًا · حوالي 40 ث');
-    expect(card(1).textContent).toContain('يُعرض الآن');
-    expect(card(2).textContent).toContain('عالِج وتابِع وشارِك');
+    expect(card(1).textContent).toContain('12 مشهدا · حوالي 40 ث');
+    expect(card(1).textContent).toContain('يعرض الآن');
+    expect(card(2).textContent).toContain('عالج وتابع وشارك');
     expect(card(2).textContent).toContain('رحلة العلاج وصفحة مريضك وفريقك');
-    expect(card(2).textContent).toContain('11 مشهدًا · حوالي 35 ث');
+    expect(card(2).textContent).toContain('11 مشهدا · حوالي 35 ث');
     expect(card(3).textContent).toContain('حسابك على طريقتك');
     expect(card(3).textContent).toContain('كل أجهزتك وقوالبك والتحديثات والمكافآت');
     expect(counter()).toBe('1 / 12');
     expect(live()).toContain('المشهد 1 من 12');
     await scenes(12);
-    await headline('التالي: عالِج وتابِع وشارِك');
+    await headline('التالي: عالج وتابع وشارك');
     expect(card(1).textContent).toContain('تمت المشاهدة');
-    expect(btn('تشغيل')!.getAttribute('aria-label')).toBe('تشغيل الجزء 2: عالِج وتابِع وشارِك');
+    expect(btn('تشغيل')!.getAttribute('aria-label')).toBe('تشغيل الجزء 2: عالج وتابع وشارك');
     expect(btn('شاهد هذا الجزء مرة أخرى')).toBeDefined();
-    expect(live()).toContain('انتهى الجزء 1. التالي: عالِج وتابِع وشارِك.');
+    expect(live()).toContain('انتهى الجزء 1. التالي: عالج وتابع وشارك.');
     // The picture on the end card names the next part.
     expect(host!.querySelector('[data-testid="story-stage"]')!.textContent).toContain('الجزء 2');
   });
@@ -701,11 +701,11 @@ describe('How it works: the parts on a phone (one compact row) and on a wide scr
     document.documentElement.dir = 'rtl';
     phone = true;
     mount();
-    expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual(['الجزء 1: أنشئ حالة', 'الجزء 2: عالِج وتابِع وشارِك', 'الجزء 3: حسابك على طريقتك']);
+    expect(cards().map((c) => c.getAttribute('aria-label'))).toEqual(['الجزء 1: أنشئ حالة', 'الجزء 2: عالج وتابع وشارك', 'الجزء 3: حسابك على طريقتك']);
     expect(host!.querySelector('[data-testid="part-line"]')!.textContent).toContain('الجزء 1 · أنشئ حالة');
-    expect(host!.querySelector('[data-testid="part-line"] [data-testid="part-meta"]')!.textContent).toBe('12 مشهدًا · حوالي 40 ث');
+    expect(host!.querySelector('[data-testid="part-line"] [data-testid="part-meta"]')!.textContent).toBe('12 مشهدا · حوالي 40 ث');
     click(btn(/انتقل إلى النهاية/));
-    await headline('التالي: عالِج وتابِع وشارِك');
+    await headline('التالي: عالج وتابع وشارك');
     expect(host!.querySelector('[data-testid="part-line"] [data-testid="part-meta"]')!.textContent).toBe('انتهى');
   });
 });
@@ -715,9 +715,9 @@ describe('How it works: the later scenes (the app around the editor)', () => {
     { n: 10, title: 'Share a link, not a file', body: 'Send a link instead of a file. It is encrypted, it stays open while people keep opening it, and you can stop it any time.', label: 'Sharing', art: 'Create your free account' },
     { n: 11, title: 'Your cases, everywhere', body: 'Sign in on any device and your cases are there, in your own Google Drive, in tidy folders per patient.', label: 'On every device', art: 'Google Drive' },
     { n: 12, title: 'Make it yours', body: 'Your own columns, plans and wording for each specialty. The app suggests, you decide.', label: 'Your templates', art: 'My templates' },
-    { n: 13, title: 'Rewards as you go', body: 'Levels, streaks and weekly goals turn your work into free cases.', label: 'Rewards', art: '13 more cases to Silver' },
+    { n: 13, title: 'Rewards as you go', body: 'Levels, streaks and weekly goals turn your work into free credits.', label: 'Rewards', art: '13 more cases to Silver' },
     { n: 14, title: 'Plan the whole treatment, tick it off as you go', body: 'Turn the treatment steps into stages, add a stage from another specialty, say who does it, and mark each step done. Your library and your exports show the progress.', label: 'Treatment journey', art: 'Re-evaluation' },
-    { n: 15, title: 'Your patient sees the plan and the progress', body: 'One private link, written in plain words in Arabic or English. Update it after each visit; the link stays the same. Patients ask questions on WhatsApp. A patient page uses one case, once per patient (your first pages are free), and updates never cost anything.', label: 'Patient page', art: 'I have a question' },
+    { n: 15, title: 'Your patient sees the plan and the progress', body: 'One private link, written in plain words in Arabic or English. Update it after each visit; the link stays the same. Patients ask questions on WhatsApp. A patient page uses 1 credit, once per patient (your first pages are free), and updates never cost anything.', label: 'Patient page', art: 'I have a question' },
     { n: 16, title: 'Change it once. It is everywhere.', body: 'Your name, theme, language and your own templates follow you to every device within seconds. On a new device, your cases come back from your own Google Drive with a clear progress bar.', label: 'Your account', art: 'My templates' },
     { n: 17, title: 'Updates arrive by themselves', body: 'New versions download quietly in the background and switch in while you are away, or when you open your cases. You never wait, and nothing you wrote is ever lost.', label: 'Updates', art: 'Updating quietly…' },
     { n: 18, title: 'Every step, with its photos', body: 'Attach photos to a treatment step and mark them Before, During or After. They appear under that step in PowerPoint, PDF, the web page and your patient’s page.', label: 'Step photos', art: 'Treatment photos by step' },
@@ -823,7 +823,7 @@ describe('How it works: the later scenes (the app around the editor)', () => {
       expect(stage().textContent).toContain('12');
       expect(stage().textContent).toContain('/25');
       expect(stage().textContent).toContain('2 weeks in a row');
-      expect(stage().textContent).toContain('+2 free cases');
+      expect(stage().textContent).toContain('+2 free credits');
     });
 
     // The still frame is the END state of each new scene, with the things that only exist while moving left out.
@@ -896,27 +896,27 @@ describe('How it works: the later scenes (the app around the editor)', () => {
     await i18n.changeLanguage('ar');
     document.documentElement.dir = 'rtl';
     const AR = [
-      { n: 10, title: 'شارك رابطًا بدل الملف', label: 'المشاركة', art: 'أنشئ حسابك المجاني' },
+      { n: 10, title: 'شارك رابطا بدل الملف', label: 'المشاركة', art: 'أنشئ حسابك المجاني' },
       { n: 11, title: 'حالاتك في كل مكان', label: 'على كل جهاز', art: 'جوجل درايف' },
       { n: 12, title: 'اجعلها على مقاسك', label: 'قوالبك', art: 'قوالبي' },
       { n: 13, title: 'مكافآت أثناء عملك', label: 'المكافآت', art: '13 حالة أخرى للوصول إلى الفضي' },
-      { n: 14, title: 'خطّط للعلاج كله، وعلّم ما أنجزته أولًا بأول', label: 'رحلة العلاج', art: 'إعادة التقييم' },
-      { n: 15, title: 'يرى مريضك الخطة وما أُنجز منها', label: 'صفحة المريض', art: 'عندي سؤال' },
-      { n: 16, title: 'غيّرها مرة واحدة، وتظهر في كل مكان', label: 'حسابك', art: 'قوالبي' },
-      { n: 17, title: 'التحديثات تصلك من تلقاء نفسها', label: 'التحديثات', art: 'جارٍ التحديث بهدوء…' },
+      { n: 14, title: 'خطط للعلاج كله، وعلم ما أنجزته أولا بأول', label: 'رحلة العلاج', art: 'إعادة التقييم' },
+      { n: 15, title: 'يرى مريضك الخطة وما أنجز منها', label: 'صفحة المريض', art: 'عندي سؤال' },
+      { n: 16, title: 'غيرها مرة واحدة، وتظهر في كل مكان', label: 'حسابك', art: 'قوالبي' },
+      { n: 17, title: 'التحديثات تصلك من تلقاء نفسها', label: 'التحديثات', art: 'جار التحديث بهدوء…' },
       { n: 18, title: 'كل خطوة بصورها', label: 'صور الخطوات', art: 'صور العلاج حسب الخطوة' },
       { n: 19, title: 'تفاصيل أكثر لكل سن', label: 'مخطط الأسنان', art: 'خلع · جراحي · مع إزالة كيسة: 38' },
-      { n: 20, title: 'سمِّ الأخصائي لكل مرحلة', label: 'الأخصائيون', art: 'سارة حسن' },
+      { n: 20, title: 'سم الأخصائي لكل مرحلة', label: 'الأخصائيون', art: 'سارة حسن' },
       { n: 21, title: 'اجعلها لك: قوالبك الخاصة', label: 'قوالبك الخاصة', art: 'إعادة تأهيل الفم الكامل' },
       { n: 23, title: 'اضغط على سن، فيقترح لك العلاج', label: 'مخطط الأسنان الذكي', art: 'علاج عصب' },
-      { n: 24, title: 'شاهد العلاج يتقدّم سنًا بعد سن', label: 'التقدّم', art: 'التقدّم' },
-      { n: 25, title: 'افتح الصورة: ارسم عليها وكبّرها', label: 'الصور', art: 'محمية' },
-      { n: 27, title: 'ادفع وأرفق لقطة الشاشة وانتهى الأمر', label: 'الرصيد', art: 'تمت الموافقة · أُضيف الرصيد' },
-      { n: 28, title: 'علّم هنا، وشاهده هناك فورًا', label: 'الأجهزة', art: 'الصور تلحق بها خلال ثوانٍ' },
+      { n: 24, title: 'شاهد العلاج يتقدم سنا بعد سن', label: 'التقدم', art: 'التقدم' },
+      { n: 25, title: 'افتح الصورة: ارسم عليها وكبرها', label: 'الصور', art: 'محمية' },
+      { n: 27, title: 'ادفع وأرفق لقطة الشاشة وانتهى الأمر', label: 'الرصيد', art: 'تمت الموافقة · أضيف الرصيد' },
+      { n: 28, title: 'علم هنا، وشاهده هناك فورا', label: 'الأجهزة', art: 'الصور تلحق بها خلال ثوان' },
       { n: 31, title: 'مرضاك يعودون في موعدهم', label: 'التذكيرات', art: 'إجابات المرضى' },
       { n: 32, title: 'اعرف لأي مشكلة كل خطوة', label: 'ربط الخطوات', art: 'ازدحام الأسنان العلوية' },
-      { n: 33, title: 'صورك ترتّب نفسها حسب الزيارة', label: 'الزيارات', art: 'متى التُقطت هذه الصور؟' },
-      { n: 34, title: 'التطبيق يتعلّم طريقتك في ترتيب الصور', label: 'الترتيب', art: 'لم تُرتّب بعد' },
+      { n: 33, title: 'صورك ترتب نفسها حسب الزيارة', label: 'الزيارات', art: 'متى التقطت هذه الصور؟' },
+      { n: 34, title: 'التطبيق يتعلم طريقتك في ترتيب الصور', label: 'الترتيب', art: 'لم ترتب بعد' },
       { n: 35, title: 'روابطك المشتركة قد تجلب لك مرضى', label: 'روابط احترافية', art: 'إحصاءات الرابط' },
       { n: 36, title: 'حالتك داخل نظام عيادتك', label: 'تطبيقات أخرى', art: 'نظام العيادة' },
     ];
@@ -1157,10 +1157,10 @@ describe('How it works: Arabic and no network', () => {
     document.documentElement.dir = 'rtl';
     mount();
     expect(host!.querySelector('h1')!.textContent).toBe('كيف يعمل');
-    expect(host!.querySelector('h2')!.textContent).toBe('أسقط صورك وسترتّب نفسها');
+    expect(host!.querySelector('h2')!.textContent).toBe('أسقط صورك وسترتب نفسها');
     expect(host!.querySelector('[data-testid="story-step-label"]')!.textContent).toBe('الخطوة 1 · الصور');
     expect(document.title).toBe('كيف يعمل · كيس كابتشر');
-    expect(live()).toBe('المشهد 1 من 12: أسقط صورك وسترتّب نفسها. ثلاث صور في كل صف على هاتفك. واسحب أي صورة إلى أي فئة.');
+    expect(live()).toBe('المشهد 1 من 12: أسقط صورك وسترتب نفسها. ثلاث صور في كل صف على هاتفك. واسحب أي صورة إلى أي فئة.');
     const en = i18n.getResourceBundle('en', 'translation').howItWorks as Record<string, string>;
     const ar = i18n.getResourceBundle('ar', 'translation').howItWorks as Record<string, string>;
     // the same words in both languages (Arabic has more plural forms of a counted word: compared by the word itself)
@@ -1172,7 +1172,7 @@ describe('How it works: Arabic and no network', () => {
       expect(ar[k]!.trim(), k).not.toBe('');
     }
     // The story's progress group (the cards are a group of their own, before it).
-    expect(host!.querySelector('[role="group"][aria-label="تقدّم القصة"]')).not.toBeNull();
+    expect(host!.querySelector('[role="group"][aria-label="تقدم القصة"]')).not.toBeNull();
     act(() => root!.unmount());
     host!.remove();
     mount('/how-it-works?part=3');

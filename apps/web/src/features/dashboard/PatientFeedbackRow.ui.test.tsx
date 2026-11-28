@@ -162,3 +162,15 @@ describe('the Home "Patient feedback" row', () => {
     await i18n.changeLanguage('en');
   });
 });
+
+describe('the Home "Patient feedback" row in the new design (owner 2026-11-28: "not worth the space")', () => {
+  beforeEach(() => sessionStorage.setItem('diagnoseProto', 'b'));
+  afterEach(() => sessionStorage.removeItem('diagnoseProto'));
+
+  it('is not on Home: the menu counts the waiting answers beside Patient feedback instead', async () => {
+    await addCase('pg1', 'Nour Ahmed');
+    engine(['pg1'], 3, true);
+    await mount(rowsOf([rate('pg1', 2 * DAY, 5, 1), rate('pg1', 40 * DAY, 2, 2, 'it hurt')]));
+    expect(q('patient-feedback-row')).toBeNull();
+  });
+});

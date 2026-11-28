@@ -436,7 +436,7 @@ describe('the slide-up bar while reading', () => {
     mocks.decrypt.mockImplementation(async () => PAGE.replace('<html', '<html lang="ar" dir="rtl"'));
     await render();
     await readHalf();
-    expect(nudge()!.getAttribute('aria-label')).toBe('جرّب CaseCapture');
+    expect(nudge()!.getAttribute('aria-label')).toBe('جرب CaseCapture');
     expect(nudge()!.textContent).toContain('صور وملاحظات تدخل، وحالة مثل هذه تخرج.');
     expect(nudgeClose()!.getAttribute('aria-label')).toBe('إغلاق');
   });

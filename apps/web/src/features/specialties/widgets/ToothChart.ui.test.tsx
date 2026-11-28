@@ -483,9 +483,9 @@ describe('tooth chart', () => {
     expect(button('السن التالي، 15', popup()!)).toBeTruthy();
     expect(button('السن السابق، 17', popup()!)).toBeTruthy();
     expect(button('إضافة أسنان أخرى', popup()!)).toBeTruthy();
-    expect(button('تم', popup()!) ?? button('تمّ', popup()!) ?? button(/^(تم|تمّ|انتهى)$/, popup()!)).toBeTruthy();
+    expect(button('تم', popup()!) ?? button('تم', popup()!) ?? button(/^(تم|تم|انتهى)$/, popup()!)).toBeTruthy();
     ctrl('26');
-    expect(heading()).toBe('سنّان: 16, 26');
+    expect(heading()).toBe('سنان: 16, 26');
     click(quick('الفم كامل'));
     expect(heading()).toBe('الفم كامل');
     click(quick('الفم كامل'));
@@ -496,7 +496,7 @@ describe('tooth chart', () => {
     expect($('[data-tooth-popup]')!.textContent).not.toMatch(/{{|widgets.teeth/);
     const text = document.body.textContent!;
     expect(text).not.toMatch(/\{\{|widgets\.teeth|toothPlan|undefined/);
-    expect(text).not.toContain('مرّر جانبيًا');
+    expect(text).not.toContain('مرر جانبيا');
     document.documentElement.dir = 'ltr';
   });
 
@@ -1132,7 +1132,7 @@ describe('tooth chart: the first screen of the pop-up', () => {
     typeInto(searchBox(panel()), 'bridge'); // English words work on an Arabic screen
     expect($$('[data-result]', panel()).map((r) => r.dataset.option)).toEqual(expect.arrayContaining(['abutment', 'pontic']));
     typeInto(searchBox(panel()), '');
-    click(button('تصفّح الكل حسب التخصص', panel()));
+    click(button('تصفح الكل حسب التخصص', panel()));
     expect($$('[data-group-tile]', panel())[0]!.dataset.groupTile).toBe('endo');
     expect($('[data-group-tile="endo"]', panel())!.textContent).toBe('علاج الجذورعنصران');
     expect(document.body.textContent).not.toMatch(/\{\{|widgets\.teeth|toothOptions\./);

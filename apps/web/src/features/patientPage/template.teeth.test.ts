@@ -245,7 +245,7 @@ describe('the chips, the counts and the next step', () => {
   it('has one line for every milestone, in both languages, and none without a milestone', () => {
     const lines = { ready: 'Your first visit starts it all.', started: 'Each visit you keep brings the end closer.', half: 'Each visit you keep brings the end closer.', almost: 'Only a little is left. Please keep your next visits.', complete: 'Nothing is left to do. Regular check-ups help you look after your teeth.' } as const;
     for (const [m, text] of Object.entries(lines)) expect(english(content({ milestone: m as keyof typeof lines }))).toContain(`<p class="cheer pad">${text}</p>`);
-    expect(arabicOf(content({ milestone: 'complete' }))).toContain('<p class="cheer pad">لم يبقَ شيء. الفحوص الدورية تساعدك على العناية بأسنانك.</p>');
+    expect(arabicOf(content({ milestone: 'complete' }))).toContain('<p class="cheer pad">لم يبق شيء. الفحوص الدورية تساعدك على العناية بأسنانك.</p>');
     expect(english(content({ milestone: null }))).not.toContain('class="cheer');
   });
 
@@ -481,16 +481,16 @@ describe('the page is plain HTML and CSS', () => {
     const html = copyOf(page, 'ar');
     expect(page).toContain('<div class="L L-ar" lang="ar" dir="rtl">');
     expect(html).toContain('<h2 id="ar-h-teeth" class="pad">فمك</h2>');
-    expect(html).toContain('اضغط على أي سنّ ملوَّن لقراءة قصته.');
+    expect(html).toContain('اضغط على أي سن ملون لقراءة قصته.');
     expect(html).toContain('<label class="lb-start" for="mv-ar-start">في البداية</label><label class="lb-today" for="mv-ar-today">اليوم</label><label class="lb-plan" for="mv-ar-plan">الخطة</label>');
     expect(html).toContain('<span id="mv-ar-d" class="sr">اختر ما تعرضه الصورة</span>');
     expect(html).toContain('السن <bdi dir="ltr" translate="no">16</bdi> · الرحى الأولى — أعلى اليمين');
-    expect(html).toContain('aria-label="السن 16، الرحى الأولى — أعلى اليمين: تمّ"');
+    expect(html).toContain('aria-label="السن 16، الرحى الأولى — أعلى اليمين: تم"');
     expect(html).toContain('>إغلاق</a>');
     expect(html).toContain('>يمينك</text>');
     expect(html).toContain('>يسارك</text>');
     expect(html).toContain('<p class="chipsT pad">الأسنان في علاجك</p>');
-    expect(html).toContain('<h3>ما تمّ حتى الآن</h3>');
+    expect(html).toContain('<h3>ما تم حتى الآن</h3>');
     expect(html).toContain('<dt>أسنان اكتمل علاجها</dt>');
     expect(html).toContain('<h2 id="ar-h-steps">خطوة بخطوة</h2>');
     expect(cssOf(page)).toContain('.mwrap{direction:ltr}');

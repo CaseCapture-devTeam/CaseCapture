@@ -532,7 +532,7 @@ describe.each(MODES)('Add your own, in the %s', (_name, match) => {
     expect(addBtn()!.textContent).toBe('أضف خيارك الخاص');
     click(addBtn());
     expect(form()!.textContent).toContain('الاسم');
-    expect(form()!.textContent).toContain('يُحفظ في قائمتك الخاصة');
+    expect(form()!.textContent).toContain('يحفظ في قائمتك الخاصة');
     typeInto(nameField(), 'حشوة متشققة');
     expect(badgeField().value).toBe('حش');
     expect(badgeField().getAttribute('dir')).toBe('auto');

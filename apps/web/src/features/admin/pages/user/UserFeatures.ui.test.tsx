@@ -99,9 +99,9 @@ describe('"Features used" on a dentist\'s page', () => {
     expect(host!.querySelector('h2')?.textContent).toBe('المزايا المستخدمة');
     const line = host!.querySelector('[data-testid="user-share-stats"]')!.textContent!;
     expect(line).toContain('رابطان'); // 2
-    expect(line).toContain('فُتح رابط واحد'); // 1
+    expect(line).toContain('فتح رابط واحد'); // 1
     expect(line).toContain('٣ زيارات'); // 3
-    expect(line).toContain('١١ تسجيلًا'); // 11
+    expect(line).toContain('١١ تسجيلا'); // 11
     expect(host!.textContent).not.toMatch(/console\./);
   });
 });

@@ -579,8 +579,8 @@ describe('Arabic and right-to-left', () => {
     const words = [...host!.querySelectorAll('nav ol.sr-only li')].map((l) => l.textContent);
     expect(words[0]).toBe('المرحلة 1: Initial، جارية');
     expect(host!.querySelector('nav ol[aria-hidden="true"] svg.rtl\\:rotate-180')).not.toBeNull();
-    expect(statusBtns('p:0')[0]!.getAttribute('aria-label')).toBe('لم تُنجز بعد. اضغط لتعليمها منجزة · Extractions');
-    expect(stageEl('p:0').querySelector<HTMLInputElement>('input[placeholder="أنت (اتركه فارغاً)"]')).not.toBeNull();
+    expect(statusBtns('p:0')[0]!.getAttribute('aria-label')).toBe('لم تنجز بعد. اضغط لتعليمها منجزة · Extractions');
+    expect(stageEl('p:0').querySelector<HTMLInputElement>('input[placeholder="أنت (اتركه فارغا)"]')).not.toBeNull();
     await tap(statusBtns('p:0')[0]);
     expect(stageEl('p:0').querySelector('[role="progressbar"]')!.getAttribute('aria-label')).toBe('1 من خطوتين منجزتين');
     expect(host!.textContent).toContain('1/2');

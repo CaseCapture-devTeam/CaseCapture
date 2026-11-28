@@ -3,7 +3,7 @@ import { labelWording, wordingMap } from './key.js';
 /** Periodontics (gums). Rows: chip as the dentist sees it, English for the patient, Arabic for the patient. */
 export default wordingMap([
   // ---- Problem list / Diagnosis
-  ['Plaque-induced gingivitis', 'Red, swollen gums caused by plaque, a sticky film of germs on the teeth', 'لثة محمرّة ومنتفخة سببها البلاك، وهو طبقة لزجة من الجراثيم على الأسنان'],
+  ['Plaque-induced gingivitis', 'Red, swollen gums caused by plaque, a sticky film of germs on the teeth', 'لثة محمرة ومنتفخة سببها البلاك، وهو طبقة لزجة من الجراثيم على الأسنان'],
   ['Periodontitis Stage I', 'Gum inflammation affecting the bone around the teeth: early stage (1 of 4)', 'التهاب لثة يصل إلى العظم حول الأسنان: مرحلة مبكرة (1 من 4)'],
   ['Stage II', 'Gum inflammation affecting the bone around the teeth: moderate stage (2 of 4)', 'التهاب لثة يصل إلى العظم حول الأسنان: مرحلة متوسطة (2 من 4)'],
   ['Stage III', 'Gum inflammation affecting the bone around the teeth: advanced stage (3 of 4)', 'التهاب لثة يصل إلى العظم حول الأسنان: مرحلة متقدمة (3 من 4)'],
@@ -29,23 +29,23 @@ export default wordingMap([
   ['Furcation involvement', 'The gum problem has reached the area between the roots of a back tooth', 'وصل الالتهاب إلى المنطقة بين جذور سن خلفي'],
   ['Tooth mobility', 'Some teeth are loose', 'بعض الأسنان متحركة'],
   ['Suppuration', 'Pus is coming out from around a tooth', 'خروج صديد من حول السن'],
-  ['Radiographic bone loss', 'X-rays show some loss of the bone around the teeth', 'الأشعة تُظهر فقدانًا في العظم حول الأسنان'],
+  ['Radiographic bone loss', 'X-rays show some loss of the bone around the teeth', 'الأشعة تظهر فقدانا في العظم حول الأسنان'],
   ['Heavy calculus', 'A lot of hard tartar has built up on the teeth', 'تراكم كثير من الجير (الترسبات الصلبة) على الأسنان'],
 
   // ---- Treatment plan / Diagnosis
   ['Generalized Stage III Grade B', 'Gum inflammation in most of the mouth: advanced stage, moderate pace', 'التهاب لثة في معظم الفم: مرحلة متقدمة بوتيرة متوسطة'],
   ['Localized Stage II', 'Gum inflammation in a few areas of the mouth: moderate stage', 'التهاب لثة في مناطق محددة من الفم: مرحلة متوسطة'],
-  ['Gingivitis', 'Red, swollen gums that bleed easily', 'لثة محمرّة ومنتفخة تنزف بسهولة'],
+  ['Gingivitis', 'Red, swollen gums that bleed easily', 'لثة محمرة ومنتفخة تنزف بسهولة'],
 
   // ---- Treatment plan / Prognosis (what we expect)
-  ['Good', 'We expect this tooth or area to do well with treatment and care', 'نتوقع أن يستجيب هذا السن أو هذه المنطقة جيدًا للعلاج والعناية'],
+  ['Good', 'We expect this tooth or area to do well with treatment and care', 'نتوقع أن يستجيب هذا السن أو هذه المنطقة جيدا للعلاج والعناية'],
   ['Fair', 'We expect a fair response, with regular follow-up', 'نتوقع استجابة مقبولة مع متابعة منتظمة'],
   ['Questionable', 'The outlook is uncertain, so we will watch this tooth closely', 'التوقعات غير مؤكدة، وسنتابع هذا السن عن قرب'],
   ['Hopeless', 'This tooth is unlikely to last and may need to be removed', 'من غير المرجح أن يبقى هذا السن، وقد يلزم خلعه'],
 
   // ---- Treatment plan / Non-surgical therapy
   ['SRP full mouth', 'Deep cleaning below the gums, done for the whole mouth', 'تنظيف عميق تحت اللثة للفم كله'],
-  ['SRP by quadrant', 'Deep cleaning below the gums, one section of the mouth at a time', 'تنظيف عميق تحت اللثة، يُجرى لكل جزء من الفم على حدة'],
+  ['SRP by quadrant', 'Deep cleaning below the gums, one section of the mouth at a time', 'تنظيف عميق تحت اللثة، يجرى لكل جزء من الفم على حدة'],
   ['Adjunctive antibiotics', 'Antibiotics alongside the cleaning to help the gums heal', 'مضاد حيوي إلى جانب التنظيف لمساعدة اللثة على الشفاء'],
 
   // ---- Treatment plan / Surgical therapy
@@ -63,18 +63,18 @@ export default wordingMap([
   ['Oral hygiene instruction', 'Showing you the best way to brush and clean between your teeth', 'توضيح أفضل طريقة لتنظيف الأسنان وما بينها'],
   ['Scaling & root planing', 'Deep cleaning of the teeth and roots below the gums', 'تنظيف عميق للأسنان والجذور تحت اللثة'],
   ['Remove plaque-retentive factors', 'Fixing or smoothing anything that traps plaque, like rough fillings', 'إصلاح أو تنعيم أي شيء يحتجز البلاك، مثل الحشوات الخشنة'],
-  ['Local antimicrobial', 'Placing a germ-killing gel or chip in the deep gum pockets', 'وضع جل أو شريحة مطهّرة في جيوب اللثة العميقة'],
+  ['Local antimicrobial', 'Placing a germ-killing gel or chip in the deep gum pockets', 'وضع جل أو شريحة مطهرة في جيوب اللثة العميقة'],
   ['Occlusal adjustment', 'Small adjustments so your upper and lower teeth meet comfortably', 'تعديلات صغيرة لتلتقي الأسنان العلوية والسفلية بارتياح'],
 
   // ---- Treatment steps / Re-evaluation
-  ['Re-probe pockets', 'Measuring the gaps around your teeth again to see how the gums have healed', 'قياس الفراغات حول الأسنان مجددًا لمعرفة مدى شفاء اللثة'],
+  ['Re-probe pockets', 'Measuring the gaps around your teeth again to see how the gums have healed', 'قياس الفراغات حول الأسنان مجددا لمعرفة مدى شفاء اللثة'],
   ['Assess bleeding on probing', 'Checking whether your gums still bleed', 'فحص ما إذا كانت اللثة ما زالت تنزف'],
   ['Plaque score', 'Checking how clean your teeth are', 'فحص مدى نظافة الأسنان'],
   ['Decide surgical need', 'Deciding together whether a gum operation is needed', 'تحديد ما إذا كانت هناك حاجة لعملية في اللثة'],
 
   // ---- Treatment steps / Phase II – Surgical / Maintenance
   ['Open-flap debridement', 'Lifting the gum to clean the roots and the bone underneath', 'رفع اللثة لتنظيف الجذور والعظم تحتها'],
-  ['Osseous surgery', 'Reshaping the bone around the teeth so the gum can fit tightly', 'إعادة تشكيل العظم حول الأسنان لتلتصق اللثة به جيدًا'],
+  ['Osseous surgery', 'Reshaping the bone around the teeth so the gum can fit tightly', 'إعادة تشكيل العظم حول الأسنان لتلتصق اللثة به جيدا'],
   ['GTR / bone graft', 'Using a graft or membrane to help rebuild bone around the tooth', 'استخدام طعم أو غشاء للمساعدة في تعويض العظم حول السن'],
   ['Soft-tissue graft', 'Adding a small piece of gum tissue to cover exposed roots', 'إضافة قطعة صغيرة من نسيج اللثة لتغطية الجذور المكشوفة'],
   ['Crown lengthening', 'Reshaping the gum so more of the tooth shows, to hold a filling or crown', 'إعادة تشكيل اللثة ليظهر جزء أكبر من السن لتثبيت حشو أو تلبيسة'],

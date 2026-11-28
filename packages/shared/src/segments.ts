@@ -109,14 +109,14 @@ export const SEGMENT_FIELDS: Record<SegmentFieldId, SegmentFieldDef> = {
     values: null,
     max: 100_000,
     unit: 'cases',
-    label: { en: 'Cases exported, last 30 days', ar: 'الحالات المصدّرة آخر 30 يومًا' },
-    help: { en: 'Different cases exported in the last 30 days.', ar: 'عدد الحالات المختلفة المصدّرة آخر 30 يومًا.' },
+    label: { en: 'Cases exported, last 30 days', ar: 'الحالات المصدرة آخر 30 يوما' },
+    help: { en: 'Different cases exported in the last 30 days.', ar: 'عدد الحالات المختلفة المصدرة آخر 30 يوما.' },
   },
   exportedEver: {
     kind: 'bool',
     values: null,
-    label: { en: 'Has exported a case', ar: 'صدّر حالة من قبل' },
-    help: { en: 'Exported at least one case, ever.', ar: 'صدّر حالة واحدة على الأقل.' },
+    label: { en: 'Has exported a case', ar: 'صدر حالة من قبل' },
+    help: { en: 'Exported at least one case, ever.', ar: 'صدر حالة واحدة على الأقل.' },
   },
   daysSinceFirstExport: {
     kind: 'number',
@@ -124,7 +124,7 @@ export const SEGMENT_FIELDS: Record<SegmentFieldId, SegmentFieldDef> = {
     max: 36_500,
     unit: 'days',
     label: { en: 'Days since first export', ar: 'أيام منذ أول تصدير' },
-    help: { en: 'Whole days since the first case was exported. Dentists who never exported never match.', ar: 'الأيام منذ تصدير أول حالة. من لم يصدّر أبدًا لا يطابق.' },
+    help: { en: 'Whole days since the first case was exported. Dentists who never exported never match.', ar: 'الأيام منذ تصدير أول حالة. من لم يصدر أبدا لا يطابق.' },
   },
   daysSinceActive: {
     kind: 'number',
@@ -186,8 +186,8 @@ export const SEGMENT_FIELDS: Record<SegmentFieldId, SegmentFieldDef> = {
   emailVerified: {
     kind: 'bool',
     values: null,
-    label: { en: 'Email verified', ar: 'البريد موثّق' },
-    help: { en: 'The dentist confirmed their email address.', ar: 'أكّد الطبيب بريده الإلكتروني.' },
+    label: { en: 'Email verified', ar: 'البريد موثق' },
+    help: { en: 'The dentist confirmed their email address.', ar: 'أكد الطبيب بريده الإلكتروني.' },
   },
 };
 

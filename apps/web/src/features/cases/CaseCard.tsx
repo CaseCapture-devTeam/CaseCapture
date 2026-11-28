@@ -21,6 +21,7 @@ import { useJourneyView } from './useJourneyView';
 import { dotted } from '@/lib/text';
 import { TeamChip, useTeamChipData } from '@/features/team/TeamChip';
 import { TeamPageMenuLabel } from '@/features/team/useShareFromMenu';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
 
 export const STATUS_TONE = { draft: 'neutral', active: 'accent', completed: 'ok', archived: 'neutral' } as const;
 
@@ -118,7 +119,11 @@ function menuItems(c: CaseRecord, a: CaseActions, t: (k: string) => string, temp
   ];
 }
 
-export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; actions: CaseActions; selected?: boolean; onSelect?: (on: boolean) => void }) {
+/**
+ * `compact` (PROTOTYPE, new design, Home's Recent on a phone): two cards side by side, so the photo is shorter, only the status badge shows on it and the complaint line waits for a
+ * wider screen. From 640px up the card is the usual one.
+ */
+export function CaseCard({ c, actions, selected, onSelect, compact }: { c: CaseRecord; actions: CaseActions; selected?: boolean; onSelect?: (on: boolean) => void; compact?: boolean }) {
   const { t, i18n } = useTranslation();
   const rel = useRelativeTime();
   const cover = useCover(c);
@@ -133,6 +138,8 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
   const [menuOpen, setMenuOpen] = useState(false);
   const journey = useJourneyView(c, true);
   const progress = !!journey?.started && journey.total > 0;
+  // PROTOTYPE (new design, owner 2026-11-28): small text a little larger on phones (dates, specialty)
+  const calm = !!readDiagnoseProto();
   return (
     <article
       // Long-press (touch) or right-click opens OUR menu instead of the browser's link/image menu.
@@ -147,7 +154,7 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
       )}
     >
       <CaseTap c={c} actions={actions} className="flex flex-1 flex-col">
-        <div className="relative aspect-[16/10] overflow-hidden bg-surface-2">
+        <div className={cx('relative overflow-hidden bg-surface-2', compact ? 'aspect-[4/3] sm:aspect-[16/10]' : 'aspect-[16/10]')}>
           {url ? (
             <img data-patient-photo src={url} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]" />
           ) : (
@@ -166,27 +173,27 @@ export function CaseCard({ c, actions, selected, onSelect }: { c: CaseRecord; ac
               {t(`status.${c.status}`)}
             </Badge>
             {c.exportedAt && (
-              <Badge tone="ok" className="bg-surface/90 backdrop-blur">
+              <Badge tone="ok" className={cx('bg-surface/90 backdrop-blur', compact && 'max-sm:hidden')}>
                 <Check className="size-3" />
                 {t('library.exported')}
               </Badge>
             )}
           </div>
         </div>
-        <div className="flex flex-1 flex-col gap-2 p-3.5">
+        <div className={cx('flex flex-1 flex-col gap-2', compact ? 'p-2.5 sm:p-3.5' : 'p-3.5')}>
           <div className="flex items-start gap-2.5">
             <SpecialtyIcon id={sp.id} size="sm" />
             <div className="min-w-0 flex-1">
               <h3 data-patient-field className="truncate text-[15px] font-bold text-ink">{c.patient.name || t('editor.untitled')}</h3>
-              <p className="truncate text-[12.5px] text-ink-3">
+              <p className={cx('truncate text-ink-3', calm ? 'text-[13.5px]' : 'text-[12.5px]')}>
                 {dotted(i18n.language === 'ar' ? sp.nameAr : sp.name, c.casetype)}
               </p>
             </div>
           </div>
-          {c.patient.cc && <p className="line-clamp-2 text-[13px] italic leading-snug text-ink-2">“{c.patient.cc}”</p>}
+          {c.patient.cc && <p className={cx('line-clamp-2 text-[13px] italic leading-snug text-ink-2', compact && 'max-sm:hidden')}>“{c.patient.cc}”</p>}
           {/* A case that uses the treatment journey shows how far it is, just above the footer; every other card is unchanged. */}
           {progress && <JourneyProgress view={journey} className="mt-auto pt-1" />}
-          <div className={cx('flex items-center justify-between text-[12px] text-ink-3', progress ? 'pt-0.5' : 'mt-auto pt-1')}>
+          <div className={cx('flex items-center justify-between text-ink-3', calm ? 'text-[13px]' : 'text-[12px]', progress ? 'pt-0.5' : 'mt-auto pt-1')}>
             <span className="tnum">{rel(c.updatedAt)}</span>
             <span className="inline-flex items-center gap-1 tnum">
               <ImageIcon className="size-3.5" />
@@ -240,6 +247,8 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
   const teamNews = useTeamChipData(teamsOn ? c.team?.id : undefined);
   const [menuOpen, setMenuOpen] = useState(false);
   const journey = useJourneyView(c, true);
+  // PROTOTYPE (new design, owner 2026-11-28): the patient's name is never cut ("Hana …"); the status and the last edit go under it, so nothing squeezes it on a phone
+  const calm = !!readDiagnoseProto();
   return (
     <div
       onContextMenu={(e) => {
@@ -256,10 +265,21 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
       <CaseTap c={c} actions={actions} className="flex min-w-0 flex-1 items-center gap-3 px-1.5">
         <div className="size-12 shrink-0 overflow-hidden rounded-lg bg-surface-2">{url && <img data-patient-photo src={url} alt="" className="size-full object-cover" loading="lazy" />}</div>
         <div className="min-w-0 flex-1">
-          <div data-patient-field className="truncate text-[14.5px] font-semibold text-ink">{c.patient.name || t('editor.untitled')}</div>
-          <div className="truncate text-[12.5px] text-ink-3">
-            {dotted(i18n.language === 'ar' ? sp.nameAr : sp.name, c.casetype)}
-            {c.patient.cc ? ` · “${c.patient.cc}”` : ''}
+          <div data-patient-field className={cx('text-[14.5px] font-semibold text-ink', calm ? 'line-clamp-2 break-words' : 'truncate')}>
+            {c.patient.name || t('editor.untitled')}
+          </div>
+          <div className={cx('truncate text-ink-3', calm ? 'text-[13.5px]' : 'text-[12.5px]')}>
+            {calm ? (
+              <>
+                <span className={cx('font-semibold', c.status === 'draft' ? 'text-ink-2' : c.status === 'completed' ? 'text-ok' : 'text-accent-text')}>{t(`status.${c.status}`)}</span>
+                {` · ${dotted(i18n.language === 'ar' ? sp.nameAr : sp.name)} · ${rel(c.updatedAt)}`}
+              </>
+            ) : (
+              <>
+                {dotted(i18n.language === 'ar' ? sp.nameAr : sp.name, c.casetype)}
+                {c.patient.cc ? ` · “${c.patient.cc}”` : ''}
+              </>
+            )}
           </div>
         </div>
         <JourneyProgress view={journey} wide={false} className="hidden shrink-0 sm:flex" />
@@ -269,10 +289,12 @@ export function CaseRow({ c, actions, selected, onSelect }: { c: CaseRecord; act
             {t('sample.chip')}
           </Badge>
         )}
-        <Badge tone={STATUS_TONE[c.status]} className="hidden sm:inline-flex">
-          {t(`status.${c.status}`)}
-        </Badge>
-        <span className="hidden w-24 text-end text-[12.5px] text-ink-3 tnum md:block">{rel(c.updatedAt)}</span>
+        {!calm && (
+          <Badge tone={STATUS_TONE[c.status]} className="hidden sm:inline-flex">
+            {t(`status.${c.status}`)}
+          </Badge>
+        )}
+        {!calm && <span className="hidden w-24 text-end text-[12.5px] text-ink-3 tnum md:block">{rel(c.updatedAt)}</span>}
       </CaseTap>
       {c.team && !c.deletedAt && <TeamChip c={c} className="mx-1" />}
       <Menu

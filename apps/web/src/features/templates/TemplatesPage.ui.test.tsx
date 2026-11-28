@@ -353,7 +353,7 @@ describe('Arabic', () => {
     await render();
     await vi.waitFor(() => expect(host!.querySelectorAll('li h4').length).toBe(15));
     expect(text()).toContain('قوالب تخصصي');
-    expect(row('تقويم الأسنان').textContent).toContain('مخصّص');
+    expect(row('تقويم الأسنان').textContent).toContain('مخصص');
     expect(row('علاج الجذور').textContent).toContain('قياسي');
     expect(row('تقويم الأسنان').textContent).toContain('تم تحديث القياسي');
 

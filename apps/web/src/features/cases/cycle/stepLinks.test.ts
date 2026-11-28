@@ -144,7 +144,7 @@ describe('the app\'s guess for an unlinked step', () => {
   it('reads Arabic: the same word with another shape of alef, the Arabic "the", vowel signs', () => {
     const list = rows({ key: 'c:zahma', text: 'ازدحام الأسنان العلوية' }, { key: 'c:bruxism', text: 'صرير الأسنان' });
     expect(guessProblem({ text: 'تقويم الازدحام' }, list)?.key).toBe('c:zahma');
-    expect(guessProblem({ text: 'حارس ليلي ضد الصَّرير' }, list)?.key).toBe('c:bruxism');
+    expect(guessProblem({ text: 'حارس ليلي ضد الصرير' }, list)?.key).toBe('c:bruxism');
     expect(wordsOf('إزدحام', 'ازدحام').size).toBe(1);
   });
   it('compares the stored words and the words in the language in use', () => {

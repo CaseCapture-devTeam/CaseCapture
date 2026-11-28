@@ -51,7 +51,7 @@ export const recipe: SampleRecipe = {
         { id: 'sh3', teeth: ['32', '31', '41', '42'], shade: 'A2', translucency: 'low' },
       ],
       bleaching: 'none',
-      bleachingNotes: { en: 'Never bleached; coffee and tea daily, no smoking', ar: 'لم يسبق التبييض؛ قهوة وشاي يوميًا، وغير مدخنة' },
+      bleachingNotes: { en: 'Never bleached; coffee and tea daily, no smoking', ar: 'لم يسبق التبييض؛ قهوة وشاي يوميا، وغير مدخنة' },
     },
     smileDesign: {
       // 2 mm of gum at a full smile is within the app's 3 mm limit, so the smile line is "average": no gummy smile and no gingival surgery

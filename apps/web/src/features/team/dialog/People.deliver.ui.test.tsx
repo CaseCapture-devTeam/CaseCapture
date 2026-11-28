@@ -63,7 +63,7 @@ describe('Deliver now', () => {
   it('reads in Arabic', async () => {
     await setLanguage('ar');
     await show([member('a', false)], async () => 'waiting');
-    expect(h.q('[data-testid="team-deliver-now"]')!.textContent).toBe('سلّمها الآن');
+    expect(h.q('[data-testid="team-deliver-now"]')!.textContent).toBe('سلمها الآن');
     await h.click(h.q('[data-testid="team-deliver-now"]'));
     await flush(50);
     expect(h.body()).not.toMatch(/\{\{|team\./);

@@ -147,9 +147,9 @@ describe('the "newer version" bar inside an open case', () => {
     document.documentElement.dir = 'rtl';
     setup({ restoreHeld: 1, restoreHeldIds: ['c1'], restoreHeldConflict: ['c1'] });
     await render();
-    expect(bar()!.textContent).toContain('تم تعديل هذه الحالة أيضًا على جهازك الآخر');
-    expect(button('حدّث الآن')).toBeDefined();
-    expect(button('لاحقًا')).toBeDefined();
+    expect(bar()!.textContent).toContain('تم تعديل هذه الحالة أيضا على جهازك الآخر');
+    expect(button('حدث الآن')).toBeDefined();
+    expect(button('لاحقا')).toBeDefined();
     // Logical spacing only (no left/right).
     expect(bar()!.innerHTML).not.toMatch(/\b(?:ml|mr|pl|pr|left|right)-/);
     await act(async () => useDrive.setState({ restoreHeldConflict: [] }));

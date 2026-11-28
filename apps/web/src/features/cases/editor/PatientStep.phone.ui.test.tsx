@@ -103,7 +103,7 @@ describe("the patient's WhatsApp number on the Patient step", () => {
     try {
       await show();
       expect(document.querySelector('label[for="p-phone"]')!.textContent).toBe('رقم واتساب المريض (اختياري)');
-      expect(document.body.textContent).toContain('يبقى على جهازك. يُستخدم فقط لفتح المحادثة مع مريضك.');
+      expect(document.body.textContent).toContain('يبقى على جهازك. يستخدم فقط لفتح المحادثة مع مريضك.');
       expect(field().getAttribute('dir')).toBe('ltr');
     } finally {
       document.documentElement.dir = 'ltr';

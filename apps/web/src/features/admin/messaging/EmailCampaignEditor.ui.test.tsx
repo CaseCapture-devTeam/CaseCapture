@@ -320,7 +320,7 @@ describe('email campaign form: Arabic', () => {
     await showEditor({ lang: 'ar' });
     expect(text()).toContain('حملات البريد الإلكتروني متوقفة');
     expect(text()).toContain('أرسل لي رسالة تجريبية');
-    expect(norm(host!.querySelector('[data-email-audience]')?.textContent)).toContain('أكّدوا بريدهم الإلكتروني');
+    expect(norm(host!.querySelector('[data-email-audience]')?.textContent)).toContain('أكدوا بريدهم الإلكتروني');
     expect(text()).not.toMatch(/console\.messaging/);
     expect(byId('e-subject-ar').getAttribute('dir')).toBe('rtl');
     expect(byId('e-subject-en').getAttribute('dir')).toBe('ltr');

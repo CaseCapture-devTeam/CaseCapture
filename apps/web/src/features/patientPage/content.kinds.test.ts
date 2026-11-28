@@ -96,7 +96,7 @@ describe('two groups on the page', () => {
     const content = make(ortho(), { lang: 'ar' });
     expect(content.found.map((l) => l.key)).toEqual(['f:spacing', 'f:convex profile']);
     expect(content.alsoNoted!.map((l) => l.key)).toEqual(['f:straight profile']);
-    expect(content.alsoNoted![0]!.text).toBe('يبدو الوجه من الجانب مستقيمًا ومتوازنًا');
+    expect(content.alsoNoted![0]!.text).toBe('يبدو الوجه من الجانب مستقيما ومتوازنا');
   });
 });
 

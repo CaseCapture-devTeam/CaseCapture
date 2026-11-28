@@ -123,7 +123,7 @@ describe('WhatsApp outreach lists', () => {
       const before = await list(marketing, oneCredit);
       expect(before.templateSaved).toBe(false);
       expect(before.template).toEqual({ templateEn: DEFAULT_WHATSAPP_TEMPLATES.one_credit_left!.en, templateAr: DEFAULT_WHATSAPP_TEMPLATES.one_credit_left!.ar, language: 'ar' });
-      const input = { templateEn: 'Hi Dr {{firstName}}, {{casesLeft}} left. {{inviteLink}}', templateAr: 'مرحبًا دكتور {{firstName}} تبقّى {{casesLeft}}', language: 'en' };
+      const input = { templateEn: 'Hi Dr {{firstName}}, {{casesLeft}} left. {{inviteLink}}', templateAr: 'مرحبا دكتور {{firstName}} تبقى {{casesLeft}}', language: 'en' };
       const saved = await api(ctx, marketing.token, `/v1/admin/whatsapp/lists/${oneCredit}/template`, { method: 'PUT', body: input });
       expect(saved.status).toBe(200);
       const after = await list(marketing, oneCredit);

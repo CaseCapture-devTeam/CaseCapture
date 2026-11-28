@@ -224,7 +224,7 @@ describe('Arabic sentences', () => {
     const all = texts(rows).join('|');
     expect(all).toMatch(/[؀-ۿ]/);
     expect(all).not.toMatch(/team\.page|\{\{/);
-    expect(texts(rows)[1]).toMatch(/^أشّرت على/);
+    expect(texts(rows)[1]).toMatch(/^أشرت على/);
     expect(texts(rows)[0]).toMatch(/^Dr\. Omar أضاف صورة إلى/);
   });
 });

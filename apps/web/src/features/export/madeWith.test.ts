@@ -32,7 +32,7 @@ describe('the line in each language', () => {
 
   it('Arabic', () => {
     expect(madeWith('ar', 'https://casecapture.pages.dev')).toEqual({
-      line: 'صُنع بواسطة CaseCapture',
+      line: 'صنع بواسطة CaseCapture',
       cta: 'أنشئ حسابك المجاني',
       url: 'https://casecapture.pages.dev/register?src=file',
     });

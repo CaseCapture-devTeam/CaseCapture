@@ -352,7 +352,7 @@ export function estimateEffect(kind: ProposalKind, before: ProposalValue, after:
 const dateText = (ms: number, lang: 'en' | 'ar'): string => formatInstant(ms, lang, DEFAULT_TIME_ZONE, { day: 'numeric', month: 'long', year: 'numeric' });
 
 const numText = (n: number, lang: 'en' | 'ar'): string =>
-  new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 2 }).format(n);
+  new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { maximumFractionDigits: 2 }).format(n);
 
 /** An amount of piasters in words for the notice: "6 EGP" / "٦ جنيه". */
 export function egpWords(piasters: number, lang: 'en' | 'ar'): string {
@@ -385,16 +385,16 @@ export function defaultNotice(c: NoticeContext): ProposalNotice {
     if (c.direction === 'rise') {
       return {
         titleEn: `The price of a case changes on ${d('en')}`,
-        titleAr: `سعر الحالة يتغيّر في ${d('ar')}`,
+        titleAr: `سعر الحالة يتغير في ${d('ar')}`,
         bodyEn: `From ${d('en')}, a case paid from your wallet costs ${egpWords(a, 'en')} instead of ${egpWords(b, 'en')}. Your wallet balance is money, so after that day it pays for fewer cases. Cases you have already paid for stay paid, and a plan you have paid keeps its cases.`,
-        bodyAr: `من ${d('ar')} تكلّف الحالة المدفوعة من محفظتك ${egpWords(a, 'ar')} بدلاً من ${egpWords(b, 'ar')}. رصيد محفظتك مبلغ مالي، لذلك يغطّي بعد ذلك اليوم عدداً أقل من الحالات. الحالات التي دفعتَ ثمنها تبقى مدفوعة، والباقة المدفوعة تحتفظ بحالاتها.`,
+        bodyAr: `من ${d('ar')} تكلف الحالة المدفوعة من محفظتك ${egpWords(a, 'ar')} بدلا من ${egpWords(b, 'ar')}. رصيد محفظتك مبلغ مالي، لذلك يغطي بعد ذلك اليوم عددا أقل من الحالات. الحالات التي دفعت ثمنها تبقى مدفوعة، والباقة المدفوعة تحتفظ بحالاتها.`,
       };
     }
     return {
       titleEn: `A lower price per case from ${d('en')}`,
       titleAr: `سعر أقل للحالة من ${d('ar')}`,
       bodyEn: `From ${d('en')}, a case paid from your wallet costs ${egpWords(a, 'en')} instead of ${egpWords(b, 'en')}. Your wallet balance is money, so after that day it pays for more cases. Cases you have already paid for stay as they are.`,
-      bodyAr: `من ${d('ar')} تكلّف الحالة المدفوعة من محفظتك ${egpWords(a, 'ar')} بدلاً من ${egpWords(b, 'ar')}. رصيد محفظتك مبلغ مالي، لذلك يغطّي بعد ذلك اليوم عدداً أكبر من الحالات. الحالات التي دفعتَ ثمنها تبقى كما هي.`,
+      bodyAr: `من ${d('ar')} تكلف الحالة المدفوعة من محفظتك ${egpWords(a, 'ar')} بدلا من ${egpWords(b, 'ar')}. رصيد محفظتك مبلغ مالي، لذلك يغطي بعد ذلك اليوم عددا أكبر من الحالات. الحالات التي دفعت ثمنها تبقى كما هي.`,
     };
   }
   if (c.kind === 'trial_cases') {
@@ -402,9 +402,9 @@ export function defaultNotice(c: NoticeContext): ProposalNotice {
     const a = (c.after as TrialValue).cases;
     return {
       titleEn: `The free start changes on ${d('en')}`,
-      titleAr: `البداية المجانية تتغيّر في ${d('ar')}`,
+      titleAr: `البداية المجانية تتغير في ${d('ar')}`,
       bodyEn: `From ${d('en')}, the free start is ${numText(a, 'en')} cases instead of ${numText(b, 'en')} for every dentist who has not subscribed yet.`,
-      bodyAr: `من ${d('ar')} تصبح البداية المجانية ${numText(a, 'ar')} حالات بدلاً من ${numText(b, 'ar')} لكل طبيب لم يشترك بعد.`,
+      bodyAr: `من ${d('ar')} تصبح البداية المجانية ${numText(a, 'ar')} حالات بدلا من ${numText(b, 'ar')} لكل طبيب لم يشترك بعد.`,
     };
   }
   const b = c.before as PlanValue;
@@ -415,25 +415,25 @@ export function defaultNotice(c: NoticeContext): ProposalNotice {
   const partsAr: string[] = [];
   if (a.priceMonthly !== b.priceMonthly) {
     partsEn.push(`the plan “${nameEn}” costs ${egpWords(a.priceMonthly, 'en')} a month instead of ${egpWords(b.priceMonthly, 'en')}`);
-    partsAr.push(`تكلّف باقة «${nameAr}» ${egpWords(a.priceMonthly, 'ar')} شهرياً بدلاً من ${egpWords(b.priceMonthly, 'ar')}`);
+    partsAr.push(`تكلف باقة «${nameAr}» ${egpWords(a.priceMonthly, 'ar')} شهريا بدلا من ${egpWords(b.priceMonthly, 'ar')}`);
   }
   if (a.priceYearly !== b.priceYearly && a.priceYearly !== null) {
     partsEn.push(`the yearly price is ${egpWords(a.priceYearly, 'en')}${b.priceYearly !== null ? ` instead of ${egpWords(b.priceYearly, 'en')}` : ''}`);
-    partsAr.push(`السعر السنوي ${egpWords(a.priceYearly, 'ar')}${b.priceYearly !== null ? ` بدلاً من ${egpWords(b.priceYearly, 'ar')}` : ''}`);
+    partsAr.push(`السعر السنوي ${egpWords(a.priceYearly, 'ar')}${b.priceYearly !== null ? ` بدلا من ${egpWords(b.priceYearly, 'ar')}` : ''}`);
   }
   const casesChanged = a.casesPerMonth !== b.casesPerMonth;
   const casesEn = (n: number | null) => (n === null ? 'unlimited cases' : `${numText(n, 'en')} cases a month`);
-  const casesAr = (n: number | null) => (n === null ? 'حالات غير محدودة' : `${numText(n, 'ar')} حالة شهرياً`);
+  const casesAr = (n: number | null) => (n === null ? 'حالات غير محدودة' : `${numText(n, 'ar')} حالة شهريا`);
   if (casesChanged) {
     partsEn.push(`the plan “${nameEn}” gives ${casesEn(a.casesPerMonth)} instead of ${casesEn(b.casesPerMonth)}`);
-    partsAr.push(`تمنح باقة «${nameAr}» ${casesAr(a.casesPerMonth)} بدلاً من ${casesAr(b.casesPerMonth)}`);
+    partsAr.push(`تمنح باقة «${nameAr}» ${casesAr(a.casesPerMonth)} بدلا من ${casesAr(b.casesPerMonth)}`);
   }
   const priceChanged = a.priceMonthly !== b.priceMonthly || a.priceYearly !== b.priceYearly;
   const tailEn = `${priceChanged ? 'A plan you have already paid keeps running at the price you paid; the new price applies to plan payments you start after that day. ' : ''}${casesChanged ? 'The cases a month apply to everyone on the plan from that day, plans already paid included.' : ''}`.trim();
-  const tailAr = `${priceChanged ? 'الباقة التي دفعتَ ثمنها تستمر بالسعر الذي دفعتَه، ويسري السعر الجديد على دفعات الباقة التي تبدؤها بعد ذلك اليوم. ' : ''}${casesChanged ? 'يسري عدد الحالات الشهري على كل مشتركي الباقة من ذلك اليوم، بما فيهم من دفع مسبقاً.' : ''}`.trim();
+  const tailAr = `${priceChanged ? 'الباقة التي دفعت ثمنها تستمر بالسعر الذي دفعته، ويسري السعر الجديد على دفعات الباقة التي تبدؤها بعد ذلك اليوم. ' : ''}${casesChanged ? 'يسري عدد الحالات الشهري على كل مشتركي الباقة من ذلك اليوم، بما فيهم من دفع مسبقا.' : ''}`.trim();
   return {
     titleEn: `The plan “${nameEn}” changes on ${d('en')}`,
-    titleAr: `باقة «${nameAr}» تتغيّر في ${d('ar')}`,
+    titleAr: `باقة «${nameAr}» تتغير في ${d('ar')}`,
     bodyEn: `From ${d('en')}, ${partsEn.join(' and ')}. ${tailEn}`.trim(),
     bodyAr: `من ${d('ar')} ${partsAr.join(' و')}. ${tailAr}`.trim(),
   };
@@ -485,11 +485,11 @@ export function noticeChecks(c: NoticeContext, notice: ProposalNotice): NoticeCh
     const priceChanged = a.priceMonthly !== b.priceMonthly || a.priceYearly !== b.priceYearly;
     out.push({ id: 'no_auto_charge', warn: says(/(charged|renew\w*|deducted)\s+automatically|automatic(ally)?\s+(charge|renew|deduct)/i, /تلقائي/) });
     if (priceChanged) {
-      out.push({ id: 'paid_plan_keeps_price', warn: says(/already paid[^.;]{0,40}(new price|pay more)|you will pay (more|the new price) (now|immediately)/i, /(دفعتَ|دفعت)[^.،]{0,40}السعر الجديد/) });
+      out.push({ id: 'paid_plan_keeps_price', warn: says(/already paid[^.;]{0,40}(new price|pay more)|you will pay (more|the new price) (now|immediately)/i, /(دفعت|دفعت)[^.،]{0,40}السعر الجديد/) });
       out.push({ id: 'price_named', warn: !(mentionsNumber(en, a.priceMonthly / 100) && mentionsNumber(ar, a.priceMonthly / 100)) && a.priceMonthly !== b.priceMonthly });
     }
     if (a.casesPerMonth !== b.casesPerMonth) {
-      out.push({ id: 'cases_apply_now', warn: says(/(already paid|current plan|existing).{0,60}(not (be )?affected|keep (their|your) (current )?cases)/i, /(دفعتَ|دفعت|الحالية).{0,60}(لن تتأثر|بدون تغيير)/) });
+      out.push({ id: 'cases_apply_now', warn: says(/(already paid|current plan|existing).{0,60}(not (be )?affected|keep (their|your) (current )?cases)/i, /(دفعت|دفعت|الحالية).{0,60}(لن تتأثر|بدون تغيير)/) });
     }
   } else {
     out.push({ id: 'trial_live', warn: says(/only (new|future) (accounts|dentists)|new (accounts|dentists) only|only for new/i, /الجدد فقط|للحسابات الجديدة فقط/) });

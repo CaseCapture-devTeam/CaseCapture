@@ -79,8 +79,8 @@ describe('Overview: where new dentists came from', () => {
     await i18n.changeLanguage('ar');
     overview.mockResolvedValue(makeData());
     await show();
-    expect(host!.textContent).toContain('التسجيلات القادمة من الحالات المشاركة (30 يومًا)');
-    expect(host!.textContent).toContain('التسجيلات القادمة من الملفات المُصدَّرة (30 يومًا)');
+    expect(host!.textContent).toContain('التسجيلات القادمة من الحالات المشاركة (30 يوما)');
+    expect(host!.textContent).toContain('التسجيلات القادمة من الملفات المصدرة (30 يوما)');
     expect(host!.textContent).not.toContain('console.overview');
   });
 });

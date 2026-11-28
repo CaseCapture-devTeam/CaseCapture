@@ -48,7 +48,8 @@ async function render() {
 const pageHeader = (heading: HTMLElement) => heading.parentElement!.parentElement!.parentElement!;
 
 describe('Plans page', () => {
-  it('puts the invite chip beside the page heading, above the plan sections, and no longer a card at the bottom', async () => {
+  it("today's page (look a): the invite chip beside the page heading, above the plan sections, and no longer a card at the bottom", async () => {
+    sessionStorage.setItem('protoPlans', 'a');
     await render();
     const chips = host!.querySelectorAll('[data-invite-chip]');
     expect(chips).toHaveLength(1);
@@ -62,6 +63,22 @@ describe('Plans page', () => {
     }
     expect(host!.querySelector('[aria-labelledby="invite-title"]')).toBeNull();
     expect(host!.querySelector('input[readonly]')).toBeNull();
+    sessionStorage.removeItem('protoPlans');
+  });
+
+  it('the shorter page (look b, owner 2026-11-28): the invite sits right under the balance box (a phone), not beside the heading', async () => {
+    sessionStorage.removeItem('protoPlans');
+    await render();
+    const chips = host!.querySelectorAll('[data-invite-chip]');
+    expect(chips).toHaveLength(1);
+    const chip = chips[0]!;
+    expect(pageHeader(host!.querySelector('h1')!).contains(chip)).toBe(false);
+    const under = host!.querySelector('[data-testid="plans-invite-under-box"]')!;
+    expect(under.contains(chip)).toBe(true);
+    expect(under.className).toContain('md:hidden');
+    const hero = host!.querySelector('[data-stub="hero"]')!;
+    expect(hero.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(chip.compareDocumentPosition(host!.querySelector('[data-stub="tracks"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('has no chip, and no empty gap in the header, when invites are off', async () => {

@@ -25,8 +25,8 @@ describe('the move screen', () => {
     const view = createMoveView(document, 'ar');
     view.show({ kind: 'sending', step: 'drive', done: 2, total: 7 });
     expect(document.getElementById('cc-move')!.dir).toBe('rtl');
-    expect(text()).toContain('جارٍ الانتقال إلى casecapture.pro…');
-    expect(text()).toContain('جارٍ الحفظ في Google Drive… 2/7');
+    expect(text()).toContain('جار الانتقال إلى casecapture.pro…');
+    expect(text()).toContain('جار الحفظ في Google Drive… 2/7');
   });
 
   it('shows the sending step and the progress, and asks the dentist to keep the page open', () => {
@@ -59,8 +59,8 @@ describe('the move screen', () => {
 
   it('says plainly when the backup file could not be made, in Arabic too', () => {
     createMoveView(document, 'ar').ask({ savedBackup: false, backupFailed: true, canRetry: true });
-    expect(text()).toContain('تعذّر إنشاء ملف النسخة الاحتياطية');
-    expect(buttons().map((b) => b.textContent)).toEqual(['احفظ ملف نسخة احتياطية أولًا', 'حاول الإرسال مرة أخرى', 'انتقل على أي حال']);
+    expect(text()).toContain('تعذر إنشاء ملف النسخة الاحتياطية');
+    expect(buttons().map((b) => b.textContent)).toEqual(['احفظ ملف نسخة احتياطية أولا', 'حاول الإرسال مرة أخرى', 'انتقل على أي حال']);
   });
 
   it('goes back to the working screen after a choice', async () => {
