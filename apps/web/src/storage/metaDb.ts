@@ -26,6 +26,8 @@ export interface DeviceAccount {
   /** Newest server clock this device has seen (ms epoch) — used to catch a clock set backwards. */
   lastServerTime: number;
   lastSignedInAt: number;
+  /** Whether this account should be offered again on the login screen after sign-out. */
+  rememberMe?: boolean;
 }
 
 interface MetaKV {
@@ -77,7 +79,7 @@ export const metaStore: MetaStore = {
   },
   async lastAccount() {
     const all = await open().accounts.toArray();
-    return all.sort((a, b) => b.lastSignedInAt - a.lastSignedInAt)[0];
+    return all.filter((a) => a.rememberMe !== false).sort((a, b) => b.lastSignedInAt - a.lastSignedInAt)[0];
   },
   async kvGet<T>(key: string) {
     const row = await open().kv.get(key);

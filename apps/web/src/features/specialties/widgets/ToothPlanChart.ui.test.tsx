@@ -128,6 +128,16 @@ describe('planning tooth chart', () => {
     expect(plan().teeth['16'].plan).toEqual(['rct']);
   });
 
+  it('plans a treatment chosen via search even when Escape closes the picker right after (#8)', () => {
+    start('endo');
+    mount(<Host specialty="endo" />);
+    click(tooth('16'));
+    const pop = panel();
+    chooseBySearch(pop, pathLabel(BUILTIN_TREE.plan, undefined, 'rct', 'en'), 'rct');
+    key(searchBox(pop), 'Escape');
+    expect(plan().teeth['16']?.plan).toContain('rct');
+  });
+
   it('clears one tooth', () => {
     start();
     mount(<Host specialty="ortho" />);
@@ -197,13 +207,13 @@ describe('planning tooth chart', () => {
     expect(quick('Full mouth').getAttribute('aria-pressed')).toBe('true');
     click(quick('Lower'));
     expect(pressed()).toHaveLength(16);
-    expect(heading()).toBe('Lower arch');
+    expect(heading()).toBe('Lower jaw');
     chooseIn('data-plan-item', document, 'observe');
     expect(Object.keys(plan().teeth)).toHaveLength(16);
     click(quick('Lower')); // pressed: clears
     expect(pressed()).toEqual([]);
     click(quick('Upper'));
-    expect(heading()).toBe('Upper arch');
+    expect(heading()).toBe('Upper jaw');
     click(quick('Clear'));
     expect(quick('Clear').disabled).toBe(true);
     expect(popup()).toBeNull();

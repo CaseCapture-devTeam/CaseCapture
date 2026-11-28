@@ -192,7 +192,7 @@ describe('Progress in the mouth', () => {
     await h.mount(page, '/cases/shared/sample-1');
     await mouth();
     const list = (g: string) => [...h.q(`[data-progress-group="${g}"]`)!.querySelectorAll('li')].map((x) => x.textContent);
-    expect(list('planned')).toEqual(['Upper arch', '36']);
+    expect(list('planned')).toEqual(['Upper jaw', '36']);
     await h.unmount();
     await setLanguage('ar');
     plugSampleStore(plugged);

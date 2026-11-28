@@ -2,6 +2,7 @@ import { useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } 
 import { useTranslation } from 'react-i18next';
 import { Check, Circle, CircleDot, Flag, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { getSpecialty, useEditor } from '@/app/stores';
+import { specialtyTerm } from '@/features/specialties/terms';
 import { caseValues, useLearning, useSuggestions } from '@/features/learning/engine';
 import { slotKey } from '@/features/templates/identity';
 import { eqi, splitChipText } from '@/lib/text';
@@ -181,7 +182,7 @@ function Row({ point: p, siblings, numbering, badge, say, typed, slot, onAdd }: 
 
 /** ONE box ("Add a point" + Enter): the problem goes to the column the specialty's hints choose. Under it the specialty's usual findings, each adding a starred problem. */
 function AddProblem({ listed }: { listed: readonly DiagnosisPoint[] }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
   const recordUse = useLearning((s) => s.use);
@@ -246,13 +247,14 @@ function AddProblem({ listed }: { listed: readonly DiagnosisPoint[] }) {
           <span className="text-[12.5px] font-semibold text-ink-3">{t('cycle.list.suggestions')}</span>
           {offered.map((s) => {
             const picked = hasProblem(c, s.value);
+            const label = specialtyTerm(s.value, i18n.language);
             return (
               <button
                 key={s.value}
                 type="button"
                 data-suggestion={s.value}
                 disabled={picked}
-                aria-label={picked ? s.value : t('cycle.list.suggest', { text: s.value })}
+                aria-label={picked ? label : t('cycle.list.suggest', { text: label })}
                 onClick={() => pick(s.value)}
                 className={cx(
                   'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-accent/50',
@@ -260,7 +262,7 @@ function AddProblem({ listed }: { listed: readonly DiagnosisPoint[] }) {
                 )}
               >
                 {picked ? <Check className="size-3.5" aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
-                {s.value}
+                {label}
               </button>
             );
           })}
@@ -274,12 +276,12 @@ function AddProblem({ listed }: { listed: readonly DiagnosisPoint[] }) {
 
 /** "Grouping for the files · Teeth & restorations 2 · Periodontium 1": ONE folded line that opens the specialty's columns, for whoever wants to move a problem between areas. */
 function Grouping() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
   const [open, setOpen] = useState(false);
   const counts = sp.problem
-    .map((col, i) => ({ label: col.label.trim(), n: (c.problem?.[slotKey(col, i)] ?? []).filter((x) => x.text.trim()).length }))
+    .map((col, i) => ({ label: specialtyTerm(col.label.trim(), i18n.language), n: (c.problem?.[slotKey(col, i)] ?? []).filter((x) => x.text.trim()).length }))
     .filter((x) => x.label && x.n > 0);
   const summary = counts.length ? counts.map((x) => `${x.label} ${x.n}`).join(' · ') : t('cycle.list.groupingNone');
   return (

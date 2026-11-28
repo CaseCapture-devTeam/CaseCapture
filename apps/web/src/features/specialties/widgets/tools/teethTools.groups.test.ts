@@ -20,8 +20,8 @@ const planned = (data: unknown, widgets: Record<string, unknown> = {}, lang: 'en
 describe('the tooth chart table (slides, PDF, web page, team page) names a group by its words', () => {
   it('a finding on the full mouth, an arch or a quarter reads as that, in the language of the export', () => {
     expect(findings(chart(on(MOUTH, ['wear'])))).toEqual([['Wear', 'Full mouth']]);
-    expect(findings(chart(on(MOUTH.slice(0, 16), ['wear'])))).toEqual([['Wear', 'Upper arch']]);
-    expect(findings(chart(on(MOUTH.slice(16), ['wear'])))).toEqual([['Wear', 'Lower arch']]);
+    expect(findings(chart(on(MOUTH.slice(0, 16), ['wear'])))).toEqual([['Wear', 'Upper jaw']]);
+    expect(findings(chart(on(MOUTH.slice(16), ['wear'])))).toEqual([['Wear', 'Lower jaw']]);
     expect(findings(chart(on(['48', '47', '46', '45', '44', '43', '42', '41'], ['caries'])))).toEqual([['Caries', 'Lower right']]);
     expect(findings(chart(on(MOUTH, ['wear'])), {}, 'ar')[0]![1]).toBe('الفم كامل');
   });
@@ -51,7 +51,7 @@ describe('the tooth chart table (slides, PDF, web page, team page) names a group
 describe('the treatment plan chart table names a group by its words', () => {
   it('a treatment planned on the full mouth, an arch or a quarter', () => {
     expect(planned(plan(on(MOUTH, ['crown'])))).toEqual([['Crown', 'Full mouth']]);
-    expect(planned(plan(on(MOUTH.slice(0, 16), ['whitening'])))).toEqual([['Whitening', 'Upper arch']]);
+    expect(planned(plan(on(MOUTH.slice(0, 16), ['whitening'])))).toEqual([['Whitening', 'Upper jaw']]);
     expect(planned(plan(on(['11', '12', '13', '14', '15', '16', '17', '18'], ['crown'])))).toEqual([['Crown', 'Upper right']]);
     expect(planned(plan(on(MOUTH, ['crown'])), {}, 'ar')[0]![1]).toBe('الفم كامل');
   });

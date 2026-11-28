@@ -40,8 +40,8 @@ describe('the diagnosis the tooth chart implies', () => {
     expect(derive(caseOf('prostho', { teeth: on(PERMANENT, 'wear.erosion') }))[0].text).toBe('Wear · erosion: full mouth');
     expect(derive(caseOf('prostho', { teeth: on(PERMANENT, 'missing') }))[0].text).toBe('Missing: full mouth');
     expect(derive(caseOf('prostho', { teeth: on(PERMANENT, 'wear') }, 'ar'), 'ar')[0].text).toBe('تآكل: الفم كامل');
-    expect(derive(caseOf('prostho', { teeth: on(PERMANENT.slice(0, 16), 'wear') }))[0].text).toBe('Wear: upper arch');
-    expect(derive(caseOf('prostho', { teeth: on(PERMANENT.slice(16), 'wear') }))[0].text).toBe('Wear: lower arch');
+    expect(derive(caseOf('prostho', { teeth: on(PERMANENT.slice(0, 16), 'wear') }))[0].text).toBe('Wear: upper jaw');
+    expect(derive(caseOf('prostho', { teeth: on(PERMANENT.slice(16), 'wear') }))[0].text).toBe('Wear: lower jaw');
     expect(derive(caseOf('prostho', { teeth: on(['18', '17', '16', '15', '14', '13', '12', '11'], 'caries') }))[0].text).toBe('Caries: upper right');
   });
 

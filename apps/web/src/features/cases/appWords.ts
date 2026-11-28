@@ -7,7 +7,7 @@ import { parseToothChart } from '@/features/specialties/widgets/teeth/model';
 import { NUMBERING_SYSTEMS, parseToothText, toothText } from '@/features/specialties/widgets/teeth/numbering';
 import { mouthArabic } from '@/features/specialties/widgets/teeth/mouthItems';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
-import { GROUP_IDS, groupOfId, groupWords, type GroupId } from '@/features/specialties/widgets/teeth/toothGroups';
+import { GROUP_IDS, LEGACY_WORDS, groupOfId, groupWords, type GroupId } from '@/features/specialties/widgets/teeth/toothGroups';
 import { chipKey } from '@/lib/chipAlias';
 import { COUNT_FORM_OVER, countText } from './cycle/countText';
 import { carryRename, replaceForKeys } from './journey';
@@ -128,8 +128,10 @@ function nameIndex(nodes: readonly ToothOption[], labels: ToothOptionLabels | un
 
 /* ------------------------------ the teeth part ------------------------------ */
 
-/** The words of each group in each language (the form the app writes mid-line), to find the group again from its words. */
-const GROUP_OF_WORDS: ReadonlyMap<string, GroupId> = new Map(GROUP_IDS.flatMap((id) => (['en', 'ar'] as const).map((lang) => [groupWords(groupOfId(id), lang, true), id] as const)));
+/** The words of each group in each language (the form the app writes mid-line), to find the group again from its words. Legacy aliases keep old cases readable. */
+const GROUP_OF_WORDS: ReadonlyMap<string, GroupId> = new Map(
+  [...GROUP_IDS.flatMap((id) => (['en', 'ar'] as const).map((lang) => [groupWords(groupOfId(id), lang, true), id] as const)), ...Object.entries(LEGACY_WORDS)],
+);
 
 type Teeth = { kind: 'group'; id: GroupId } | { kind: 'numbers'; text: string } | { kind: 'count'; n: number };
 

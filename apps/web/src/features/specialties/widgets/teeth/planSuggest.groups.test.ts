@@ -19,10 +19,10 @@ const caseWith = (plan: ToothPlanData, values: string[], over: Partial<CaseRecor
 };
 
 describe('plan chips name a group by its words', () => {
-  it('"Crown: full mouth", "Crown: upper arch", "Crown: upper right" in the language of the case files; always numbers without a dentition', () => {
+  it('"Crown: full mouth", "Crown: upper jaw", "Crown: upper right" in the language of the case files; always numbers without a dentition', () => {
     expect(planChipText(planOn(MOUTH), 'crown', 'FDI', 'en', undefined, 'permanent')).toBe('Crown: full mouth');
     expect(planChipText(planOn(MOUTH), 'crown', 'FDI', 'ar', undefined, 'permanent')).toBe('تاج: الفم كامل');
-    expect(planChipText(planOn(UPPER), 'crown', 'FDI', 'en', undefined, 'permanent')).toBe('Crown: upper arch');
+    expect(planChipText(planOn(UPPER), 'crown', 'FDI', 'en', undefined, 'permanent')).toBe('Crown: upper jaw');
     expect(planChipText(planOn(['11', '12', '13', '14', '15', '16', '17', '18']), 'crown', 'FDI', 'en', undefined, 'permanent')).toBe('Crown: upper right');
     expect(planChipText(planOn(MOUTH), 'crown', 'FDI', 'en')).toMatch(/^Crown: 18, 17, 16/);
     // a near miss and a short list stay numbers; the full mouth of a mixed chart is 52 teeth

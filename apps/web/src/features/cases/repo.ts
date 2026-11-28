@@ -28,6 +28,12 @@ export const DEFAULT_OUTPUT: OutputSettings = {
   lang: 'en',
 };
 
+/** A draft case that already has clinical work in it (findings or a planned treatment) is no longer just a draft. */
+export function caseHasProgress(c: Pick<CaseRecord, 'findings' | 'plan'>): boolean {
+  if (c.findings?.length) return true;
+  return c.plan.some((r) => r.values.length > 0);
+}
+
 export function blankCase(sp: Specialty, defaults?: Partial<Pick<CaseRecord, 'doctor' | 'output' | 'notes'>>): CaseRecord {
   const now = Date.now();
   return {
