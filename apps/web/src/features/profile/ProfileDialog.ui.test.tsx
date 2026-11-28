@@ -5,11 +5,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import i18n from '@/i18n';
 import { usePrefsSettled } from '@/features/prefs/sync';
 import { useSession } from '@/features/auth/session';
-import { closeUserDb, deleteUserDb, kvGet, openUserDb } from '@/storage/db';
+import { closeUserDb, db, deleteUserDb, kvGet, openUserDb } from '@/storage/db';
 import { getAccountPref } from '@/features/prefs/accountPref';
 import { writeKvPref } from '@/features/prefs/kvPref';
 import { usePush } from '@/features/push/store';
-import { ProfileDialog } from './ProfileDialog';
+import { ProfileDialog, resetWelcomeForTests } from './ProfileDialog';
 
 const meta = vi.hoisted(() => ({ kvGet: vi.fn(async (..._a: unknown[]): Promise<unknown> => undefined), kvSet: vi.fn(async (..._a: unknown[]) => undefined) }));
 vi.mock('@/storage/metaDb', () => ({ metaStore: meta }));
@@ -29,6 +29,7 @@ beforeEach(async () => {
   meta.kvSet.mockClear();
   dbId = `profile-dialog-${++dbN}`;
   await openUserDb(dbId);
+  await recordExport();
   await i18n.changeLanguage('en');
   // The account's preferences have arrived and the server counted no cases anywhere else: a dentist who really is new.
   usePrefsSettled.setState({ settled: true });
@@ -63,6 +64,24 @@ async function mountAt(path: string) {
 
 const dialogOpen = () => document.body.textContent?.includes('Tell us about your practice') ?? false;
 
+async function recordExport(sample = false) {
+  await db.cases.put({
+    id: sample ? 'sample-case' : 'real-case',
+    specialty: 'ortho',
+    status: 'active',
+    tags: [],
+    createdAt: 1,
+    updatedAt: 1,
+    deletedAt: null,
+    syncId: 'sync-1',
+    countedAt: 1,
+    exportedAt: 1,
+    patient: { name: 'Test' },
+    plan: [],
+    ...(sample ? { sample: { story: 'ortho' } } : {}),
+  } as never);
+}
+
 describe('the "Tell us about your practice" questions', () => {
   it('open on Home for a dentist who has not answered yet', async () => {
     await mountAt('/');
@@ -71,6 +90,24 @@ describe('the "Tell us about your practice" questions', () => {
 
   it('never open on top of the "How it works" story', async () => {
     await mountAt('/how-it-works');
+    expect(dialogOpen()).toBe(false);
+  });
+
+  it('wait until the dentist has exported a real case', async () => {
+    await db.cases.clear();
+    await mountAt('/');
+    await act(async () => new Promise((r) => setTimeout(r, 30)));
+    expect(dialogOpen()).toBe(false);
+    await recordExport();
+    await act(async () => new Promise((r) => setTimeout(r, 30)));
+    expect(dialogOpen()).toBe(true);
+  });
+
+  it('do not count an export of the sample case', async () => {
+    await db.cases.clear();
+    await recordExport(true);
+    await mountAt('/');
+    await act(async () => new Promise((r) => setTimeout(r, 30)));
     expect(dialogOpen()).toBe(false);
   });
 });
@@ -150,6 +187,7 @@ describe('after the questions, the last step offers phone notifications', () => 
 
   beforeEach(() => {
     push.turnOn.mockReset();
+    resetWelcomeForTests();
     usePush.setState({ state: 'off', checked: true, turnOn: push.turnOn });
   });
   afterEach(() => usePush.getState().reset());
@@ -159,11 +197,22 @@ describe('after the questions, the last step offers phone notifications', () => 
     await act(async () => b.click());
   };
 
-  it('"Not now" on the questions leads to the notifications step, which asks nothing of the phone until the tap', async () => {
+  it('"Not now" on the questions leaves the notifications step to a later visit, never stacked on the same one', async () => {
     await mountAt('/');
     await settle();
     await press('Not now');
     await closed();
+    await wait(700);
+    expect(document.body.textContent).not.toContain('Get notified on this phone');
+    expect(meta.kvSet).toHaveBeenCalledWith('cc.notifyDeferred:u1', true);
+
+    await act(async () => root!.unmount());
+    host!.remove();
+    root = host = null;
+    resetWelcomeForTests();
+    meta.kvGet.mockImplementation(async (...args: unknown[]) => (args[0] === 'cc.notifyDeferred:u1' ? true : undefined));
+    await mountAt('/');
+    await settle();
     await wait(700);
     expect(document.body.textContent).toContain('Get notified on this phone');
     expect(push.turnOn).not.toHaveBeenCalled();

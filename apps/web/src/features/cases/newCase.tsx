@@ -22,6 +22,7 @@ import { isOwnTemplateId, templatesRoute } from '@/features/templates/links';
 import { isSample } from '@/features/sample/flag';
 import { hasSample } from '@/features/sample/recipes';
 import { SampleLink } from '@/features/sample/SampleLink';
+import { orderSpecialties } from './specialtyOrder';
 
 export const useNewCase = create<{ open: boolean; show: () => void; hide: () => void }>((set) => ({
   open: false,
@@ -80,7 +81,7 @@ export function NewCaseDialog() {
   const open = useNewCase((s) => s.open);
   const hide = useNewCase((s) => s.hide);
   const nav = useNavigate();
-  const recent = useSettings((s) => s.recentSpecialties);
+  const mainSpecialty = useSession((s) => s.user?.mainSpecialty ?? null);
   useSpecialties((s) => s.custom);
   const [similar, setSimilar] = useState<{ sp: string; c: CaseRecord } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -90,12 +91,7 @@ export function NewCaseDialog() {
   const canCustomise = useTemplatesAccess().allowed;
   const doc = useContent((s) => s.doc);
 
-  const list = allSpecialties();
-  const ordered = [...list].sort((a, b) => {
-    const ia = recent.indexOf(a.id),
-      ib = recent.indexOf(b.id);
-    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-  });
+  const ordered = orderSpecialties(allSpecialties(), mainSpecialty);
 
   const go = (id: string) => {
     hide();

@@ -37,7 +37,8 @@ export function PublicOnly({ children }: { children: ReactNode }) {
   if (status === 'signedIn') {
     const from = (loc.state as { from?: unknown } | null)?.from;
     // Only in-app paths are followed (anything else falls back to home); staff only ever land inside the console.
-    return <Navigate to={landingFor(role, from)} replace />;
+    const destination = landingFor(role, from);
+    return <Navigate to={loc.pathname === '/register' && from == null && destination === '/' ? '/first-run' : destination} replace />;
   }
   // Toasts live here too, so "Logged out" can be shown on the login screen after leaving the app.
   return (

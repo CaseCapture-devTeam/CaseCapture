@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, Circle, CircleDot, Flag, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { specialtyTerm } from '@/features/specialties/terms';
-import { caseValues, useLearning, useSuggestions } from '@/features/learning/engine';
+import { useLearning } from '@/features/learning/engine';
 import { slotKey } from '@/features/templates/identity';
 import { eqi, splitChipText } from '@/lib/text';
 import { Menu, toast, type MenuItem } from '@/ui/overlays';
@@ -27,6 +27,7 @@ import { useEditorWords } from './useEditorWords';
 import { usePlanWords } from './usePlanWords';
 import { ProblemDot } from '../cycle/ProblemDot';
 import { useProblemOrder } from '../cycle/useProblemOrder';
+import { stableSuggestions } from './stableSuggestions';
 
 /** How many of the specialty's usual findings are offered under the box. */
 const SUGGESTIONS_SHOWN = 6;
@@ -192,8 +193,7 @@ function AddProblem({ listed }: { listed: readonly DiagnosisPoint[] }) {
   const initial = useRef<string[] | null>(null);
   if (initial.current === null) initial.current = listed.map((p) => p.text);
   const exclude = useMemo(() => (initial.current ?? []).filter((x) => listed.some((p) => eqi(p.text, x))), [listed]);
-  const ranked = useSuggestions(field, sp.findings, { exclude, context: caseValues(c) });
-  const offered = ranked.slice(0, SUGGESTIONS_SHOWN);
+  const offered = useMemo(() => stableSuggestions(sp.findings, exclude, SUGGESTIONS_SHOWN).map((value) => ({ value })), [sp.findings, exclude]);
 
   /** Learn the words under the column they went to, as the column's own box used to. */
   const learn = (words: string) => {
