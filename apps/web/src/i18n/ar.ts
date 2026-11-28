@@ -1006,7 +1006,7 @@ const ar = {
     giftTotal_zero: '+{{count}} حالة مجانية', giftTotal_one: '+حالة مجانية واحدة', giftTotal_two: '+حالتان مجانيتان',
     giftTotal_few: '+{{count}} حالات مجانية', giftTotal_many: '+{{count}} حالة مجانية', giftTotal_other: '+{{count}} حالة مجانية',
     giftReason: {
-      invite: 'لأنك دعوت زميلًا', invited: 'هدية ترحيب بانضمامك', level: 'وصلت إلى {{name}}',
+      invite: 'لأنك دعوت زميلًا', shared: 'لأنك شاركت حالة', invited: 'هدية ترحيب بانضمامك', level: 'وصلت إلى {{name}}',
       campaign: 'هدية من كيس كابتشر', granted: 'هدية من كيس كابتشر', gift: 'هدية من كيس كابتشر',
     },
     giftMore_zero: 'و{{count}} أخرى', giftMore_one: 'وهدية أخرى', giftMore_two: 'وهديتان أخريان',
@@ -1064,7 +1064,7 @@ const ar = {
     capReached_zero: 'وصلت إلى حد هذا الشهر: {{count}} دعوة بمكافأة. يبدأ العدّ من جديد الشهر القادم.', capReached_one: 'وصلت إلى حد هذا الشهر: دعوة واحدة بمكافأة. يبدأ العدّ من جديد الشهر القادم.',
     capReached_two: 'وصلت إلى حد هذا الشهر: دعوتان بمكافأة. يبدأ العدّ من جديد الشهر القادم.', capReached_few: 'وصلت إلى حد هذا الشهر: {{count}} دعوات بمكافأة. يبدأ العدّ من جديد الشهر القادم.',
     capReached_many: 'وصلت إلى حد هذا الشهر: {{count}} دعوة بمكافأة. يبدأ العدّ من جديد الشهر القادم.', capReached_other: 'وصلت إلى حد هذا الشهر: {{count}} دعوة بمكافأة. يبدأ العدّ من جديد الشهر القادم.',
-    rewardInviter_register: 'سجّل زميلك. حصلت على {{cases}}!', rewardInviter_first_export: 'صدّر زميلك أول حالة له. حصلت على {{cases}}!', rewardInviter_first_payment: 'دفع زميلك أول دفعة. حصلت على {{cases}}!', rewardInvitee: 'هدية ترحيب: أُضيفت {{cases}} إلى رصيدك.',
+    rewardInviter_register: 'سجّل زميلك. حصلت على {{cases}}!', rewardSharer_register: 'انضم زميل من حالة شاركتها. حصلت على {{cases}}!', rewardSharer_first_export: 'زميل انضم من حالتك المشاركة صدر أول حالة له. حصلت على {{cases}}!', rewardSharer_first_payment: 'زميل انضم من حالتك المشاركة دفع أول دفعة. حصلت على {{cases}}!', rewardInviter_first_export: 'صدّر زميلك أول حالة له. حصلت على {{cases}}!', rewardInviter_first_payment: 'دفع زميلك أول دفعة. حصلت على {{cases}}!', rewardInvitee: 'هدية ترحيب: أُضيفت {{cases}} إلى رصيدك.',
     registerLine_zero: 'دعاك زميل. تحصل على {{count}} حالة مجانية إضافية {{after}}.', registerLine_one: 'دعاك زميل. تحصل على حالة مجانية إضافية واحدة {{after}}.',
     registerLine_two: 'دعاك زميل. تحصل على حالتين مجانيتين إضافيتين {{after}}.', registerLine_few: 'دعاك زميل. تحصل على {{count}} حالات مجانية إضافية {{after}}.',
     registerLine_many: 'دعاك زميل. تحصل على {{count}} حالة مجانية إضافية {{after}}.', registerLine_other: 'دعاك زميل. تحصل على {{count}} حالة مجانية إضافية {{after}}.',

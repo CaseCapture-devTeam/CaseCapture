@@ -711,6 +711,9 @@ export function EngagementGroup({ settings, onSaved, canEdit }: GroupProps) {
           <FieldBlock label={t('console.settings.referralInvitee')} htmlFor="ref-invitee">
             <Input id="ref-invitee" type="number" min={0} max={100} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.referrals.inviteeCredits) ? '' : draft.referrals.inviteeCredits} onChange={(e) => setReferrals({ inviteeCredits: whole(e.target.value) })} />
           </FieldBlock>
+          <FieldBlock label={t('console.settings.referralSharer')} htmlFor="ref-sharer" hint={t('console.settings.referralSharerHelp')} wide>
+            <Input id="ref-sharer" type="number" min={0} max={100} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.referrals.shareCredits) ? '' : draft.referrals.shareCredits} onChange={(e) => setReferrals({ shareCredits: whole(e.target.value) })} />
+          </FieldBlock>
           <FieldBlock label={t('console.settings.referralMonthlyCap')} htmlFor="ref-cap" hint={t('console.settings.referralMonthlyCapHelp')} wide>
             <Input id="ref-cap" type="number" min={0} max={1000} inputMode="numeric" dir="ltr" disabled={!canEdit} value={Number.isNaN(draft.referrals.monthlyCap) ? '' : draft.referrals.monthlyCap} onChange={(e) => setReferrals({ monthlyCap: whole(e.target.value) })} />
           </FieldBlock>

@@ -113,7 +113,9 @@ export function notificationText(
     }
     case 'referral_reward': {
       const cases = t('invite.cases', { count: v.credits });
-      return { title: v.role === 'inviter' ? t(`invite.rewardInviter_${v.trigger}`, { cases }) : t('invite.rewardInvitee', { cases }), body: '' };
+      // 'sharer': a colleague joined from a case this dentist shared. No name, ever.
+      const title = v.role === 'inviter' ? t(`invite.rewardInviter_${v.trigger}`, { cases }) : v.role === 'sharer' ? t(`invite.rewardSharer_${v.trigger}`, { cases }) : t('invite.rewardInvitee', { cases });
+      return { title, body: '' };
     }
     case 'portfolio_taken_down':
       return { title: t('portfolio.noticeTakenDown'), body: t('portfolio.takenDownBody') };

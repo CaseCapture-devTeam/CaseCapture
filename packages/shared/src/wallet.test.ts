@@ -157,6 +157,10 @@ describe('engagement settings and levels', () => {
     for (const trigger of ['first_case', '', 5, null]) expect(ok({ ...d, referrals: { ...d.referrals, trigger } })).toBe(false);
     // The monthly cap: 0 = no limit, at most 1000, whole numbers only.
     expect(ok({ ...d, referrals: { ...d.referrals, monthlyCap: 0 } })).toBe(true);
+    // the share reward: whole free cases 0-100 (0 = off), 1 by default
+    expect(d.referrals.shareCredits).toBe(1);
+    for (const v of [0, 1, 100]) expect(ok({ ...d, referrals: { ...d.referrals, shareCredits: v } })).toBe(true);
+    for (const v of [-1, 101, 1.5, '1', null]) expect(ok({ ...d, referrals: { ...d.referrals, shareCredits: v } })).toBe(false);
     expect(ok({ ...d, referrals: { ...d.referrals, monthlyCap: 1000 } })).toBe(true);
     expect(ok({ ...d, referrals: { ...d.referrals, monthlyCap: 1001 } })).toBe(false);
     expect(ok({ ...d, referrals: { ...d.referrals, monthlyCap: -1 } })).toBe(false);
@@ -165,7 +169,7 @@ describe('engagement settings and levels', () => {
     const { monthlyCap: _cap, ...oldReferrals } = d.referrals;
     const parsed = engagementSettingsSchema.safeParse({ ...d, referrals: { ...oldReferrals, inviterCredits: 3, inviteeCredits: 3 } });
     expect(parsed.success).toBe(true);
-    expect(parsed.success && parsed.data.referrals).toEqual({ enabled: true, inviterCredits: 3, inviteeCredits: 3, monthlyCap: 10, trigger: 'first_export' });
+    expect(parsed.success && parsed.data.referrals).toEqual({ enabled: true, inviterCredits: 3, inviteeCredits: 3, monthlyCap: 10, trigger: 'first_export', shareCredits: 1 });
     expect(ok({ ...d, checklist: 1 })).toBe(false);
     expect(ok({ ...d, monthlySummary: null })).toBe(false);
     const { referrals: _r, ...withoutReferrals } = d;

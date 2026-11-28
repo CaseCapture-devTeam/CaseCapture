@@ -461,7 +461,7 @@ export type NoticeView =
   | { kind: 'submitted'; name: string; user: string }
   | { kind: 'expiring'; endsAt: string | null }
   | { kind: 'level_reached'; level: string; giftCredits: number }
-  | { kind: 'referral_reward'; role: 'inviter' | 'invitee'; credits: number; amount: number; trigger: ReferralTrigger }
+  | { kind: 'referral_reward'; role: 'inviter' | 'invitee' | 'sharer'; credits: number; amount: number; trigger: ReferralTrigger }
   | { kind: 'team_promoted'; role: StaffRole | null }
   | { kind: 'portfolio_taken_down' }
   | { kind: 'stage_specialist'; fromName: string; stageTitle: string }
@@ -510,7 +510,7 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
       return { kind: 'level_reached', level: str(d.level) ?? '', giftCredits: num(d.giftCredits) ?? 0 };
     case 'referral_reward':
       // Notices saved before the owner could choose the trigger have none: they were paid on the first export.
-      return { kind: 'referral_reward', role: d.role === 'inviter' ? 'inviter' : 'invitee', credits: num(d.credits) ?? 0, amount: num(d.amount) ?? 0, trigger: asTrigger(d.trigger) };
+      return { kind: 'referral_reward', role: d.role === 'inviter' || d.role === 'sharer' ? d.role : 'invitee', credits: num(d.credits) ?? 0, amount: num(d.amount) ?? 0, trigger: asTrigger(d.trigger) };
     case 'portfolio_taken_down':
       return { kind: 'portfolio_taken_down' };
     case 'team_promoted':

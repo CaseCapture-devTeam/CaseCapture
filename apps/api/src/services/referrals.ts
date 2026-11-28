@@ -72,7 +72,8 @@ export async function findInviterId(db: Db, rawCode: string | null | undefined):
 
 async function countInvited(db: Db, userId: string): Promise<{ invited: number; joined: number }> {
   const [invited] = await db.select({ n: count() }).from(users).where(eq(users.referredBy, userId));
-  const [joined] = await db.select({ n: count() }).from(referralRewards).where(eq(referralRewards.inviterId, userId));
+  // Invites only: a share reward (source 'share') is not "a colleague who joined with your code".
+  const [joined] = await db.select({ n: count() }).from(referralRewards).where(and(eq(referralRewards.inviterId, userId), eq(referralRewards.source, 'invite')));
   return { invited: Number(invited?.n ?? 0), joined: Number(joined?.n ?? 0) };
 }
 
@@ -86,6 +87,7 @@ export async function getReferral(db: Db, user: { id: string; role: string; refe
   const base = {
     inviterCredits: referrals.inviterCredits,
     inviteeCredits: referrals.inviteeCredits,
+    shareCredits: referrals.shareCredits,
     monthlyCap: referrals.monthlyCap,
     trigger: referrals.trigger,
     rewardedThisMonth: Number(rewarded?.n ?? 0),
@@ -122,12 +124,23 @@ export async function getReferral(db: Db, user: { id: string; role: string; refe
  * Guards on the engagement and credits settings abort the batch if the owner saves them in between; the caller then starts again
  * (`optimistic`, or a loop in `createUser`), so a guard failure loses nothing and pays nothing twice. The amounts are credits x the
  * price per case right now.
+ *
+ * THE SHARE REWARD (owner 2026-11-28) uses the SAME implementation. A dentist who joined from a case another dentist shared has
+ * `users.signup_share_owner` (see shareSignups.ts). When that dentist has NO invite code (`referred_by` is null: an invite always
+ * wins, so one new colleague pays one reward) and their e-mail is confirmed, the trigger pays the SHARER `shareCredits` free cases
+ * (row `source` 'share', ledger reason 'referral:sharer:<id>', notice role 'sharer'); the newcomer gets nothing extra. It counts in
+ * the same `monthlyCap` and respects the same `referral_blocked`. A colleague who reaches the trigger BEFORE confirming their e-mail
+ * is paid at the confirmation (`shareRewardOnConfirmStmts`), so the order of the two never loses the reward.
  */
+type RewardSource = 'invite' | 'share';
+
 interface RewardEvent {
   trigger: ReferralTrigger;
   inviteeId: string;
   /** Known up front for 'register' (the account does not exist yet); otherwise read from the invitee's row. */
   inviterId?: string;
+  /** Only look for this kind of reward ('share' at the e-mail confirmation). Default: an invite if the dentist has one, else a share. */
+  only?: RewardSource;
   at: number;
   /** Set for 'first_payment': the request being approved (stored in the reward row). */
   paymentRequestId?: string;
@@ -142,13 +155,21 @@ async function rewardStmts(db: Db, ev: RewardEvent): Promise<BatchItem<'sqlite'>
   if (!first.referrals.enabled || first.referrals.trigger !== ev.trigger) return [];
 
   let inviterId = ev.inviterId ?? null;
-  if (ev.trigger !== 'register') {
-    const [pre] = await queryRows<{ inviter: string | null; rewarded: number }>(
+  let source: RewardSource = 'invite';
+  if (!inviterId) {
+    const [pre] = await queryRows<{ inviter: string | null; sharer: string | null; verified: number; rewarded: number }>(
       db,
-      sql`select referred_by as inviter, exists (select 1 from referral_rewards where invitee_id = users.id) as rewarded from users where id = ${ev.inviteeId}`,
+      sql`select referred_by as inviter, signup_share_owner as sharer, (email_verified_at is not null) as verified,
+        exists (select 1 from referral_rewards where invitee_id = users.id) as rewarded from users where id = ${ev.inviteeId}`,
     );
-    inviterId = pre?.inviter ?? null;
-    if (!inviterId || Number(pre?.rewarded ?? 0) > 0) return [];
+    if (!pre || Number(pre.rewarded ?? 0) > 0) return [];
+    if (pre.inviter) {
+      if (ev.only === 'share') return [];
+      inviterId = pre.inviter;
+    } else if (pre.sharer && (Number(pre.verified ?? 0) > 0 || ev.only === 'share') && first.referrals.shareCredits > 0 && ev.only !== 'invite') {
+      inviterId = pre.sharer;
+      source = 'share';
+    }
   }
   if (!inviterId) return [];
 
@@ -156,50 +177,78 @@ async function rewardStmts(db: Db, ev: RewardEvent): Promise<BatchItem<'sqlite'>
   const guards: BatchItem<'sqlite'>[] = [...(await groupGuards(db, 'engagement')), ...(await groupGuards(db, 'credits'))];
   const { referrals } = await getEngagementSettings(db);
   const { pricePerCase } = await getCreditsSettings(db);
-  const inviterAmount = referrals.inviterCredits * pricePerCase;
-  const inviteeAmount = referrals.inviteeCredits * pricePerCase;
+  const isShare = source === 'share';
+  const inviterCredits = isShare ? referrals.shareCredits : referrals.inviterCredits;
+  const inviteeCredits = isShare ? 0 : referrals.inviteeCredits;
+  const inviterAmount = inviterCredits * pricePerCase;
+  const inviteeAmount = inviteeCredits * pricePerCase;
   if (!referrals.enabled || referrals.trigger !== ev.trigger || pricePerCase <= 0 || (inviterAmount <= 0 && inviteeAmount <= 0)) return [];
 
   const invitee = ev.inviteeId;
   const at = ev.at;
   const monthStart = ownerMonthStart(at);
   const rewardId = crypto.randomUUID();
+  // ONE monthly limit for invites and shares together (every row that paid this dentist, whatever its source).
   const capReached =
     referrals.monthlyCap > 0
       ? sql`(select count(*) from referral_rewards where inviter_id = ${inviterId} and inviter_amount > 0 and created_at >= ${monthStart}) >= ${referrals.monthlyCap}`
       : sql`0`;
   const hold = sql`case when (select referral_blocked from users where id = ${inviterId}) then 'blocked' when ${capReached} then 'cap' end`;
+  // Who the newcomer is to this dentist, checked again inside the batch: invited with their code, or (no code at all) joined from their share with a confirmed e-mail.
+  const link = isShare
+    ? sql`referred_by is null and signup_share_owner = ${inviterId} and email_verified_at is not null`
+    : sql`referred_by = ${inviterId}`;
 
   const items: BatchItem<'sqlite'>[] = [...guards];
   items.push(
-    db.run(sql`insert into referral_rewards (id, inviter_id, invitee_id, payment_request_id, inviter_amount, invitee_amount, inviter_hold, created_at)
-      select ${rewardId}, ${inviterId}, ${invitee}, ${ev.paymentRequestId ?? null}, case when h.v is null then ${inviterAmount} else 0 end, ${inviteeAmount}, h.v, ${at}
+    db.run(sql`insert into referral_rewards (id, inviter_id, invitee_id, payment_request_id, inviter_amount, invitee_amount, inviter_hold, source, created_at)
+      select ${rewardId}, ${inviterId}, ${invitee}, ${ev.paymentRequestId ?? null}, case when h.v is null then ${inviterAmount} else 0 end, ${inviteeAmount}, h.v, ${source}, ${at}
       from (select ${hold} as v) h
       where exists (select 1 from users where id = ${inviterId} and status = 'active' and role = 'user')
-        and exists (select 1 from users where id = ${invitee} and status = 'active' and role = 'user' and referred_by = ${inviterId})
+        and exists (select 1 from users where id = ${invitee} and id <> ${inviterId} and status = 'active' and role = 'user' and ${link})
         and not exists (select 1 from referral_rewards where invitee_id = ${invitee})
         and (${ev.proof})`),
   );
   // From here on the reward row exists only if THIS batch wrote it (its id was made just now).
   const written = sql`exists (select 1 from referral_rewards where id = ${rewardId})`;
   const inviterPaid = sql`exists (select 1 from referral_rewards where id = ${rewardId} and inviter_amount > 0)`;
-  const bonusRow = (who: string, amount: number, side: 'inviter' | 'invitee', when: SQL) =>
+  const bonusRow = (who: string, amount: number, side: 'inviter' | 'invitee' | 'sharer', when: SQL) =>
     db.run(sql`insert into wallet_ledger (id, user_id, kind, amount, reason, created_at)
       select ${crypto.randomUUID()}, ${who}, 'bonus', ${amount}, ${`referral:${side}:${invitee}`}, ${at}
       where ${when}
       on conflict do nothing`);
-  const notice = (who: string, role: 'inviter' | 'invitee', credits: number, amount: number, when: SQL) => {
+  // The notice carries numbers only: never the newcomer's name or anything about them.
+  const notice = (who: string, role: 'inviter' | 'invitee' | 'sharer', credits: number, amount: number, when: SQL) => {
     emitNudge(who, 'bell');
     return db.run(sql`insert into notifications (id, user_id, type, data, created_at)
       select ${crypto.randomUUID()}, ${who}, 'referral_reward', json_object('role', ${role}, 'credits', ${credits}, 'amount', ${amount}, 'trigger', ${ev.trigger}), ${at}
       where ${when}`);
   };
+  const paidSide = isShare ? 'sharer' : 'inviter';
   if (inviteeAmount > 0) items.push(bonusRow(invitee, inviteeAmount, 'invitee', written));
-  if (inviterAmount > 0) items.push(bonusRow(inviterId, inviterAmount, 'inviter', inviterPaid));
-  if (inviteeAmount > 0) items.push(notice(invitee, 'invitee', referrals.inviteeCredits, inviteeAmount, written));
-  if (inviterAmount > 0) items.push(notice(inviterId, 'inviter', referrals.inviterCredits, inviterAmount, inviterPaid));
+  if (inviterAmount > 0) items.push(bonusRow(inviterId, inviterAmount, paidSide, inviterPaid));
+  if (inviteeAmount > 0) items.push(notice(invitee, 'invitee', inviteeCredits, inviteeAmount, written));
+  if (inviterAmount > 0) items.push(notice(inviterId, paidSide, inviterCredits, inviterAmount, inviterPaid));
   items.push(syncBalanceStmt(db, invitee), syncBalanceStmt(db, inviterId));
   return items;
+}
+
+/**
+ * The share reward at the moment the newcomer's e-mail is confirmed (`markEmailVerified`, an e-mail change link). Append AFTER the statement that sets
+ * `email_verified_at`, in the same batch. Pays only when the trigger the owner chose has ALREADY happened to the newcomer: 'register' (always, they exist),
+ * 'first_export' (they already exported a case), 'first_payment' (they already have an approved payment). Otherwise that later event pays it. Never an
+ * invited dentist (their invite pays, at its own trigger).
+ */
+export async function shareRewardOnConfirmStmts(db: Db, userId: string, at: number): Promise<BatchItem<'sqlite'>[]> {
+  const engagement = await getEngagementSettings(db);
+  const trigger = engagement.referrals.trigger;
+  const proof =
+    trigger === 'register'
+      ? sql`exists (select 1 from users where id = ${userId})`
+      : trigger === 'first_export'
+        ? sql`exists (select 1 from quota_ledger where user_id = ${userId} and kind = 'export')`
+        : sql`exists (select 1 from payment_requests where user_id = ${userId} and status = 'approved')`;
+  return rewardStmts(db, { trigger, inviteeId: userId, only: 'share', at, engagement, proof });
 }
 
 /**
@@ -256,7 +305,7 @@ export async function getAdminReferralInfo(db: Db, userId: string): Promise<Admi
 
 /** Overview KPI: rewarded invites and new sign-ups with a code since `monthStart` (ms, UTC). */
 export async function getReferralKpi(db: Db, monthStart: number): Promise<AdminReferralKpi> {
-  const [rewarded] = await db.select({ n: count() }).from(referralRewards).where(gte(referralRewards.createdAt, new Date(monthStart)));
+  const [rewarded] = await db.select({ n: count() }).from(referralRewards).where(and(eq(referralRewards.source, 'invite'), gte(referralRewards.createdAt, new Date(monthStart))));
   const [signedUp] = await db
     .select({ n: count() })
     .from(users)

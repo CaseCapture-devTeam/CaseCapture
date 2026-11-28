@@ -290,6 +290,24 @@ describe('the invite reward notice, real words', () => {
   });
 });
 
+describe('the share reward notice (role sharer), real words', () => {
+  it('English and Arabic, one line per trigger, never a name', async () => {
+    const { default: i18n } = await import('@/i18n');
+    for (const [lang, expected] of [
+      ['en', { register: 'A colleague joined from a case you shared. You got 1 free case!', first_export: 'A colleague who joined from your shared case exported their first case. You got 1 free case!', first_payment: 'A colleague who joined from your shared case made their first payment. You got 1 free case!' }],
+      ['ar', { register: 'انضم زميل من حالة شاركتها. حصلت على', first_export: 'زميل انضم من حالتك المشاركة صدر أول حالة له. حصلت على', first_payment: 'زميل انضم من حالتك المشاركة دفع أول دفعة. حصلت على' }],
+    ] as const) {
+      await i18n.changeLanguage(lang);
+      for (const trigger of ['register', 'first_export', 'first_payment'] as const) {
+        const text = notificationText({ type: 'referral_reward', data: { role: 'sharer', credits: 1, amount: 2000, trigger } }, i18n.t.bind(i18n) as never, lang).title;
+        if (lang === 'en') expect(text).toBe(expected[trigger]);
+        else expect(text.startsWith(expected[trigger])).toBe(true);
+      }
+    }
+    await i18n.changeLanguage('en');
+  });
+});
+
 describe('the "a colleague joined from a case you shared" notice', () => {
   const say = async (lang: 'en' | 'ar', data: Record<string, unknown> = {}) => {
     const { default: i18n } = await import('@/i18n');

@@ -400,7 +400,7 @@ describe('referral settings', () => {
     const missing = await api(ctx, owner.token, '/v1/admin/settings/engagement', { method: 'PUT', body: { celebrations: true, levels: DEFAULT_ENGAGEMENT_SETTINGS.levels } });
     expect(missing.status).toBe(422);
     const config = await json(await ctx.app.request('/v1/app-config'));
-    expect(config.engagement.referrals).toEqual({ enabled: true, inviterCredits: 4, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export' });
+    expect(config.engagement.referrals).toEqual({ enabled: true, inviterCredits: 4, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export', shareCredits: 1 });
     // The cap is editable too: 0 = no limit.
     expect((await putEngagement(ctx, owner.token, { monthlyCap: 0 })).status).toBe(200);
     expect((await json(await ctx.app.request('/v1/app-config'))).engagement.referrals.monthlyCap).toBe(0);

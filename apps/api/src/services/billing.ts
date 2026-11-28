@@ -670,7 +670,7 @@ export async function createPaymentRequest(deps: BillingDeps, user: UserRow, fie
           extraSet: { autoApprovedAt: new Date(approvedAt), undoUntil: new Date(undoUntil) },
         });
         // The system approves nobody quietly: the dentist's notice and phone buzz ride in the same batch, like a person's approval.
-        items.push(...built.items, noticePushStmt(db, { now: built.at, types: ['payment_approved', 'referral_reward'], recipientIn: sql`select ${user.id} union select referred_by from users where id = ${user.id}` }));
+        items.push(...built.items, noticePushStmt(db, { now: built.at, types: ['payment_approved', 'referral_reward'], recipientIn: sql`select ${user.id} union select coalesce(referred_by, signup_share_owner) from users where id = ${user.id}` }));
       } else {
         items.push(
           ...admins.map((admin) =>
@@ -1084,7 +1084,7 @@ export async function approveRequest(deps: BillingDeps, ctx: AuditCtx, requestId
     const { items, at, mailExtra, appliedOutcome } = built;
 
     // The phone notices of this approval ride in the same batch (`approved` for the dentist, the invite reward for the invitee and the inviter): see pushNotify.ts.
-    const buzz = noticePushStmt(db, { now: at, types: ['payment_approved', 'referral_reward'], recipientIn: sql`select ${req.userId} union select referred_by from users where id = ${req.userId}` });
+    const buzz = noticePushStmt(db, { now: at, types: ['payment_approved', 'referral_reward'], recipientIn: sql`select ${req.userId} union select coalesce(referred_by, signup_share_owner) from users where id = ${req.userId}` });
     if (!(await runAtomicPush(db, items, buzz))) return RETRY;
     emitNudge(req.userId, 'licence');
     const join = (await loadRequestJoin(db, req.id))!;

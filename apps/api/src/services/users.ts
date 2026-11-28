@@ -5,7 +5,7 @@ import type { Db } from '../db/client.js';
 import { isGuardFailure, isUniqueViolation, queryRows, type BatchItem } from '../db/atomic.js';
 import { users } from '../db/schema.js';
 import { noticePushStmt, emitProbe } from './pushNotify.js';
-import { newUniqueCode, referralRewardOnRegisterStmts } from './referrals.js';
+import { newUniqueCode, referralRewardOnRegisterStmts, shareRewardOnConfirmStmts } from './referrals.js';
 import { emitNudge } from './live.js';
 import { attributeShareStmt, shareJoinedNoticeStmt } from './shareSignups.js';
 
@@ -156,13 +156,26 @@ export async function markEmailVerified(db: Db, userId: string, now: Date): Prom
   const [pre] = await queryRows<{ owner: string | null; verified: unknown }>(db, sql`select signup_share_owner as owner, email_verified_at as verified from users where id = ${userId}`);
   const owner = pre?.owner ?? null;
   if (owner && (pre?.verified === null || pre?.verified === undefined)) {
-    const items: BatchItem<'sqlite'>[] = [
-      shareJoinedNoticeStmt(db, userId, at),
-      db.update(users).set({ emailVerifiedAt: now, updatedAt: now }).where(eq(users.id, userId)),
-      noticePushStmt(db, { now: at, recipient: owner, types: ['share_signup'] }),
-    ];
-    const raw = (await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
-    emitProbe(raw[raw.length - 1]);
+    // The sharer's free cases, when the owner's trigger already happened to this colleague (see `shareRewardOnConfirmStmts`): in the SAME batch, after the
+    // confirmation. A settings save in between trips its guard and rolls everything back; we then build it again. After 4 such races in a row (the owner
+    // saving settings over and over) the confirmation goes through without it, because confirming the e-mail must never fail over a reward.
+    for (let attempt = 0; ; attempt++) {
+      const reward = attempt < 4 ? await shareRewardOnConfirmStmts(db, userId, at) : [];
+      const items: BatchItem<'sqlite'>[] = [
+        shareJoinedNoticeStmt(db, userId, at),
+        db.update(users).set({ emailVerifiedAt: now, updatedAt: now }).where(eq(users.id, userId)),
+        ...reward,
+        noticePushStmt(db, { now: at, recipient: owner, types: ['share_signup', 'referral_reward'] }),
+      ];
+      try {
+        const raw = (await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
+        emitProbe(raw[raw.length - 1]);
+        break;
+      } catch (err) {
+        if (isGuardFailure(err) && attempt < 4) continue;
+        throw err;
+      }
+    }
     // The sharer's open devices look at the bell and the card now (the count is part of the licence card).
     emitNudge(owner, 'bell');
     emitNudge(owner, 'licence');

@@ -23,7 +23,7 @@ import { creditsOf, type LicenceRewards, type NotificationDto, type WalletLedger
  * it is what "Got it" remembers. `label` replaces the default reason text. Nothing else is needed: the box picks it up.
  */
 
-type GiftReason = 'invite' | 'invited' | 'level' | 'campaign' | 'granted' | 'gift' | 'streak' | 'weekly';
+type GiftReason = 'invite' | 'shared' | 'invited' | 'level' | 'campaign' | 'granted' | 'gift' | 'streak' | 'weekly';
 
 export interface Gift {
   /** Every id this one gift is known by (its notification and its ledger row are one gift). */
@@ -96,7 +96,7 @@ export function giftsFromNotifications(list: GiftInputs['notifications']): Gift[
     const d = n.data ?? {};
     if (n.type === 'referral_reward') {
       const cases = num(d.credits);
-      if (cases > 0) out.push({ ids: [`n:${n.id}`], cases, reason: d.role === 'inviter' ? 'invite' : 'invited', at: ms(n.createdAt) });
+      if (cases > 0) out.push({ ids: [`n:${n.id}`], cases, reason: d.role === 'inviter' ? 'invite' : d.role === 'sharer' ? 'shared' : 'invited', at: ms(n.createdAt) });
     } else if (n.type === 'level_reached') {
       const cases = num(d.giftCredits);
       if (cases > 0) out.push({ ids: [`n:${n.id}`], cases, reason: 'level', levelId: typeof d.level === 'string' ? d.level : undefined, at: ms(n.createdAt) });
