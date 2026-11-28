@@ -202,8 +202,8 @@ describe('the out-of-cases dialog', () => {
     await mount(<QuotaDialog />);
     await act(async () => useQuotaDialog.getState().show('limit_reached'));
     const text = (dialogEl().textContent ?? '').replace(new RegExp(String.fromCharCode(160), 'g'), ' ');
-    expect(text).toContain('used this year’s cases');
-    expect(text).toContain('180 cases for the year');
+    expect(text).toContain('used this year’s credits');
+    expect(text).toContain('180 credits for the year');
     expect(text).toContain('Renew to start a new year as soon as we confirm your payment.');
   });
 

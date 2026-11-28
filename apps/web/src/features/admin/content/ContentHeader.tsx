@@ -41,8 +41,8 @@ function SaveStatus({ state, count, savedAt, onRetry, onShowProblems }: { state:
         ? t('console.content.save.saving')
         : state === 'unsaved'
           ? t('console.content.save.unsaved')
-          : timeText(savedAt, i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' })
-            ? t('console.content.save.savedAt', { time: timeText(savedAt, i18n.language === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) })
+          : timeText(savedAt, i18n.language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { hour: '2-digit', minute: '2-digit' })
+            ? t('console.content.save.savedAt', { time: timeText(savedAt, i18n.language === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { hour: '2-digit', minute: '2-digit' }) })
             : t('console.content.save.saved')}
     </span>
   );

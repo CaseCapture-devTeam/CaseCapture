@@ -4,7 +4,7 @@ import type { WhatsappVars } from '@casecapture/shared';
 import { canUseWhatsapp, insertVariable, sameTemplate, templateIsValid, templateProblems, whatsappHref, whatsappListLink, whatsappMessage } from './whatsappLogic';
 
 const VARS: WhatsappVars = { name: 'د. منى علي', firstName: 'منى', casesLeft: '1', planEnds: '2026-10-09', inviteLink: 'https://app.example.com/register?ref=ABC' };
-const T = { templateEn: 'Hello Dr {{firstName}}, {{casesLeft}} left', templateAr: 'مرحبًا دكتور {{firstName}}، تبقّى {{casesLeft}}', language: 'ar' as const };
+const T = { templateEn: 'Hello Dr {{firstName}}, {{casesLeft}} left', templateAr: 'مرحبا دكتور {{firstName}}، تبقى {{casesLeft}}', language: 'ar' as const };
 
 describe('who may use WhatsApp lists', () => {
   it('needs the messaging permission AND the one that shows phone numbers', () => {
@@ -18,7 +18,7 @@ describe('who may use WhatsApp lists', () => {
 
 describe('the message for one dentist', () => {
   it('uses the list\'s language and fills the dentist\'s details in', () => {
-    expect(whatsappMessage(T, VARS)).toBe('مرحبًا دكتور منى، تبقّى 1');
+    expect(whatsappMessage(T, VARS)).toBe('مرحبا دكتور منى، تبقى 1');
     expect(whatsappMessage({ ...T, language: 'en' }, VARS)).toBe('Hello Dr منى, 1 left');
   });
 

@@ -42,7 +42,7 @@ describe('money & savings', () => {
   it('shows whole Egyptian pounds from piasters, in both languages', () => {
     expect(formatMoney(25_000, 'en')).toMatch(/250/);
     expect(formatMoney(25_000, 'en')).toMatch(/EGP/);
-    expect(formatMoney(25_000, 'ar')).toMatch(/٢٥٠/);
+    expect(formatMoney(25_000, 'ar')).toMatch(/250/);
   });
 
   it('works out the yearly saving and the per-month equivalent', () => {

@@ -157,6 +157,6 @@ describe('the weekly e-mail row of the Insights page', () => {
     expect(host!.textContent).toContain('بريد أسبوعي، أيام الأحد الساعة 8:00');
     expect(host!.textContent).toContain('يصل إلى حسابي مالك');
     expect(sendButton).toBeDefined();
-    expect(host!.textContent).toContain('أرسِل لي هذا الآن');
+    expect(host!.textContent).toContain('أرسل لي هذا الآن');
   });
 });

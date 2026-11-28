@@ -71,7 +71,7 @@ describe('Pederson index', () => {
 describe('Winter, Pell & Gregory, root form', () => {
   it('records the Winter angulations, the class I to III and the position A to C, in both languages', () => {
     const g = mol({ winter: 'distoangular', pgClass: 'III', pgPosition: 'C', rootForm: 'curved' });
-    expect(g.fields.winter.display).toEqual({ en: 'Distoangular: leaning away from the second molar', ar: 'Distoangular: مائل بعيدًا عن الضرس الثاني' });
+    expect(g.fields.winter.display).toEqual({ en: 'Distoangular: leaning away from the second molar', ar: 'Distoangular: مائل بعيدا عن الضرس الثاني' });
     expect(g.fields.pgClass.display.en).toBe('Class III: the tooth lies wholly or mostly in the ramus');
     expect(g.fields.pgPosition.display.en).toBe('Position C: below the neck of the second molar');
     expect(g.fields.rootForm.display.en).toBe('Curved or hooked roots');

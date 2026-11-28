@@ -13,6 +13,7 @@ import { Stars } from '@/features/patientPage/retention/RatingParts';
 import { alertsOf, ratingsOf, summarize } from '@/features/patientPage/retention/ratings';
 import { monthSeries } from '@/features/feedback/stats';
 import { usePortfolioRatingSync } from '@/features/feedback/portfolioFeedback';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
 
 /**
  * "Patient feedback" on Home: ONE slim row. The patients' average (stars, number, how many ratings), a tiny line of the last 6 months, a warm chip when somebody needs a look (the early warning comes first) and where the
@@ -44,6 +45,9 @@ export function PatientFeedbackRow() {
   if (!on || cases === null || cases.length === 0) return null;
 
   const count = summary.count;
+  // PROTOTYPE (new design, owner 2026-11-28 "not worth the space"): not on Home at all; the menu counts the waiting answers beside Patient feedback.
+  // The row stays mounted so the public rating keeps following the answers (usePortfolioRatingSync above).
+  if (readDiagnoseProto()) return null;
   return (
     <Card as="section" aria-label={t(`${T}title`)} className="relative overflow-hidden p-0 transition-colors duration-150 hover:border-line-strong" data-testid="patient-feedback-row">
       <Link to="/feedback" data-testid="feedback-row-link" className="flex flex-col gap-2 p-4 outline-none transition-colors duration-150 hover:bg-surface-2/60 focus-visible:ring-[3px] focus-visible:ring-accent/30 sm:px-5">

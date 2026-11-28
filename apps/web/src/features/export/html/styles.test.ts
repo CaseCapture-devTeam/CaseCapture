@@ -118,7 +118,7 @@ describe('the web page gets the chosen style', () => {
     expect(page).toContain('<html lang="ar" dir="rtl" class="no-js">');
     expect(page).toContain('ما قمنا به');
     expect(page).toContain('قبل · بعد');
-    expect(page).toContain('شكرًا لكم');
+    expect(page).toContain('شكرا لكم');
   });
 
   it('clinic brand: the page colours come from the logo, text kept readable', async () => {

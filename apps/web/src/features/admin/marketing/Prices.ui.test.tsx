@@ -54,16 +54,16 @@ const click = (el: Element | undefined | null) => act(async () => void (el as HT
 describe('Marketing > Prices: our prices now', () => {
   it('reads the live settings and plans: free start, wallet with its recharge buttons and bonus, Basic and Pro with yearly prices and the cost of a case; archived plans are left out', async () => {
     await show();
-    expect(text($('[data-price-card="free"]'))).toContain('3 cases');
+    expect(text($('[data-price-card="free"]'))).toContain('3 credits');
     const wallet = text($('[data-price-card="wallet"]'));
     expect(wallet).toContain('EGP 20 a case');
     expect(wallet).toContain('EGP 100 · EGP 200 · EGP 500');
     expect(wallet).toContain('Smallest recharge EGP 100');
-    expect(wallet).toContain('Recharge EGP 500 and get 2 free cases');
+    expect(wallet).toContain('Recharge EGP 500 and get 2 free credits');
     const basic = text($('[data-price-card="basic"]'));
     expect(basic).toContain('EGP 150 a month');
     expect(basic).toContain('EGP 1,500 a year');
-    expect(basic).toContain('10 cases every month');
+    expect(basic).toContain('10 credits every month');
     expect(basic).toContain('EGP 15 a case');
     expect(basic).toContain('EGP 12.5 a case when paid yearly');
     expect(basic).toContain('Dentists on it now: 4');
@@ -127,7 +127,7 @@ describe('Marketing > Prices: which is cheapest', () => {
     await show();
     const input = $('[data-testid="cases-slider"]') as HTMLInputElement;
     expect([input.type, input.min, input.max, input.step]).toEqual(['range', '1', '40', '1']);
-    expect(input.getAttribute('aria-valuetext')).toBe('12 cases');
+    expect(input.getAttribute('aria-valuetext')).toBe('12 credits');
     expect(input.className).toContain('size-11');
     expect(input.className).toContain('h-11');
     expect(input.labels?.[0]?.textContent).toBe('Cases a month');
@@ -221,7 +221,7 @@ describe('Marketing > Prices: Arabic', () => {
     await show('ar');
     expect(text($('[data-price-card="free"]'))).toContain('البداية المجانية');
     expect(text($('[data-price-card="pro"]'))).toContain('احترافي');
-    expect(text($('[data-price-card="pro"]'))).toContain('الأكثر طلبًا');
+    expect(text($('[data-price-card="pro"]'))).toContain('الأكثر طلبا');
     expect(text($('[data-price-card="wallet"]'))).toContain('المحفظة');
     expect(text($('[data-testid="cheapest-sentence"]'))).toContain('الأرخص هو');
     expect(text($('[data-testid="cheapest-sentence"]'))).toContain('أساسي');

@@ -26,7 +26,7 @@ function altL(l: Lesion, ph: string): { en: string; ar: string } {
   };
   return {
     en: `Illustration of ${kind[l.kind][0]} on ${site[l.site][0]}, ${e}`,
-    ar: `رسم يُظهر ${kind[l.kind][1]} على ${site[l.site][1]}، ${a}`,
+    ar: `رسم يظهر ${kind[l.kind][1]} على ${site[l.site][1]}، ${a}`,
   };
 }
 

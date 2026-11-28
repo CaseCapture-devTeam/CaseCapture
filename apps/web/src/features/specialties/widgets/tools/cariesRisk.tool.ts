@@ -36,7 +36,7 @@ const INDICATORS: ScoreField = {
     { key: 'cavities', label: both('A cavity you can see, or decay on a radiograph that has reached the dentine', 'تجويف ظاهر أو تسوس في الأشعة وصل إلى العاج') },
     { key: 'proximalEnamel', label: both('Decay on a bitewing that is still in the enamel between the teeth', 'تسوس في صورة العض ما زال في المينا بين الأسنان') },
     { key: 'whiteSpots', label: both('Active white-spot (non-cavitated) lesions on smooth surfaces', 'بقع بيضاء نشطة (دون تجويف) على الأسطح الملساء') },
-    { key: 'recentFillings', label: both('A filling placed because of decay in the last 3 years', 'حشوة وُضعت بسبب التسوس في آخر 3 سنوات') },
+    { key: 'recentFillings', label: both('A filling placed because of decay in the last 3 years', 'حشوة وضعت بسبب التسوس في آخر 3 سنوات') },
   ],
   bands: [{ when: { gte: 1 }, label: both('At least one sign of active decay: high caries risk', 'علامة واحدة على الأقل للتسوس النشط: خطر تسوس مرتفع'), tone: 'flag' }],
 };
@@ -51,11 +51,11 @@ const RISK_FACTORS: ScoreField = {
     `Three of the ordinary factors, with fewer protective factors than risk factors, suggest HIGH; one or two suggest MODERATE; none suggests LOW. The three factors marked “always high” (radiotherapy to the head and neck, dry mouth, dental sepsis) count ${CARIES_RISK.alwaysHigh} each and make the suggestion HIGH on their own (ICCMS).`,
   ],
   items: [
-    { key: 'radiation', weight: CARIES_RISK.alwaysHigh, label: both('Radiotherapy to the head and neck (always high risk)', 'علاج إشعاعي للرأس والرقبة (خطر مرتفع دائمًا)') },
-    { key: 'dryMouth', weight: CARIES_RISK.alwaysHigh, label: both('Dry mouth: low saliva, or medicines or illness that dry the mouth (always high risk)', 'جفاف الفم: لعاب قليل أو أدوية أو أمراض تجفف الفم (خطر مرتفع دائمًا)') },
-    { key: 'pufa', weight: CARIES_RISK.alwaysHigh, label: both('Decay with an exposed pulp, a fistula or an abscess, or a root fragment ulcerating the soft tissue (always high risk)', 'تسوس مع لب مكشوف أو ناسور أو خراج أو جذر مكسور يجرح النسيج اللين (خطر مرتفع دائمًا)') },
-    { key: 'sugar', label: both('Sugary food or drink between meals more than 3 times a day', 'طعام أو شراب سكري بين الوجبات أكثر من 3 مرات يوميًا') },
-    { key: 'plaque', label: both('Thick plaque, or tooth cleaning less than twice a day', 'لويحة سميكة أو تنظيف الأسنان أقل من مرتين يوميًا') },
+    { key: 'radiation', weight: CARIES_RISK.alwaysHigh, label: both('Radiotherapy to the head and neck (always high risk)', 'علاج إشعاعي للرأس والرقبة (خطر مرتفع دائما)') },
+    { key: 'dryMouth', weight: CARIES_RISK.alwaysHigh, label: both('Dry mouth: low saliva, or medicines or illness that dry the mouth (always high risk)', 'جفاف الفم: لعاب قليل أو أدوية أو أمراض تجفف الفم (خطر مرتفع دائما)') },
+    { key: 'pufa', weight: CARIES_RISK.alwaysHigh, label: both('Decay with an exposed pulp, a fistula or an abscess, or a root fragment ulcerating the soft tissue (always high risk)', 'تسوس مع لب مكشوف أو ناسور أو خراج أو جذر مكسور يجرح النسيج اللين (خطر مرتفع دائما)') },
+    { key: 'sugar', label: both('Sugary food or drink between meals more than 3 times a day', 'طعام أو شراب سكري بين الوجبات أكثر من 3 مرات يوميا') },
+    { key: 'plaque', label: both('Thick plaque, or tooth cleaning less than twice a day', 'لويحة سميكة أو تنظيف الأسنان أقل من مرتين يوميا') },
     { key: 'lowFluoride', label: both('Little or no fluoride (no fluoride toothpaste, no fluoridated water)', 'فلورايد قليل أو معدوم (دون معجون فلورايد أو ماء مفلور)') },
     { key: 'exposedRoots', label: both('Exposed root surfaces (gum recession)', 'أسطح جذور مكشوفة (انحسار لثوي)') },
     { key: 'appliances', label: both('Braces, partial dentures or other appliances that hold plaque', 'تقويم أو أطقم جزئية أو أجهزة أخرى تحتجز اللويحة') },
@@ -63,7 +63,7 @@ const RISK_FACTORS: ScoreField = {
     { key: 'painVisits', label: both('Sees a dentist only when in pain', 'يزور طبيب الأسنان عند الألم فقط') },
   ],
   bands: [
-    { when: { gte: CARIES_RISK.alwaysHigh }, label: both('A factor that always means high risk is present', 'يوجد عامل يعني خطرًا مرتفعًا دائمًا'), tone: 'flag' },
+    { when: { gte: CARIES_RISK.alwaysHigh }, label: both('A factor that always means high risk is present', 'يوجد عامل يعني خطرا مرتفعا دائما'), tone: 'flag' },
     { when: { gte: 1, lt: CARIES_RISK.alwaysHigh }, label: both('Risk factors present', 'عوامل خطر موجودة'), tone: 'high' },
   ],
 };
@@ -76,7 +76,7 @@ const PROTECTIVE: ScoreField = {
   source: BASIS,
   docRules: ['Protective factors only matter when the ordinary risk factors reach three: with as many protective factors as risk factors the suggestion stays MODERATE instead of HIGH. They never lower a signs-of-decay or always-high suggestion.'],
   items: [
-    { key: 'toothpaste', label: both('Brushes at least twice a day with fluoride toothpaste', 'ينظف مرتين يوميًا على الأقل بمعجون فلورايد') },
+    { key: 'toothpaste', label: both('Brushes at least twice a day with fluoride toothpaste', 'ينظف مرتين يوميا على الأقل بمعجون فلورايد') },
     { key: 'rinse', label: both('Daily fluoride mouthrinse', 'غسول فلورايد يومي') },
     { key: 'highFluoride', label: both('High-fluoride toothpaste, or professional fluoride varnish in the last 6 months', 'معجون عالي الفلورايد أو ورنيش فلورايد مهني في آخر 6 أشهر') },
     { key: 'water', label: both('Fluoridated drinking water', 'ماء شرب مفلور') },
@@ -186,7 +186,7 @@ export function proposeBand(x: { ind?: unknown; risk?: unknown; prot?: unknown }
   const ordinary = (risk ?? 0) % CARIES_RISK.alwaysHigh;
   const protective = prot ?? 0;
   if ((ind ?? 0) >= 1) return { value: 'high', reason: both('a sign of active decay is present', 'توجد علامة على تسوس نشط') };
-  if (always >= 1) return { value: 'high', reason: both('a factor that always means high risk is present (radiotherapy, dry mouth or dental sepsis)', 'يوجد عامل يعني خطرًا مرتفعًا دائمًا (علاج إشعاعي أو جفاف فم أو إنتان سني)') };
+  if (always >= 1) return { value: 'high', reason: both('a factor that always means high risk is present (radiotherapy, dry mouth or dental sepsis)', 'يوجد عامل يعني خطرا مرتفعا دائما (علاج إشعاعي أو جفاف فم أو إنتان سني)') };
   if (ordinary >= CARIES_RISK.highFromOrdinary && protective < ordinary) {
     return { value: 'high', reason: both(`${ordinary} risk factors and only ${protective} protective factor${protective === 1 ? '' : 's'}`, `${ordinary} عوامل خطر و${protective} فقط من العوامل الواقية`) };
   }
@@ -232,7 +232,7 @@ export const CARIES_RISK_SCHEMA: WidgetSchema = {
   version: 1,
   title: both('Caries risk (adults)', 'خطر التسوس (البالغين)'),
   slideTitle: both('Caries risk assessment', 'تقييم خطر التسوس'),
-  standard: both('Own wording, based on CAMBRA, the ADA caries risk form and ICCMS; DMFT from the WHO survey method', 'بصياغة مستقلة، استنادًا إلى CAMBRA ونموذج ADA لخطر التسوس وICCMS؛ وDMFT وفق طريقة منظمة الصحة العالمية'),
+  standard: both('Own wording, based on CAMBRA, the ADA caries risk form and ICCMS; DMFT from the WHO survey method', 'بصياغة مستقلة، استنادا إلى CAMBRA ونموذج ADA لخطر التسوس وICCMS؛ وDMFT وفق طريقة منظمة الصحة العالمية'),
   review: cariesReview,
   sections: [
     { id: 'indicators', title: both('Signs of active decay', 'علامات التسوس النشط'), fields: [INDICATORS] },

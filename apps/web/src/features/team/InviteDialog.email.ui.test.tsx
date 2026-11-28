@@ -167,7 +167,7 @@ describe('invite by e-mail (the third way)', () => {
     await h.type(input(), 'dr@example.com');
     await h.click(sendBtn());
     await flush(300);
-    expect(h.q('[data-testid="team-email-sent"]')!.textContent).toBe('أُرسلت الدعوة إلى dr@example.com. سيصله بريد إلكتروني يحمل اسمك.');
+    expect(h.q('[data-testid="team-email-sent"]')!.textContent).toBe('أرسلت الدعوة إلى dr@example.com. سيصله بريد إلكتروني يحمل اسمك.');
   });
 });
 
@@ -231,9 +231,9 @@ describe('invite by e-mail: "Also send the link on WhatsApp"', () => {
     await h.click(sendBtn());
     await flush(300);
     const also = h.q('[data-testid="team-email-also-whatsapp"]') as HTMLButtonElement;
-    expect(also.textContent).toBe('أرسل الرابط أيضًا عبر واتساب');
+    expect(also.textContent).toBe('أرسل الرابط أيضا عبر واتساب');
     await h.click(also);
     await flush(200);
-    expect(h.q('[data-testid="team-email-also-problem"]')!.textContent).toContain('تعذّر');
+    expect(h.q('[data-testid="team-email-also-problem"]')!.textContent).toContain('تعذر');
   });
 });

@@ -121,7 +121,7 @@ describe('"Scaling also treats this"', () => {
   it('says it in Arabic', async () => {
     await i18n.changeLanguage('ar');
     show(<ProblemRows rows={[stain()]} words={words()} onAlso={vi.fn()} />);
-    expect(host!.querySelector('[data-also-treats]')!.textContent).toBe('«Scaling» يعالج هذه أيضاً');
+    expect(host!.querySelector('[data-also-treats]')!.textContent).toBe('«Scaling» يعالج هذه أيضا');
   });
 });
 
@@ -139,9 +139,9 @@ describe('"not planned yet" for a few teeth', () => {
 
   it('says one, two and several teeth in Arabic with the right singular, dual and plural', async () => {
     await i18n.changeLanguage('ar');
-    expect(said(['12'], 'ar')).toBe('السن 12 لم يُخطَّط بعد');
-    expect(said(['12', '22'], 'ar')).toBe('السنّان 12, 22 لم يُخطَّطا بعد');
-    expect(said(['12', '22', '32'], 'ar')).toBe('الأسنان 12, 22, 32 لم تُخطَّط بعد');
-    expect(said(['12', '22', '32', '42', '13', '23'], 'ar')).toBe('الأسنان 12, 22, 32, 42, 13, 23 لم تُخطَّط بعد');
+    expect(said(['12'], 'ar')).toBe('السن 12 لم يخطط بعد');
+    expect(said(['12', '22'], 'ar')).toBe('السنان 12, 22 لم يخططا بعد');
+    expect(said(['12', '22', '32'], 'ar')).toBe('الأسنان 12, 22, 32 لم تخطط بعد');
+    expect(said(['12', '22', '32', '42', '13', '23'], 'ar')).toBe('الأسنان 12, 22, 32, 42, 13, 23 لم تخطط بعد');
   });
 });

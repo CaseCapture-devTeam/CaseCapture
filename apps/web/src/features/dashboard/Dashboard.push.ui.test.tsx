@@ -132,6 +132,6 @@ describe('Home: the notifications card is for every dentist', () => {
     setup(0);
     await render(true);
     expect(card()!.textContent).toContain('احصل على الإشعارات على هذا الهاتف');
-    expect(card()!.textContent).toContain('لا يحتوي الإشعار أبدًا على أي بيانات عن المريض.');
+    expect(card()!.textContent).toContain('لا يحتوي الإشعار أبدا على أي بيانات عن المريض.');
   });
 });

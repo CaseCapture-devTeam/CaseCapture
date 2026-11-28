@@ -773,11 +773,11 @@ describe('Apply, closing and language', () => {
     const fake = fakeReader({ docs: [fakeDoc('pdf')], parses: [parseOf([reading('sna', 84.5, { flags: ['unit-unsure'], altKey: 'lafhMm' }), reading('lafh', 55)])] });
     mount(<Host fake={fake} current={{ lafh: 50 }} />);
     await flush(10);
-    expect(text()).toContain('قراءة القيم من تتبّع');
+    expect(text()).toContain('قراءة القيم من تتبع');
     await pickFile();
     expect(text()).toContain('وجدنا قيمتين من 8');
     expect(field('sna').getAttribute('dir')).toBe('ltr');
-    expect($('[data-reading="sna"] [data-verified]')!.textContent).toBe('قُرئت مرتين بالنتيجة نفسها');
+    expect($('[data-reading="sna"] [data-verified]')!.textContent).toBe('قرئت مرتين بالنتيجة نفسها');
     expect(row('lafh')!.textContent).toMatch(/استبدال/);
     expect(row('snb')!.textContent).toContain('غير موجودة');
     expect(text()).not.toContain('cephReader.');

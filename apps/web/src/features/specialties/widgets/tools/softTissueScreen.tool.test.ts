@@ -107,7 +107,7 @@ describe('oral cancer screening: the record', () => {
     expect(cells.find((r) => r[0] === 'Risk habits and history')![1]).toBe('Smoking, Shisha / waterpipe');
     expect(cells.find((r) => r[0].startsWith('Referral'))![1]).toContain('Refer now for assessment');
     const ar = toTable(SOFT_TISSUE_SCHEMA, d, 'ar');
-    expect(JSON.stringify(ar.rows)).toContain('أحِل الآن للتقييم');
+    expect(JSON.stringify(ar.rows)).toContain('أحل الآن للتقييم');
     expect(ar.head[0]).toBe('القياس');
   });
 });

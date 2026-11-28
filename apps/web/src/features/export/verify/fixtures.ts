@@ -114,7 +114,7 @@ export function deckFixture(o: FixtureOptions): DeckFixture {
   const ratio = o.logoRatio ?? 4;
   ctx.brand = { doctor: ctx.doctor, clinic: o.lang === 'ar' || o.arabicNames ? 'عيادة الابتسامة' : 'Smile Clinic', logoDataUrl: pngDataUrl(Math.round(40 * ratio), 40, [200, 80, 80]), palette: null };
   ctx.assets = { cap: pngDataUrl(121, 34), capCard: pngDataUrl(121, 34, [255, 255, 255]) };
-  ctx.watermark = o.lang === 'ar' ? 'جرّبت كيس كابتشر' : 'CaseCapture trial';
+  ctx.watermark = o.lang === 'ar' ? 'جربت كيس كابتشر' : 'CaseCapture trial';
   o.mutateCtx?.(ctx);
   return { ...f, ctx };
 }

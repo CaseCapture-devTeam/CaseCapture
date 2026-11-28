@@ -267,7 +267,7 @@ describe('Read values from a tracing', () => {
   it('Arabic: translated, numbers stay left-to-right', async () => {
     await i18n.changeLanguage('ar');
     mount(<Harness reader={pdfReader().reader} />);
-    click(button(/قراءة القيم من تتبّع/));
+    click(button(/قراءة القيم من تتبع/));
     await flush(30);
     choose(file());
     await flush(30);

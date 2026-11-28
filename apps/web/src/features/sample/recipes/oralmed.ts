@@ -77,7 +77,7 @@ export const recipe: SampleRecipe = {
     Site: ['Buccal mucosa', 'Gingiva'],
     'Risk factors': [
       'Chronic trauma',
-      { en: 'Takes an antihypertensive (lichenoid reaction possible)', ar: 'تتناول دواءً خافضًا للضغط (احتمال تفاعل حزازي دوائي)' },
+      { en: 'Takes an antihypertensive (lichenoid reaction possible)', ar: 'تتناول دواء خافضا للضغط (احتمال تفاعل حزازي دوائي)' },
     ],
     'Differential diagnosis': ['Lichen planus', 'Candidiasis', 'Leukoplakia', { en: 'Lichenoid drug reaction', ar: 'تفاعل حزازي دوائي' }],
   },

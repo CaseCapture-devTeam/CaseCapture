@@ -77,7 +77,7 @@ describe('the link card: followers and updating the shared copy', () => {
     // Arabic, and no card line once the case itself is behind (that line wins: the update brings both)
     await i18n.changeLanguage('ar');
     await render(<ShareLinkCard share={local} dto={dto()} lang="ar" onRemove={() => undefined} update={{ stale: false, card: true, busy: false, onUpdate }} />);
-    expect(host!.querySelector('[data-testid="share-update-card"]')!.textContent).toContain('حدّث النسخة المشاركة لتظهر بطاقة هويتك كعضو Pro.');
+    expect(host!.querySelector('[data-testid="share-update-card"]')!.textContent).toContain('حدث النسخة المشاركة لتظهر بطاقة هويتك كعضو Pro.');
     await act(async () => root!.unmount());
     host!.remove();
     await i18n.changeLanguage('en');
@@ -123,8 +123,8 @@ describe('the link card: followers and updating the shared copy', () => {
   it('in Arabic the switch and its lines are Arabic', async () => {
     await i18n.changeLanguage('ar');
     await render(<ShareLinkCard share={local} dto={dto()} lang="ar" onRemove={() => undefined} update={{ stale: false, busy: false, onUpdate: () => undefined, auto: { on: true, onChange: () => undefined } }} />);
-    expect(host!.textContent).toContain('حدّث هذه الصفحة تلقائيًا');
-    expect(host!.querySelector('[data-testid="share-auto-status"]')!.textContent).toContain('تتحدّث تلقائيًا');
+    expect(host!.textContent).toContain('حدث هذه الصفحة تلقائيا');
+    expect(host!.querySelector('[data-testid="share-auto-status"]')!.textContent).toContain('تتحدث تلقائيا');
   });
 
   it('the link just made has no update panel', async () => {

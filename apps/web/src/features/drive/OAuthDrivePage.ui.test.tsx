@@ -199,7 +199,7 @@ describe('/oauth/drive: the Google account of the cases', () => {
     expect(host!.querySelector('h1')!.textContent).toBe('حساب جوجل مختلف');
     expect(text()).toContain('هذا حساب جوجل مختلف عن الحساب الذي توجد فيه حالاتك.');
     expect(button('استخدم')).toBeDefined();
-    expect(button('أبقِ')).toBeDefined();
+    expect(button('أبق')).toBeDefined();
   });
 
   it('with no e-mail from Google there is nothing to compare: it connects', async () => {
@@ -222,7 +222,7 @@ describe('/oauth/drive: the Google account of the cases', () => {
     accountWithHint();
     completeConnect.mockResolvedValue({ kind: 'ok', returnTo: '/', email: 'cases@example.com', intent: 'mirror' });
     await render();
-    expect(toast).toHaveBeenCalledWith('تم ربط جوجل درايف. جارٍ جلب حالاتك…', { tone: 'ok' });
+    expect(toast).toHaveBeenCalledWith('تم ربط جوجل درايف. جار جلب حالاتك…', { tone: 'ok' });
   });
 
   it('keeping a different Google account (nothing is restored) keeps the ordinary wording', async () => {

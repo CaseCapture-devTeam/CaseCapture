@@ -518,7 +518,7 @@ describe('the language: English first, a switch in the top bar', () => {
     await h.click(h.q('[data-testid="link-lang-ar"]'));
     await until(() => has('dir="rtl"'));
     await flush(300);
-    expect(has('aria-label="علّم كمنجز: ')).toBe(true);
+    expect(has('aria-label="علم كمنجز: ')).toBe(true);
     expect(document.documentElement.dir).toBe('rtl');
     expect(i18n.language).toBe('ar');
     expect(localStorage.getItem('cc.linkLang')).toBe('ar');
@@ -529,7 +529,7 @@ describe('the language: English first, a switch in the top bar', () => {
     await h.unmount();
     await open();
     await shownFrame();
-    expect(has('aria-label="علّم كمنجز: ')).toBe(true);
+    expect(has('aria-label="علم كمنجز: ')).toBe(true);
     await h.click(h.q('[data-testid="link-lang-en"]'));
     await until(() => has('aria-label="Mark done: '));
     expect(localStorage.getItem('cc.linkLang')).toBe('en');
@@ -545,7 +545,7 @@ describe('the language: English first, a switch in the top bar', () => {
     expect(has('aria-label="Mark done: ')).toBe(true);
     await h.click(h.q('[data-testid="link-lang-ar"]'));
     await until(() => has('dir="rtl"'));
-    expect(has('aria-label="علّم كمنجز: ')).toBe(true);
+    expect(has('aria-label="علم كمنجز: ')).toBe(true);
   });
 
   it('the calm pages speak the language too: the sign-in page follows the remembered choice', async () => {
@@ -553,7 +553,7 @@ describe('the language: English first, a switch in the top bar', () => {
     net.signIn(null);
     await open();
     await until(() => !!h.q('[data-testid="link-signin"]'));
-    expect(h.body()).toContain('سجّل الدخول إلى CaseCapture على هذا الجهاز أولًا');
+    expect(h.body()).toContain('سجل الدخول إلى CaseCapture على هذا الجهاز أولا');
     expect(document.documentElement.dir).toBe('rtl');
   });
 
@@ -581,13 +581,13 @@ describe('Arabic', () => {
     // only this page reads the address's language: nothing is saved as the browser's choice
     expect(localStorage.getItem('cc.lang')).toBeNull();
     expect(has('dir="rtl"')).toBe(true);
-    expect(has('aria-label="علّم كمنجز: ')).toBe(true);
+    expect(has('aria-label="علم كمنجز: ')).toBe(true);
     expect(has('data-ed="tick"')).toBe(true);
     await h.unmount();
     net.signIn(null);
     await open();
     await until(() => !!h.q('[data-testid="link-signin"]'));
-    expect(h.body()).toContain('سجّل الدخول إلى CaseCapture على هذا الجهاز أولًا');
+    expect(h.body()).toContain('سجل الدخول إلى CaseCapture على هذا الجهاز أولا');
   });
 });
 

@@ -158,7 +158,7 @@ describe('when it cannot be opened (every message is in Arabic AND English)', ()
     const other = (await generateKey(c)).keyB64;
     await render(`/p/${ID}#${other}`);
     expect(view()).toBe('badKey');
-    both('تعذّر فتح هذه الصفحة', 'could not be opened');
+    both('تعذر فتح هذه الصفحة', 'could not be opened');
     expect(frame()).toBeNull();
   });
 
@@ -176,7 +176,7 @@ describe('when it cannot be opened (every message is in Arabic AND English)', ()
     };
     await render(`/p/${ID}#${keyB64}`);
     expect(view()).toBe('offline');
-    both('تعذّر الاتصال', 'No connection');
+    both('تعذر الاتصال', 'No connection');
     const retry = host!.querySelector<HTMLButtonElement>('[data-testid="pv-retry"]')!;
     expect(retry.textContent).toBe('حاول مرة أخرى · Try again');
     answer = () => new Response(bytes as BodyInit, { status: 200 });
@@ -191,7 +191,7 @@ describe('when it cannot be opened (every message is in Arabic AND English)', ()
     answer = () => new Promise<Response>((r) => (release = () => r(new Response(bytes as BodyInit))));
     await render(`/p/${ID}#${keyB64}`);
     expect(view()).toBe('loading');
-    expect(text()).toContain('جارٍ فتح صفحتك');
+    expect(text()).toContain('جار فتح صفحتك');
     expect(text()).toContain('Opening your page');
     await act(async () => release());
     await settle();

@@ -132,7 +132,7 @@ const SNMP: NumberField = {
   key: 'snmp',
   abbr: 'SN–MP',
   label: both('SN–MP — mandibular plane angle', 'SN–MP — زاوية المستوى الفكي'),
-  help: both('Also written SN–GoGn (the Steiner mandibular plane angle).', 'يكتب أيضاً SN–GoGn (زاوية المستوى الفكي في تحليل ستاينر).'),
+  help: both('Also written SN–GoGn (the Steiner mandibular plane angle).', 'يكتب أيضا SN–GoGn (زاوية المستوى الفكي في تحليل ستاينر).'),
   unit: '°',
   min: 10,
   max: 70,
@@ -551,8 +551,8 @@ const MM_DIFF: ComputedField = {
   norm: adultLengthBySex({ mean: 34.5, sd: 4.0 }, { mean: 29.2, sd: 3.3 }, { mean: 31.9, sd: 4.0 }),
   source: MCNAMARA_1984,
   bands: [
-    { at: 'high', label: both('Mandible long for the maxilla (differential increased)', 'الفك السفلي طويل نسبةً للعلوي'), suggest: [problem(SKELETAL, 'Class III skeletal')] },
-    { at: 'low', label: both('Mandible short for the maxilla (differential reduced)', 'الفك السفلي قصير نسبةً للعلوي'), suggest: [problem(SKELETAL, 'Class II skeletal')] },
+    { at: 'high', label: both('Mandible long for the maxilla (differential increased)', 'الفك السفلي طويل نسبة للعلوي'), suggest: [problem(SKELETAL, 'Class III skeletal')] },
+    { at: 'low', label: both('Mandible short for the maxilla (differential reduced)', 'الفك السفلي قصير نسبة للعلوي'), suggest: [problem(SKELETAL, 'Class II skeletal')] },
   ],
 };
 
@@ -902,7 +902,7 @@ const CVM: SelectField = {
     { value: 'CS1', label: both('CS1 — pre-pubertal: peak growth about 2 years away', 'CS1 — قبل البلوغ: ذروة النمو بعد نحو سنتين') },
     { value: 'CS2', label: both('CS2 — pre-pubertal: peak growth about 1 year away', 'CS2 — قبل البلوغ: ذروة النمو بعد نحو سنة') },
     { value: 'CS3', label: both('CS3 — pubertal: peak growth within the next year', 'CS3 — البلوغ: ذروة النمو خلال السنة القادمة') },
-    { value: 'CS4', label: both('CS4 — pubertal: peak growth passed in the last 1–2 years', 'CS4 — البلوغ: ذروة النمو مرّت قبل 1–2 سنة') },
+    { value: 'CS4', label: both('CS4 — pubertal: peak growth passed in the last 1–2 years', 'CS4 — البلوغ: ذروة النمو مرت قبل 1–2 سنة') },
     { value: 'CS5', label: both('CS5 — post-pubertal: peak ended at least 1 year ago', 'CS5 — بعد البلوغ: انتهت الذروة قبل سنة على الأقل') },
     { value: 'CS6', label: both('CS6 — post-pubertal: peak ended at least 2 years ago', 'CS6 — بعد البلوغ: انتهت الذروة قبل سنتين على الأقل') },
   ],
@@ -920,7 +920,7 @@ export const skeletalClassProposal = (x: Inputs): { value: string; reason: L10n 
   const witsSide = wits === undefined ? undefined : wits > 2 ? 'II' : wits < -2 ? 'III' : 'I';
   const shown = Math.round(anb * 10) / 10;
   const en = `ANB ${shown}° (Class I is 0° to 4°)${witsSide && witsSide !== value ? `; Wits points to Class ${witsSide}, please check` : ''}`;
-  const ar = `ANB ${shown}° (Class I من 0° إلى 4°)${witsSide && witsSide !== value ? `؛ Wits يشير إلى Class ${witsSide}، يُرجى التأكد` : ''}`;
+  const ar = `ANB ${shown}° (Class I من 0° إلى 4°)${witsSide && witsSide !== value ? `؛ Wits يشير إلى Class ${witsSide}، يرجى التأكد` : ''}`;
   return { value, reason: both(en, ar) };
 };
 
@@ -983,7 +983,7 @@ export function cephReview(data: Record<string, unknown>, ctx?: ReadContext): re
         tone: 'info',
         text: both(
           'McNamara length norms apply to adults; not graded for a growing patient (or when the age is not on the case). The lengths are recorded without a band or flag.',
-          'معايير أطوال ماكنمارا للبالغين؛ لا تُقيَّم لدى المريض في طور النمو (أو عند غياب العمر في الحالة). تُسجَّل الأطوال دون نطاق أو علامة.',
+          'معايير أطوال ماكنمارا للبالغين؛ لا تقيم لدى المريض في طور النمو (أو عند غياب العمر في الحالة). تسجل الأطوال دون نطاق أو علامة.',
         ),
       },
     ];

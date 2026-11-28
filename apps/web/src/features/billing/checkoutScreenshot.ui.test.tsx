@@ -120,7 +120,7 @@ describe('the screenshot step: before a picture', () => {
   it('the privacy line is in Arabic too', async () => {
     await toScreenshotStep();
     await act(async () => void (await i18n.changeLanguage('ar')));
-    expect(dialog().querySelector('[data-ai-privacy]')!.textContent).toContain('تُقرأ لقطة الدفع بخدمة ذكاء اصطناعي لتأكيدها، ولا تُستخدم لأي شيء آخر.');
+    expect(dialog().querySelector('[data-ai-privacy]')!.textContent).toContain('تقرأ لقطة الدفع بخدمة ذكاء اصطناعي لتأكيدها، ولا تستخدم لأي شيء آخر.');
   });
 });
 
@@ -334,7 +334,7 @@ describe('the result screens', () => {
     await pickShot();
     await click(button('Send'));
     await act(async () => void (await i18n.changeLanguage('ar')));
-    expect(clean(dialog().querySelector('[data-checking]')!.textContent)).toContain('جارٍ التحقق من دفعتك…');
+    expect(clean(dialog().querySelector('[data-checking]')!.textContent)).toContain('جار التحقق من دفعتك…');
     await act(async () => answer(requestOf(decision(false, 'method_mismatch'))));
     await flush();
     expect(text()).toContain('تم الاستلام · قيد المراجعة');

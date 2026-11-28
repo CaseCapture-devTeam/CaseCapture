@@ -131,7 +131,7 @@ describe('Settings > Profile & branding: "Made with CaseCapture" in my files', (
     document.documentElement.dir = 'rtl';
     useSession.setState({ licence: licenceOf('trial') });
     await mountProfile();
-    expect(text()).toContain('أظهر «صُنع بواسطة CaseCapture» في ملفاتي');
+    expect(text()).toContain('أظهر «صنع بواسطة CaseCapture» في ملفاتي');
     expect(text()).toContain('مشمول مع النسخة التجريبية المجانية. يمكن للخطط المدفوعة إيقافه.');
     expect(sw().disabled).toBe(true);
     expect(sw().getAttribute('aria-checked')).toBe('true');

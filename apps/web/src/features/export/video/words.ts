@@ -85,7 +85,7 @@ export const VIDEO_WORDS: Record<'en' | 'ar', VideoWords> = {
     helloFrom: 'تحية من',
     helloPlain: 'تحية من العيادة',
     castAsk: 'هل تساعدني في ابتسامتي؟',
-    castLook: 'بالتأكيد. لنلقِ نظرة.',
+    castLook: 'بالتأكيد. لنلق نظرة.',
     castThanks: 'شكرا يا دكتور!',
     castDone: 'هذه ابتسامتك الجديدة.',
   },

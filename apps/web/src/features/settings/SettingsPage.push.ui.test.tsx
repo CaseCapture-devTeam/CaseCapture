@@ -106,7 +106,7 @@ describe('Settings > Profile: sound for notifications', () => {
     await mount(false);
     const row = host!.querySelector('[data-testid="settings-notify-sound"]')!;
     expect(row.textContent).toContain('صوت للإشعارات');
-    expect(row.textContent).toContain('يُشغّل صوتًا قصيرًا عندما يكون CaseCapture مفتوحًا');
+    expect(row.textContent).toContain('يشغل صوتا قصيرا عندما يكون CaseCapture مفتوحا');
     await i18n.changeLanguage('en');
   });
 });

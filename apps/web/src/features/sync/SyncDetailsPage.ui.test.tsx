@@ -164,7 +164,7 @@ describe('the Sync details screen', () => {
     expect(card.querySelector('[data-stage="repair"]')!.textContent).toContain('Thumbnails');
     expect(card.querySelector('[data-stage="repair"]')!.textContent).toContain('4.1 s');
     await act(async () => void (await i18n.changeLanguage('ar')));
-    expect(host!.querySelector('[data-pass="3"] [data-stage="repair"]')!.textContent).toContain('الصور المصغّرة');
+    expect(host!.querySelector('[data-pass="3"] [data-stage="repair"]')!.textContent).toContain('الصور المصغرة');
   });
 
   it('a pass that timed out says which step failed, its short code and the request that did not answer', async () => {
@@ -320,7 +320,7 @@ describe('the Sync details screen', () => {
     expect(text()).toContain('began 1 min 14 s after the app opened');
     await act(async () => void (await i18n.changeLanguage('ar')));
     expect(card()).toContain('الإنترنت');
-    expect(card()).toContain('أوقفه الجهاز مؤقتًا');
+    expect(card()).toContain('أوقفه الجهاز مؤقتا');
     expect(card()).toContain('فحص الصور');
   });
 
@@ -385,8 +385,8 @@ describe('the Sync details screen', () => {
     expect(text()).toContain('تفاصيل المزامنة');
     expect(text()).toContain('هذا الجهاز');
     expect(text()).toContain('فحص جوجل درايف');
-    expect(text()).toContain('أُرسلت حالتان'); // 2 cases sent
-    expect(text()).toContain('جُلبت 3 حالات'); // 3 cases brought in
+    expect(text()).toContain('أرسلت حالتان'); // 2 cases sent
+    expect(text()).toContain('جلبت 3 حالات'); // 3 cases brought in
     expect(host!.querySelector('[data-pass="2"]')!.textContent).toContain('انتهت المهلة');
     expect(text()).toContain('انسخ التفاصيل');
   });
@@ -442,6 +442,6 @@ describe('the Sync details screen: the storage test', () => {
     await act(async () => run().click());
     await act(async () => new Promise((r) => setTimeout(r, 120)));
     expect(host!.querySelector('[data-step="caseKeys"]')!.textContent).toContain('سرد كل الحالات');
-    expect(host!.querySelector('[data-storage-verdict]')!.textContent).toContain('لا يوجد ما يُقاس');
+    expect(host!.querySelector('[data-storage-verdict]')!.textContent).toContain('لا يوجد ما يقاس');
   });
 });

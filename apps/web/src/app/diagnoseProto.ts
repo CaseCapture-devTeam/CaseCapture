@@ -56,6 +56,49 @@ export function readTry(n: 2 | 4 | 5 | 6 | 7 | 8): boolean {
   }
 }
 
+/**
+ * PROTOTYPE (owner 2026-11-28, "the side menu feels crowded"): `?menu=a` today's menu with the squeeze fixed, `?menu=b` the install
+ * card becomes one slim line, `?menu=c` as b and "How it works" + "Support" fold into one "Help" line, the sync line goes and the sync icon + bell
+ * sit at the end of the logo row (as on a phone's pages), `?menu=d` as c and the dentist's name row is the account fold (look, language, settings, log out). d is the default.
+ */
+export function readMenuLook(): 'a' | 'b' | 'c' | 'd' {
+  try {
+    const q = new URLSearchParams(window.location.search).get('menu');
+    if (q === 'a' || q === 'b' || q === 'c' || q === 'd') window.sessionStorage.setItem('protoMenu', q);
+    const v = window.sessionStorage.getItem('protoMenu');
+    // the owner's pick (2026-11-28) is d; a, b and c stay one URL away for comparison
+    return v === 'a' || v === 'b' || v === 'c' ? v : 'd';
+  } catch {
+    return 'd';
+  }
+}
+
+/**
+ * PROTOTYPE (owner 2026-11-28, "look at Your plan the same way"): `?plans=a` today's Plans page, `?plans=b` the shorter page (default, his pick):
+ * compact cards, the shared rules said once, your plan first, the table on wide screens only, compact payment rows.
+ */
+export function readPlansLook(): 'a' | 'b' {
+  try {
+    const q = new URLSearchParams(window.location.search).get('plans');
+    if (q === 'a' || q === 'b') window.sessionStorage.setItem('protoPlans', q);
+    // the owner picked b (2026-11-28); `?plans=a` still shows today's page
+    return window.sessionStorage.getItem('protoPlans') === 'a' ? 'a' : 'b';
+  } catch {
+    return 'b';
+  }
+}
+
+/** PROTOTYPE (owner 2026-11-28): the open rewards card with fewer words, two looks to choose from: `?rewards=a` today's card trimmed (default), `?rewards=b` four rings in a row. */
+export function readRewardsLook(): 'trim' | 'rings' {
+  try {
+    const q = new URLSearchParams(window.location.search).get('rewards');
+    if (q === 'a' || q === 'b') window.sessionStorage.setItem('protoRewards', q);
+    return window.sessionStorage.getItem('protoRewards') === 'b' ? 'rings' : 'trim';
+  } catch {
+    return 'trim';
+  }
+}
+
 export function readDiagnoseProto(): DiagnoseProto {
   try {
     const q = new URLSearchParams(window.location.search).get('proto');
@@ -64,12 +107,22 @@ export function readDiagnoseProto(): DiagnoseProto {
       return q;
     }
     if (q === 'off') {
-      window.sessionStorage.removeItem('diagnoseProto');
+      // remembered for the tab, so the local default below does not bring the new design back
+      window.sessionStorage.setItem('diagnoseProto', 'off');
       return null;
     }
     const s = window.sessionStorage.getItem('diagnoseProto');
-    return s === 'a' || s === 'b' ? s : null;
+    if (s === 'a' || s === 'b') return s;
+    if (s === 'off') return null;
+    // the new design is the default for everyone, even when storage is blocked (owner 2026-11-28); `?proto=off` still shows the old screens.
+    // VITE_PROTO_DEFAULT can pick another default for a build or a machine ('a', 'b' or 'off'); the test runner sets 'off' so the old screens' tests keep guarding them.
+    return protoDefault();
   } catch {
-    return null;
+    return protoDefault();
   }
+}
+
+function protoDefault(): DiagnoseProto {
+  const d = (import.meta.env as Record<string, string | undefined>).VITE_PROTO_DEFAULT;
+  return d === 'a' || d === 'b' ? d : d === 'off' ? null : 'b';
 }

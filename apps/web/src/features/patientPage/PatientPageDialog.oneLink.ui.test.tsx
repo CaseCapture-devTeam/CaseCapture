@@ -373,11 +373,11 @@ describe('in Arabic', () => {
     document.documentElement.dir = 'rtl';
     await settle(60);
     expect(btn('تغيير الرابط')).toBeDefined();
-    expect(btn('استخدام رابط أرسلته سابقًا')).toBeDefined();
-    expect(btn('إيقاف الصفحة مؤقتًا')).toBeDefined();
+    expect(btn('استخدام رابط أرسلته سابقا')).toBeDefined();
+    expect(btn('إيقاف الصفحة مؤقتا')).toBeDefined();
     await click(q('[data-testid="pp-stop"]'));
     await settle(150);
-    expect(mocks.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'إيقاف الصفحة مؤقتًا؟' }));
+    expect(mocks.confirm).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'إيقاف الصفحة مؤقتا؟' }));
     expect(q('[data-testid="pp-off"]')!.textContent).toContain('الصفحة متوقفة');
     expect(update().textContent).toBe('تشغيل الصفحة');
     await click(q('[data-testid="pp-use-link"]'));
@@ -396,7 +396,7 @@ describe('in Arabic', () => {
     document.documentElement.dir = 'rtl';
     await render();
     expect(q('[data-testid="pp-elsewhere"]')!.textContent).toContain('لهذه الحالة صفحة مريض بالفعل');
-    expect(q('[data-testid="pp-elsewhere"]')!.textContent).toContain('أُنشئت على جهازك الآخر');
+    expect(q('[data-testid="pp-elsewhere"]')!.textContent).toContain('أنشئت على جهازك الآخر');
     expect(body()).not.toContain('patientPage.');
     document.documentElement.dir = 'ltr';
   });

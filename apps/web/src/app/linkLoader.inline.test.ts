@@ -109,10 +109,10 @@ describe('the inline loading screen: what each page gets', () => {
     openAt('/s/AbCdEfGh', 'ar-EG');
     expect(box()!.getAttribute('dir')).toBe('rtl');
     expect(box()!.getAttribute('lang')).toBe('ar');
-    expect(q('.ccb-title')?.textContent).toBe('جارٍ فتح الحالة المشاركة');
-    expect(q('.ccb-cta a')?.textContent).toBe('اصنع حالات مثل هذه، مجانًا');
+    expect(q('.ccb-title')?.textContent).toBe('جار فتح الحالة المشاركة');
+    expect(q('.ccb-cta a')?.textContent).toBe('اصنع حالات مثل هذه، مجانا');
     expect(q('.ccb-benefit')?.textContent).toContain('عرض تقديمي');
-    expect(step()).toBe('جارٍ الاتصال…');
+    expect(step()).toBe('جار الاتصال…');
     api()!.fail();
     delete (window as unknown as { __ccLoader?: Loader }).__ccLoader;
     localStorage.setItem('cc.lang', 'en');
@@ -123,7 +123,7 @@ describe('the inline loading screen: what each page gets', () => {
 
   it('keeps the slow-network, retry and tip words in Arabic too', () => {
     openAt('/p/AbCdEfGhIjKlMnOp', 'ar');
-    expect(q('.ccb-slow')?.textContent).toBe('الشبكة بطيئة: ما زلنا نعمل. أبقِ هذه الصفحة مفتوحة.');
+    expect(q('.ccb-slow')?.textContent).toBe('الشبكة بطيئة: ما زلنا نعمل. أبق هذه الصفحة مفتوحة.');
     expect(q('.ccb-retry button')?.textContent).toBe('حاول مرة أخرى');
     expect(q('.ccb-retry p')?.textContent).toContain('الواي فاي');
   });
@@ -348,8 +348,8 @@ describe('the inline loading screen: the update screen ("Updating to the latest 
     arm('/cases/abc', 'ar-EG');
     start()!('u');
     expect(box()!.getAttribute('dir')).toBe('rtl');
-    expect(q('.ccb-title')?.textContent).toBe('جارٍ تحديث CaseCapture');
-    expect(step()).toBe('جارٍ التحديث إلى أحدث إصدار…');
+    expect(q('.ccb-title')?.textContent).toBe('جار تحديث CaseCapture');
+    expect(step()).toBe('جار التحديث إلى أحدث إصدار…');
   });
 
   it('after 6 seconds it says to keep the page open, and after 20 seconds without news it offers "Try again"', () => {
@@ -430,7 +430,7 @@ describe('the inline loading screen: a page that comes back from an update reloa
     pageIs('b1', {});
     openAt('/cases');
     api()!.set(0, 'later');
-    expect(step()).toBe('تعذّر التحديث الآن. سنحاول مرة أخرى.');
+    expect(step()).toBe('تعذر التحديث الآن. سنحاول مرة أخرى.');
     expect(box()!.getAttribute('dir')).toBe('rtl');
   });
 });

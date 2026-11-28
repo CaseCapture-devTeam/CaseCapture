@@ -211,12 +211,12 @@ describe('the headline of the sync panel', () => {
   it('Arabic: every headline has its words, and the plural of "cases"', async () => {
     await i18n.changeLanguage('ar');
     const lines: [DriveStatus, Partial<DriveState>, string][] = [
-      ['idle', { pendingCount: 2 }, 'لم تُرسل بعد: حالتان'],
-      ['idle', { pendingCount: 1 }, 'لم تُرسل بعد: حالة واحدة'],
-      ['idle', { pendingCount: 5 }, 'لم تُرسل بعد: 5 حالات'],
-      ['idle', { pendingCount: 11 }, 'لم تُرسل بعد: 11 حالة'],
-      ['error', { lastError: 'timeout' }, 'تعذّر الوصول إلى جوجل درايف (انتهت المهلة)'],
-      ['error', { lastError: 'our_server_timeout' }, 'تعذّر الوصول إلى خادمنا'],
+      ['idle', { pendingCount: 2 }, 'لم ترسل بعد: حالتان'],
+      ['idle', { pendingCount: 1 }, 'لم ترسل بعد: حالة واحدة'],
+      ['idle', { pendingCount: 5 }, 'لم ترسل بعد: 5 حالات'],
+      ['idle', { pendingCount: 11 }, 'لم ترسل بعد: 11 حالة'],
+      ['error', { lastError: 'timeout' }, 'تعذر الوصول إلى جوجل درايف (انتهت المهلة)'],
+      ['error', { lastError: 'our_server_timeout' }, 'تعذر الوصول إلى خادمنا'],
       ['idle', { lastError: 'busy_elsewhere' }, 'تبويب آخر يقوم بالمزامنة'],
       ['idle', { restoreHeld: 1, restoreHeldIds: ['c'] }, 'بانتظار لحظة مناسبة لتحديث الحالة المفتوحة'],
     ];

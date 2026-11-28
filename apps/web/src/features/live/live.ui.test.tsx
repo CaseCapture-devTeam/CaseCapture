@@ -98,7 +98,7 @@ describe('the sync panel', () => {
     const menu = await openPanel();
     expect(liveLine(menu)!.textContent).toBe('مباشر: متصل');
     await setLive({ state: 'retry' });
-    expect(liveLine(menu)!.textContent).toBe('مباشر: جارٍ إعادة الاتصال…');
+    expect(liveLine(menu)!.textContent).toBe('مباشر: جار إعادة الاتصال…');
     await setLive({ state: 'off' });
     expect(liveLine(menu)!.textContent).toBe('مباشر: متوقف');
   });

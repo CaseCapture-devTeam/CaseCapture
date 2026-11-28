@@ -23,7 +23,7 @@ import { writeMeterServerCost } from '../services/meterCost.js';
 
 const REASON = { en: 'Because the numbers say so.', ar: 'لأن الأرقام تقول ذلك.' };
 const price = (after: number, extra: Record<string, unknown> = {}) => ({ kind: 'price_per_case', after: { pricePerCase: after }, reason: REASON, effect: { incomeMonthly: 72_000, profitMonthly: 69_000, note: 'same_cases' }, ...extra });
-const NOTICE = { titleEn: 'The price of a case changes', titleAr: 'سعر الحالة يتغيّر', bodyEn: 'From 22 October 2026 a case costs 12 EGP instead of 10 EGP.', bodyAr: 'من ٢٢ أكتوبر ٢٠٢٦ تكلّف الحالة ١٢ جنيه بدلاً من ١٠ جنيه.' };
+const NOTICE = { titleEn: 'The price of a case changes', titleAr: 'سعر الحالة يتغير', bodyEn: 'From 22 October 2026 a case costs 12 EGP instead of 10 EGP.', bodyAr: 'من ٢٢ أكتوبر ٢٠٢٦ تكلف الحالة ١٢ جنيه بدلا من ١٠ جنيه.' };
 
 describe('Finance decisions: proposals, scheduling, notices, undo (owner only)', () => {
   let ctx: TestContext;

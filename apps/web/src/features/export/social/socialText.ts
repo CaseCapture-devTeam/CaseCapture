@@ -99,7 +99,7 @@ export function socialCopy(src: SocialSource): SocialCopy {
  * The clinic and the doctor are the dentist's own (from the branding); nothing here is about the patient.
  */
 export function socialCaption(copy: SocialCopy, who: { clinic: string; doctor: string }, lang: 'en' | 'ar'): string {
-  const line = lang === 'ar' ? 'كل مريض مختلف. احجز فحصًا لنضع خطة تناسبك.' : 'Every patient is different. Book an exam and we will plan yours.';
+  const line = lang === 'ar' ? 'كل مريض مختلف. احجز فحصا لنضع خطة تناسبك.' : 'Every patient is different. Book an exam and we will plan yours.';
   const byline = [who.clinic.trim(), who.doctor.trim()].filter(Boolean).join(' · ');
   return [[copy.title, copy.subtitle].filter(Boolean).join('\n'), byline, line].filter((p) => p.trim()).join('\n\n');
 }

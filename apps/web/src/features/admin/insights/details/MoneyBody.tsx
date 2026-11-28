@@ -6,7 +6,7 @@ import { KpiCard } from '../../ui/KpiCard';
 import { TrendChart, type TrendPoint } from '../../ui/TrendChart';
 import { FoldIntro, type Sec } from '../common';
 
-const compact = (n: number, lang: string) => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+const compact = (n: number, lang: string) => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
 /** Approved payments by month, split into plans, top-ups and packs. */
 export function MoneyBody({ data, lang }: Sec) {

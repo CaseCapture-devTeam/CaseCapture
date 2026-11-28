@@ -200,9 +200,9 @@ describe('Other findings', () => {
     applyDir('ar');
     await mount();
     expect(document.documentElement.dir).toBe('rtl');
-    expect(clean($('[data-other-summary]')?.textContent)).toContain('خُطِّط 0 من 3');
+    expect(clean($('[data-other-summary]')?.textContent)).toContain('خطط 0 من 3');
     await click(row('Posterior crossbite').querySelector('[data-plan-other]'));
-    expect(clean($('[data-block="used"] h3')!.textContent)).toBe('الأكثر استخداماً عندك');
+    expect(clean($('[data-block="used"] h3')!.textContent)).toBe('الأكثر استخداما عندك');
   });
 
   it('every row says where it comes from: a reading names its tool and measure, a column chip its column, a key finding he typed says so', async () => {
@@ -429,7 +429,7 @@ describe('Other findings', () => {
     await mount();
     await click(row('Posterior crossbite').querySelector('[data-plan-other]'));
     expect($<HTMLInputElement>('[data-option-search]')!.placeholder).toBe('ابحث عن علاج…');
-    expect(clean($('[data-block="used"] h3')!.textContent)).toBe('الأكثر استخداماً عندك');
+    expect(clean($('[data-block="used"] h3')!.textContent)).toBe('الأكثر استخداما عندك');
     await click($('[data-browse]'));
     expect(clean($('[data-group-tile="ortho"]')!.textContent)).toContain('التقويم');
     await click($('[data-group-tile="ortho"]'));

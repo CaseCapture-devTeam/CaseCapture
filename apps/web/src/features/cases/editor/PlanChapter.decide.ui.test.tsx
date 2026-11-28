@@ -303,7 +303,7 @@ describe('the Plan page: one numbered sequence', () => {
     applyDir('ar');
     startWith({ '16': ['caries.deep'], '36': ['missing'] });
     await mount(<PlanChapter />);
-    expect(clean($('[data-plan-next]')!.textContent)).toContain('نتيجتان ما زالتا تحتاجان علاجاً');
+    expect(clean($('[data-plan-next]')!.textContent)).toContain('نتيجتان ما زالتا تحتاجان علاجا');
     await choose({ '16': ['crown'], '36': ['implant'] });
     expect(summary('steps')).toContain('خطوتان في');
   });

@@ -67,10 +67,10 @@ describe('the history of charges shows case videos with their own labels', () =>
     expect(titles().filter(Boolean)).toEqual(expect.arrayContaining(['Free case video', 'Case video']));
     const text = host!.textContent ?? '';
     expect(text).toContain('Your free first case video');
-    expect(text).toContain('Case from your plan');
+    expect(text).toContain('Credit from your plan');
     const rows = [...host!.querySelectorAll('li')];
     expect(rows.find((r) => r.textContent?.includes('Free case video'))!.textContent).toContain('Free');
-    expect(rows.find((r) => r.querySelector('div > div')?.textContent === 'Case video' && r.textContent?.includes('Case from your plan'))?.textContent).toContain('1 case');
+    expect(rows.find((r) => r.querySelector('div > div')?.textContent === 'Case video' && r.textContent?.includes('Credit from your plan'))?.textContent).toContain('1 credit');
   });
 
   it('says the same in Arabic', async () => {
@@ -78,7 +78,7 @@ describe('the history of charges shows case videos with their own labels', () =>
     await show(wallet({ ledger: [videoCharge] as never, pages: [{ id: 'v1', kind: 'video', source: 'free_video', at: T0 }] }));
     const text = host!.textContent ?? '';
     expect(text).toContain('فيديو حالة مجاني');
-    expect(text).toContain('أول فيديو حالة لك مجانًا');
+    expect(text).toContain('أول فيديو حالة لك مجانا');
     expect(text).toContain('فيديو حالة');
   });
 });
@@ -94,7 +94,7 @@ describe('the history shows removing the CaseCapture line with its own label', (
   it('lists it when the wallet paid and when a plan case paid, in English and in Arabic', async () => {
     await show(wallet({ ledger: [cleanCharge] as never, pages: [{ id: 'v3', kind: 'video_clean', source: 'plan', at: T0 }] }));
     expect(titles().filter((x) => x === 'Case video without the CaseCapture line')).toHaveLength(2);
-    expect(host!.textContent).toContain('Case from your plan');
+    expect(host!.textContent).toContain('Credit from your plan');
     act(() => root?.unmount());
     host?.remove();
     await i18n.changeLanguage('ar');

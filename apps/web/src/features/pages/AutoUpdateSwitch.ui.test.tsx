@@ -124,16 +124,16 @@ describe('the status line under the switch', () => {
     await i18n.changeLanguage('ar');
     await render(sw());
     await set(() => useAutoStatus.getState().setDue('c1', Date.now() + 12_000));
-    expect(q('[data-testid="patient-auto-status"]')!.textContent).toBe('تتحدّث تلقائيًا · الإرسال خلال 12 ث…');
+    expect(q('[data-testid="patient-auto-status"]')!.textContent).toBe('تتحدث تلقائيا · الإرسال خلال 12 ث…');
     await set(() => {
       useAutoStatus.getState().setDue('c1', null);
       useAutoStatus.getState().setKind('patient', 'c1', { s: 'sending' });
     });
-    expect(q('[data-testid="patient-auto-status"]')!.textContent).toBe('تتحدّث تلقائيًا · جارٍ الإرسال…');
+    expect(q('[data-testid="patient-auto-status"]')!.textContent).toBe('تتحدث تلقائيا · جار الإرسال…');
     await set(() => useAutoStatus.getState().setKind('patient', 'c1', { s: 'sent', at: Date.now() }));
-    expect(q('[data-testid="patient-auto-status"]')!.textContent).toContain('أُرسلت');
+    expect(q('[data-testid="patient-auto-status"]')!.textContent).toContain('أرسلت');
     await set(() => useAutoStatus.getState().setKind('patient', 'c1', { s: 'blocked', why: 'too_large' }));
-    expect(q('[data-testid="patient-auto-status"]')!.textContent).toContain('كبيرة جدًا');
+    expect(q('[data-testid="patient-auto-status"]')!.textContent).toContain('كبيرة جدا');
   });
 });
 

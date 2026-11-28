@@ -108,7 +108,7 @@ describe('GET /v1/plans', () => {
       features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true, maxDevices: 2, prioritySupport: false },
     });
     expect(body.plans[1]).toMatchObject({ code: 'pro', casesPerMonth: null, badge: 'popular', priceMonthly: 60000, priceYearly: 600000 });
-    expect(body.packs).toEqual([{ code: 'plus5', name: { en: '+5 cases', ar: '+٥ حالات' }, cases: 5, price: 10000 }]);
+    expect(body.packs).toEqual([{ code: 'plus5', name: { en: '+5 cases', ar: '+5 حالات' }, cases: 5, price: 10000 }]);
     expect(body.payment.instapay.ipa).toBe('casecapture@instapay');
     expect(body.payment.vodafone_cash.number).toBe('+201000000000');
     await ctx.close();

@@ -138,7 +138,7 @@ export async function sendResetLink(deps: Pick<AppDeps, 'db' | 'mailer' | 'confi
   const mail = linkEmail({
     subject: 'Reset your CaseCapture password / إعادة تعيين كلمة المرور',
     introEn: 'Our team sent you a link to reset your password. It is valid for 30 minutes:',
-    introAr: 'أرسل لك فريقنا رابطًا لإعادة تعيين كلمة المرور الخاصة بك. صالح لمدة 30 دقيقة:',
+    introAr: 'أرسل لك فريقنا رابطا لإعادة تعيين كلمة المرور الخاصة بك. صالح لمدة 30 دقيقة:',
     url: `${config.APP_URL}/reset-password?token=${token}`,
     ctaEn: 'Reset password',
     ctaAr: 'إعادة تعيين كلمة المرور',

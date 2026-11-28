@@ -372,7 +372,7 @@ describe('what the line may and may not say', () => {
     const smart = (en as unknown as { hero: { smart: Record<string, string> } }).hero.smart;
     for (const [key, text] of Object.entries(smart)) expect(text, key).not.toMatch(/renew|recharge|price|save|EGP|discount|plan\b/i);
     const smartAr = (ar as unknown as { hero: { smart: Record<string, string> } }).hero.smart;
-    for (const [key, text] of Object.entries(smartAr)) expect(text, key).not.toMatch(/جدّد|اشحن|وفّر|خصم|باقة|جنيه/);
+    for (const [key, text] of Object.entries(smartAr)) expect(text, key).not.toMatch(/جدد|اشحن|وفر|خصم|باقة|جنيه/);
   });
 
   it('the streak reminder names Friday as the last day to export, in all six Arabic forms (it shows on Friday too, and Friday still counts)', () => {

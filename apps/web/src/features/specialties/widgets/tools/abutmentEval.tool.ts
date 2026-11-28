@@ -79,9 +79,9 @@ const MOBILITY: SelectField = {
   docRules: ['Grade 2 makes the abutment questionable; grade 3 makes it poor (rule of this app).'],
   options: [
     { value: '0', label: both('Grade 0: normal movement only', 'الدرجة 0: حركة طبيعية فقط'), tone: 'normal' },
-    { value: '1', label: both('Grade 1: slightly more than normal', 'الدرجة 1: أكثر من الطبيعي قليلًا') },
+    { value: '1', label: both('Grade 1: slightly more than normal', 'الدرجة 1: أكثر من الطبيعي قليلا') },
     { value: '2', label: both('Grade 2: moderate sideways movement', 'الدرجة 2: حركة جانبية متوسطة') },
-    { value: '3', label: both('Grade 3: severe, or the tooth moves up and down', 'الدرجة 3: شديدة، أو يتحرك السن عموديًا'), tone: 'flag' },
+    { value: '3', label: both('Grade 3: severe, or the tooth moves up and down', 'الدرجة 3: شديدة، أو يتحرك السن عموديا'), tone: 'flag' },
   ],
 };
 
@@ -89,7 +89,7 @@ const PROBING: NumberField = {
   kind: 'number',
   key: 'probing',
   abbr: 'Probing',
-  label: both('Deepest probing depth', 'أعمق عمق جسّ'),
+  label: both('Deepest probing depth', 'أعمق عمق جس'),
   unit: 'mm',
   min: 0,
   max: 15,
@@ -99,7 +99,7 @@ const PROBING: NumberField = {
   bands: [
     { when: { lte: N.probingHealthy }, label: both('Within the healthy range (3 mm or less)', 'ضمن المعدل الصحي (3 مم أو أقل)'), tone: 'normal' },
     { when: { gt: N.probingHealthy, lt: N.probingDeep }, label: both('Deeper than 3 mm', 'أعمق من 3 مم'), tone: 'high' },
-    { when: { gte: N.probingDeep }, label: both('5 mm or more: periodontal treatment comes first', '5 مم أو أكثر: العلاج اللثوي أولًا'), tone: 'high', suggest: [{ target: 'problem', hint: 'Findings', text: 'Periodontally involved' }] },
+    { when: { gte: N.probingDeep }, label: both('5 mm or more: periodontal treatment comes first', '5 مم أو أكثر: العلاج اللثوي أولا'), tone: 'high', suggest: [{ target: 'problem', hint: 'Findings', text: 'Periodontally involved' }] },
   ],
 };
 
@@ -111,10 +111,10 @@ const ENDO: SelectField = {
   source: 'Standard record item',
   docRules: ['A faulty root filling or a tooth that needs treatment makes the abutment questionable (rule of this app).'],
   options: [
-    { value: 'vital', label: both('Vital, no root canal treatment', 'حي، دون علاج لبّي'), tone: 'normal' },
-    { value: 'treatedSound', label: both('Root canal treated, good filling, no apical disease', 'معالج لبيًا، حشو جيد، دون مرض ذروي'), suggest: [{ target: 'problem', hint: 'Findings', text: 'Endodontically treated' }] },
-    { value: 'treatedFaulty', label: both('Root canal treated, poor filling or apical disease: retreatment to consider', 'معالج لبيًا، حشو ضعيف أو مرض ذروي: يُدرس إعادة العلاج'), suggest: [{ target: 'problem', hint: 'Findings', text: 'Endodontically treated' }] },
-    { value: 'needsTreatment', label: both('Needs root canal treatment', 'يحتاج علاجًا لبيًا') },
+    { value: 'vital', label: both('Vital, no root canal treatment', 'حي، دون علاج لبي'), tone: 'normal' },
+    { value: 'treatedSound', label: both('Root canal treated, good filling, no apical disease', 'معالج لبيا، حشو جيد، دون مرض ذروي'), suggest: [{ target: 'problem', hint: 'Findings', text: 'Endodontically treated' }] },
+    { value: 'treatedFaulty', label: both('Root canal treated, poor filling or apical disease: retreatment to consider', 'معالج لبيا، حشو ضعيف أو مرض ذروي: يدرس إعادة العلاج'), suggest: [{ target: 'problem', hint: 'Findings', text: 'Endodontically treated' }] },
+    { value: 'needsTreatment', label: both('Needs root canal treatment', 'يحتاج علاجا لبيا') },
   ],
 };
 
@@ -145,7 +145,7 @@ const FERRULE: NumberField = {
   source: JULOSKI,
   docRules: [`The review found 1.5 to 2 mm of ferrule helps; this app uses ${N.ferrule} mm as the lower limit (please confirm 1.5 or 2).`],
   bands: [
-    { when: { lt: N.ferrule }, label: both('Less than 1.5 mm: crown lengthening or extrusion is often considered', 'أقل من 1.5 مم: يُدرس عادةً إطالة التاج أو السحب التقويمي'), tone: 'low' },
+    { when: { lt: N.ferrule }, label: both('Less than 1.5 mm: crown lengthening or extrusion is often considered', 'أقل من 1.5 مم: يدرس عادة إطالة التاج أو السحب التقويمي'), tone: 'low' },
     { when: { gte: N.ferrule }, label: both('1.5 mm or more of ferrule', '1.5 مم أو أكثر من الطوق'), tone: 'normal' },
   ],
 };
@@ -161,8 +161,8 @@ export function abutmentGrade(x: { ratio: number; mobility: string; probing?: nu
   if (ratio > N.ratio.minimum) poor.push(both(`crown-root ratio ${ratio} (worse than 1:1)`, `نسبة التاج إلى الجذر ${ratio} (أسوأ من 1:1)`));
   if (x.mobility === '2') doubtful.push(both('mobility grade 2', 'حركة من الدرجة 2'));
   if (ratio > N.ratio.ideal && ratio <= N.ratio.minimum) doubtful.push(both(`crown-root ratio ${ratio} (between 2:3 and 1:1)`, `نسبة التاج إلى الجذر ${ratio} (بين 2:3 و1:1)`));
-  if (x.probing !== undefined && x.probing >= N.probingDeep) doubtful.push(both(`probing ${x.probing} mm`, `عمق الجسّ ${x.probing} مم`));
-  if (x.endo === 'treatedFaulty' || x.endo === 'needsTreatment') doubtful.push(both('root canal treatment to do or redo', 'علاج لبّي يجب إجراؤه أو إعادته'));
+  if (x.probing !== undefined && x.probing >= N.probingDeep) doubtful.push(both(`probing ${x.probing} mm`, `عمق الجس ${x.probing} مم`));
+  if (x.endo === 'treatedFaulty' || x.endo === 'needsTreatment') doubtful.push(both('root canal treatment to do or redo', 'علاج لبي يجب إجراؤه أو إعادته'));
   if (x.remaining === 'walls1' || x.remaining === 'none') doubtful.push(both('little coronal structure left', 'بنية تاجية قليلة متبقية'));
   if (x.ferrule !== undefined && x.ferrule < N.ferrule) doubtful.push(both(`ferrule ${x.ferrule} mm`, `الطوق ${x.ferrule} مم`));
   return poor.length ? { grade: 'poor', reasons: poor } : doubtful.length ? { grade: 'questionable', reasons: doubtful } : { grade: 'favourable', reasons: [] };
@@ -202,7 +202,7 @@ const GRADE: ProposalField = {
       remaining: x.remaining as string | undefined,
       ferrule: x.ferrule as number | undefined,
     });
-    const why = r.reasons.length ? both(r.reasons.map((l) => l.en).join('; '), r.reasons.map((l) => l.ar).join('؛ ')) : both('no limiting factor among the entries', 'لا عامل مقيِّد بين المدخلات');
+    const why = r.reasons.length ? both(r.reasons.map((l) => l.en).join('; '), r.reasons.map((l) => l.ar).join('؛ ')) : both('no limiting factor among the entries', 'لا عامل مقيد بين المدخلات');
     return { value: r.grade, reason: why };
   },
 };
@@ -261,7 +261,7 @@ export const ABUTMENT_SCHEMA: WidgetSchema = {
   version: 1,
   title: both('Abutment evaluation', 'تقييم الأسنان الداعمة'),
   slideTitle: both('Abutment evaluation', 'تقييم الأسنان الداعمة'),
-  standard: both('Crown-root ratio (Shillingburg), Miller mobility, probing depth (Chapple 2018) and ferrule (Juloski 2012)', 'نسبة التاج إلى الجذر (Shillingburg)، حركة Miller، عمق الجسّ (Chapple 2018)، والطوق (Juloski 2012)'),
+  standard: both('Crown-root ratio (Shillingburg), Miller mobility, probing depth (Chapple 2018) and ferrule (Juloski 2012)', 'نسبة التاج إلى الجذر (Shillingburg)، حركة Miller، عمق الجس (Chapple 2018)، والطوق (Juloski 2012)'),
   sections: [
     {
       id: 'abutments',

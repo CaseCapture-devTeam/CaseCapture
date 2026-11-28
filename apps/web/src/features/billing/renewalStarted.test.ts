@@ -39,33 +39,33 @@ describe('the words', () => {
   it('EN monthly', () => {
     expect(en()).toEqual({
       title: 'Your renewal has started',
-      body: 'Your Monthly renewal, paid on 2 September 2026, started on 3 October 2026 because your cases ran out. You have 15 cases until 2 November 2026.',
+      body: 'Your Monthly renewal, paid on 2 September 2026, started on 3 October 2026 because your credits ran out. You have 15 credits until 2 November 2026.',
     });
-    expect(en({ monthlyCases: 1 }).body).toContain('You have 1 case until');
+    expect(en({ monthlyCases: 1 }).body).toContain('You have 1 credit until');
   });
   it('EN yearly pool', () => {
     expect(en({ poolCases: 180, endsAt: '2027-10-03T10:00:00.000Z' }).body).toBe(
-      'Your Monthly renewal, paid on 2 September 2026, started on 3 October 2026 because your cases ran out. You have 180 cases for the year, until 3 October 2027.',
+      'Your Monthly renewal, paid on 2 September 2026, started on 3 October 2026 because your credits ran out. You have 180 credits for the year, until 3 October 2027.',
     );
   });
   it('EN unlimited', () => {
-    expect(en({ monthlyCases: null }).body).toBe('Your Monthly renewal, paid on 2 September 2026, started on 3 October 2026 because your cases ran out. You have unlimited cases until 2 November 2026.');
+    expect(en({ monthlyCases: null }).body).toBe('Your Monthly renewal, paid on 2 September 2026, started on 3 October 2026 because your credits ran out. You have unlimited credits until 2 November 2026.');
   });
   it('AR monthly, pool and unlimited, with the right plurals', async () => {
     await i18n.changeLanguage('ar');
     const ar = (over?: Record<string, unknown>) => notificationText(notice(over), i18n.t.bind(i18n), 'ar');
     expect(ar().title).toBe('بدأ تجديد باقتك');
     const first = ar().body;
-    expect(first).toContain('بدأ تجديد باقة شهري، الذي دُفع في');
-    expect(first).toContain('لأن حالاتك انتهت. لديك 15 حالة حتى');
-    expect(ar({ monthlyCases: 1 }).body).toContain('لديك حالة واحدة حتى');
-    expect(ar({ monthlyCases: 2 }).body).toContain('لديك حالتان حتى');
-    expect(ar({ monthlyCases: 5 }).body).toContain('لديك 5 حالات حتى');
-    expect(ar({ monthlyCases: 0 }).body).toContain('لديك 0 حالة حتى');
-    expect(ar({ poolCases: 180 }).body).toContain('لديك 180 حالة للسنة كلها، حتى');
-    expect(ar({ poolCases: 37 }).body).toContain('لديك 37 حالة للسنة كلها، حتى');
-    expect(ar({ poolCases: 3 }).body).toContain('لديك 3 حالات للسنة كلها، حتى');
-    expect(ar({ monthlyCases: null }).body).toContain('لديك حالات غير محدودة حتى');
+    expect(first).toContain('بدأ تجديد باقة شهري، الذي دفع في');
+    expect(first).toContain('لأن رصيدك نفد. لديك 15 رصيد حتى');
+    expect(ar({ monthlyCases: 1 }).body).toContain('لديك رصيد واحد حتى');
+    expect(ar({ monthlyCases: 2 }).body).toContain('لديك 2 رصيد حتى');
+    expect(ar({ monthlyCases: 5 }).body).toContain('لديك 5 رصيد حتى');
+    expect(ar({ monthlyCases: 0 }).body).toContain('لديك 0 رصيد حتى');
+    expect(ar({ poolCases: 180 }).body).toContain('لديك 180 رصيد للسنة كلها، حتى');
+    expect(ar({ poolCases: 37 }).body).toContain('لديك 37 رصيد للسنة كلها، حتى');
+    expect(ar({ poolCases: 3 }).body).toContain('لديك 3 رصيد للسنة كلها، حتى');
+    expect(ar({ monthlyCases: null }).body).toContain('لديك رصيد غير محدود حتى');
     // Dates are written the way the neighbouring notices write them (Arabic month names).
     expect(first).toMatch(/أيلول|سبتمبر/);
   });
@@ -73,7 +73,7 @@ describe('the words', () => {
     const { startedBecause: _a, paidAt: _b, startedFromQueue: _c, ...old } = base;
     const r = notificationText({ type: 'payment_approved', data: old }, i18n.t.bind(i18n), 'en');
     expect(r.title).toBe('Your Monthly plan is renewed and active now');
-    expect(r.body).toBe('Your new month started with 15 new cases. It runs until 2 November 2026.');
+    expect(r.body).toBe('Your new month started with 15 new credits. It runs until 2 November 2026.');
   });
   it('a started notice that lacks the paid date falls back to the ordinary wording (never a half sentence)', () => {
     expect(en({ paidAt: undefined }).title).toBe('Your Monthly plan is renewed and active now');
@@ -129,7 +129,7 @@ describe('when it arrives on the device', { timeout: 60_000 }, () => {
     const [msg, opts] = device.toast.mock.calls[0]!;
     expect(msg).toContain('Your renewal has started');
     expect(msg).toContain('paid on 2 September 2026');
-    expect(msg).toContain('because your cases ran out');
+    expect(msg).toContain('because your credits ran out');
     expect(opts).toMatchObject({ tone: 'ok', duration: LONG_NOTICE_MS });
 
     // "Reload": a new copy of the app reads what this device remembers.

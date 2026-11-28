@@ -117,7 +117,7 @@ describe('the editor lets go of an open case that was removed on the other devic
     await openWithTyping();
     drive.seedCase(named('c1', 8000, 'Ali', { deletedAt: 7000, trashAct: { at: 7000, on: true } }));
     await syncNowDrive();
-    expect(toastTexts()).toEqual(['نُقلت هذه الحالة إلى المحذوفات على جهازك الآخر.']);
+    expect(toastTexts()).toEqual(['نقلت هذه الحالة إلى المحذوفات على جهازك الآخر.']);
     mocks.toast.mockClear();
     useEditor.setState({ missing: false });
     await db.cases.put({ ...named('c2', 5000, 'Sara'), driveSyncedAt: 5000 });

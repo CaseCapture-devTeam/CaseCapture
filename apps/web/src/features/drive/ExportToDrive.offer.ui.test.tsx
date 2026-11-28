@@ -179,7 +179,7 @@ describe('the offer in the export results', () => {
     setUp('disconnected');
     await render();
     expect(text()).toContain('احتفظ بنسخة من كل حالة في جوجل درايف');
-    expect(text()).toContain('تُنسخ حالاتك تلقائيًا، وتُحفظ هذه الملفات هناك أيضًا.');
+    expect(text()).toContain('تنسخ حالاتك تلقائيا، وتحفظ هذه الملفات هناك أيضا.');
     expect(button('ليس الآن')).toBeDefined();
     expect(button('اربط جوجل درايف للحفظ')).toBeDefined();
   });

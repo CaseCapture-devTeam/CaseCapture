@@ -12,7 +12,7 @@ export function percentChange(current: number, previous: number): number | null 
 /** "EGP 250" / "٢٥٠ ج.م.‏"; shows piasters only when there are some. */
 export function formatEgp(piasters: number, lang: string): string {
   const whole = piasters % 100 === 0;
-  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', {
+  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-EG', {
     style: 'currency',
     currency: 'EGP',
     minimumFractionDigits: whole ? 0 : 2,
@@ -20,10 +20,10 @@ export function formatEgp(piasters: number, lang: string): string {
   }).format(piasters / 100);
 }
 
-export const formatNumber = (n: number, lang: string): string => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US').format(n);
+export const formatNumber = (n: number, lang: string): string => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US').format(n);
 
 export function formatPercent(value: number, lang: string, signed = false): string {
-  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', {
+  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', {
     style: 'percent',
     maximumFractionDigits: 1,
     signDisplay: signed ? 'exceptZero' : 'auto',
@@ -31,9 +31,9 @@ export function formatPercent(value: number, lang: string, signed = false): stri
 }
 
 /** A plain number with at most one decimal ("3.2"), the way a conclusion words a count or an average. */
-export const formatDecimal = (value: number, lang: string): string => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 1 }).format(value);
+export const formatDecimal = (value: number, lang: string): string => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { maximumFractionDigits: 1 }).format(value);
 
-const locale = (lang: string) => (lang === 'ar' ? 'ar-EG' : 'en-GB');
+const locale = (lang: string) => (lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
 
 /** Weekday names, Monday first, in the viewer's language ("Mon" / "الإثنين"). */
 export function weekdayNames(lang: string, style: 'short' | 'long' = 'short'): string[] {

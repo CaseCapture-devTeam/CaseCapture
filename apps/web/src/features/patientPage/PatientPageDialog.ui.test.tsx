@@ -215,7 +215,7 @@ describe('Patient page: the choices for a new page', () => {
     expect(twin.querySelector('p')!.getAttribute('lang')).toBe('en');
     // switching the review to Arabic rewrites the list, right to left
     await click(btn('العربية'));
-    expect(lineTexts()).toContain('التنفس يكون غالبًا من الفم بدل الأنف');
+    expect(lineTexts()).toContain('التنفس يكون غالبا من الفم بدل الأنف');
     const arabic = all('[data-line]').find((li) => li.textContent?.includes('التنفس'))!;
     expect(arabic.querySelector('p')!.getAttribute('dir')).toBe('rtl');
     expect(arabic.querySelector('p')!.getAttribute('lang')).toBe('ar');
@@ -259,7 +259,7 @@ describe('Patient page: the choices for a new page', () => {
     });
     await settle(80);
     await click(btn('العربية'));
-    expect(group()!.textContent).toContain('يبدو الوجه من الجانب مستقيمًا ومتوازنًا');
+    expect(group()!.textContent).toContain('يبدو الوجه من الجانب مستقيما ومتوازنا');
   });
 
   it('lets the dentist reword any line, shows it as edited, and resets it', async () => {
@@ -268,7 +268,7 @@ describe('Patient page: the choices for a new page', () => {
     const row = () => all('[data-line]').find((li) => li.dataset.line === 'f:mouth breather')!;
     await click(row().querySelector('[data-testid="pp-line-edit"]'));
     const input = row().querySelector<HTMLTextAreaElement>('[data-testid="pp-line-input"]')!;
-    expect(input.value).toBe('التنفس يكون غالبًا من الفم بدل الأنف');
+    expect(input.value).toBe('التنفس يكون غالبا من الفم بدل الأنف');
     expect(input.getAttribute('dir')).toBe('rtl');
     await type(input, 'تتنفس من فمك');
     await click(row().querySelector('[data-testid="pp-line-save"]'));
@@ -278,7 +278,7 @@ describe('Patient page: the choices for a new page', () => {
     // reset restores the automatic words
     await click(row().querySelector('[data-testid="pp-line-edit"]'));
     await click(row().querySelector('[data-testid="pp-line-reset"]'));
-    expect(row().querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('التنفس يكون غالبًا من الفم بدل الأنف');
+    expect(row().querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('التنفس يكون غالبا من الفم بدل الأنف');
     expect(row().dataset.source).toBe('plain');
   });
 
@@ -344,7 +344,7 @@ describe('Patient page: the choices for a new page', () => {
     expect(doc).toContain('<html lang="en" dir="ltr">');
     expect(doc).toContain('<div class="L L-ar" lang="ar" dir="rtl">');
     expect(doc).toContain('<label for="lg-ar" lang="ar">العربية</label>');
-    expect(doc).toContain('التنفس يكون غالبًا من الفم بدل الأنف');
+    expect(doc).toContain('التنفس يكون غالبا من الفم بدل الأنف');
     expect(doc).toMatch(/breathe through your mouth/);
     expect(doc).not.toMatch(/<script/i);
     // the first name only, never the family name
@@ -457,7 +457,7 @@ describe('Patient page: stages from other specialties and labels with no plain t
     await render();
     await click(btn('العربية'));
     expect(row('t:x:e1').querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('علاج الجذور');
-    expect(row('s:x:e1|local anesthesia').querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('تخدير المنطقة ليكون العلاج مريحًا');
+    expect(row('s:x:e1|local anesthesia').querySelector('[data-testid="pp-line-text"]')!.textContent).toBe('تخدير المنطقة ليكون العلاج مريحا');
     expect(row('s:x:e1|local anesthesia').querySelector('[data-testid="pp-own-flag"]')).toBeNull();
     expect(row('s:x:e1|access cavity').dataset.source).toBe('plain');
     // the stages of the case itself are twinned as well, so only the dentist's typed chip is flagged
@@ -790,7 +790,7 @@ describe('Patient page: in Arabic', () => {
     expect(mouth().textContent).toMatch(/breathe through your mouth/);
     await click(btn('العربية'));
     expect(mouth().getAttribute('dir')).toBe('rtl');
-    expect(mouth().textContent).toBe('التنفس يكون غالبًا من الفم بدل الأنف');
+    expect(mouth().textContent).toBe('التنفس يكون غالبا من الفم بدل الأنف');
   });
 
   it('sends the WhatsApp message to the patient in the dentist\'s language, an Arabic app giving an Arabic message', async () => {
@@ -903,7 +903,7 @@ describe('Patient page: "Your teeth"', () => {
     document.documentElement.dir = 'rtl';
     await render();
     expect(label()).toContain('إظهار خريطة الفم');
-    expect(label()).toContain('مفعّل: يرى المريض أسنانه وما تم وما بقي. معطّل: تعرض الصفحة الخطوات فقط.');
+    expect(label()).toContain('مفعل: يرى المريض أسنانه وما تم وما بقي. معطل: تعرض الصفحة الخطوات فقط.');
     expect(body()).not.toContain('patientPage.');
     expect(body()).not.toContain('{{');
     document.documentElement.dir = 'ltr';
@@ -1229,7 +1229,7 @@ describe('Patient page: photos of the findings', () => {
     expect(labelOf(photos[0]!.id)).toContain('16');
     expect(labelOf(photos[0]!.id).startsWith('مع:')).toBe(true);
     expect(q('#pp-photos-title')!.textContent).toBe('الصور في الصفحة');
-    expect(body()).toContain('الصورة المرتبطة بمشكلة أو بخطوة تظهر معها، وتظهر الباقية أولاً بهذا الترتيب.');
+    expect(body()).toContain('الصورة المرتبطة بمشكلة أو بخطوة تظهر معها، وتظهر الباقية أولا بهذا الترتيب.');
     expect(body()).not.toContain('patientPage.');
     expect(body()).not.toContain('{{');
     document.documentElement.dir = 'ltr';

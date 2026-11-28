@@ -76,7 +76,7 @@ const chips = () => [...dialog().querySelectorAll<HTMLButtonElement>('button[ari
 describe('the recharge sheet with the Egypt wallet', () => {
   it('shows the three chips with their cases, and the 500 EGP chip says "+2 free cases" (EGP 500 + EGP 50 = 27 cases)', async () => {
     await mountSheet();
-    expect(chips().map((c) => clean(c.textContent))).toEqual(['EGP 100= 5 cases', 'EGP 200= 10 cases', 'EGP 500= 27 cases+2 free cases']);
+    expect(chips().map((c) => clean(c.textContent))).toEqual(['EGP 100= 5 exports', 'EGP 200= 10 exports', 'EGP 500= 27 exports+2 free credits']);
     expect(clean(dialog().textContent)).toContain('Minimum EGP 100');
   });
 
@@ -108,7 +108,7 @@ describe('the recharge sheet with the Egypt wallet', () => {
   it('the bonus chip reads right in Arabic (two free cases = "حالتان مجانيتان")', async () => {
     await i18n.changeLanguage('ar');
     await mountSheet();
-    expect(clean(chips()[2]!.textContent)).toContain('+حالتان مجانيتان');
+    expect(clean(chips()[2]!.textContent)).toContain('+2 رصيد مجاني');
     expect(clean(chips()[0]!.textContent)).not.toContain('مجاني');
   });
 });

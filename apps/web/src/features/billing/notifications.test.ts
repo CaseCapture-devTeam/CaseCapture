@@ -174,13 +174,13 @@ describe('the "a colleague named you specialist" notice', () => {
   it('never doubles the title: a name that already starts with Dr or د. is printed once', async () => {
     expect((await say('en', { fromName: 'Dr Mona Adel', stageTitle: 'Endodontics' })).title).toBe('Dr Mona Adel named you specialist for the Endodontics stage of a case. Case sharing is coming soon.');
     expect((await say('en', { fromName: 'Dr. Mona Adel', stageTitle: 'Endodontics' })).title).toMatch(/^Dr Mona Adel named you/);
-    expect((await say('ar', { fromName: 'د. منى عادل', stageTitle: 'تقويم' })).title).toBe('د. منى عادل اختارك أخصائيًا لمرحلة تقويم في إحدى الحالات. مشاركة الحالات قادمة قريبًا.');
+    expect((await say('ar', { fromName: 'د. منى عادل', stageTitle: 'تقويم' })).title).toBe('د. منى عادل اختارك أخصائيا لمرحلة تقويم في إحدى الحالات. مشاركة الحالات قادمة قريبا.');
     expect((await say('ar', { fromName: 'Dr Mona Adel', stageTitle: 'Endodontics' })).title).toMatch(/^د\. Mona Adel اختارك/);
   });
 
   it('Arabic: natural wording with the name and the stage', async () => {
     expect(await say('ar', { fromName: 'منى عادل', stageTitle: 'تقويم الأسنان' })).toEqual({
-      title: 'د. منى عادل اختارك أخصائيًا لمرحلة تقويم الأسنان في إحدى الحالات. مشاركة الحالات قادمة قريبًا.',
+      title: 'د. منى عادل اختارك أخصائيا لمرحلة تقويم الأسنان في إحدى الحالات. مشاركة الحالات قادمة قريبا.',
       body: '',
     });
   });
@@ -241,12 +241,12 @@ describe('a team case notice', () => {
       chart: 'Dr Mona updated the tooth chart on a shared case.',
     };
     const ar: Record<string, string> = {
-      comment: 'د. منى علّق على حالة مشتركة.',
-      step: 'د. منى حدّث خطوة في حالة مشتركة.',
-      proposal: 'د. منى اقترح تعديلًا في حالة مشتركة.',
-      decision: 'د. منى ردّ على اقتراح في حالة مشتركة.',
+      comment: 'د. منى علق على حالة مشتركة.',
+      step: 'د. منى حدث خطوة في حالة مشتركة.',
+      proposal: 'د. منى اقترح تعديلا في حالة مشتركة.',
+      decision: 'د. منى رد على اقتراح في حالة مشتركة.',
       photo: 'د. منى أضاف صورة إلى حالة مشتركة.',
-      chart: 'د. منى حدّث مخطط الأسنان في حالة مشتركة.',
+      chart: 'د. منى حدث مخطط الأسنان في حالة مشتركة.',
     };
     for (const kind of Object.keys(en)) {
       expect(say('en', 'shared_activity', { teamCaseId: ID, fromName: 'Mona', kind }).title).toBe(en[kind]);
@@ -257,7 +257,7 @@ describe('a team case notice', () => {
       expect(say('ar', 'shared_activity', { fromName: 'منى', ...data }).title).toBe('د. منى لديه نشاط في حالة مشتركة.');
     }
     expect(say('en', 'shared_activity', { kind: 'photo' }).title).toBe('A colleague added a photo to a shared case.');
-    expect(say('ar', 'shared_activity', { kind: 'comment' }).title).toBe('أحد الزملاء علّق على حالة مشتركة.');
+    expect(say('ar', 'shared_activity', { kind: 'comment' }).title).toBe('أحد الزملاء علق على حالة مشتركة.');
   });
 
   it('says only that a case is no longer available, never who did what', () => {
@@ -305,8 +305,8 @@ describe('the invite reward notice, real words', () => {
   it('English and Arabic, one line per trigger', async () => {
     const { default: i18n } = await import('@/i18n');
     for (const [lang, expected] of [
-      ['en', { register: 'Your colleague registered. You got 2 free cases!', first_export: 'Your colleague exported their first case. You got 2 free cases!', first_payment: 'Your colleague made their first payment. You got 2 free cases!' }],
-      ['ar', { register: 'سجّل زميلك. حصلت على', first_export: 'صدّر زميلك أول حالة له. حصلت على', first_payment: 'دفع زميلك أول دفعة. حصلت على' }],
+      ['en', { register: 'Your colleague registered. You got 2 free credits!', first_export: 'Your colleague exported their first case. You got 2 free credits!', first_payment: 'Your colleague made their first payment. You got 2 free credits!' }],
+      ['ar', { register: 'سجل زميلك. حصلت على', first_export: 'صدر زميلك أول حالة له. حصلت على', first_payment: 'دفع زميلك أول دفعة. حصلت على' }],
     ] as const) {
       await i18n.changeLanguage(lang);
       for (const trigger of ['register', 'first_export', 'first_payment'] as const) {
@@ -323,7 +323,7 @@ describe('the share reward notice (role sharer), real words', () => {
   it('English and Arabic, one line per trigger, never a name', async () => {
     const { default: i18n } = await import('@/i18n');
     for (const [lang, expected] of [
-      ['en', { register: 'A colleague joined from a case you shared. You got 1 free case!', first_export: 'A colleague who joined from your shared case exported their first case. You got 1 free case!', first_payment: 'A colleague who joined from your shared case made their first payment. You got 1 free case!' }],
+      ['en', { register: 'A colleague joined from a case you shared. You got 1 free credit!', first_export: 'A colleague who joined from your shared case exported their first case. You got 1 free credit!', first_payment: 'A colleague who joined from your shared case made their first payment. You got 1 free credit!' }],
       ['ar', { register: 'انضم زميل من حالة شاركتها. حصلت على', first_export: 'زميل انضم من حالتك المشاركة صدر أول حالة له. حصلت على', first_payment: 'زميل انضم من حالتك المشاركة دفع أول دفعة. حصلت على' }],
     ] as const) {
       await i18n.changeLanguage(lang);
@@ -373,7 +373,7 @@ describe('the "a case you follow was updated" notice', () => {
   it('names the sharer only (never the case), in English and Arabic, with or without a name', async () => {
     expect(await say('en', { shareId: 'AbCdEfGhIjKlMnOp', fromName: 'Dr Mona' })).toEqual({ title: 'Dr Mona updated a case you follow', body: '' });
     expect(await say('en', { fromName: 'Mona' })).toEqual({ title: 'Dr Mona updated a case you follow', body: '' });
-    expect(await say('ar', { fromName: 'منى' })).toEqual({ title: 'د. منى حدّث حالة تتابعها', body: '' });
+    expect(await say('ar', { fromName: 'منى' })).toEqual({ title: 'د. منى حدث حالة تتابعها', body: '' });
     expect(await say('en')).toEqual({ title: 'A colleague updated a case you follow', body: '' });
     expect(JSON.stringify(await say('en', { fromName: 'Dr Mona', title: 'Secret case', key: 'KEY' }))).not.toMatch(/Secret|KEY/);
   });

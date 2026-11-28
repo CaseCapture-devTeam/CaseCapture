@@ -42,10 +42,10 @@ describe('the words of a chat preview (the pictures the owner approved)', () => 
     const w = buildChatPreviewText({ kind: 'patient', lang: 'ar', specialty: 'تقويم الأسنان', caseType: '', doctor: 'د. يوسف سامي عباس', firstName: 'سارة' });
     expect(w.title).toBe('رحلة علاجك · د. يوسف سامي عباس');
     expect(w.ribbon).toBe('سارة · رحلة علاجك');
-    expect(w.description).toBe('تابع تقدّمك وموعدك القادم ونصائحك. رابط خاص أعدّ لك.');
-    expect(w.message).toBe('أهلاً سارة، هذه رحلة علاجك مع د. يوسف:');
-    expect(w.card).toEqual({ big: 'رحلة علاجك', sub: 'سارة · عيادة د. يوسف', bottom: 'رابط خاص أُعدّ لك' });
-    expect(buildChatPreviewText({ kind: 'patient', lang: 'ar', specialty: '', caseType: '', doctor: '', firstName: null }).message).toBe('أهلاً، هذه رحلة علاجك:');
+    expect(w.description).toBe('تابع تقدمك وموعدك القادم ونصائحك. رابط خاص أعد لك.');
+    expect(w.message).toBe('أهلا سارة، هذه رحلة علاجك مع د. يوسف:');
+    expect(w.card).toEqual({ big: 'رحلة علاجك', sub: 'سارة · عيادة د. يوسف', bottom: 'رابط خاص أعد لك' });
+    expect(buildChatPreviewText({ kind: 'patient', lang: 'ar', specialty: '', caseType: '', doctor: '', firstName: null }).message).toBe('أهلا، هذه رحلة علاجك:');
   });
 
   it('a shared case in Arabic and a record with little in it still make sense', () => {

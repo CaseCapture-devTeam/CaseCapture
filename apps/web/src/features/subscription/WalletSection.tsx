@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { readPlansLook } from '@/app/diagnoseProto';
+import { SLIM_FOLD } from './TrackCards';
 import { useTranslation } from 'react-i18next';
 import { Gift, Plus, RefreshCw, Sparkles, Ticket, Wrench, Undo2, type LucideIcon } from 'lucide-react';
 import { creditsOf, type LedgerKind, type WalletLedgerEntryDto, type WalletPageEntryDto } from '@casecapture/shared';
@@ -90,8 +92,9 @@ export function HistorySection({ id = 'wallet' }: { id?: string }) {
       onOpenChange={setOpen}
       bodyId={`${id}-panel`}
       title={t('tracks.history')}
-      toggleWord={{ open: t('tracks.historyHide'), closed: t('tracks.historyShow') }}
-      className="scroll-mt-20"
+      // PROTOTYPE (Plans look b): the same fold as "How credits work": the arrow says it opens
+      {...(readPlansLook() === 'b' ? {} : { toggleWord: { open: t('tracks.historyHide'), closed: t('tracks.historyShow') } })}
+      className={readPlansLook() === 'b' ? `scroll-mt-20 ${SLIM_FOLD.replace('mt-4 ', '')}` : 'scroll-mt-20'}
       id={id}
     >
       <div>

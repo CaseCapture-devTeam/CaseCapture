@@ -439,7 +439,7 @@ describe('Arabic', () => {
     expect(text(host!.querySelector('[data-when-bar]'))).toContain('صورتان جديدتان بلا تاريخ');
     expect(text(host!.querySelector('[data-pairs]'))).toContain('أزواج مقترحة');
     await tap(view('حسب الزيارة'));
-    expect(['s', V1, V2, 'f', 'u'].map(titleOf)).toEqual(['سجلات البداية', 'الزيارة 2', 'الزيارة 3', 'السجلات النهائية', 'لم تُحدَّد بعد']);
+    expect(['s', V1, V2, 'f', 'u'].map(titleOf)).toEqual(['سجلات البداية', 'الزيارة 2', 'الزيارة 3', 'السجلات النهائية', 'لم تحدد بعد']);
     expect(text(host!.querySelector('[data-phase-chip]'))).toBe('البداية');
     expect(host!.textContent).not.toMatch(/photoPhase\./);
   });

@@ -43,7 +43,7 @@ const WINTER_FIELD: SelectField = {
     { value: 'mesioangular', label: both('Mesioangular: leaning toward the second molar', 'Mesioangular: مائل نحو الضرس الثاني') },
     { value: 'horizontal', label: both('Horizontal', 'Horizontal: أفقي') },
     { value: 'vertical', label: both('Vertical', 'Vertical: عمودي') },
-    { value: 'distoangular', label: both('Distoangular: leaning away from the second molar', 'Distoangular: مائل بعيدًا عن الضرس الثاني') },
+    { value: 'distoangular', label: both('Distoangular: leaning away from the second molar', 'Distoangular: مائل بعيدا عن الضرس الثاني') },
     { value: 'buccoangular', label: both('Buccoangular', 'Buccoangular: مائل نحو الخد') },
     { value: 'linguoangular', label: both('Linguoangular', 'Linguoangular: مائل نحو اللسان') },
     { value: 'inverted', label: both('Inverted', 'Inverted: مقلوب') },
@@ -59,7 +59,7 @@ const PG_CLASS: SelectField = {
   options: [
     { value: 'I', label: both('Class I: enough space for the width of the crown', 'Class I: مسافة كافية لعرض التاج') },
     { value: 'II', label: both('Class II: less space than the width of the crown', 'Class II: مسافة أقل من عرض التاج') },
-    { value: 'III', label: both('Class III: the tooth lies wholly or mostly in the ramus', 'Class III: السن يقع كليًا أو في معظمه داخل الرامس') },
+    { value: 'III', label: both('Class III: the tooth lies wholly or mostly in the ramus', 'Class III: السن يقع كليا أو في معظمه داخل الرامس') },
   ],
 };
 
@@ -132,7 +132,7 @@ const DIFFICULTY: ProposalField = {
     { value: 'moderate', label: both('Moderate difficulty', 'صعوبة متوسطة') },
     { value: 'very', label: both('Very difficult', 'صعوبة شديدة'), tone: 'flag' },
   ],
-  inputs: { score: { key: 'pederson', type: 'number', label: both('Pederson score (needs the angulation, the Pell & Gregory class and position; only four angulations are scored)', 'درجة Pederson (تحتاج الميلان وPell & Gregory class وposition؛ تُحتسب أربع زوايا فقط)') } },
+  inputs: { score: { key: 'pederson', type: 'number', label: both('Pederson score (needs the angulation, the Pell & Gregory class and position; only four angulations are scored)', 'درجة Pederson (تحتاج الميلان وPell & Gregory class وposition؛ تحتسب أربع زوايا فقط)') } },
   propose: (x) => {
     const s = x.score as number;
     const value = s >= P.bands.veryDifficultFrom ? 'very' : s >= P.bands.moderateFrom ? 'moderate' : 'slight';
@@ -195,7 +195,7 @@ export function thirdMolarReview(g: Record<string, unknown>): readonly GroupNote
     notes.push({
       key: 'ianSigns',
       tone: 'flag',
-      text: both(`${signs} of the 7 radiographic signs of a close relation to the nerve canal ${signs === 1 ? 'is' : 'are'} present: a CBCT is usually considered`, `${signs} من 7 علامات شعاعية لقرب من القناة العصبية موجودة: يُدرس عادةً إجراء CBCT`),
+      text: both(`${signs} of the 7 radiographic signs of a close relation to the nerve canal ${signs === 1 ? 'is' : 'are'} present: a CBCT is usually considered`, `${signs} من 7 علامات شعاعية لقرب من القناة العصبية موجودة: يدرس عادة إجراء CBCT`),
       suggest: CHIP_IAN,
     });
   }

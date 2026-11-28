@@ -54,7 +54,7 @@ describe('the words of a line: the dentist, then the plain twin, then the chip a
     expect(en.found[0]).toMatchObject({ key: 'f:mouth breather', source: 'plain' });
     expect(en.found[0]!.text).toMatch(/breathe through your mouth/);
     const ar = make(c, { lang: 'ar' });
-    expect(ar.found[0]!.text).toBe('التنفس يكون غالبًا من الفم بدل الأنف');
+    expect(ar.found[0]!.text).toBe('التنفس يكون غالبا من الفم بدل الأنف');
   });
 
   it('shows a chip without a twin exactly as typed, and says so', () => {

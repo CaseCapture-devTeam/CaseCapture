@@ -135,7 +135,7 @@ const OVERBITE_PTS = component('obPts', 'Overbite', both('Overbite points', 'ن�
   compute: (_v, x) => overbitePoints(x.overbite as number, x.impinging === 'yes'),
 });
 
-const CROWDING_PTS = component('crowdPts', 'Crowding', both('Crowding points (the more crowded arch)', 'نقاط الازدحام (القوس الأكثر ازدحاماً)'), 7, {
+const CROWDING_PTS = component('crowdPts', 'Crowding', both('Crowding points (the more crowded arch)', 'نقاط الازدحام (القوس الأكثر ازدحاما)'), 7, {
   source: `${ABO_2004} (the 2016 sheet shows the bands only in a picture)`,
   docRules: ['The more crowded arch only: under 1 mm none; 1 to 3 mm 1 point; over 3 to 5 mm 2; over 5 to 7 mm 4; over 7 mm 7. Needs both arches entered in the orthodontic analysis (enter 0 for an arch with none).'],
   inputs: {
@@ -162,21 +162,21 @@ const OCCLUSION_PTS = component('occPts', 'Molars', both('Molar relationship poi
 const ANB_PTS = component('anbPts', 'ANB', both('ANB points', 'نقاط ANB'), 60, {
   source: ABO_2016,
   docRules: ['ANB of 6° or more, or of −2° or less: 4 points, plus 1 for each whole degree beyond 6° (or beyond −2°).'],
-  inputs: { anb: { tool: CEPH, key: 'anb', type: 'number', fallback: 'anbTyped', label: both('ANB (cephalometric analysis, or typed below)', 'ANB (التحليل السيفالومتري، أو يُكتب أدناه)') } },
+  inputs: { anb: { tool: CEPH, key: 'anb', type: 'number', fallback: 'anbTyped', label: both('ANB (cephalometric analysis, or typed below)', 'ANB (التحليل السيفالومتري، أو يكتب أدناه)') } },
   compute: (_v, x) => anbPoints(x.anb as number),
 });
 
 const SNMP_PTS = component('snmpPts', 'SN–MP', both('SN–MP points', 'نقاط SN–MP'), 80, {
   source: ABO_2016,
   docRules: ['SN–MP of 38° or more: 2 points, plus 2 for each whole degree beyond 38°. SN–MP of 26° or less: 1 point, plus 1 for each whole degree below 26°.'],
-  inputs: { snmp: { tool: CEPH, key: 'snmp', type: 'number', fallback: 'snmpTyped', label: both('SN–MP (cephalometric analysis, or typed below)', 'SN–MP (التحليل السيفالومتري، أو يُكتب أدناه)') } },
+  inputs: { snmp: { tool: CEPH, key: 'snmp', type: 'number', fallback: 'snmpTyped', label: both('SN–MP (cephalometric analysis, or typed below)', 'SN–MP (التحليل السيفالومتري، أو يكتب أدناه)') } },
   compute: (_v, x) => snmpPoints(x.snmp as number),
 });
 
 const IMPA_PTS = component('impaPts', 'IMPA', both('IMPA points', 'نقاط IMPA'), 60, {
   source: ABO_2016,
   docRules: ['IMPA of 99° or more: 1 point, plus 1 for each whole degree beyond 99°.'],
-  inputs: { impa: { tool: CEPH, key: 'impa', type: 'number', fallback: 'impaTyped', label: both('IMPA (cephalometric analysis, or typed below)', 'IMPA (التحليل السيفالومتري، أو يُكتب أدناه)') } },
+  inputs: { impa: { tool: CEPH, key: 'impa', type: 'number', fallback: 'impaTyped', label: both('IMPA (cephalometric analysis, or typed below)', 'IMPA (التحليل السيفالومتري، أو يكتب أدناه)') } },
   compute: (_v, x) => impaPoints(x.impa as number),
 });
 
@@ -194,9 +194,9 @@ const typedAngle = (key: string, abbr: string, en: string, ar: string, min: numb
   source: 'Standard record item (the same measurement as the cephalometric analysis)',
   docRules: ['Used only when the case has no value of this measurement in the cephalometric analysis (the analysis wins when it has one). The entry range is the cephalometric analysis’s own.'],
 });
-const ANB_TYPED = typedAngle('anbTyped', 'ANB', 'ANB, typed here (when there is no cephalometric analysis)', 'ANB، يُكتب هنا (عند عدم وجود التحليل السيفالومتري)', -15, 20);
-const SNMP_TYPED = typedAngle('snmpTyped', 'SN–MP', 'SN–MP, typed here (when there is no cephalometric analysis)', 'SN–MP، يُكتب هنا (عند عدم وجود التحليل السيفالومتري)', 10, 70);
-const IMPA_TYPED = typedAngle('impaTyped', 'IMPA', 'IMPA, typed here (when there is no cephalometric analysis)', 'IMPA، يُكتب هنا (عند عدم وجود التحليل السيفالومتري)', 65, 125);
+const ANB_TYPED = typedAngle('anbTyped', 'ANB', 'ANB, typed here (when there is no cephalometric analysis)', 'ANB، يكتب هنا (عند عدم وجود التحليل السيفالومتري)', -15, 20);
+const SNMP_TYPED = typedAngle('snmpTyped', 'SN–MP', 'SN–MP, typed here (when there is no cephalometric analysis)', 'SN–MP، يكتب هنا (عند عدم وجود التحليل السيفالومتري)', 10, 70);
+const IMPA_TYPED = typedAngle('impaTyped', 'IMPA', 'IMPA, typed here (when there is no cephalometric analysis)', 'IMPA، يكتب هنا (عند عدم وجود التحليل السيفالومتري)', 65, 125);
 
 const IMPINGING: SelectField = {
   kind: 'select',
@@ -206,7 +206,7 @@ const IMPINGING: SelectField = {
   source: ABO_2016,
   options: [
     { value: 'no', label: both('No', 'لا') },
-    { value: 'yes', label: both('Yes: counts 5 points for the overbite', 'نعم: تُحسب 5 نقاط للعضة العميقة') },
+    { value: 'yes', label: both('Yes: counts 5 points for the overbite', 'نعم: تحسب 5 نقاط للعضة العميقة') },
   ],
 };
 
@@ -287,7 +287,7 @@ const TOTAL: ComputedField = {
 export const COMPLEXITY_SECTIONS = [
   { id: 'auto', scoreSum: true, title: both('Worked out from the other records', 'محسوب من السجلات الأخرى'), fields: [OVERJET_PTS, OVERBITE_PTS, CROWDING_PTS, OCCLUSION_PTS, ANB_PTS, SNMP_PTS, IMPA_PTS] },
   { id: 'entered', scoreSum: true, title: both('Counted by the dentist', 'يحسبها الطبيب'), fields: [IMPINGING, OPEN_BITE_PTS, CROSSBITE_PTS, OTHER_PTS] },
-  { id: 'cephTyped', title: both('Cephalometric values typed here (when there is no cephalometric analysis)', 'قيم سيفالومترية تُكتب هنا (عند عدم وجود التحليل السيفالومتري)'), fields: [ANB_TYPED, SNMP_TYPED, IMPA_TYPED] },
+  { id: 'cephTyped', title: both('Cephalometric values typed here (when there is no cephalometric analysis)', 'قيم سيفالومترية تكتب هنا (عند عدم وجود التحليل السيفالومتري)'), fields: [ANB_TYPED, SNMP_TYPED, IMPA_TYPED] },
   { id: 'total', title: both('Total', 'المجموع'), fields: [COUNTED, TOTAL] },
 ] as const;
 
@@ -302,7 +302,7 @@ export function complexityReview(_data: Record<string, unknown>, ctx?: ReadConte
         tone: 'info',
         text: both(
           'The overjet is negative: choose the anterior teeth in crossbite in the orthodontic analysis so the overjet points can be counted (1 point per millimetre per tooth).',
-          'البروز الأفقي سالب: اختر الأسنان الأمامية المتقاطعة في تحليل التقويم لتُحسب نقاط البروز (نقطة لكل مم لكل سن).',
+          'البروز الأفقي سالب: اختر الأسنان الأمامية المتقاطعة في تحليل التقويم لتحسب نقاط البروز (نقطة لكل مم لكل سن).',
         ),
       },
     ];

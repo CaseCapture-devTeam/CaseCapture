@@ -70,6 +70,16 @@ describe('the dictionary: what the app wrote in a step and a plan line', () => {
     expect(w.say('تاج: 16', 'ar')).toBe('تاج: 16');
   });
 
+  it('an older case that still holds the Arabic WITH diacritics (before 2026-11-28) reads the same: it still turns into English', () => {
+    const ar = choose('ar', [['crown', ['16']]]);
+    // the same case as an older device saved it: the app's Arabic word with a fatha on it
+    const oldArabic = '\u062A\u064E\u0627\u062C: 16'; // تاج with a fatha on the ت, as older devices saved it
+    const old = JSON.parse(JSON.stringify(ar).split('تاج: 16').join(oldArabic)) as typeof ar;
+    const w = words(old);
+    expect(w.say(oldArabic, 'en')).toBe('Crown: 16');
+    expect(stepsOf(english(old))).toContain('Crown: 16');
+  });
+
   it('teeth written in another numbering system stay the same numbers (digits are never translated)', () => {
     for (const system of ['Universal', 'Palmer'] as const) {
       const ar = choose('ar', [['crown', ['16', '26']]], system);

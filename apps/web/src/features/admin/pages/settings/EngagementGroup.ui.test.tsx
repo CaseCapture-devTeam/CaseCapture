@@ -64,7 +64,7 @@ describe('Owner Console: Gifts & invites form', () => {
     expect(cap.className).toContain('h-11');
     expect(cap.min).toBe('0');
     expect(cap.max).toBe('1000');
-    expect(host!.querySelector('label[for="ref-cap"]')?.textContent).toBe('Rewarded invites per month, per dentist (0 = no limit)');
+    expect(host!.querySelector('label[for="ref-cap"]')?.textContent).toBe('Rewarded colleagues per month, per dentist — invites and shared cases (0 = no limit)');
     expect(host!.textContent).toContain('Paid as credits at the price per case on the day of the first export.');
   });
 
@@ -175,11 +175,11 @@ describe('Owner Console: Gifts & invites form', () => {
   it('reads in Arabic: field labels, the three options and the warning', async () => {
     await i18n.changeLanguage('ar');
     await show();
-    expect(host!.querySelector('label[for="ref-cap"]')?.textContent).toBe('دعوات بمكافأة في الشهر لكل طبيب (٠ = بلا حد)');
+    expect(host!.querySelector('label[for="ref-cap"]')?.textContent).toBe('زملاء بمكافأة في الشهر لكل طبيب — دعوات وحالات مشاركة (0 = بلا حد)');
     expect(host!.querySelector('label[for="gift-trial-cases"]')?.textContent).toBe('حالات التجربة المجانية للحسابات الجديدة');
-    expect(host!.textContent).toContain('عندما يسجّل الطبيب المدعو');
-    expect(host!.textContent).toContain('عندما يصدّر أول حالة له');
-    expect(host!.textContent).toContain('عندما تُقبل أول دفعة له');
+    expect(host!.textContent).toContain('عندما يسجل الطبيب المدعو');
+    expect(host!.textContent).toContain('عندما يصدر أول حالة له');
+    expect(host!.textContent).toContain('عندما تقبل أول دفعة له');
     expect(host!.textContent).toContain('الأسهل إساءة استخدامه: يستطيع شخص واحد فتح حسابات كثيرة.');
     await i18n.changeLanguage('en');
   });

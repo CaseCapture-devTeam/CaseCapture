@@ -42,25 +42,28 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /* ------------------------------ money & text ------------------------------ */
 
-/** Piasters → "EGP 250" / "٢٥٠ ج.م.‏". Whole pounds only: prices are set in whole pounds. */
+/** Arabic money ends "ج.م" (the currency's own trailing dot met a sentence's full stop: "50 ج.م.."). Western digits (owner 2026-11-28). English is untouched. */
+const arMoney = (text: string, lang: string): string => (lang === 'ar' ? text.replace(/ج\.م\.(\u200f)?/g, 'ج.م$1') : text);
+
+/** Piasters → "EGP 250" / "250 ج.م". Whole pounds only: prices are set in whole pounds. */
 export function formatMoney(piasters: number, lang: string): string {
-  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 0 }).format(piasters / 100);
+  return arMoney(new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-EG', { style: 'currency', currency: 'EGP', maximumFractionDigits: 0 }).format(piasters / 100), lang);
 }
 
 /** Piasters to money with cents when there are any: "EGP 5", "EGP 2.50". Used for wallet amounts, which are not always whole pounds. */
 export function formatMoneyExact(piasters: number, lang: string): string {
   const whole = piasters % 100 === 0;
-  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', { style: 'currency', currency: 'EGP', minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 }).format(piasters / 100);
+  return arMoney(new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-EG', { style: 'currency', currency: 'EGP', minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 }).format(piasters / 100), lang);
 }
 
 /** Piasters to money with at most one decimal: "EGP 6.7" (used for "about EGP 6.7 per case"). */
 export function formatMoneyApprox(piasters: number, lang: string): string {
-  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', { style: 'currency', currency: 'EGP', minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(piasters / 100);
+  return arMoney(new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-EG', { style: 'currency', currency: 'EGP', minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(piasters / 100), lang);
 }
 
 /** Piasters to money with two decimals, always: "EGP 6.67", "EGP 5.00" (a price per case, where the cents matter). */
 export function formatMoneyCents(piasters: number, lang: string): string {
-  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', { style: 'currency', currency: 'EGP', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(piasters / 100);
+  return arMoney(new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-EG', { style: 'currency', currency: 'EGP', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(piasters / 100), lang);
 }
 
 /** What the dentist typed in the "other amount" box (whole pounds, Arabic digits work too) to piasters; null when it is not a whole number above zero. */
@@ -82,11 +85,11 @@ export const pick = (text: LocalizedText | string | null | undefined, lang: stri
 
 /** A date on the dentist's own calendar (their time zone, summer time included). A moment that is not real (0, missing) prints a dash, never "1 January 1970". */
 export function formatDate(iso: string | number, lang: string, withYear = true): string {
-  return dateText(iso, lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) }) || '–';
+  return dateText(iso, lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) }) || '–';
 }
 
 export function formatDateTime(iso: string | number, lang: string): string {
-  return dateTimeText(iso, lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) || '–';
+  return dateTimeText(iso, lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) || '–';
 }
 
 /** Does the plan have a yearly option? (The owner may leave the yearly price out.) */

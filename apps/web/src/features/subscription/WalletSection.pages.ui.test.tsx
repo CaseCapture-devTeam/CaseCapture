@@ -33,6 +33,8 @@ beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 beforeEach(async () => {
+  // these tests guard today's Plans page (look a); the shorter page (look b, the default) has its own file, TrackCards.slim.ui.test.tsx
+  sessionStorage.setItem('protoPlans', 'a');
   await i18n.changeLanguage('en');
 });
 afterEach(() => {
@@ -71,11 +73,11 @@ describe('the history of charges shows patient pages with their own labels', () 
     const text = host!.textContent ?? '';
     expect(titles().filter(Boolean)).toEqual(expect.arrayContaining(['Free patient page', 'Patient page', 'Case export']));
     expect(text).toContain('One of your free first pages');
-    expect(text).toContain('Case from your plan');
+    expect(text).toContain('Credit from your plan');
     const rows = [...host!.querySelectorAll('li')];
     // free = "Free"; one from the plan = "1 case"; the wallet one shows what it took
     expect(rows.find((r) => r.textContent?.includes('Free patient page'))!.textContent).toContain('Free');
-    expect(rows.find((r) => r.textContent?.includes('Case from your plan'))!.textContent).toContain('1 case');
+    expect(rows.find((r) => r.textContent?.includes('Credit from your plan'))!.textContent).toContain('1 credit');
     expect(rows.find((r) => r.querySelector('div > div')?.textContent === 'Patient page' && r.textContent?.includes('1 credit'))).toBeTruthy();
   });
 
@@ -85,7 +87,7 @@ describe('the history of charges shows patient pages with their own labels', () 
     const text = host!.textContent ?? '';
     expect(text).toContain('صفحة مريض مجانية');
     expect(text).toContain('صفحة مريض');
-    expect(text).toContain('مجانًا');
+    expect(text).toContain('مجانا');
   });
 
   it('the page rows are not in the list of a dentist who has none (and an empty history is still empty)', async () => {

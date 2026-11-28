@@ -20,10 +20,10 @@ export { plainToothOption, TOOTH_OPTION_WORDING_IDS, type ToothOptionSide as Pla
  *   nerve of the tooth ... عصب السن               root canal treatment . علاج العصب
  *   filling .............. حشو                   tooth-coloured ....... بلون السن
  *   crown ................ تلبيسة (تاج) ... "a cap (crown) that covers the tooth"
- *   veneer ............... قشرة (رقيقة تُلصق على واجهة السن)
+ *   veneer ............... قشرة (رقيقة تلصق على واجهة السن)
  *   bridge ............... جسر ثابت            denture .............. طقم أسنان (متحرك)
  *   implant .............. زرعة                 braces ............... تقويم
- *   aligners ............. مصففات شفافة         retainer ............. مثبّت
+ *   aligners ............. مصففات شفافة         retainer ............. مثبت
  *   plaque / tartar ...... البلاك / الجير       deep cleaning ........ تنظيف عميق تحت اللثة
  *   extraction ........... خلع                   numbing .............. تخدير المنطقة
  *   mould or digital scan  طبعة أو مسح رقمي      check-up visit ....... زيارة متابعة

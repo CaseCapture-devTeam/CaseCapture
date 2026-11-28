@@ -45,7 +45,7 @@ describe('searching the options', () => {
 
   it('reads Arabic lightly: another alef, ta marbuta as ha, and diacritics find the same options', () => {
     expect(find(PLAN, 'اونلاي')[0]).toBe('onlay'); // the label is أونلاي / إنلاي
-    expect(find(PLAN, 'حَشْوَة')).toContain('restoration');
+    expect(find(PLAN, 'حشوة')).toContain('restoration');
     expect(find(PLAN, 'حشوه')).toContain('restoration'); // ta marbuta typed as ha
     expect(find(PLAN, 'ازاله')).toEqual(find(PLAN, 'إزالة'));
   });

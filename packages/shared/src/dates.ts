@@ -259,10 +259,10 @@ export function toDateInput(ms: number | null | undefined, tz: string = DEFAULT_
 }
 
 /**
- * The language tag the app prints dates with. Arabic uses Western digits next to the Arabic month names when `latinDigits` is set (files and the patient
- * page), otherwise the language's own digits, exactly as before.
+ * The language tag the app prints dates with. Arabic always uses Western digits next to the Arabic month names (owner 2026-11-28: one style of numbers
+ * across the app; the counts in the words were Western already). `latinDigits` is kept for the callers that still pass it; it no longer changes anything.
  */
-export const dateLocale = (lang: string, latinDigits = false): string => (lang === 'ar' ? (latinDigits ? 'ar-EG-u-nu-latn' : 'ar-EG') : 'en-GB');
+export const dateLocale = (lang: string, _latinDigits = true): string => (lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
 
 /**
  * Print an INSTANT as a date (and optionally a time) on `tz`'s calendar. Returns '' (so the caller can hide the line) when `ms` is not a real time.

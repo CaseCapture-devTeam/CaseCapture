@@ -264,7 +264,7 @@ describe('JourneyStep: steps from your plan', () => {
     await tap(chipBtn('extraction'));
     await settle(150);
     const chip = strip()!.querySelector('[data-plan-step="extraction"]')!;
-    expect(chip.textContent).toContain('أُضيفت ←');
+    expect(chip.textContent).toContain('أضيفت ←');
     expect(showBtn('extraction')!.textContent).toBe('عرض');
     expect(showBtn('extraction')!.getAttribute('aria-label')).toMatch(/^عرض /);
     expect(scrolls()).toBe(0);
@@ -279,7 +279,7 @@ describe('JourneyStep: steps from your plan', () => {
     await tap(host!.querySelector('[data-plan-steps-all]'));
     await settle(150);
     const text = toastText() ?? '';
-    expect(text).toContain('أُضيفت خطوتان');
+    expect(text).toContain('أضيفت خطوتان');
     expect(text).toContain('خطوتان تحتاجان إلى مرحلة');
     expect(text).not.toMatch(/\{\{|journey\./);
     await i18n.changeLanguage('en');

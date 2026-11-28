@@ -158,16 +158,16 @@ export function buildChatPreviewText(input: ChatPreviewInput): ChatPreviewWords 
     const journey = ar ? 'رحلة علاجك' : 'Your treatment journey';
     return out({
       title: doctor ? `${journey}${DOT}${doctor}` : journey,
-      description: ar ? 'تابع تقدّمك وموعدك القادم ونصائحك. رابط خاص أعدّ لك.' : 'Follow your progress, next visit and tips. A private link made for you.',
+      description: ar ? 'تابع تقدمك وموعدك القادم ونصائحك. رابط خاص أعد لك.' : 'Follow your progress, next visit and tips. A private link made for you.',
       ribbon: first ? `${first}${DOT}${journey}` : journey,
       by: doctor,
       message: ar
-        ? `${first ? `أهلاً ${first}،` : 'أهلاً،'} هذه رحلة علاجك${short ? ` مع ${short}` : ''}:`
+        ? `${first ? `أهلا ${first}،` : 'أهلا،'} هذه رحلة علاجك${short ? ` مع ${short}` : ''}:`
         : `${first ? `Hi ${first},` : 'Hi,'} here is your treatment journey${short ? ` with ${short}` : ''}:`,
       card: {
         big: journey,
         sub: [first, short ? (ar ? `عيادة ${short}` : `${short}'s clinic`) : ''].filter(Boolean).join(DOT),
-        bottom: ar ? 'رابط خاص أُعدّ لك' : 'A private link made for you',
+        bottom: ar ? 'رابط خاص أعد لك' : 'A private link made for you',
       },
     });
   }

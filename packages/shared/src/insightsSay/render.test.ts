@@ -31,14 +31,14 @@ describe('formatters: exactly what the console printed before they moved', () =>
     expect(weekdayNames('en')[0]).toBe('Mon');
   });
 
-  it('Arabic (Eastern digits, Arabic separators, direction marks kept)', () => {
-    expect(formatEgp(250000, 'ar')).toBe('\u200f٢٬٥٠٠\u00a0ج.م.\u200f');
-    expect(formatEgp(250050, 'ar')).toBe('\u200f٢٬٥٠٠٫٥٠\u00a0ج.م.\u200f');
-    expect(formatNumber(1234567, 'ar')).toBe('١٬٢٣٤٬٥٦٧');
-    expect(formatPercent(33.3, 'ar')).toBe('٣٣٫٣٪\u061c');
-    expect(formatPercent(33.333, 'ar', true)).toBe('\u061c+٣٣٫٣٪\u061c');
-    expect(formatDecimal(3.2, 'ar')).toBe('٣٫٢');
-    expect(hourRange(21, 'ar')).toBe('٢١:٠٠-٢٢:٠٠');
+  it('Arabic (Western digits since 2026-11-28, direction marks kept)', () => {
+    expect(formatEgp(250000, 'ar')).toBe('\u200f2,500\u00a0ج.م.\u200f');
+    expect(formatEgp(250050, 'ar')).toBe('\u200f2,500.50\u00a0ج.م.\u200f');
+    expect(formatNumber(1234567, 'ar')).toBe('1,234,567');
+    expect(formatPercent(33.3, 'ar')).toBe('33.3\u200e%\u200e');
+    expect(formatPercent(33.333, 'ar', true)).toBe('\u200e+33.3\u200e%\u200e');
+    expect(formatDecimal(3.2, 'ar')).toBe('3.2');
+    expect(hourRange(21, 'ar')).toBe('21:00-22:00');
     expect(weekdayNames('ar', 'long')[6]).toBe('الأحد');
   });
 
@@ -117,12 +117,12 @@ describe('renderConclusions', () => {
   it('writes the same sentences in Arabic with Arabic digits, places and specialties', () => {
     const got = renderConclusions(makeInsights(), 'ar');
     expect(got.map((c) => c.id)).toEqual(['leak_pay', 'quiet', 'planEnds', 'sharingWorks', 'moneyUp', 'bestSpecialty', 'geography']);
-    expect(got[0]!.toneWord).toBe('أصلِح هذا');
-    expect(plain(got[0]!.title)).toBe('لم يدفع ١٧ من أصل ٢٤ من الأطباء الذين صدّروا حالة');
-    expect(plain(got[3]!.body)).toBe('وهذا ١٣٪ من الأطباء الجدد. شاهد كل رابط فُتح نحو ٣٫٢ شخص. وسجّل واحد من كل ٩ زائر. كلما زادت الروابط المشاركة زاد عدد الأطباء: ذكّر الأطباء بالمشاركة بعد كل تصدير.');
-    expect(plain(got[4]!.body)).toContain('٩٬٥٠٠ ج.م. حتى الآن');
+    expect(got[0]!.toneWord).toBe('أصلح هذا');
+    expect(plain(got[0]!.title)).toBe('لم يدفع 17 من أصل 24 من الأطباء الذين صدروا حالة');
+    expect(plain(got[3]!.body)).toBe('وهذا 13% من الأطباء الجدد. شاهد كل رابط فتح نحو 3.2 شخص. وسجل واحد من كل 9 زائر. كلما زادت الروابط المشاركة زاد عدد الأطباء: ذكر الأطباء بالمشاركة بعد كل تصدير.');
+    expect(plain(got[4]!.body)).toContain('9,500 ج.م. حتى الآن');
     expect(got[5]!.title).toBe('زراعة الأسنان هو أنشط تخصص عندك');
-    expect(plain(got[6]!.title)).toBe('٧٨٪ من الأطباء في القاهرة والجيزة');
+    expect(plain(got[6]!.title)).toBe('78% من الأطباء في القاهرة والجيزة');
   });
 
   it('names the busiest weekday and hour (Cairo time) in both languages', () => {
@@ -130,7 +130,7 @@ describe('renderConclusions', () => {
     grid[6]![21] = 12;
     const data = emptyInsights({ activity: { timezone: 'Africa/Cairo', total: 12, grid, activeDentists: 0, prevActiveDentists: 0 } });
     expect(renderConclusions(data, 'en').map((c) => c.title)).toEqual(['Dentists are busiest on Sunday, 21:00-22:00 (Cairo time)']);
-    expect(plain(renderConclusions(data, 'ar')[0]!.title)).toBe('يبلغ الأطباء ذروة نشاطهم يوم الأحد، ٢١:٠٠-٢٢:٠٠ (بتوقيت القاهرة)');
+    expect(plain(renderConclusions(data, 'ar')[0]!.title)).toBe('يبلغ الأطباء ذروة نشاطهم يوم الأحد، 21:00-22:00 (بتوقيت القاهرة)');
   });
 
   it('never leaves a {{placeholder}} behind, for every sentence the engine can write', () => {
@@ -177,12 +177,12 @@ describe('the scoreboard', () => {
 
   it('Arabic, from the busy fixture', () => {
     const got = renderScoreboard(makeInsights(), 'ar');
-    expect(got.map((t) => t.label)).toEqual(['أطباء جدد', 'أطباء نشطون', 'أنشأوا أول حالة', 'انتقلوا إلى الدفع', 'حالات صُدّرت', 'المال هذا الشهر', 'ما زالوا يستخدمونه بعد 4 أسابيع', 'جاؤوا عن طريق المشاركة']);
-    expect(got[0]).toMatchObject({ value: '٤٨', sub: 'سجّلوا خلال آخر ٣٠ يومًا' });
-    expect(plain(got[0]!.change!)).toBe('+٣٣٫٣٪');
+    expect(got.map((t) => t.label)).toEqual(['أطباء جدد', 'أطباء نشطون', 'أنشأوا أول حالة', 'انتقلوا إلى الدفع', 'حالات صدرت', 'المال هذا الشهر', 'ما زالوا يستخدمونه بعد 4 أسابيع', 'جاؤوا عن طريق المشاركة']);
+    expect(got[0]).toMatchObject({ value: '48', sub: 'سجلوا خلال آخر 30 يوما' });
+    expect(plain(got[0]!.change!)).toBe('+33.3%');
     expect(got[2]).toMatchObject({ status: 'good', statusWord: 'جيد' });
-    expect(plain(got[2]!.sub!)).toBe('٣١ من أصل ٤٨ من الأطباء الجدد');
-    expect(plain(got[5]!.value)).toBe('٩٬٥٠٠ ج.م.');
+    expect(plain(got[2]!.sub!)).toBe('31 من أصل 48 من الأطباء الجدد');
+    expect(plain(got[5]!.value)).toBe('9,500 ج.م.');
   });
 
   it('an empty answer: dashes, no verdicts, no sentence about sharing', () => {
@@ -212,12 +212,12 @@ describe('the scoreboard', () => {
     expect(changeText(6, 6, 'en')).toEqual({ text: '0%', direction: 'flat' });
   });
 
-  it('the range reads "30 days" / "٣٠ يومًا"', () => {
+  it('the range reads "30 days" / "30 يوما"', () => {
     expect(rangeText(30, 'en')).toBe('30 days');
     expect(rangeText(1, 'en')).toBe('1 day');
     expect(rangeText(365, 'en')).toBe('365 days');
-    expect(rangeText(30, 'ar')).toBe('٣٠ يومًا');
-    expect(rangeText(7, 'ar')).toBe('٧ أيام');
+    expect(rangeText(30, 'ar')).toBe('30 يوما');
+    expect(rangeText(7, 'ar')).toBe('7 أيام');
   });
 
   it('opportunity ids in the fixture are the real ones (the fixture is a faithful answer)', () => {

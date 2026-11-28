@@ -33,6 +33,8 @@ const mockWidth = (phone: boolean) => {
   })) as unknown as typeof window.matchMedia;
 };
 beforeEach(async () => {
+  // these tests guard "How it works" as its own menu line (menu look a); in look d it sits in the Help fold (see app/AppShell.menuD.ui.test.tsx)
+  sessionStorage.setItem('protoMenu', 'a');
   await i18n.changeLanguage('en');
   // The account's preferences have arrived and the server counted no cases anywhere else: a dentist who really is new.
   usePrefsSettled.setState({ settled: true });

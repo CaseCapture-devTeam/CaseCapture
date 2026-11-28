@@ -10,7 +10,7 @@ import { useInstall } from './store';
  * The "Install the app" invitation in the side menu. Expanded: a small card that says why (opens faster, works
  * offline). Compact rail: one icon button with a dot. It disappears once the app is installed.
  */
-export function InstallRailCard({ compact }: { compact: boolean }) {
+export function InstallRailCard({ compact, slim = false }: { compact: boolean; slim?: boolean }) {
   const { t } = useTranslation();
   const installed = useInstall((s) => s.installed);
   const how = useInstall((s) => s.how);
@@ -26,7 +26,21 @@ export function InstallRailCard({ compact }: { compact: boolean }) {
 
   return (
     <>
-      {compact ? (
+      {slim && !compact ? (
+        // PROTOTYPE (menu look b/c): one quiet line like the others, the gold dot says it is new
+        <button
+          type="button"
+          onClick={() => void start()}
+          data-testid="install-slim"
+          className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-start text-[14px] font-medium text-rail-text transition-[background-color,color] duration-150 hover:bg-rail-active/70 hover:text-white"
+        >
+          <span className="relative">
+            <Download className="size-5" aria-hidden />
+            <span className="absolute -end-1 -top-1 size-2 rounded-full bg-reward" aria-hidden />
+          </span>
+          <span className="min-w-0 truncate">{t('install.title')}</span>
+        </button>
+      ) : compact ? (
         <button
           type="button"
           onClick={() => void start()}

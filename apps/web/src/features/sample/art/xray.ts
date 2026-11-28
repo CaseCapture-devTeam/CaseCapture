@@ -239,7 +239,7 @@ function altX(kind: 'pano' | 'periapical' | 'bitewing', ph: string, tooth?: stri
   const e = ph === 'before' ? 'before treatment' : ph === 'during' ? 'during treatment' : 'after treatment';
   const a = ph === 'before' ? 'قبل العلاج' : ph === 'during' ? 'أثناء العلاج' : 'بعد العلاج';
   if (kind === 'pano') return { en: `Illustration of a panoramic X-ray, ${e}`, ar: `رسم لصورة أشعة بانورامية، ${a}` };
-  if (kind === 'bitewing') return { en: `Illustration of a bitewing X-ray, ${e}`, ar: `رسم لصورة أشعة تعضّ (بايتوينغ)، ${a}` };
+  if (kind === 'bitewing') return { en: `Illustration of a bitewing X-ray, ${e}`, ar: `رسم لصورة أشعة تعض (بايتوينغ)، ${a}` };
   return { en: `Illustration of a periapical X-ray of tooth ${tooth}, ${e}`, ar: `رسم لصورة أشعة ذروية للسن ${tooth}، ${a}` };
 }
 

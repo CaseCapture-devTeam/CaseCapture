@@ -49,7 +49,7 @@ describe('formatAge', () => {
     expect(formatAge('11 Y 1 M', 'ar')).toBe('11 سنة وشهر');
     expect(formatAge('2 Y 2 M', 'ar')).toBe('سنتان وشهران');
     expect(formatAge('5 M', 'ar')).toBe('5 أشهر');
-    expect(formatAge('1 Y 11 M', 'ar')).toBe('سنة و11 شهرًا');
+    expect(formatAge('1 Y 11 M', 'ar')).toBe('سنة و11 شهرا');
   });
 
   it('shows anything else as typed', () => {

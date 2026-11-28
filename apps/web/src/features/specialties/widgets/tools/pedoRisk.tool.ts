@@ -14,20 +14,20 @@ const AAPD = 'AAPD Caries-risk Assessment tool (Guideline on Caries-risk Assessm
 
 const RISK_ITEMS: ScoreField['items'] = [
   { key: 'caregiverCaries', label: both('Parent or caregiver has active caries', 'لدى الأب أو مقدم الرعاية تسوس نشط') },
-  { key: 'sugarFrequent', label: both('More than 3 sugary snacks or drinks between meals a day', 'أكثر من 3 وجبات أو مشروبات سكرية بين الوجبات يوميًا') },
+  { key: 'sugarFrequent', label: both('More than 3 sugary snacks or drinks between meals a day', 'أكثر من 3 وجبات أو مشروبات سكرية بين الوجبات يوميا') },
   { key: 'bottleNight', label: both('Sleeps with a bottle or drink that contains sugar', 'ينام مع رضاعة أو مشروب يحتوي على سكر') },
   { key: 'specialNeeds', label: both('Special health care needs', 'احتياجات صحية خاصة') },
   { key: 'limitedAccess', label: both('Limited access to dental care', 'محدودية الوصول إلى الرعاية السنية') },
   { key: 'dryMouth', label: both('Dry mouth or medicines that reduce saliva', 'جفاف الفم أو أدوية تقلل اللعاب') },
 ];
 const PROTECTIVE_ITEMS: ScoreField['items'] = [
-  { key: 'fluorideWater', label: both('Drinking water is fluoridated, or fluoride supplements are taken', 'ماء الشرب مفلور أو يُؤخذ مكمل فلورايد') },
-  { key: 'fluorideBrush', label: both('Teeth are brushed every day with fluoride toothpaste', 'تُنظَّف الأسنان يوميًا بمعجون يحتوي فلورايد') },
+  { key: 'fluorideWater', label: both('Drinking water is fluoridated, or fluoride supplements are taken', 'ماء الشرب مفلور أو يؤخذ مكمل فلورايد') },
+  { key: 'fluorideBrush', label: both('Teeth are brushed every day with fluoride toothpaste', 'تنظف الأسنان يوميا بمعجون يحتوي فلورايد') },
   { key: 'fluorideProfessional', label: both('Topical fluoride from a dental professional', 'فلورايد موضعي من مختص أسنان') },
   { key: 'dentalHome', label: both('Regular dental visits (a dental home)', 'زيارات أسنان منتظمة (منزل سني)') },
 ];
 const FINDING_ITEMS: ScoreField['items'] = [
-  { key: 'cavities', weight: 10, label: both('Cavities, fillings or teeth lost to caries', 'تجاويف أو حشوات أو أسنان فُقدت بسبب التسوس') },
+  { key: 'cavities', weight: 10, label: both('Cavities, fillings or teeth lost to caries', 'تجاويف أو حشوات أو أسنان فقدت بسبب التسوس') },
   { key: 'whiteSpots', weight: 10, label: both('White-spot (non-cavitated) lesions or enamel defects', 'آفات بقع بيضاء (غير متجوفة) أو عيوب مينا') },
   { key: 'plaque', weight: 1, label: both('Visible plaque on the teeth', 'لويحة ظاهرة على الأسنان') },
 ];
@@ -173,11 +173,11 @@ export const PEDO_SCHEMA: WidgetSchema = {
   version: 1,
   title: both('Children’s risk', 'مخاطر الأطفال'),
   slideTitle: both('Children’s caries risk and behaviour', 'خطر التسوس وسلوك الطفل'),
-  standard: both('AAPD caries-risk factor structure (own wording), WHO dmft / DMFT counts, Frankl behaviour scale', 'بنية عوامل الخطر في AAPD (بصياغة مستقلة)، عدّ dmft / DMFT لمنظمة الصحة العالمية، مقياس Frankl للسلوك'),
+  standard: both('AAPD caries-risk factor structure (own wording), WHO dmft / DMFT counts, Frankl behaviour scale', 'بنية عوامل الخطر في AAPD (بصياغة مستقلة)، عد dmft / DMFT لمنظمة الصحة العالمية، مقياس Frankl للسلوك'),
   review: pediatricReview,
   sections: [
     { id: 'caries', title: both('Caries risk', 'خطر التسوس'), fields: [RISK_FACTORS, PROTECTIVE, FINDINGS] },
-    { id: 'counts', title: both('Caries counts', 'عدّ التسوس'), fields: [DP, MP, FP, DMFT_PRIMARY, DT, MT, FT, DMFT_PERMANENT] },
+    { id: 'counts', title: both('Caries counts', 'عد التسوس'), fields: [DP, MP, FP, DMFT_PRIMARY, DT, MT, FT, DMFT_PERMANENT] },
     { id: 'behaviour', title: both('Behaviour and development', 'السلوك والنمو'), fields: [FRANKL, CHRONO_AGE, DENTAL_AGE, AGE_GAP, SPACE_NOTE] },
   ],
 };

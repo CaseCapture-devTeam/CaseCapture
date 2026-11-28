@@ -86,7 +86,7 @@ export const AR_INPUT: StoryInput = {
   plan: [{ title: 'تبييض الأسنان', sub: 'في العيادة ثم في المنزل', typed: false }],
   chapters: [{ id: 'p:0', title: 'التحضير', typed: false, steps: [{ name: 'التصوير وتصميم الابتسامة', typed: false, date: '29 أغسطس', photoIds: ['p-profile'] }] }],
   range: '29 أغسطس إلى 8 أكتوبر',
-  madeWith: 'صُنع باستخدام CaseCapture',
+  madeWith: 'صنع باستخدام CaseCapture',
 };
 
 const TOOTH_PICS: StoryInput['pics'] = {

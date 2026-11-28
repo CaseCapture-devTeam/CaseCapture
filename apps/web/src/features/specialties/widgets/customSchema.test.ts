@@ -215,7 +215,7 @@ describe('edited norms', () => {
     expect(en.length).toBeGreaterThan(0);
     expect(en.every((p) => p.note?.includes('Norms: customised by the dentist'))).toBe(true);
     const ar = widgetPages(ctxFor(s, { ceph: data }, 'ar'), 'ceph');
-    expect(ar[0]!.note).toContain('المعدلات: عدّلها الطبيب');
+    expect(ar[0]!.note).toContain('المعدلات: عدلها الطبيب');
     expect(withEdit.def.isFilled(data)).toBe(true);
 
     // nothing edited (only a hidden field): no line

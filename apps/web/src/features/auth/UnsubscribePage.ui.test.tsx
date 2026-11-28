@@ -63,7 +63,7 @@ describe('the public unsubscribe page', () => {
     unsubscribe.mockResolvedValue({ ok: true });
     await show('?token=ar.token');
     expect(text()).toContain('لن تصلك بعد الآن نصائح وعروض بالبريد الإلكتروني.');
-    expect(buttons()).toContain('سجّل الدخول لتغيير ذلك');
+    expect(buttons()).toContain('سجل الدخول لتغيير ذلك');
   });
 
   it('shows what is happening while the request is out', async () => {

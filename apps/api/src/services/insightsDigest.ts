@@ -97,7 +97,7 @@ const WORDS = {
     issues: 'المشكلات',
     issuesNone: 'لا توجد مجموعات مشكلات جديدة هذا الأسبوع.',
     issuesNew: '{{count}} مجموعة مشكلات جديدة هذا الأسبوع.',
-    issuesTop: 'الأكثر وصولًا إلى الأطباء:',
+    issuesTop: 'الأكثر وصولا إلى الأطباء:',
     footer:
       'ملخص تلقائي كل يوم أحد في الساعة 8:00 (بتوقيت القاهرة)، مبني على الحسابات والمدفوعات وأعداد الاستخدام المجهولة فقط. لا يتضمن أي بيانات عن المرضى ولا أي شيء عن طبيب بالاسم. يمكن للمالك إيقافه من صفحة التحليلات.',
   },
@@ -115,7 +115,7 @@ export interface RenderedDigest {
 
 /** "6 Sep 2026" on the Cairo calendar, in the language. */
 function dayText(ms: number, lang: Lang): string {
-  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: DEFAULT_TIMEZONE }).format(new Date(ms));
+  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: DEFAULT_TIMEZONE }).format(new Date(ms));
 }
 
 const periodText = (now: number, days: number, lang: Lang): string =>

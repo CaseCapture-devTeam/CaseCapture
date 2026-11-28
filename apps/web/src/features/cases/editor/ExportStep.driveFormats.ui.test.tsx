@@ -287,7 +287,7 @@ describe('Automatic save to Google Drive: only the kinds ticked in Settings', ()
     await render();
     await generateNow();
     expect(text()).toContain('تم الحفظ في جوجل درايف: PDF');
-    expect(note()!.textContent).toContain('لم تُحفظ في جوجل درايف بحسب اختيارك: باوربوينت.');
+    expect(note()!.textContent).toContain('لم تحفظ في جوجل درايف بحسب اختيارك: باوربوينت.');
     expect(note()!.textContent).toContain('تغيير هذا الاختيار');
   });
 });

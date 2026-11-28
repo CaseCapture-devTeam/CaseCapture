@@ -104,7 +104,7 @@ describe('the fifth case', () => {
     expect(card()).not.toBeNull();
     expect(line()).toBeNull();
     expect(card()!.querySelector('h3')!.textContent).toBe('You have made 5 cases with CaseCapture');
-    expect($('fifth-export-text')!.textContent).toBe('Happy with it? Invite a colleague. You get 2 free cases when they export their first case.');
+    expect($('fifth-export-text')!.textContent).toBe('Happy with it? Invite a colleague. You get 2 free credits when they export their first case.');
     expect($('fifth-export-tell')!.textContent).toBe('Tell a colleague');
     expect($('fifth-export-share')!.textContent).toBe('Share your work');
     expect(card()!.textContent).toContain('Shown once, never again.');
@@ -170,7 +170,7 @@ describe('what it does', () => {
     await act(async () => $('fifth-export-tell')!.click());
     await settle(200);
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-    expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('Invite a colleague, get 2 free cases');
+    expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('Invite a colleague, get 2 free credits');
     expect(track).toHaveBeenCalledWith('fifth_export_card_tap');
     expect(card()).not.toBeNull();
   });
@@ -243,7 +243,7 @@ describe('Arabic', () => {
     await seed(4);
     await render();
     expect(card()!.querySelector('h3')!.textContent).toBe('أنجزت 5 حالات مع CaseCapture');
-    expect($('fifth-export-tell')!.textContent).toBe('أخبر زميلًا');
+    expect($('fifth-export-tell')!.textContent).toBe('أخبر زميلا');
     expect($('fifth-export-share')!.textContent).toBe('شارك عملك');
     expect(card()!.textContent).toContain('تظهر مرة واحدة فقط.');
     expect(card()!.textContent).not.toContain('Tell a colleague');

@@ -47,7 +47,7 @@ const CANT_RELATION: SelectField = {
   source: `${ARNETT}; ${KOKICH}`,
   docRules: ['Ideally the incisal plane is parallel to the interpupillary line. The size of the cant is the next entry.'],
   options: [
-    { value: 'parallel', label: both('Parallel', 'موازٍ'), tone: 'normal' },
+    { value: 'parallel', label: both('Parallel', 'مواز'), tone: 'normal' },
     { value: 'rightLower', label: both('Canted: lower on the right', 'مائل: أخفض في اليمين'), tone: 'flag', suggest: unevenSmile },
     { value: 'leftLower', label: both('Canted: lower on the left', 'مائل: أخفض في اليسار'), tone: 'flag', suggest: unevenSmile },
   ],
@@ -67,8 +67,8 @@ const INCISAL_CANT: NumberField = {
   ],
   bands: [
     { when: { lt: F.cant.dentists }, label: both('Under 1 mm: below the level dentists noticed', 'أقل من 1 مم: دون المستوى الذي لاحظه الأطباء'), tone: 'normal' },
-    { when: { gte: F.cant.dentists, lt: F.cant.layPeople }, label: both('1 mm or more: dentists rated this cant less attractive', '1 مم أو أكثر: قيّم الأطباء هذا الميل بأنه أقل جاذبية'), tone: 'high', suggest: unevenSmile },
-    { when: { gte: F.cant.layPeople }, label: both('3 mm or more: lay people also noticed this cant', '3 مم أو أكثر: لاحظ غير المختصين هذا الميل أيضًا'), tone: 'flag', suggest: unevenSmile },
+    { when: { gte: F.cant.dentists, lt: F.cant.layPeople }, label: both('1 mm or more: dentists rated this cant less attractive', '1 مم أو أكثر: قيم الأطباء هذا الميل بأنه أقل جاذبية'), tone: 'high', suggest: unevenSmile },
+    { when: { gte: F.cant.layPeople }, label: both('3 mm or more: lay people also noticed this cant', '3 مم أو أكثر: لاحظ غير المختصين هذا الميل أيضا'), tone: 'flag', suggest: unevenSmile },
   ],
 };
 const MIDLINE_SIDE: SelectField = {
@@ -144,15 +144,15 @@ const PROFILE: SelectField = {
   source: 'Standard record item',
   options: [
     { value: 'straight', label: both('Straight', 'مستقيم'), tone: 'normal' },
-    { value: 'convex', label: both('Convex', 'محدّب') },
-    { value: 'concave', label: both('Concave', 'مقعّر') },
+    { value: 'convex', label: both('Convex', 'محدب') },
+    { value: 'concave', label: both('Concave', 'مقعر') },
   ],
 };
 const CONVEXITY: NumberField = {
   kind: 'number',
   key: 'convexity',
   abbr: 'Convexity',
-  label: both('Soft-tissue facial convexity (glabella, subnasale, pogonion)', 'تحدّب الوجه في الأنسجة الرخوة (ما بين الحاجبين، تحت الأنف، الذقن)'),
+  label: both('Soft-tissue facial convexity (glabella, subnasale, pogonion)', 'تحدب الوجه في الأنسجة الرخوة (ما بين الحاجبين، تحت الأنف، الذقن)'),
   unit: '°',
   min: -30,
   max: 50,
@@ -162,8 +162,8 @@ const CONVEXITY: NumberField = {
   source: LEGAN,
   docRules: ['The angle between the line glabella–subnasale and the line subnasale–soft-tissue pogonion; more than the norm reads convex, less reads straight or concave. Adult norm.'],
   bands: [
-    { at: 'low', label: both('Flatter than the norm: straight or concave profile', 'أكثر استواءً من المعدل: جانب مستقيم أو مقعّر') },
-    { at: 'high', label: both('More convex than the norm', 'أكثر تحدبًا من المعدل') },
+    { at: 'low', label: both('Flatter than the norm: straight or concave profile', 'أكثر استواء من المعدل: جانب مستقيم أو مقعر') },
+    { at: 'high', label: both('More convex than the norm', 'أكثر تحدبا من المعدل') },
   ],
 };
 const LIPS_REST: SelectField = {

@@ -82,12 +82,12 @@ describe('Owner Console: "Free cases for the patient engine (without Pro)"', () 
     host!.remove();
     await i18n.changeLanguage('ar');
     await show();
-    expect(host!.querySelector('label[for="patient-engine-free"]')?.textContent).toBe('حالات مجانية لمحرّك المرضى (بدون برو)');
+    expect(host!.querySelector('label[for="patient-engine-free"]')?.textContent).toBe('حالات مجانية لمحرك المرضى (بدون برو)');
     expect(field().getAttribute('dir')).toBe('ltr');
     type(field(), '99');
     const save = [...host!.querySelectorAll('button')].find((b) => b.type === 'submit' || /حفظ/.test(b.textContent ?? '')) as HTMLButtonElement;
     await act(async () => save.click());
-    expect(host!.textContent).toContain('أدخل عددًا صحيحًا بين 0 و20.');
+    expect(host!.textContent).toContain('أدخل عددا صحيحا بين 0 و20.');
   });
 
   it('an empty box is sent as nothing valid, not as zero', async () => {

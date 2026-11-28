@@ -181,7 +181,7 @@ describe('sharing a case: the first step', () => {
     await refusing(new TeamShareError('no_allowance', { reason: 'limit_reached' }));
     await h.click(h.q('[data-testid="team-share"]'));
     await settle(60);
-    expect(text()).toContain('You have no cases left. Recharge to share this case with colleagues.');
+    expect(text()).toContain('You have no credits left. Recharge to share this case with colleagues.');
     expect(h.btn(/recharge/i)).toBeDefined();
   });
 
@@ -636,8 +636,8 @@ describe('inviting a dentist inside the app', () => {
     const { world, nour } = await hub();
     await open((await db.cases.get(world.c.id))!);
     await settle();
-    expect(h.q('[data-testid="team-invite-form"] h3')!.textContent).toBe('ادعُ طبيب أسنان على CaseCapture');
-    expect(linkWay().querySelector('button[aria-expanded]')!.textContent).toBe('ليس على CaseCapture بعد؟ أرسل رابطًا');
+    expect(h.q('[data-testid="team-invite-form"] h3')!.textContent).toBe('ادع طبيب أسنان على CaseCapture');
+    expect(linkWay().querySelector('button[aria-expanded]')!.textContent).toBe('ليس على CaseCapture بعد؟ أرسل رابطا');
     await find('No');
     await h.click(h.q(`[data-dentist="${nour.userId}"]`));
     expect(h.btn('دعوة')).toBeDefined();
@@ -669,7 +669,7 @@ describe('Arabic and right to left', () => {
     const { c } = await leadWorld().then((x) => ((w = x.w), x));
     await open(c);
     expect(h.q('[data-testid="team-truths"]')!.querySelectorAll('li')).toHaveLength(4);
-    expect(text()).toContain('180 يومًا');
+    expect(text()).toContain('180 يوما');
     expect(text()).not.toMatch(/\{\{|team\./);
   });
 });

@@ -241,7 +241,7 @@ describe('reorder by hold and drag', () => {
     await i18n.changeLanguage('ar');
     document.documentElement.setAttribute('dir', 'rtl');
     await show(mixed());
-    expect(q('p').some((p) => p.textContent === 'اضغط مطولًا على الصورة واسحبها لتغيير ترتيبها، أو أفلتها على تصنيف آخر لنقلها')).toBe(true);
+    expect(q('p').some((p) => p.textContent === 'اضغط مطولا على الصورة واسحبها لتغيير ترتيبها، أو أفلتها على تصنيف آخر لنقلها')).toBe(true);
     // In right-to-left the first tile is at the right: dragging it to the far left puts it last.
     ptr(handle(0), 'pointerdown', 590, 50);
     ptr(window, 'pointermove', 60, 60);

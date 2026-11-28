@@ -242,7 +242,7 @@ describe('Arabic', () => {
     await i18n.changeLanguage('ar');
     await render();
     expect(q('preview-toggle')!.getAttribute('aria-label')).toBe('إيقاف مؤقت');
-    expect(q('preview-scrub')!.getAttribute('aria-label')).toBe('تحرّك داخل الفيديو');
+    expect(q('preview-scrub')!.getAttribute('aria-label')).toBe('تحرك داخل الفيديو');
     expect(q('preview-canvas')!.getAttribute('aria-label')).toBe('معاينة الفيديو');
   });
 });

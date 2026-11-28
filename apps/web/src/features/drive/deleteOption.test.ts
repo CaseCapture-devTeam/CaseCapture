@@ -27,7 +27,7 @@ describe('the Drive choice on "delete forever"', () => {
     expect(driveDeleteOption(2)?.label).toContain('2 patients');
     await i18n.changeLanguage('ar');
     expect(driveDeleteOption(1)?.label).toContain('هذا المريض');
-    expect(driveDeleteOption(2)?.label).toContain('مجلدَي');
+    expect(driveDeleteOption(2)?.label).toContain('مجلدي');
     expect(driveDeleteOption(7)?.label).toContain('7');
     expect(driveDeleteOption(12)?.label).toContain('12');
     expect(driveDeleteOption(100)?.label).toContain('100');

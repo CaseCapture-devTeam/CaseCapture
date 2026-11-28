@@ -58,7 +58,7 @@ const arabic = (c: PageContent): PageContent => ({
   lang: 'ar',
   teeth: c.teeth && {
     ...c.teeth,
-    ...(c.teeth.groups ? { groups: c.teeth.groups.map((g) => ({ ...g, name: line(g.name.key, pageWords('ar').teeth.group.name[g.id]), plan: g.plan.map((l) => line(l.key, 'واقٍ ليلي')) })) } : {}),
+    ...(c.teeth.groups ? { groups: c.teeth.groups.map((g) => ({ ...g, name: line(g.name.key, pageWords('ar').teeth.group.name[g.id]), plan: g.plan.map((l) => line(l.key, 'واق ليلي')) })) } : {}),
   },
 });
 const render = (c: PageContent, ar: PageContent = arabic(c)) => renderPatientPage({ en: { ...c, lang: 'en' }, ar }, IMAGES, { origin: 'https://app.test' });
@@ -121,8 +121,8 @@ describe('a group on the page', () => {
     expect(page).toContain('<div class="L L-ar" lang="ar" dir="rtl">');
     const chips = ar.slice(ar.indexOf('<ul class="tchips'), ar.indexOf('</ul>', ar.indexOf('<ul class="tchips')));
     expect(chips).toContain('href="#ar-g-upper"');
-    expect(chips).toContain('أسنانك العلوية · واقٍ ليلي');
-    expect(chips).toContain('aria-label="أسنانك العلوية، واقٍ ليلي: لم يُنجز بعد"');
+    expect(chips).toContain('أسنانك العلوية · واق ليلي');
+    expect(chips).toContain('aria-label="أسنانك العلوية، واق ليلي: لم ينجز بعد"');
     expect(sheetOf(ar, 'ar-g-upper')).toContain('خطة هذه الأسنان');
     // the map is drawn the same way in both copies
     const plain = (map: string) => map.replace(/aria-label="[^"]*"/g, '').replace(/<text class="rl[^>]*>[^<]*<\/text>/g, '');

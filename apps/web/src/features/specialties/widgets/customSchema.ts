@@ -42,7 +42,7 @@ import { isNormTable } from './context';
 const OWN_SECTION_ID = 'cf_own';
 const OWN_SECTION_TITLE: L10n = both('My fields', 'حقولي');
 /** The line every export of a tool read with the dentist's own norms carries. */
-export const CUSTOM_NORMS_NOTE: L10n = both('Norms: customised by the dentist', 'المعدلات: عدّلها الطبيب');
+export const CUSTOM_NORMS_NOTE: L10n = both('Norms: customised by the dentist', 'المعدلات: عدلها الطبيب');
 export const CUSTOM_NORMS_LABEL: L10n = both('Note', 'ملاحظة');
 const RETIRED: L10n = both('retired', 'محذوف');
 

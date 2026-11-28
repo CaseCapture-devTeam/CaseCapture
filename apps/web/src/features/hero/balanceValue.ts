@@ -12,5 +12,5 @@ export function useBalanceValue(model: HeroModel): string {
 export const shortDate = (iso: string, lang: string): string => {
   const ms = Date.parse(iso);
   const sameYear = isRealTime(ms) && localDay(ms, userTimeZone()).slice(0, 4) === localDay(Date.now(), userTimeZone()).slice(0, 4);
-  return dateText(ms, lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
+  return dateText(ms, lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) });
 };

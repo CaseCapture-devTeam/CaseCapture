@@ -145,7 +145,7 @@ describe('the portfolio row of the rewards box', () => {
     await i18n.changeLanguage('ar');
     mocks.getMine.mockResolvedValue(mine(6));
     await show();
-    expect($('portfolio-locked')!.textContent).toContain('معرض أعمالك العام يُفتح عند 10 حالة');
+    expect($('portfolio-locked')!.textContent).toContain('معرض أعمالك العام يفتح عند 10 حالة');
     expect($('portfolio-locked')!.textContent).toContain('6 من 10');
   });
 });

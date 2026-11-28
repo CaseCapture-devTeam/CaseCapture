@@ -326,7 +326,7 @@ describe('what the AI read, in the detail view', () => {
     expect(flat(dlg)).toContain('Nothing was read from the picture.');
     expect(dlg.querySelector('[data-ai-raw]')).toBeNull();
     await act(async () => void (await i18n.changeLanguage('ar')));
-    expect(flat(dlg.querySelector('[data-reader-line]'))).toContain('استغرقت الخدمة وقتًا طويلًا');
+    expect(flat(dlg.querySelector('[data-reader-line]'))).toContain('استغرقت الخدمة وقتا طويلا');
   });
 
   it('an old request read on a phone still shows its read, without a reader line', async () => {

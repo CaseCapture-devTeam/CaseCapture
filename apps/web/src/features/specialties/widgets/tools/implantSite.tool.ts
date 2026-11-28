@@ -41,15 +41,15 @@ const N = IMPLANT_NORMS;
 /* ---------------------------------------------------------------- bands */
 
 const widthBands: readonly Band[] = [
-  { when: { lt: N.width.compromised }, label: both('Division C: ridge too narrow for an implant without augmentation', 'Division C: الحافة ضيقة جدًا لزرعة دون تطعيم'), tone: 'flag', suggest: [problem('Bone & soft tissue', 'Insufficient bone width'), plan('Bone augmentation', 'GBR / bone graft')] },
+  { when: { lt: N.width.compromised }, label: both('Division C: ridge too narrow for an implant without augmentation', 'Division C: الحافة ضيقة جدا لزرعة دون تطعيم'), tone: 'flag', suggest: [problem('Bone & soft tissue', 'Insufficient bone width'), plan('Bone augmentation', 'GBR / bone graft')] },
   { when: { gte: N.width.compromised, lt: N.width.adequate }, label: both('Division B: narrow ridge', 'Division B: حافة ضيقة'), tone: 'low', suggest: [problem('Bone & soft tissue', 'Insufficient bone width')] },
-  { when: { gte: N.width.adequate }, label: both('Division A: adequate width', 'Division A: عرض كافٍ'), tone: 'normal' },
+  { when: { gte: N.width.adequate }, label: both('Division A: adequate width', 'Division A: عرض كاف'), tone: 'normal' },
 ];
 
 const heightBands: readonly Band[] = [
-  { when: { lt: N.height.limited }, label: both('Low bone height: short implants or augmentation are usually considered', 'ارتفاع عظم منخفض: تُدرس عادةً زرعات قصيرة أو تطعيم'), tone: 'flag', suggest: [problem('Bone & soft tissue', 'Insufficient bone height')] },
+  { when: { lt: N.height.limited }, label: both('Low bone height: short implants or augmentation are usually considered', 'ارتفاع عظم منخفض: تدرس عادة زرعات قصيرة أو تطعيم'), tone: 'flag', suggest: [problem('Bone & soft tissue', 'Insufficient bone height')] },
   { when: { gte: N.height.limited, lt: N.height.adequate }, label: both('Limited bone height', 'ارتفاع عظم محدود'), tone: 'low' },
-  { when: { gte: N.height.adequate }, label: both('Adequate bone height', 'ارتفاع عظم كافٍ'), tone: 'normal' },
+  { when: { gte: N.height.adequate }, label: both('Adequate bone height', 'ارتفاع عظم كاف'), tone: 'normal' },
 ];
 
 const ktBands: readonly Band[] = [
@@ -223,8 +223,8 @@ const BONE_EACH_SIDE: ComputedField = {
   source: `Spray et al. 2000 (Ann Periodontol 5:119–128); ${BUSER_2004}`,
   docRules: ['(bone width − implant diameter) ÷ 2, assuming the implant sits in the middle of the ridge.'],
   bands: [
-    { when: { lt: N.boneEachSide.min }, label: both('Less than 1 mm of bone left on each side: augmentation is usually needed', 'أقل من 1 مم من العظم على كل جانب: يلزم عادةً تطعيم'), tone: 'flag', suggest: [problem('Bone & soft tissue', 'Insufficient bone width'), plan('Bone augmentation', 'GBR / bone graft')] },
-    { when: { gte: N.boneEachSide.min, lt: N.boneEachSide.preferred }, label: both('Thin bone each side (2 mm or more is preferred, mainly in the esthetic zone)', 'عظم رقيق على كل جانب (يُفضَّل 2 مم أو أكثر، خاصة في المنطقة الجمالية)'), tone: 'low' },
+    { when: { lt: N.boneEachSide.min }, label: both('Less than 1 mm of bone left on each side: augmentation is usually needed', 'أقل من 1 مم من العظم على كل جانب: يلزم عادة تطعيم'), tone: 'flag', suggest: [problem('Bone & soft tissue', 'Insufficient bone width'), plan('Bone augmentation', 'GBR / bone graft')] },
+    { when: { gte: N.boneEachSide.min, lt: N.boneEachSide.preferred }, label: both('Thin bone each side (2 mm or more is preferred, mainly in the esthetic zone)', 'عظم رقيق على كل جانب (يفضل 2 مم أو أكثر، خاصة في المنطقة الجمالية)'), tone: 'low' },
     { when: { gte: N.boneEachSide.preferred }, label: both('2 mm or more of bone each side', '2 مم أو أكثر من العظم على كل جانب'), tone: 'normal' },
   ],
 };
@@ -253,7 +253,7 @@ const BETWEEN_IMPLANTS: NumberField = {
   kind: 'number',
   key: 'betweenImplants',
   abbr: 'Between implants',
-  label: both('Distance to the next implant (if there is one)', 'المسافة إلى الزرعة التالية (إن وُجدت)'),
+  label: both('Distance to the next implant (if there is one)', 'المسافة إلى الزرعة التالية (إن وجدت)'),
   unit: 'mm',
   min: 0,
   max: 30,
@@ -317,7 +317,7 @@ const GRAFTING: SelectField = {
   source: 'Standard list of procedures',
   options: [
     { value: 'none', label: both('None', 'لا يوجد') },
-    { value: 'gbr', label: both('Guided bone regeneration', 'تجديد العظم الموجَّه (GBR)'), suggest: [plan('Bone augmentation', 'GBR / bone graft')] },
+    { value: 'gbr', label: both('Guided bone regeneration', 'تجديد العظم الموجه (GBR)'), suggest: [plan('Bone augmentation', 'GBR / bone graft')] },
     { value: 'sinusLateral', label: both('Sinus lift, lateral window', 'رفع الجيب، نافذة جانبية'), suggest: [plan('Bone augmentation', 'Sinus lift'), problem('Bone & soft tissue', 'Sinus proximity')] },
     { value: 'sinusCrestal', label: both('Sinus lift, crestal', 'رفع الجيب، عبر القمة'), suggest: [plan('Bone augmentation', 'Sinus lift'), problem('Bone & soft tissue', 'Sinus proximity')] },
     { value: 'socket', label: both('Socket preservation', 'الحفاظ على السنخ'), suggest: [plan('Bone augmentation', 'GBR / bone graft')] },
@@ -360,7 +360,7 @@ export function implantReview(g: Record<string, unknown>): readonly GroupNote[] 
   const structure = g.vitalStructure;
   const dist = typeof g.vitalDistance === 'number' ? g.vitalDistance : undefined;
   if (structure && structure !== 'none' && dist === undefined) {
-    notes.push({ key: 'vitalMissing', tone: 'info', text: both('Distance to the nearest structure not recorded: confirm', 'لم تُسجَّل المسافة إلى أقرب بنية: يُرجى التأكد') });
+    notes.push({ key: 'vitalMissing', tone: 'info', text: both('Distance to the nearest structure not recorded: confirm', 'لم تسجل المسافة إلى أقرب بنية: يرجى التأكد') });
   }
   if (dist !== undefined && (structure === 'ian' || structure === 'mental') && dist < N.nerveMinDistance) {
     notes.push({
@@ -374,7 +374,7 @@ export function implantReview(g: Record<string, unknown>): readonly GroupNote[] 
     notes.push({
       key: 'floor',
       tone: 'flag',
-      text: both(`The apex reaches the ${structure === 'sinus' ? 'sinus' : 'nasal'} floor: a sinus lift or a shorter implant is usually considered`, `الذروة تصل إلى قاع ${structure === 'sinus' ? 'الجيب' : 'الأنف'}: تُدرس عادةً عملية رفع جيب أو زرعة أقصر`),
+      text: both(`The apex reaches the ${structure === 'sinus' ? 'sinus' : 'nasal'} floor: a sinus lift or a shorter implant is usually considered`, `الذروة تصل إلى قاع ${structure === 'sinus' ? 'الجيب' : 'الأنف'}: تدرس عادة عملية رفع جيب أو زرعة أقصر`),
       suggest: structure === 'sinus' ? [problem('Bone & soft tissue', 'Sinus proximity'), plan('Bone augmentation', 'Sinus lift')] : [],
     });
   }
@@ -384,7 +384,7 @@ export function implantReview(g: Record<string, unknown>): readonly GroupNote[] 
     notes.push({
       key: 'restSpace',
       tone: 'flag',
-      text: both(`Restorative space ${space} mm is less than the ${need} mm usually needed for this restoration`, `المسافة الترميمية ${space} مم أقل من ${need} مم المطلوبة عادةً لهذا التعويض`),
+      text: both(`Restorative space ${space} mm is less than the ${need} mm usually needed for this restoration`, `المسافة الترميمية ${space} مم أقل من ${need} مم المطلوبة عادة لهذا التعويض`),
       suggest: [problem('Findings', 'Reduced inter-arch space')],
     });
   }

@@ -271,12 +271,12 @@ describe('(d) a patient page in Arabic', () => {
     const res = await visit({ kind: 'patient', path: lib.routes.patient!(id) }, `/p/${id}`);
     const html = await res.text();
     expect(titleOf(html)).toBe('رحلة علاجك · د. يوسف سامي عباس');
-    expect(meta(html, 'og:description')).toBe('تابع تقدّمك وموعدك القادم ونصائحك. رابط خاص أعدّ لك.');
+    expect(meta(html, 'og:description')).toBe('تابع تقدمك وموعدك القادم ونصائحك. رابط خاص أعد لك.');
     expect(meta(html, 'og:locale')).toBe('ar_AR');
     expect(meta(html, 'og:image:alt')).toBe('سارة · رحلة علاجك');
     expect(meta(html, 'og:image')).toBe(`${ORIGIN}/og/patient-ar.jpg`);
     expect(meta(html, 'og:url')).toBe(`${ORIGIN}/p/${id}`);
-    expect(ar.message).toBe('أهلاً سارة، هذه رحلة علاجك مع د. يوسف:');
+    expect(ar.message).toBe('أهلا سارة، هذه رحلة علاجك مع د. يوسف:');
   });
 
   it('in English: "Your treatment journey · Dr. ..." and a custom picture when the dentist sent one', async () => {

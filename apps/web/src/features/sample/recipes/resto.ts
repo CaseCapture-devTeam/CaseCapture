@@ -89,7 +89,7 @@ export const recipe: SampleRecipe = {
   },
   steps: {
     Diagnosis: ['Caries detection', 'Bitewing assessment', 'Shade selection'],
-    'Finishing & review': ['Occlusal check', 'Contact & floss check', { en: 'Diet advice: fewer sugar snacks', ar: 'نصائح غذائية: تقليل الوجبات الخفيفة السكرية' }, 'Recall', { en: 'Bitewings at 12 months', ar: 'أشعة العض بعد 12 شهرًا' }],
+    'Finishing & review': ['Occlusal check', 'Contact & floss check', { en: 'Diet advice: fewer sugar snacks', ar: 'نصائح غذائية: تقليل الوجبات الخفيفة السكرية' }, 'Recall', { en: 'Bitewings at 12 months', ar: 'أشعة العض بعد 12 شهرا' }],
   },
   done: [
     { of: 'Caries detection', daysAgo: 35 },

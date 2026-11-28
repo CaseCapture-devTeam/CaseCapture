@@ -124,7 +124,7 @@ describe('Dashboard', () => {
     await render();
     await act(async () => host!.querySelector<HTMLButtonElement>('[data-testid="balance-invite"]')!.click());
     const dlg = document.querySelector('[role="dialog"]')!;
-    expect(dlg.querySelector('h2')!.textContent).toBe('Invite a colleague, get 2 free cases');
+    expect(dlg.querySelector('h2')!.textContent).toBe('Invite a colleague, get 2 free credits');
     expect((dlg.querySelector('input[readonly]') as HTMLInputElement).value).toMatch(/\/register\?ref=ACDEF34$/);
     expect(dlg.textContent).toContain('Copy');
     expect(dlg.textContent).toContain('WhatsApp');
@@ -216,7 +216,18 @@ describe('Dashboard, box v3', () => {
     useSettings.setState({ doctor: '' });
     await db.cases.clear();
     await db.kv.clear();
+    sessionStorage.removeItem('diagnoseProto');
     useInviteDialog.getState().set(false);
+  });
+
+  it('the new look shows the only case in Continue, not again in an empty Recent', async () => {
+    sessionStorage.setItem('diagnoseProto', 'b');
+    await addCase({ patient: { ...blankCase(getSpecialty('endo')).patient, name: 'Solo Case' } });
+    await renderWithLicence();
+    expect(host!.querySelector('[data-continue-slim]')!.textContent).toContain('Solo Case');
+    const recent = host!.querySelector('[data-recent]')!;
+    expect(recent.textContent).not.toContain('Solo Case');
+    expect(recent.querySelectorAll('article')).toHaveLength(0);
   });
 
   it('the page\'s one h1 is the greeting with the dentist\'s name; the box is named by it', async () => {
@@ -328,7 +339,7 @@ describe('Dashboard, box v3', () => {
     expect(line()!.dataset.smart).toBe('invite');
     await act(async () => line()!.querySelector<HTMLButtonElement>('[data-testid="smart-action"]')!.click());
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-    expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('Invite a colleague, get 2 free cases');
+    expect(document.querySelector('[role="dialog"] h2')!.textContent).toBe('Invite a colleague, get 2 free credits');
     expect(host!.querySelectorAll('[data-testid="balance-invite"]')).toHaveLength(1);
   });
 });

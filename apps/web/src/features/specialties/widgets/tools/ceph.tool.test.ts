@@ -241,7 +241,7 @@ describe('growth stage (CVM)', () => {
     expect(read('cvm', 'CS3')).toMatchObject({ filled: true, value: 'CS3', status: 'none' });
     const t = toTable(CEPH_SCHEMA, { cvm: 'CS4' }, 'en');
     expect(t.rows).toEqual([['Growth stage (cervical vertebral maturation)', { text: 'CS4 — pubertal: peak growth passed in the last 1–2 years', flag: false }, { text: '', flag: false }]]);
-    expect(toTable(CEPH_SCHEMA, { cvm: 'CS4' }, 'ar').rows[0][1]).toEqual({ text: 'CS4 — البلوغ: ذروة النمو مرّت قبل 1–2 سنة', flag: false });
+    expect(toTable(CEPH_SCHEMA, { cvm: 'CS4' }, 'ar').rows[0][1]).toEqual({ text: 'CS4 — البلوغ: ذروة النمو مرت قبل 1–2 سنة', flag: false });
   });
 
   it('a stage that does not exist is kept but not used', () => {

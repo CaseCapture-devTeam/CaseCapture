@@ -136,16 +136,16 @@ describe('push-sw.js: what a push says', () => {
       share_ask: 'New question about a shared case.',
     };
     const arabic: Record<(typeof PUSH_ACCOUNT_TYPES)[number], string> = {
-      support_reply: 'ردّ عليك فريق الدعم لدينا.',
+      support_reply: 'رد عليك فريق الدعم لدينا.',
       payment_approved: 'تمت الموافقة على دفعتك.',
       payment_rejected: 'لم تتم الموافقة على دفعتك. افتح CaseCapture لمعرفة السبب.',
       subscription_expiring: 'باقتك على وشك الانتهاء.',
       level_reached: 'وصلت إلى مستوى جديد.',
       referral_reward: 'وصلتك مكافأة دعوتك.',
-      stage_specialist: 'أحد الزملاء اختارك أخصائيًا لإحدى المراحل.',
-      team_promoted: 'تغيّر دورك في الفريق.',
+      stage_specialist: 'أحد الزملاء اختارك أخصائيا لإحدى المراحل.',
+      team_promoted: 'تغير دورك في الفريق.',
       share_signup: 'انضم زميل من حالة شاركتها.',
-      share_updated: 'أحد الزملاء حدّث حالة تتابعها.',
+      share_updated: 'أحد الزملاء حدث حالة تتابعها.',
       share_ask: 'سؤال جديد عن حالة مشاركة.',
     };
     for (const type of PUSH_ACCOUNT_TYPES) {
@@ -169,7 +169,7 @@ describe('push-sw.js: what a push says', () => {
     expect(en.shown[0]!.options.body).toBe('Dr Mona named you specialist for a stage.');
     const ar = load();
     await ar.push(accountPayload('stage_specialist', 'ar', 'منى'));
-    expect(ar.shown[0]!.options.body).toBe('د. منى اختارك أخصائيًا لإحدى المراحل.');
+    expect(ar.shown[0]!.options.body).toBe('د. منى اختارك أخصائيا لإحدى المراحل.');
     const other = load();
     await other.push({ type: 'payment_approved', fromName: 'Dr Mona', lang: 'en' });
     expect(other.shown[0]!.options.body).toBe('Your payment was approved.');

@@ -49,7 +49,7 @@ export const recipe: SampleRecipe = {
           shade: 'A3',
           stump: 'ND2',
           translucency: 'medium',
-          characterisation: { en: 'Match 44 and 36: light staining in the fissures, no incisal effect needed', ar: 'مطابقة السنين 44 و36: تلوّن خفيف في الشقوق دون حاجة لتأثير قاطعي' },
+          characterisation: { en: 'Match 44 and 36: light staining in the fissures, no incisal effect needed', ar: 'مطابقة السنين 44 و36: تلون خفيف في الشقوق دون حاجة لتأثير قاطعي' },
         },
       ],
       bleaching: 'none',
@@ -100,14 +100,14 @@ export const recipe: SampleRecipe = {
   },
   problems: {
     'Missing / failing teeth': ['Single missing tooth'],
-    'Occlusion & function': ['Adequate inter-arch space', { en: 'Opposing 16 slightly over-erupted', ar: 'السن المقابل 16 بازغ زيادة قليلًا' }],
+    'Occlusion & function': ['Adequate inter-arch space', { en: 'Opposing 16 slightly over-erupted', ar: 'السن المقابل 16 بازغ زيادة قليلا' }],
     Findings: [
-      { en: 'Second molar 47 tilted mesially', ar: 'الضرس الثاني 47 مائل أنسيًا' },
+      { en: 'Second molar 47 tilted mesially', ar: 'الضرس الثاني 47 مائل أنسيا' },
       { en: 'Small old amalgam on 45, otherwise sound', ar: 'حشوة ملغم قديمة صغيرة على 45، والسن سليم عدا ذلك' },
     ],
   },
   keyFindings: [
-    { text: { en: '47 tilted mesially, to be corrected by the preparation', ar: '47 مائل أنسيًا ويُصحَّح بالتحضير' } },
+    { text: { en: '47 tilted mesially, to be corrected by the preparation', ar: '47 مائل أنسيا ويصحح بالتحضير' } },
     { text: { en: 'Abutments 45 and 47 favourable: crown to root ratio under 2:3, no mobility', ar: 'الدعامتان 45 و47 مناسبتان: نسبة التاج إلى الجذر أقل من 2:3 ولا حركة' } },
   ],
   treatments: [
@@ -125,7 +125,7 @@ export const recipe: SampleRecipe = {
           'Distribute load',
           {
             en: "Ante's law met: the root surface of 45 and 47 together is larger than that of 46",
-            ar: 'قانون Ante محقق: مساحة جذري 45 و47 معًا أكبر من مساحة جذر 46',
+            ar: 'قانون Ante محقق: مساحة جذري 45 و47 معا أكبر من مساحة جذر 46',
           },
         ],
       },

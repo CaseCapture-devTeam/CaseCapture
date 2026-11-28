@@ -98,9 +98,9 @@ function copyOf(kind: TeamMailKind, from: string): Copy {
     };
   }
   return {
-    subject: 'You are invited to work together on a case / دعوة للعمل معاً على حالة',
+    subject: 'You are invited to work together on a case / دعوة للعمل معا على حالة',
     en: `Dr ${name} invites you to work together on a patient's case on CaseCapture. Create your free account to open it.`,
-    ar: `يدعوك د. ${name} للعمل معاً على حالة مريض في CaseCapture. أنشئ حسابك المجاني لفتحها.`,
+    ar: `يدعوك د. ${name} للعمل معا على حالة مريض في CaseCapture. أنشئ حسابك المجاني لفتحها.`,
     buttonEn: 'Create your free account',
     buttonAr: 'أنشئ حسابك المجاني',
     footerEn: `You received this because Dr ${name} entered your e-mail address. If you do not know this dentist, ignore this e-mail.`,

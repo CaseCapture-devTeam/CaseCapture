@@ -48,9 +48,9 @@ export function summaryRows(data: PerioChartData, teeth: readonly string[], syst
   const row = (key: string, label: L10n, value: L10n, flag = false) => rows.push({ key, label, value, flag });
 
   if (s.sitesProbed > 0) {
-    row('teeth', both('Teeth charted', 'الأسنان المُدرجة'), both(`${s.teeth} (${s.teethProbed} probed)`, `${s.teeth} (${s.teethProbed} مفحوصة)`));
+    row('teeth', both('Teeth charted', 'الأسنان المدرجة'), both(`${s.teeth} (${s.teethProbed} probed)`, `${s.teeth} (${s.teethProbed} مفحوصة)`));
     row('sites', both('Sites probed', 'المواضع المفحوصة'), both(String(s.sitesProbed)));
-    row('bop', both('Bleeding on probing', 'النزف عند الجس'), both(`${whole(s.bopPct)}% (${s.sitesBop} of ${s.sitesProbed} sites)`, `${whole(s.bopPct)}% (${s.sitesBop} من ${s.sitesProbed} موضعًا)`), (s.bopPct ?? 0) >= PERIO_NORMS.bop.healthyBelowPct);
+    row('bop', both('Bleeding on probing', 'النزف عند الجس'), both(`${whole(s.bopPct)}% (${s.sitesBop} of ${s.sitesProbed} sites)`, `${whole(s.bopPct)}% (${s.sitesBop} من ${s.sitesProbed} موضعا)`), (s.bopPct ?? 0) >= PERIO_NORMS.bop.healthyBelowPct);
     row('sites4', both('Sites 4 mm or more', 'مواضع 4 مم أو أكثر'), both(`${s.sites4} (${whole(s.pct4)}%)`), s.sites4 > 0);
     row('sites6', both('Sites 6 mm or more', 'مواضع 6 مم أو أكثر'), both(`${s.sites6} (${whole(s.pct6)}%)`), s.sites6 > 0);
     row('mean', both('Mean probing depth', 'متوسط عمق الجس'), both(`${s.meanPd} mm`, `${s.meanPd} مم`));
@@ -64,7 +64,7 @@ export function summaryRows(data: PerioChartData, teeth: readonly string[], syst
   if (s.plaqueTeeth > 0) row('plaque', both('Teeth marked with plaque', 'أسنان عليها علامة لويحة'), both(String(s.plaqueTeeth)));
   if (data.plaqueWholeMouth && s.teeth > 0) row('plaquePct', both('Full-mouth plaque score', 'نسبة اللويحة في الفم كله'), both(`${whole(pct(s.plaqueTeeth, s.teeth))}% (${s.plaqueTeeth} of ${s.teeth} teeth)`, `${whole(pct(s.plaqueTeeth, s.teeth))}% (${s.plaqueTeeth} من ${s.teeth} أسنان)`));
   if (data.boneLossPct !== undefined) row('boneLoss', both('Radiographic bone loss (worst tooth)', 'فقد العظم الشعاعي (أسوأ سن)'), both(`${data.boneLossPct}% of the root length`, `${data.boneLossPct}% من طول الجذر`));
-  if (data.teethLost !== undefined && data.teethLost > 0) row('teethLost', both('Teeth lost to periodontitis', 'أسنان فُقدت بسبب التهاب دواعم السن'), both(String(data.teethLost)), true);
+  if (data.teethLost !== undefined && data.teethLost > 0) row('teethLost', both('Teeth lost to periodontitis', 'أسنان فقدت بسبب التهاب دواعم السن'), both(String(data.teethLost)), true);
 
   if (s.sitesProbed > 0) {
     if (a.gingival === 'health') row('pattern', both('Gingival pattern', 'نمط اللثة'), PERIO_WORDS.health);

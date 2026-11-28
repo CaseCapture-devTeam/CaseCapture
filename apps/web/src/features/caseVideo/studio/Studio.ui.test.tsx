@@ -394,7 +394,7 @@ describe('"Made with CaseCapture"', () => {
     expect(document.querySelector('#vs-brand-switch')!.getAttribute('aria-checked')).toBe('false');
     expect(q('brand-price')!.textContent).toContain('+1 credit for this video');
     expect(q('brand-price')!.textContent).toContain('You pay once for this case');
-    expect(q('cv-clean-cost')!.textContent).toBe('Without the CaseCapture line: +1 case from your plan (7 left)');
+    expect(q('cv-clean-cost')!.textContent).toBe('Without the CaseCapture line: +1 credit from your plan (7 left)');
     expect(q('cv-cost')!.textContent).toContain('Your first video is free');
     expect(scene('card').madeWith).toBeNull();
     await click(make());
@@ -417,7 +417,7 @@ describe('"Made with CaseCapture"', () => {
     await render(c, photos);
     expect(make()!.disabled).toBe(false);
     await click(document.querySelector('#vs-brand-switch') as HTMLElement);
-    expect(q('brand-blocked')!.textContent).toContain('no cases left to remove the line');
+    expect(q('brand-blocked')!.textContent).toContain('no credits left to remove the line');
     expect(q('cv-clean-cost')!.getAttribute('data-clean')).toBe('blocked');
     expect(make()!.disabled).toBe(true);
     await click(document.querySelector('#vs-brand-switch') as HTMLElement);
@@ -931,7 +931,7 @@ describe('making the video', () => {
     const { c, photos } = seed();
     useSession.setState({ licence: licence({ videos: { free: 1, freeLeft: 0 } }) } as never);
     await render(c, photos);
-    expect(q('cv-cost')!.textContent).toContain('Uses 1 case from your plan (7 left)');
+    expect(q('cv-cost')!.textContent).toContain('Uses 1 credit from your plan (7 left)');
     await act(async () => root!.unmount());
     root = null;
     document.body.innerHTML = '';
@@ -944,7 +944,7 @@ describe('making the video', () => {
     document.body.innerHTML = '';
     useSession.setState({ licence: licence({ videos: { free: 1, freeLeft: 0 }, quota: quota(10), wallet: { balance: 0, pricePerCase: 500, enabled: true } }) } as never);
     await render(c, photos);
-    expect(q('out-of-cases')!.textContent).toContain('You have no cases left. Recharge to make this video.');
+    expect(q('out-of-cases')!.textContent).toContain('You have no credits left. Recharge to make this video.');
     expect(make()!.disabled).toBe(true);
   });
 
@@ -993,7 +993,7 @@ describe('making the video', () => {
     const offline = await run(() => mocks.charge.mockResolvedValue({ ok: false, why: 'offline' }));
     expect(offline!.getAttribute('data-problem')).toBe('offline');
     const none = await run(() => mocks.charge.mockResolvedValue({ ok: false, why: 'no_allowance', reason: 'trial_exhausted' }));
-    expect(none!.textContent).toContain('You have used all your free trial cases');
+    expect(none!.textContent).toContain('You have used all your free trial credits');
     const server = await run(() => mocks.charge.mockResolvedValue({ ok: false, why: 'error', code: 'x' }));
     expect(server!.textContent).toContain('Nothing was charged');
     mocks.charge.mockResolvedValue({ ok: true, syncId: 's', charge: { ok: true, chargedAt: 123 } });
@@ -1082,7 +1082,7 @@ describe('making the video', () => {
       await i18n.changeLanguage('ar');
       mocks.make.mockRejectedValue(encoderError());
       await fail();
-      expect(q('cv-problem')!.textContent).toContain('تعذّر صنع الفيديو هذه المرة');
+      expect(q('cv-problem')!.textContent).toContain('تعذر صنع الفيديو هذه المرة');
       expect(q('cv-problem')!.textContent).toContain('المحاولة من جديد تستخدم طريقة مختلفة');
       await click(q('cv-problem-toggle'));
       expect(q('cv-problem-toggle')!.textContent).toBe('ما الذي حدث');
@@ -1156,7 +1156,7 @@ describe('Arabic', () => {
     await settle();
     expect((mocks.make.mock.calls[0]![0] as { lang: string }).lang).toBe('ar');
     await act(async () => progress!({ phase: 'record', fraction: 0.5, secondsLeft: 12, paused: false }));
-    expect(q('cv-keep-open')!.textContent).toContain('أبقِ هذه الشاشة مفتوحة');
+    expect(q('cv-keep-open')!.textContent).toContain('أبق هذه الشاشة مفتوحة');
     await act(async () => release!(null));
     await settle();
     expect(q('cv-done')!.textContent).toContain('فيديوك جاهز');
@@ -1314,7 +1314,7 @@ describe('the whole story, tooth by tooth', () => {
     const { c, photos } = seed({ videoStudio: { at: 1, length: 'story' } });
     await render(c, photos);
     await openTab('words');
-    expect(q('chapter-tooth')!.textContent).toContain('سنًّا سنًّا');
+    expect(q('chapter-tooth')!.textContent).toContain('سنا سنا');
     await openChapter('tooth');
     expect(q('scene-tooth-1')!.textContent).toContain('السن 16');
     expect(shown().rtl).toBe(true);

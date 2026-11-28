@@ -305,7 +305,7 @@ describe('Arabic', () => {
     expect(stageButtons()[1]!.textContent).toContain('خطوتان');
     await click(stageButtons()[1]!);
     await settle(100);
-    expect(toastSaid()).toBe(`نُقلت إلى ${deriveJourney(store(), sp).stages[1]!.title}`);
+    expect(toastSaid()).toBe(`نقلت إلى ${deriveJourney(store(), sp).stages[1]!.title}`);
     expect(host!.textContent).toContain(i18n.t('cycle.reorderHint'));
   });
 });

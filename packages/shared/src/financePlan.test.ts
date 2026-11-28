@@ -122,8 +122,8 @@ describe('the notice dentists read', () => {
     expect(n.bodyEn).toContain('6 EGP instead of 5 EGP');
     expect(n.bodyEn).toContain('fewer cases');
     expect(n.bodyEn).toContain('already paid for stay paid');
-    expect(n.bodyAr).toContain('٦ جنيه');
-    expect(n.bodyAr).toContain('٢٢');
+    expect(n.bodyAr).toContain('6 جنيه');
+    expect(n.bodyAr).toContain('22');
     expect(n.titleEn.length).toBeLessThanOrEqual(80);
     expect(n.bodyEn.length).toBeLessThanOrEqual(600);
   });
@@ -138,7 +138,7 @@ describe('the notice dentists read', () => {
     expect(same.find((c) => c.id === 'wallet_is_money')!.warn).toBe(true);
     const refund = noticeChecks(ctx, { ...d, bodyEn: 'From 22 October 2026 a case costs 6 EGP and we refund the difference.' });
     expect(refund.find((c) => c.id === 'paid_stays_paid')!.warn).toBe(true);
-    const noDate = noticeChecks(ctx, { ...d, titleEn: 'New price', bodyEn: 'Soon a case costs 6 EGP.', titleAr: 'سعر جديد', bodyAr: 'قريباً ٦ جنيه' });
+    const noDate = noticeChecks(ctx, { ...d, titleEn: 'New price', bodyEn: 'Soon a case costs 6 EGP.', titleAr: 'سعر جديد', bodyAr: 'قريبا 6 جنيه' });
     expect(noDate.find((c) => c.id === 'start_named')!.warn).toBe(true);
     const noPrice = noticeChecks(ctx, { ...d, bodyEn: 'On 22 October 2026 the price changes.' });
     expect(noPrice.find((c) => c.id === 'price_named')!.warn).toBe(true);
@@ -173,7 +173,7 @@ describe('the start day in the notice', () => {
   const ctx: NoticeContext = { kind: 'price_per_case', direction: 'rise', before: { pricePerCase: 500 }, after: { pricePerCase: 600 }, startsAt: start };
   const base = defaultNotice(ctx);
   it('must be written in BOTH languages: a dentist reads the one of their screen', () => {
-    const onlyEnglish = noticeChecks(ctx, { ...base, titleAr: 'سعر جديد', bodyAr: 'يتغيّر السعر إلى ٦ جنيه' });
+    const onlyEnglish = noticeChecks(ctx, { ...base, titleAr: 'سعر جديد', bodyAr: 'يتغير السعر إلى 6 جنيه' });
     expect(onlyEnglish.find((c) => c.id === 'start_named')!.warn).toBe(true);
     const onlyArabic = noticeChecks(ctx, { ...base, titleEn: 'New price', bodyEn: 'The price changes to 6 EGP.' });
     expect(onlyArabic.find((c) => c.id === 'start_named')!.warn).toBe(true);

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import * as RDialog from '@radix-ui/react-dialog';
 import { motion } from 'motion/react';
 import { useMotionMode } from '@/features/motion/motion';
-import { CirclePlay, Crown, FolderOpen, Home, Images, MessageSquareHeart, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, SunMoon, UserCog, X } from 'lucide-react';
+import { CirclePlay, CircleHelp, Crown, FolderOpen, Home, Images, MessageSquareHeart, Languages, LogOut, Menu as MenuIcon, MessageCircle, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, SunMoon, UserCog, X } from 'lucide-react';
 import { PageHeaderSlotProvider, cx } from '@/ui/primitives';
 import { SectionFold } from '@/ui/fold';
 import { Menu } from '@/ui/overlays';
@@ -27,6 +27,25 @@ import { useTheme } from './stores';
 import { useNavMenu } from './navMenu';
 import { PhoneStatus } from './PhoneStatus';
 import { usePortfolioStatus } from '@/features/portfolio/store';
+import { readMenuLook } from './diagnoseProto';
+import { useCasesHero } from '@/features/hero/useCasesHero';
+import { refreshAnswers, useAnswers } from '@/features/patientPage/retention/answers';
+
+/**
+ * PROTOTYPE (owner 2026-11-28): how many patients' answers wait for the dentist (not marked Done), shown like a message count beside Patient feedback
+ * in the menu (and as a dot on the phone's Menu tab). The answers are read now and then, like the Cases page used to.
+ */
+function useWaitingAnswers(on: boolean): number {
+  const rows = useAnswers((s) => s.rows);
+  useEffect(() => {
+    if (!on) return;
+    refreshAnswers(60_000);
+    const id = window.setInterval(() => refreshAnswers(60_000), 120_000);
+    return () => window.clearInterval(id);
+  }, [on]);
+  return on ? rows.filter((r) => !r.handled).length : 0;
+}
+import { pt } from '@/lib/protoText';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 
 function Logo({ compact }: { compact?: boolean }) {
@@ -58,7 +77,7 @@ const NAV = [
 /** The menu line of Patient feedback (what patients said about their visits): right under Cases, while the owner has the patient page on. */
 const FEEDBACK_NAV = { to: '/feedback', icon: MessageSquareHeart, key: 'nav.feedback', end: false } as const;
 
-/** The menu line of the public portfolio: only for a dentist whose portfolio is open (10 finished cases) while the owner has it on. */
+/** The menu line of the public portfolio: always there while the owner has it on; before 10 finished cases its page says how many are left (owner 2026-11-28: "I don't see Portfolio in the menu"). */
 const PORTFOLIO_NAV = { to: '/portfolio', icon: Images, key: 'nav.portfolio', end: false } as const;
 
 /** How long the menu stays in the page after it closed, so it can slide out (a little more than the slide itself). */
@@ -88,10 +107,18 @@ export function AppShell() {
   const logout = useLogout();
   const portfolio = usePortfolioStatus().mine;
   const patientPageOn = useGlobalFeatures().patientPage !== false;
+  const menuLook = readMenuLook();
+  const waiting = useWaitingAnswers(patientPageOn);
   const navItems = useMemo(() => {
-    const base = patientPageOn ? [NAV[0], NAV[1], FEEDBACK_NAV, NAV[2], NAV[3]] : [...NAV];
-    return portfolio?.enabled && portfolio.unlock.open ? [...base, PORTFOLIO_NAV] : base;
-  }, [portfolio, patientPageOn]);
+    const base: NavItem[] = patientPageOn ? [NAV[0], NAV[1], FEEDBACK_NAV, NAV[2], NAV[3]] : [...NAV];
+    // PROTOTYPE look c: "How it works" lives in the Help fold at the bottom
+    if (menuLook === 'c' || menuLook === 'd') {
+      // PROTOTYPE looks c/d (owner 2026-11-28, "the order is not right"): the dentist's work first, then showing it, then what patients said,
+      // the plans last; "How it works" lives in the Help fold
+      return [NAV[0], NAV[1], ...(portfolio?.enabled ? [PORTFOLIO_NAV] : []), ...(patientPageOn ? [FEEDBACK_NAV] : []), NAV[2]];
+    }
+    return portfolio?.enabled ? [...base, PORTFOLIO_NAV] : base;
+  }, [portfolio, patientPageOn, menuLook]);
   const inEditor = isCaseEditorPath(loc.pathname);
   // What every page header shows at the end of its title row on a phone (nothing inside a case: its top bar has its own sync icon).
   const pageSlot = useMemo(() => (inEditor ? null : <PhoneStatus />), [inEditor]);
@@ -131,7 +158,7 @@ export function AppShell() {
       {/* Side rail — tablet & desktop */}
       <aside
         className={cx(
-          'scroll-thin sticky top-0 z-[var(--z-nav)] hidden h-dvh shrink-0 flex-col overflow-y-auto overscroll-contain bg-rail px-3 py-4 md:flex',
+          'scroll-thin sticky top-0 z-[var(--z-nav)] hidden h-dvh shrink-0 flex-col overflow-y-auto overscroll-contain bg-rail px-3 py-4 md:flex [&>*]:shrink-0',
           'transition-[width] duration-200 ease-out',
           compact ? 'w-[76px]' : 'w-[248px]',
         )}
@@ -139,6 +166,7 @@ export function AppShell() {
         <RailBody
           compact={compact}
           navItems={navItems}
+          waiting={waiting}
           onNewCase={showNew}
           onLogout={logout}
           toggle={{
@@ -192,14 +220,17 @@ export function AppShell() {
               aria-expanded={menuOpen}
               className="flex h-full flex-col items-center justify-center gap-0.5 text-xs font-semibold text-ink-3 transition-colors duration-150 hover:text-ink"
             >
-              <MenuIcon className="size-[22px]" />
+              <span className="relative">
+                <MenuIcon className="size-[22px]" />
+                {waiting > 0 && <span aria-hidden data-testid="menu-tab-dot" className="absolute -end-1 -top-0.5 size-2.5 rounded-full bg-danger ring-2 ring-surface" />}
+              </span>
               {t('nav.menu')}
             </button>
           </div>
         </nav>
       )}
 
-      <MenuPanel open={menuOpen} navItems={navItems} onNewCase={showNew} onLogout={logout} />
+      <MenuPanel open={menuOpen} navItems={navItems} waiting={waiting} onNewCase={showNew} onLogout={logout} />
       {/* The support bubble; inside a case on a phone it gives way to the page (the menu still has a Support entry). */}
       <SupportHost />
     </div>
@@ -212,6 +243,7 @@ type NavItem = { to: string; icon: typeof Home; key: string; end: boolean };
 function RailBody({
   compact,
   navItems,
+  waiting = 0,
   onNewCase,
   onNavigate,
   onLogout,
@@ -219,6 +251,8 @@ function RailBody({
 }: {
   compact: boolean;
   navItems: readonly NavItem[];
+  /** How many patients' answers wait (the count beside Patient feedback). */
+  waiting?: number;
   onNewCase: () => void;
   /** Called after a page or action was chosen (the panel closes itself). */
   onNavigate?: () => void;
@@ -242,10 +276,25 @@ function RailBody({
   const langLabel = t('nav.language', { lang: i18n.language === 'ar' ? 'العربية' : 'English' });
   const switchLang = flip(() => setLang(i18n.language === 'ar' ? 'en' : 'ar'));
 
+  const look = readMenuLook();
+  // PROTOTYPE looks c/d (owner 2026-11-28): sync and the bell are two quiet icons at the end of the logo row, like a phone page's top row;
+  // the sync icon only says words when something needs the dentist. In the drawer they stop short of its close button.
+  const topIcons = (look === 'c' || look === 'd') && !compact;
+  const nameFold = look === 'd' && !compact;
+  // PROTOTYPE looks c/d (owner 2026-11-28): a small gold "Upgrade" at the end of the Plans line, only for a dentist with no plan (still on the free cases)
+  const standing = useCasesHero().standing;
+  const upgrade = (look === 'c' || look === 'd') && !compact && standing?.kind === 'trial';
+
   return (
     <>
-      <div className={cx('flex h-10 items-center px-2', !compact && 'px-2.5')}>
+      <div className={cx('flex h-10 items-center px-2', !compact && 'px-2.5', topIcons && onNavigate && 'pe-12')}>
         <HomeLogo compact={compact} onNavigate={onNavigate} />
+        {topIcons && (
+          <div data-testid="rail-top-icons" className="ms-auto flex shrink-0 items-center">
+            <SyncIndicator quiet tone="onDark" align="end" side="bottom" />
+            <NotificationBell variant="bare" tone="onDark" />
+          </div>
+        )}
       </div>
 
       <button
@@ -278,19 +327,65 @@ function RailBody({
               )
             }
           >
-            <Icon className="size-5 shrink-0" />
+            {/* PROTOTYPE looks c/d: Plans wears the reward gold, one quiet touch that catches the eye */}
+            <span className="relative shrink-0">
+              <Icon className={cx('size-5 shrink-0', to === '/subscription' && (look === 'c' || look === 'd') && 'fill-reward/25 text-reward')} />
+              {compact && to === '/feedback' && waiting > 0 && <span aria-hidden className="absolute -end-1 -top-1 size-2.5 rounded-full bg-danger ring-2 ring-rail" />}
+            </span>
             {!compact && <span>{t(key)}</span>}
+            {!compact && to === '/feedback' && waiting > 0 && (
+              <span data-testid="feedback-count" className="ms-auto grid min-w-6 place-items-center rounded-full bg-danger px-1.5 text-[12px] font-bold leading-5 tabular-nums text-on-danger">
+                {waiting > 99 ? '99+' : waiting}
+                <span className="sr-only">{pt(` waiting for you`, ` في انتظارك`)}</span>
+              </span>
+            )}
+            {upgrade && to === '/subscription' && (
+              <span data-testid="plans-upgrade" className="ms-auto rounded-full bg-reward/15 px-2 py-0.5 text-[12px] font-bold text-reward">
+                {pt('Upgrade', 'ترقية')}
+              </span>
+            )}
           </NavLink>
         ))}
       </nav>
 
       <div className="mt-auto flex flex-col gap-1 pt-4">
-        <div className={cx('mb-1 flex px-1', compact ? 'justify-center' : 'justify-start')}>
-          <SyncIndicator tone="rail" side="top" iconOnly={compact} />
-        </div>
-        <SupportRailButton compact={compact} onNavigate={onNavigate} />
-        <NotificationBell variant="rail" compact={compact} />
-        {compact ? (
+        {!topIcons && (
+          <div className={cx('mb-1 flex px-1', compact ? 'justify-center' : 'justify-start')}>
+            <SyncIndicator tone="rail" side="top" iconOnly={compact} />
+          </div>
+        )}
+        {(look === 'c' || look === 'd') && !compact ? (
+          <SectionFold
+            variant="plain"
+            level="none"
+            rememberKey="cc.rail.help"
+            icon={<CircleHelp className="size-5 shrink-0" aria-hidden />}
+            title={pt('Help', 'المساعدة')}
+            titleClassName="truncate text-[13.5px] font-medium"
+            buttonClassName="rounded-xl px-3 text-rail-text transition-[background-color,color] duration-150 hover:bg-rail-active/70 hover:text-white"
+            chevronClassName="text-rail-text"
+            bodyClassName="ms-5 mt-1 flex flex-col gap-1 border-s border-white/10 ps-2"
+          >
+            <NavLink
+              to="/how-it-works"
+              onClick={onNavigate}
+              className={({ isActive }) =>
+                cx(
+                  'flex h-11 items-center gap-3 rounded-xl px-3 text-[13.5px] font-medium transition-[background-color,color] duration-150',
+                  isActive ? 'bg-rail-active text-white' : 'text-rail-text hover:bg-rail-active/70 hover:text-white',
+                )
+              }
+            >
+              <CirclePlay className="size-[18px] shrink-0" />
+              <span>{t('nav.howItWorks')}</span>
+            </NavLink>
+            <SupportRailButton compact={false} onNavigate={onNavigate} />
+          </SectionFold>
+        ) : (
+          <SupportRailButton compact={compact} onNavigate={onNavigate} />
+        )}
+        {!topIcons && <NotificationBell variant="rail" compact={compact} />}
+        {nameFold ? null : compact ? (
           // Slim rail: one icon that opens the three choices as a small menu.
           <Menu
             align="start"
@@ -345,15 +440,65 @@ function RailBody({
           </SectionFold>
         )}
         <div className="mt-2 flex flex-col gap-1 border-t border-white/10 pt-3">
-          <InstallRailCard compact={compact} />
-          {user && <AccountRow name={user.name} email={user.email} compact={compact} onNavigate={onNavigate} />}
-          <RailButton
-            compact={compact}
-            icon={<LogOut className="size-5 rtl:-scale-x-100" />}
-            label={t('account.logout')}
-            onClick={onLogout}
-            className="hover:!bg-white/10 hover:!text-rail-danger"
-          />
+          <InstallRailCard compact={compact} slim={look !== 'a'} />
+          {nameFold && user ? (
+            // PROTOTYPE look d: the dentist's own name opens what is about them: look, language, settings, log out
+            <SectionFold
+              variant="plain"
+              level="none"
+              rememberKey="cc.rail.me"
+              icon={
+                <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-[13px] font-bold text-on-accent">
+                  {(user.name.trim() || user.email).charAt(0).toUpperCase()}
+                </span>
+              }
+              title={
+                <span className="block min-w-0 text-start">
+                  <span className="block truncate text-[13.5px] font-semibold text-white">{user.name.trim() || user.email}</span>
+                  <span className="block truncate text-[12px] text-rail-text">{pt('Account & settings', 'الحساب والإعدادات')}</span>
+                </span>
+              }
+              titleClassName="min-w-0 flex-1"
+              buttonClassName="min-h-12 rounded-xl px-2 text-rail-text transition-[background-color,color] duration-150 hover:bg-rail-active/70 hover:text-white"
+              chevronClassName="text-rail-text"
+              bodyClassName="ms-5 mt-1 flex flex-col gap-1 border-s border-white/10 ps-2"
+              data={{ root: { 'data-testid': 'rail-me' } }}
+            >
+              <RailButton compact={false} icon={<ThemeIcon className="size-[18px]" />} label={modeLabel} onClick={() => setMode(nextMode)} />
+              <RailButton compact={false} icon={<Languages className="size-[18px]" />} label={langLabel} onClick={switchLang} />
+              <NavLink
+                to="/settings"
+                onClick={onNavigate}
+                className={({ isActive }) =>
+                  cx(
+                    'flex h-11 items-center gap-3 rounded-xl px-3 text-[13.5px] font-medium transition-[background-color,color] duration-150',
+                    isActive ? 'bg-rail-active text-white' : 'text-rail-text hover:bg-rail-active/70 hover:text-white',
+                  )
+                }
+              >
+                <Settings className="size-[18px] shrink-0" />
+                <span>{t('nav.settings')}</span>
+              </NavLink>
+              <RailButton
+                compact={false}
+                icon={<LogOut className="size-[18px] rtl:-scale-x-100" />}
+                label={t('account.logout')}
+                onClick={onLogout}
+                className="hover:!bg-white/10 hover:!text-rail-danger"
+              />
+            </SectionFold>
+          ) : (
+            user && <AccountRow name={user.name} email={user.email} compact={compact} onNavigate={onNavigate} />
+          )}
+          {!nameFold && (
+            <RailButton
+              compact={compact}
+              icon={<LogOut className="size-5 rtl:-scale-x-100" />}
+              label={t('account.logout')}
+              onClick={onLogout}
+              className="hover:!bg-white/10 hover:!text-rail-danger"
+            />
+          )}
         </div>
         {/* Collapse stays the very last item, apart from Log out, so reaching for it never signs anyone out by mistake. */}
         {toggle && (
@@ -378,7 +523,7 @@ function RailBody({
  * It reuses the rail's items. Esc or a tap outside closes it, focus stays inside while it is open and returns afterwards,
  * and it slides in from the start side (left in English, right in Arabic).
  */
-function MenuPanel({ open, navItems, onNewCase, onLogout }: { open: boolean; navItems: readonly NavItem[]; onNewCase: () => void; onLogout: () => void }) {
+function MenuPanel({ open, navItems, waiting, onNewCase, onLogout }: { open: boolean; navItems: readonly NavItem[]; waiting: number; onNewCase: () => void; onLogout: () => void }) {
   const { t, i18n } = useTranslation();
   const side = useNavMenu((s) => s.side);
   const setOpen = useNavMenu((s) => s.set);
@@ -424,16 +569,19 @@ function MenuPanel({ open, navItems, onNewCase, onLogout }: { open: boolean; nav
                   title={t('common.close')}
                   className={cx(
                     'absolute top-[max(0.75rem,env(safe-area-inset-top))] grid size-11 place-items-center rounded-xl text-rail-text transition-colors duration-150 hover:bg-rail-active/70 hover:text-white',
-                    side === 'end' ? 'start-2' : 'end-2',
+                    // always at the far end of the logo row: on the near side it sat on top of the logo (owner 2026-11-28, menu tidy)
+                    'end-2',
                   )}
                 >
                   <X className="size-5" />
                 </button>
               </RDialog.Close>
-              <div className="scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto">
+              {/* Nothing shrinks when the menu is taller than the screen: it scrolls (the squeezed New case button, owner 2026-11-28). */}
+              <div className="scroll-thin flex min-h-0 flex-1 flex-col overflow-y-auto pe-1 [&>*]:shrink-0">
                 <RailBody
                   compact={false}
                   navItems={navItems}
+                  waiting={waiting}
                   onNewCase={onNewCase}
                   onNavigate={() => setOpen(false)}
                   onLogout={onLogout}

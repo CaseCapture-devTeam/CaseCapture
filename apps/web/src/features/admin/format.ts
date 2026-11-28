@@ -34,7 +34,7 @@ export function piastersToEgp(piasters: number): string {
 
 /* ------------------------------ dates ------------------------------ */
 
-const locale = (lang: string) => (lang === 'ar' ? 'ar-EG' : 'en-GB');
+const locale = (lang: string) => (lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
 
 /** The console prints moments on the owner's own calendar (the device's time zone, summer time included). A moment that is not real (0, missing, invalid) prints a dash. */
 export const formatDay = (iso: string | number, lang: string): string => dateText(iso, locale(lang), { day: 'numeric', month: 'short', year: 'numeric' }) || '—';
@@ -91,5 +91,5 @@ export function initials(name: string): string {
 export function usdText(micro: number, lang: string): string {
   const dollars = micro / 1_000_000;
   const digits = micro > 0 && micro < 10_000 ? 4 : 2;
-  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(dollars);
+  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(dollars);
 }

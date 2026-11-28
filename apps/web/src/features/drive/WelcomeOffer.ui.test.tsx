@@ -258,9 +258,9 @@ describe('Arabic', () => {
     await mount(<DriveWelcomeOffer onDone={done} />);
     await until(offerOpen);
     expect(body()).toContain('حافظ على حالاتك بأمان');
-    expect(body()).toContain('تُنسخ حالاتك تلقائيًا إلى جوجل درايف الخاص بك.');
+    expect(body()).toContain('تنسخ حالاتك تلقائيا إلى جوجل درايف الخاص بك.');
     expect(body()).toContain('استعد حالاتك على هاتف أو حاسوب جديد.');
-    expect(body()).toContain('نحن لا نرى ملفاتك أبدًا.');
+    expect(body()).toContain('نحن لا نرى ملفاتك أبدا.');
     expect(btn('[data-drive-welcome-connect]').textContent).toBe('ربط جوجل درايف');
     expect(btn('[data-drive-welcome-not-now]').textContent).toBe('ليس الآن');
   });

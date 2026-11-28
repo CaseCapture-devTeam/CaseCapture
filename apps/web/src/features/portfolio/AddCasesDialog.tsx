@@ -49,7 +49,7 @@ function reasonText(t: (k: string, o?: Record<string, unknown>) => string, r: No
   }
 }
 
-const monthText = (ms: number, lang: string): string => dateText(ms, lang === 'ar' ? 'ar-EG' : 'en-GB', { month: 'short', year: 'numeric' });
+const monthText = (ms: number, lang: string): string => dateText(ms, lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { month: 'short', year: 'numeric' });
 
 // ---------------------------------------------------------------- the picker
 

@@ -114,6 +114,6 @@ describe('the sync status popover and Google Drive', () => {
     await i18n.changeLanguage('ar');
     setup('idle', { lastSync: { kind: 'up_to_date', at: Date.now() } });
     await render();
-    expect(result()?.textContent).toBe('كل شيء محدّث');
+    expect(result()?.textContent).toBe('كل شيء محدث');
   });
 });

@@ -20,7 +20,7 @@ export const CHANNEL_COLOR: Record<MarketingChannel, string> = {
 const CHANNELS = MARKETING_CHANNELS;
 
 /** One decimal, in the language in use (4.7 / ٤٫٧). */
-export const formatOne = (v: number, lang: string): string => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 1 }).format(v);
+export const formatOne = (v: number, lang: string): string => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { maximumFractionDigits: 1 }).format(v);
 
 export const percentText = (part: number, whole: number, lang: string): string => (whole > 0 ? `${formatNumber(Math.round((part / whole) * 100), lang)}%` : '—');
 

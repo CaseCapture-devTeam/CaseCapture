@@ -71,7 +71,7 @@ export function retentionShare(active: number | null, size: number): number | nu
   return Math.min(1, active / size);
 }
 
-const locale = (lang: string) => (lang === 'ar' ? 'ar-EG' : 'en-GB');
+const locale = (lang: string) => (lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
 
 /** "Sep 2026" for a "2026-09" month key. */
 export function monthLabel(month: string, lang: string): string {

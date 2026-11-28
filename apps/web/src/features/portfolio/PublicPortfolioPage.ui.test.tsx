@@ -113,7 +113,7 @@ describe('the public portfolio page', () => {
       rating: { average: 4.8, count: 37 },
       testimonials: [
         { id: 't1', text: 'Gentle and kind. I was not afraid at all.', month: '2026-10' },
-        { id: 't2', text: 'مرتاحة جدًا مع الدكتورة', month: '2026-09' },
+        { id: 't2', text: 'مرتاحة جدا مع الدكتورة', month: '2026-09' },
       ],
     });
     await render();
@@ -192,7 +192,7 @@ describe('the public portfolio page', () => {
   it('reads in Arabic, right to left, with the lines of the case in Arabic', async () => {
     await i18n.changeLanguage('ar');
     await render();
-    expect(text()).toContain('أبرز الحالات المنتهية، تُعرض بموافقة المرضى. بلا أسماء.');
+    expect(text()).toContain('أبرز الحالات المنتهية، تعرض بموافقة المرضى. بلا أسماء.');
     expect(text()).toContain('حالة منتهية واحدة');
     expect(text()).toContain('التجميل وتصميم الابتسامة');
     await click([...host!.querySelectorAll('button')].find((b) => b.getAttribute('aria-label')?.startsWith('فتح')));

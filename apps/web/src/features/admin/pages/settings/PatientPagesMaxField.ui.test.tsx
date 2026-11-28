@@ -87,7 +87,7 @@ describe('Owner Console: "Live patient pages per dentist"', () => {
     type(field(), '999');
     const save = [...host!.querySelectorAll('button')].find((b) => b.type === 'submit' || /حفظ/.test(b.textContent ?? '')) as HTMLButtonElement;
     await act(async () => save.click());
-    expect(host!.textContent).toContain('أدخل عددًا صحيحًا بين 1 و500.');
+    expect(host!.textContent).toContain('أدخل عددا صحيحا بين 1 و500.');
   });
 
   it('an empty box is sent as nothing valid (the server answers patient_pages_max_invalid), not as zero', async () => {

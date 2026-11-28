@@ -308,7 +308,7 @@ describe('StepList: the Next button', () => {
     expect($('[data-fold-progress] p')!.textContent).toBe('اكتمل 1 من 3');
     expect($('[data-step-fold="b"] [data-step-next]')!.textContent).toBe('التالي: C');
     expect($('[data-step-fold="b"] [data-step-next] svg')!.getAttribute('class')).toContain('rtl:rotate-180');
-    expect($('.sr-only')!.textContent).toBe('الخطوة 1 من 3، تمّت.');
+    expect($('.sr-only')!.textContent).toBe('الخطوة 1 من 3، تمت.');
   });
 });
 

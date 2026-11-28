@@ -22,9 +22,9 @@ export const inviteAr = {
   password: 'اختر كلمة مرور',
   passwordHint: '8 أحرف على الأقل.',
   submit: 'قبول الدعوة',
-  submitting: 'جارٍ إنشاء حسابك…',
+  submitting: 'جار إنشاء حسابك…',
   doneTitle: 'تم انضمامك',
-  done: 'حسابك جاهز. سجّل الدخول وسيُطلب منك إعداد التحقق بخطوتين.',
+  done: 'حسابك جاهز. سجل الدخول وسيطلب منك إعداد التحقق بخطوتين.',
   missingTitle: 'رابط الدعوة هذا ناقص',
   missing: 'افتح الرابط من بريد الدعوة مرة أخرى، أو اطلب دعوة جديدة.',
 };
@@ -63,14 +63,14 @@ export const mfaEn = {
 };
 export const mfaAr = {
   setupTitle: 'إعداد التحقق بخطوتين',
-  setupSubtitle: 'حسابات الفريق يجب أن تستخدم تطبيق مصادقة. يستغرق ذلك دقيقة تقريبًا.',
-  step1: 'ثبّت تطبيق مصادقة (Google Authenticator أو Microsoft Authenticator أو Authy…).',
-  step2: 'امسح رمز QR أدناه، أو اكتب المفتاح يدويًا.',
-  step3: 'أدخل الرمز المكوَّن من 6 أرقام الذي يعرضه التطبيق.',
+  setupSubtitle: 'حسابات الفريق يجب أن تستخدم تطبيق مصادقة. يستغرق ذلك دقيقة تقريبا.',
+  step1: 'ثبت تطبيق مصادقة (Google Authenticator أو Microsoft Authenticator أو Authy…).',
+  step2: 'امسح رمز QR أدناه، أو اكتب المفتاح يدويا.',
+  step3: 'أدخل الرمز المكون من 6 أرقام الذي يعرضه التطبيق.',
   qrAlt: 'رمز QR لإضافة كيس كابتشر إلى تطبيق المصادقة',
   manualKey: 'أو اكتب هذا المفتاح',
   copyKey: 'نسخ المفتاح',
-  codeLabel: 'الرمز المكوَّن من 6 أرقام',
+  codeLabel: 'الرمز المكون من 6 أرقام',
   codeHint: 'يتغير الرمز كل 30 ثانية.',
   codeInvalid: 'أدخل الأرقام الستة الظاهرة في تطبيقك.',
   confirm: 'تأكيد ومتابعة',
@@ -82,15 +82,15 @@ export const mfaAr = {
   savedCheck: 'لقد حفظت هذه الرموز',
   continue: 'المتابعة إلى لوحة التحكم',
   loginTitle: 'التحقق بخطوتين',
-  loginSubtitle: 'أدخل الرمز المكوَّن من 6 أرقام من تطبيق المصادقة.',
+  loginSubtitle: 'أدخل الرمز المكون من 6 أرقام من تطبيق المصادقة.',
   recoverySubtitle: 'أدخل أحد رموز الاسترداد المحفوظة. كل رمز يعمل مرة واحدة.',
   recoveryLabel: 'رمز الاسترداد',
   recoveryHint: 'يبدو مثل abcde-fghij',
   recoveryInvalid: 'أدخل رمز استرداد (8 أحرف على الأقل).',
   verify: 'تحقق',
-  verifying: 'جارٍ التحقق…',
-  useRecovery: 'استخدام رمز استرداد بدلًا من ذلك',
-  useApp: 'استخدام تطبيق المصادقة بدلًا من ذلك',
+  verifying: 'جار التحقق…',
+  useRecovery: 'استخدام رمز استرداد بدلا من ذلك',
+  useApp: 'استخدام تطبيق المصادقة بدلا من ذلك',
   back: 'العودة إلى كلمة المرور',
 };
 
@@ -101,8 +101,8 @@ export const publicEn = {
   invite: inviteEn,
 };
 export const publicAr = {
-  roles: { user: 'طبيب', owner: 'المالك', manager: 'مدير', payments: 'المدفوعات', support: 'الدعم', content: 'المحتوى', marketing: 'التسويق', developer: 'مطوّر', viewer: 'مشاهد' },
-  errors: { offline: 'أنت غير متصل. اتصل بالإنترنت وحاول مرة أخرى.', invalid_mfa_code: 'الرمز غير صحيح. انتظر رمزًا جديدًا وحاول مرة أخرى.', rate_limited: 'محاولات كثيرة. يرجى الانتظار بضع دقائق.', unknown: 'حدث خطأ ما. يرجى المحاولة مرة أخرى.' },
+  roles: { user: 'طبيب', owner: 'المالك', manager: 'مدير', payments: 'المدفوعات', support: 'الدعم', content: 'المحتوى', marketing: 'التسويق', developer: 'مطور', viewer: 'مشاهد' },
+  errors: { offline: 'أنت غير متصل. اتصل بالإنترنت وحاول مرة أخرى.', invalid_mfa_code: 'الرمز غير صحيح. انتظر رمزا جديدا وحاول مرة أخرى.', rate_limited: 'محاولات كثيرة. يرجى الانتظار بضع دقائق.', unknown: 'حدث خطأ ما. يرجى المحاولة مرة أخرى.' },
   mfa: mfaAr,
   invite: inviteAr,
 };

@@ -158,6 +158,9 @@ export default defineConfig({
     // forks is slower than threads but stays stable under Node 26 on Windows; threads intermittently crashes the worker pool.
     pool: 'forks',
     setupFiles: ['./src/test/setup.ts'],
+    // The new design is the app's default (owner 2026-11-28). Tests start on the OLD screens unless they ask for the new one (sessionStorage
+    // 'diagnoseProto' = 'b'), so both stay guarded.
+    env: { VITE_PROTO_DEFAULT: 'off' },
     exclude: ['**/node_modules/**', '**/dist/**', '**/dist-e2e/**', '**/*.ocr.test.ts', '**/*.measure.test.ts', '**/*.manual.test.ts', 'e2e/**'],
     // This machine often runs several test suites at once. A test that is only slow (code loaded on demand, a scan of the whole source tree) must
     // not fail on vitest's default 5 s; the limit is a safety net against a hang, so raising it does not slow a passing test.

@@ -396,7 +396,7 @@ describe('the Records accordion', () => {
     await until(() => !!$('[data-record-chart]'));
     expect(nextLabel('ceph')).toBe('التالي: تحليل التقويم');
     expect(next('ceph')!.querySelector('svg')!.getAttribute('class')).toContain('rtl:rotate-180');
-    expect(said('orthoAnalysis')).toBe('الخطوة 3 من 4، لم تُملأ بعد.');
+    expect(said('orthoAnalysis')).toBe('الخطوة 3 من 4، لم تملأ بعد.');
     await i18n.changeLanguage('en');
   });
 

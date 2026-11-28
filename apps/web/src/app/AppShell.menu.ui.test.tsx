@@ -23,6 +23,8 @@ beforeAll(() => {
 });
 const realMatchMedia = window.matchMedia;
 beforeEach(async () => {
+  // these tests guard today's menu (look a); the new menu (look d) has its own file, AppShell.menuD.ui.test.tsx
+  sessionStorage.setItem('protoMenu', 'a');
   await i18n.changeLanguage('en');
   localStorage.clear();
   setMotionSetting('auto', { fromAccount: true });

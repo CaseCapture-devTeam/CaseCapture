@@ -11,7 +11,7 @@ import { Section } from '../ui/Section';
 /** Milliseconds as seconds with one decimal ("0.6 s") or whole milliseconds under 100. */
 export function durationText(ms: number | null, lang: string): string {
   if (ms === null) return '—';
-  const n = new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 1 });
+  const n = new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { maximumFractionDigits: 1 });
   if (ms < 100) return `${n.format(ms)} ${lang === 'ar' ? 'م.ث' : 'ms'}`;
   return `${n.format(Math.round(ms / 100) / 10)} ${lang === 'ar' ? 'ث' : 's'}`;
 }

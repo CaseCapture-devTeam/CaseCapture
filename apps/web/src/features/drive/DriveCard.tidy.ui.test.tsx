@@ -72,6 +72,6 @@ describe('DriveCard: tidying an older Drive folder', () => {
     await i18n.changeLanguage('ar');
     setDrive({ tidy: { done: 5, total: 9 } });
     await render();
-    expect(text()).toContain('جارٍ ترتيب مجلدك في درايف… 5 من 9');
+    expect(text()).toContain('جار ترتيب مجلدك في درايف… 5 من 9');
   });
 });

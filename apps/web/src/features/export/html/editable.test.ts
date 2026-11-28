@@ -102,10 +102,10 @@ describe('the editable page', () => {
     const ctx = buildPreviewContext(f.c, f.sp, f.photos);
     const stepKeys: Record<string, string[]> = {};
     for (const s of ctx.journey.stages) stepKeys[s.id] = s.steps.map((x) => x.key);
-    const words = { tick: 'علّم كمنجز', untick: 'علّم كغير منجز', photo: 'أضف صورة لهذه الخطوة', editPlan: 'عدّل سطر الخطة هذا', dxPhoto: 'أضف صورة لهذه الملاحظة' };
+    const words = { tick: 'علم كمنجز', untick: 'علم كغير منجز', photo: 'أضف صورة لهذه الخطوة', editPlan: 'عدل سطر الخطة هذا', dxPhoto: 'أضف صورة لهذه الملاحظة' };
     const html = await buildInteractiveHtml(ctx, { compact: true, editable: { stepKeys, planIds: [], dxLines: ['عضة عميقة'], words } });
     expect(html).toContain('dir="rtl"');
-    expect(html).toContain('aria-label="علّم كمنجز: ');
+    expect(html).toContain('aria-label="علم كمنجز: ');
     expect(html).toContain('aria-label="أضف صورة لهذه الملاحظة: عضة عميقة"');
   });
 

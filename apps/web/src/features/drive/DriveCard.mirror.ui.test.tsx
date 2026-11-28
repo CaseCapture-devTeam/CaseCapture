@@ -61,7 +61,7 @@ describe('DriveCard: disconnecting when the account backs up to Drive', () => {
     await i18n.changeLanguage('ar');
     mocks.confirm.mockClear();
     await act(async () => button('فصل الربط')!.click());
-    expect(mocks.confirm.mock.calls[0]![0].option).toEqual({ label: 'ولا تسألني أيضًا على أجهزتي الأخرى' });
+    expect(mocks.confirm.mock.calls[0]![0].option).toEqual({ label: 'ولا تسألني أيضا على أجهزتي الأخرى' });
   });
 
   it('a plain disconnect (box left unticked) leaves the account alone', async () => {

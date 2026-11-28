@@ -328,7 +328,7 @@ describe('Patient feedback: the numbers', () => {
   it('is written in Arabic too, with the numbers and the Pro labels', async () => {
     await i18n.changeLanguage('ar');
     await addCase('pg1', 'Basmallah Samy');
-    await mount(rowsOf([rate('pg1', 3 * DAY, 4, 1, 'دكتورة لطيفة جدًا')]));
+    await mount(rowsOf([rate('pg1', 3 * DAY, 4, 1, 'دكتورة لطيفة جدا')]));
     expect(text()).toContain('آراء المرضى');
     expect(text()).toContain('متوسطك');
     expect(text()).toContain('ما كتبه المرضى');

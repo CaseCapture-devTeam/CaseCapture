@@ -127,7 +127,7 @@ describe('what the parent does with a tap', () => {
     const t = deps({ send: async () => false, lang: 'ar' });
     await handleFrameMessage(msg('late', 'today', '2026-11-17'), t.d);
     expect(t.shown).toEqual([['today', 'x']]);
-    expect(t.said[0]).toContain('تعذّر الإرسال');
+    expect(t.said[0]).toContain('تعذر الإرسال');
   });
 
   it('makes the calendar file on the phone, with the visit\'s date and time, and sends nothing', async () => {

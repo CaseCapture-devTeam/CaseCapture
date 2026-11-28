@@ -55,17 +55,17 @@ async function openDialog() {
 describe('InviteChip label', () => {
   it('says what the dentist gets, in the right plural', async () => {
     await show({ data: BASE, state: 'ready' });
-    expect(chip()!.textContent).toBe('Invite & get 2 free cases');
+    expect(chip()!.textContent).toBe('Invite & get 2 free credits');
     act(() => root?.unmount());
     host?.remove();
     await show({ data: { ...BASE, inviterCredits: 1 }, state: 'ready' });
-    expect(chip()!.textContent).toBe('Invite & get 1 free case');
+    expect(chip()!.textContent).toBe('Invite & get 1 free credit');
   });
 
   it('has a shorter wording when compact, and keeps the full sentence as its name', async () => {
     await show({ data: BASE, state: 'ready' }, <InviteChip compact />);
-    expect(chip()!.textContent).toBe('Get 2 free cases');
-    expect(chip()!.getAttribute('aria-label')).toBe('Invite a colleague, get 2 free cases');
+    expect(chip()!.textContent).toBe('Get 2 free credits');
+    expect(chip()!.getAttribute('aria-label')).toBe('Invite a colleague, get 2 free credits');
     // The full chip needs no extra name: its own text is the name.
     act(() => root?.unmount());
     host?.remove();
@@ -83,31 +83,31 @@ describe('InviteChip label', () => {
   it('Arabic: every plural form reads naturally', async () => {
     await i18n.changeLanguage('ar');
     const full: [number, string][] = [
-      [0, 'ادعُ زميلًا واحصل على 0 حالة مجانية'],
-      [1, 'ادعُ زميلًا واحصل على حالة مجانية واحدة'],
-      [2, 'ادعُ زميلًا واحصل على حالتين مجانيتين'],
-      [3, 'ادعُ زميلًا واحصل على 3 حالات مجانية'],
-      [11, 'ادعُ زميلًا واحصل على 11 حالة مجانية'],
-      [100, 'ادعُ زميلًا واحصل على 100 حالة مجانية'],
+      [0, 'ادع زميلا واحصل على 0 رصيد مجاني'],
+      [1, 'ادع زميلا واحصل على رصيد مجاني واحد'],
+      [2, 'ادع زميلا واحصل على 2 رصيد مجاني'],
+      [3, 'ادع زميلا واحصل على 3 رصيد مجاني'],
+      [11, 'ادع زميلا واحصل على 11 رصيد مجاني'],
+      [100, 'ادع زميلا واحصل على 100 رصيد مجاني'],
     ];
     for (const [count, text] of full) expect(i18n.t('invite.chip', { count })).toBe(text);
     const short: [number, string][] = [
-      [0, 'احصل على 0 حالة مجانية'],
-      [1, 'احصل على حالة مجانية'],
-      [2, 'احصل على حالتين مجانيتين'],
-      [3, 'احصل على 3 حالات مجانية'],
-      [11, 'احصل على 11 حالة مجانية'],
-      [100, 'احصل على 100 حالة مجانية'],
+      [0, 'احصل على 0 رصيد مجاني'],
+      [1, 'احصل على رصيد مجاني واحد'],
+      [2, 'احصل على 2 رصيد مجاني'],
+      [3, 'احصل على 3 رصيد مجاني'],
+      [11, 'احصل على 11 رصيد مجاني'],
+      [100, 'احصل على 100 رصيد مجاني'],
     ];
     for (const [count, text] of short) expect(i18n.t('invite.chipShort', { count })).toBe(text);
 
     await show({ data: { ...BASE, inviterCredits: 2 }, state: 'ready' });
-    expect(chip()!.textContent).toBe('ادعُ زميلًا واحصل على حالتين مجانيتين');
+    expect(chip()!.textContent).toBe('ادع زميلا واحصل على 2 رصيد مجاني');
     act(() => root?.unmount());
     host?.remove();
     await show({ data: { ...BASE, inviterCredits: 2 }, state: 'ready' }, <InviteChip compact />);
-    expect(chip()!.textContent).toBe('احصل على حالتين مجانيتين');
-    expect(chip()!.getAttribute('aria-label')).toBe('ادعُ زميلًا واحصل على حالتين مجانيتين');
+    expect(chip()!.textContent).toBe('احصل على 2 رصيد مجاني');
+    expect(chip()!.getAttribute('aria-label')).toBe('ادع زميلا واحصل على 2 رصيد مجاني');
   });
 });
 
@@ -139,8 +139,8 @@ describe('InviteChip opens the invite pop-up', () => {
     expect(dialog()).toBeNull();
     const d = await openDialog();
     const text = d.textContent ?? '';
-    expect(d.querySelector('h2')!.textContent).toBe('Invite a colleague, get 2 free cases');
-    expect(text).toContain('Your colleague gets 1 extra free case. Yours arrive when they export their first case.');
+    expect(d.querySelector('h2')!.textContent).toBe('Invite a colleague, get 2 free credits');
+    expect(text).toContain('Your colleague gets 1 extra free credit. Yours arrive when they export their first case.');
     expect(text).toContain('3 invited · 1 exported a first case');
     expect(text).not.toContain('reached this month');
     expect((d.querySelector('input[readonly]') as HTMLInputElement).value).toMatch(/\/register\?ref=ACDEF34$/);
@@ -150,7 +150,7 @@ describe('InviteChip opens the invite pop-up', () => {
     expect(wa.href.startsWith('https://wa.me/?text=')).toBe(true);
     expect(decodeURIComponent(wa.href)).toContain('ACDEF34');
     // The shared message matches the offer: the colleague gets an extra case after their first export.
-    expect(decodeURIComponent(wa.href)).toContain('get 1 extra free case after you export your first case');
+    expect(decodeURIComponent(wa.href)).toContain('get 1 extra free credit after you export your first case');
   });
 
   it('refreshes the numbers when it opens', async () => {
@@ -186,16 +186,16 @@ describe('InviteChip opens the invite pop-up', () => {
   it('uses the plural for the inviter reward (1 free case)', async () => {
     await show({ data: { ...BASE, inviterCredits: 1, inviteeCredits: 2 }, state: 'ready' });
     const text = (await openDialog()).textContent ?? '';
-    expect(text).toContain('Invite a colleague, get 1 free case');
+    expect(text).toContain('Invite a colleague, get 1 free credit');
     expect(text).not.toContain('get 1 free cases');
-    expect(text).toContain('Your colleague gets 2 extra free cases.');
+    expect(text).toContain('Your colleague gets 2 extra free credits.');
   });
 
   it('when the new dentist gets nothing, the text only talks about the inviter cases and the shared message has no offer', async () => {
     await show({ data: { ...BASE, inviteeCredits: 0 }, state: 'ready' });
     const d = await openDialog();
     const text = d.textContent ?? '';
-    expect(text).toContain('Your free cases arrive when your colleague exports their first case.');
+    expect(text).toContain('Your free credits arrive when your colleague exports their first case.');
     expect(text).not.toContain('extra free case');
     const wa = [...d.querySelectorAll('a')].find((a) => a.textContent === 'WhatsApp') as HTMLAnchorElement;
     expect(decodeURIComponent(wa.href)).not.toContain('extra free');
@@ -221,9 +221,9 @@ describe('InviteChip opens the invite pop-up', () => {
     await i18n.changeLanguage('ar');
     await show({ data: { ...BASE, inviteeCredits: 2, inviterCredits: 1, monthlyCap: 2, rewardedThisMonth: 2, joined: 2 }, state: 'ready' });
     const text = (await openDialog()).textContent ?? '';
-    expect(text).toContain('ادعُ زميلًا واحصل على حالة مجانية واحدة');
-    expect(text).toContain('يحصل زميلك على حالتين مجانيتين إضافيتين');
-    expect(text).toContain('تمت دعوة 3 · صدّر أول حالة: 2');
+    expect(text).toContain('ادع زميلا واحصل على رصيد مجاني واحد');
+    expect(text).toContain('يحصل زميلك على 2 رصيد مجاني إضافي');
+    expect(text).toContain('تمت دعوة 3 · صدر أول حالة: 2');
     expect(text).toContain('وصلت إلى حد هذا الشهر: دعوتان بمكافأة');
   });
 });
@@ -236,7 +236,7 @@ describe('one invite pop-up for every entry point (the chip and the Home smart l
     expect(dialog()).toBeNull();
     await act(async () => openInviteDialog());
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
-    expect(dialog()!.querySelector('h2')!.textContent).toBe('Invite a colleague, get 2 free cases');
+    expect(dialog()!.querySelector('h2')!.textContent).toBe('Invite a colleague, get 2 free credits');
     expect(load).toHaveBeenCalledTimes(1);
     const viaStore = dialog()!.textContent;
     // Same dialog as a tap on the chip: on a fresh page, opened from the chip, the content is identical.
@@ -306,23 +306,23 @@ describe('InviteChip follows the owner\'s trigger', () => {
     await show({ data: { ...BASE, trigger }, state: 'ready' });
     const d = await openDialog();
     const text = d.textContent ?? '';
-    expect(text).toContain(`Your colleague gets 1 extra free case. Yours arrive when ${EN[trigger].when}.`);
+    expect(text).toContain(`Your colleague gets 1 extra free credit. Yours arrive when ${EN[trigger].when}.`);
     expect(text).toContain(EN[trigger].stats);
     const wa = [...d.querySelectorAll('a')].find((a) => a.textContent === 'WhatsApp') as HTMLAnchorElement;
-    expect(decodeURIComponent(wa.href)).toContain(`get 1 extra free case ${EN[trigger].after}: `);
+    expect(decodeURIComponent(wa.href)).toContain(`get 1 extra free credit ${EN[trigger].after}: `);
   });
 
   it.each(TRIGGERS)('English, %s, nothing for the new dentist: the inviter-only sentence', async (trigger) => {
     await show({ data: { ...BASE, trigger, inviteeCredits: 0 }, state: 'ready' });
-    expect((await openDialog()).textContent).toContain(`Your free cases arrive when ${EN[trigger].colleague}.`);
+    expect((await openDialog()).textContent).toContain(`Your free credits arrive when ${EN[trigger].colleague}.`);
   });
 
   it('Arabic, every trigger, with the plural of the colleague gift', async () => {
     await i18n.changeLanguage('ar');
     const cases: [(typeof TRIGGERS)[number], number, string, string][] = [
-      ['register', 1, 'يحصل زميلك على حالة مجانية إضافية واحدة. وتصلك حالاتك عندما يسجّل.', 'عند التسجيل'],
-      ['first_export', 2, 'يحصل زميلك على حالتين مجانيتين إضافيتين. وتصلك حالاتك عندما يصدّر أول حالة له.', 'بعد تصدير أول حالة لك'],
-      ['first_payment', 5, 'يحصل زميلك على 5 حالات مجانية إضافية. وتصلك حالاتك عندما يدفع أول دفعة.', 'بعد أول دفعة لك'],
+      ['register', 1, 'يحصل زميلك على رصيد مجاني إضافي واحد. ويصلك رصيدك عندما يسجل.', 'عند التسجيل'],
+      ['first_export', 2, 'يحصل زميلك على 2 رصيد مجاني إضافي. ويصلك رصيدك عندما يصدر أول حالة له.', 'بعد تصدير أول حالة لك'],
+      ['first_payment', 5, 'يحصل زميلك على 5 رصيد مجاني إضافي. ويصلك رصيدك عندما يدفع أول دفعة.', 'بعد أول دفعة لك'],
     ];
     for (const [trigger, count, body, after] of cases) {
       await show({ data: { ...BASE, trigger, inviteeCredits: count }, state: 'ready' });
@@ -342,7 +342,7 @@ describe('InviteChip with the shipped default (nothing extra for the new dentist
     for (const trigger of TRIGGERS_ALL) {
       await show({ data: { ...BASE, inviterCredits: 2, inviteeCredits: 0, trigger }, state: 'ready' });
       const d = await openDialog();
-      expect(d.textContent).toContain('Invite a colleague, get 2 free cases');
+      expect(d.textContent).toContain('Invite a colleague, get 2 free credits');
       expect(d.textContent).not.toContain('extra free');
       const wa = [...d.querySelectorAll('a')].find((a) => a.textContent === 'WhatsApp') as HTMLAnchorElement;
       const shared = decodeURIComponent(wa.href);
@@ -357,7 +357,7 @@ describe('InviteChip with the shipped default (nothing extra for the new dentist
 
   it('Arabic: the inviter-only sentence for every trigger and a share message without any offer', async () => {
     await i18n.changeLanguage('ar');
-    const bodies = { register: 'تصلك حالاتك المجانية عندما يسجّل زميلك.', first_export: 'تصلك حالاتك المجانية عندما يصدّر زميلك أول حالة له.', first_payment: 'تصلك حالاتك المجانية عندما يدفع زميلك أول دفعة.' } as const;
+    const bodies = { register: 'يصلك رصيدك المجاني عندما يسجل زميلك.', first_export: 'يصلك رصيدك المجاني عندما يصدر زميلك أول حالة له.', first_payment: 'يصلك رصيدك المجاني عندما يدفع زميلك أول دفعة.' } as const;
     for (const trigger of TRIGGERS_ALL) {
       await show({ data: { ...BASE, inviteeCredits: 0, trigger }, state: 'ready' });
       const d = await openDialog();

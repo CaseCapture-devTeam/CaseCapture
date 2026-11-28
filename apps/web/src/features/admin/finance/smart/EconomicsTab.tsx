@@ -18,7 +18,7 @@ function EconomicsTiles({ econ, currency, lang }: { econ: UnitEconomics; currenc
   const { t } = useTranslation();
   const k = (key: string, vars?: Record<string, unknown>) => t(`console.finance.smart.econ.${key}`, vars);
   const money = (v: number) => formatMoneyAuto(v, currency, lang);
-  const n1 = (v: number) => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', { minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(v);
+  const n1 = (v: number) => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { minimumFractionDigits: 0, maximumFractionDigits: 1 }).format(v);
   const month = monthLabel(econ.month, lang, 'long');
   const dash = '—';
   const stay = econ.stay;

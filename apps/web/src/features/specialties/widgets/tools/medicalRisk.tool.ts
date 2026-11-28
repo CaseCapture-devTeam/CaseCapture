@@ -75,7 +75,7 @@ const HBA1C: NumberField = {
   bands: [
     { when: { lt: M.hba1c.target }, label: both('At or below the usual 7% target', 'عند أو دون الهدف المعتاد 7%'), tone: 'normal' },
     { when: { gte: M.hba1c.target, lt: M.hba1c.deferFrom }, label: both('Above the usual target: physician advice may be wanted before elective surgery', 'فوق الهدف المعتاد: قد يلزم رأي الطبيب قبل الجراحة الاختيارية'), tone: 'high' },
-    { when: { gte: M.hba1c.deferFrom }, label: both('Poorly controlled: elective surgery is usually deferred and the physician consulted', 'غير منضبط: تؤجَّل الجراحة الاختيارية عادةً ويُستشار الطبيب'), tone: 'flag' },
+    { when: { gte: M.hba1c.deferFrom }, label: both('Poorly controlled: elective surgery is usually deferred and the physician consulted', 'غير منضبط: تؤجل الجراحة الاختيارية عادة ويستشار الطبيب'), tone: 'flag' },
   ],
 };
 const BP_SOURCE = 'Little & Falace 2018 (dental treatment is deferred at 180/110 or higher); ACC/AHA 2017 (Whelton et al., Hypertension 2018;71:e13) for the 140/90 line';
@@ -93,8 +93,8 @@ const SYSTOLIC: NumberField = {
   source: BP_SOURCE,
   bands: [
     { when: { lt: M.systolic.elevatedFrom }, label: both('Below 140', 'أقل من 140'), tone: 'normal' },
-    { when: { gte: M.systolic.elevatedFrom, lt: M.systolic.deferFrom }, label: both('Elevated: recheck; physician advice if it stays high', 'مرتفع: أعد القياس؛ ورأي الطبيب إن بقي مرتفعًا'), tone: 'high' },
-    { when: { gte: M.systolic.deferFrom }, label: both('180 or more: defer elective dental treatment and seek medical advice', '180 فأكثر: أجِّل العلاج الاختياري واطلب رأي الطبيب'), tone: 'flag' },
+    { when: { gte: M.systolic.elevatedFrom, lt: M.systolic.deferFrom }, label: both('Elevated: recheck; physician advice if it stays high', 'مرتفع: أعد القياس؛ ورأي الطبيب إن بقي مرتفعا'), tone: 'high' },
+    { when: { gte: M.systolic.deferFrom }, label: both('180 or more: defer elective dental treatment and seek medical advice', '180 فأكثر: أجل العلاج الاختياري واطلب رأي الطبيب'), tone: 'flag' },
   ],
 };
 const DIASTOLIC: NumberField = {
@@ -111,8 +111,8 @@ const DIASTOLIC: NumberField = {
   source: BP_SOURCE,
   bands: [
     { when: { lt: M.diastolic.elevatedFrom }, label: both('Below 90', 'أقل من 90'), tone: 'normal' },
-    { when: { gte: M.diastolic.elevatedFrom, lt: M.diastolic.deferFrom }, label: both('Elevated: recheck; physician advice if it stays high', 'مرتفع: أعد القياس؛ ورأي الطبيب إن بقي مرتفعًا'), tone: 'high' },
-    { when: { gte: M.diastolic.deferFrom }, label: both('110 or more: defer elective dental treatment and seek medical advice', '110 فأكثر: أجِّل العلاج الاختياري واطلب رأي الطبيب'), tone: 'flag' },
+    { when: { gte: M.diastolic.elevatedFrom, lt: M.diastolic.deferFrom }, label: both('Elevated: recheck; physician advice if it stays high', 'مرتفع: أعد القياس؛ ورأي الطبيب إن بقي مرتفعا'), tone: 'high' },
+    { when: { gte: M.diastolic.deferFrom }, label: both('110 or more: defer elective dental treatment and seek medical advice', '110 فأكثر: أجل العلاج الاختياري واطلب رأي الطبيب'), tone: 'flag' },
   ],
 };
 const INR: NumberField = {
@@ -126,8 +126,8 @@ const INR: NumberField = {
   source: 'SDCEP, Management of Dental Patients Taking Anticoagulants or Antiplatelet Drugs, 2nd ed. 2022',
   docRules: ['SDCEP: with an INR below 4 treat without interrupting the anticoagulant; at 4 or more delay invasive treatment. The INR should be checked within 24 hours (72 hours if it is stable).'],
   bands: [
-    { when: { lt: M.inrDelayFrom }, label: both('Below 4: minor oral surgery can usually proceed without stopping the anticoagulant', 'أقل من 4: يمكن عادةً إجراء الجراحة الصغيرة دون إيقاف مضاد التخثر'), tone: 'normal' },
-    { when: { gte: M.inrDelayFrom }, label: both('4 or more: delay invasive treatment and consult the physician', '4 فأكثر: أجِّل العلاج التداخلي واستشر الطبيب'), tone: 'flag', suggest: [specOnly(['surgery'], problem('Medical considerations', 'Anticoagulant therapy'))] },
+    { when: { lt: M.inrDelayFrom }, label: both('Below 4: minor oral surgery can usually proceed without stopping the anticoagulant', 'أقل من 4: يمكن عادة إجراء الجراحة الصغيرة دون إيقاف مضاد التخثر'), tone: 'normal' },
+    { when: { gte: M.inrDelayFrom }, label: both('4 or more: delay invasive treatment and consult the physician', '4 فأكثر: أجل العلاج التداخلي واستشر الطبيب'), tone: 'flag', suggest: [specOnly(['surgery'], problem('Medical considerations', 'Anticoagulant therapy'))] },
   ],
 };
 const TRIMESTER: SelectField = {
@@ -138,9 +138,9 @@ const TRIMESTER: SelectField = {
   source: 'ACOG Committee Opinion 713 (2017); ADA oral health during pregnancy',
   docRules: ['The second trimester is the usual time for elective care and is shown as normal; first and third are flagged (urgent or short treatment preferred).'],
   options: [
-    { value: '1', label: both('First (to 13 weeks)', 'الأول (حتى 13 أسبوعًا)'), tone: 'flag' },
-    { value: '2', label: both('Second (14–27 weeks)', 'الثاني (14–27 أسبوعًا)'), tone: 'normal' },
-    { value: '3', label: both('Third (28 weeks on)', 'الثالث (من 28 أسبوعًا)'), tone: 'flag' },
+    { value: '1', label: both('First (to 13 weeks)', 'الأول (حتى 13 أسبوعا)'), tone: 'flag' },
+    { value: '2', label: both('Second (14–27 weeks)', 'الثاني (14–27 أسبوعا)'), tone: 'normal' },
+    { value: '3', label: both('Third (28 weeks on)', 'الثالث (من 28 أسبوعا)'), tone: 'flag' },
   ],
 };
 const ALLERGIES: TextField = { kind: 'text', key: 'allergies', abbr: 'Allergies', label: both('Allergies (drugs, latex…)', 'الحساسية (أدوية، لاتكس…)'), maxLength: 100, source: 'Standard medical-history item' };
@@ -149,10 +149,10 @@ const ALLERGIES: TextField = { kind: 'text', key: 'allergies', abbr: 'Allergies'
 export function medicalReview(d: Record<string, unknown>): readonly GroupNote[] {
   const has = (c: string) => Array.isArray(d.conditions) && (d.conditions as string[]).includes(c);
   const notes: GroupNote[] = [];
-  if (has('diabetes') && d.hba1c === undefined) notes.push({ key: 'hba1c', tone: 'info', text: both('Diabetes chosen: HbA1c not recorded', 'تم اختيار السكري: لم تُسجَّل HbA1c') });
-  if (has('hypertension') && (d.sys === undefined || d.dia === undefined)) notes.push({ key: 'bp', tone: 'info', text: both('Hypertension chosen: blood pressure not fully recorded', 'تم اختيار ارتفاع الضغط: لم يُسجَّل الضغط كاملًا') });
-  if (has('anticoagulant') && d.inr === undefined) notes.push({ key: 'inr', tone: 'info', text: both('Anticoagulant chosen: INR not recorded (needed for warfarin-type drugs, not for most direct oral anticoagulants)', 'تم اختيار مضاد تخثر: لم يُسجَّل INR (مطلوب للوارفارين وليس لمعظم مضادات التخثر الفموية المباشرة)') });
-  if (has('pregnancy') && d.trimester === undefined) notes.push({ key: 'trimester', tone: 'info', text: both('Pregnancy chosen: trimester not recorded', 'تم اختيار الحمل: لم يُسجَّل الثلث') });
+  if (has('diabetes') && d.hba1c === undefined) notes.push({ key: 'hba1c', tone: 'info', text: both('Diabetes chosen: HbA1c not recorded', 'تم اختيار السكري: لم تسجل HbA1c') });
+  if (has('hypertension') && (d.sys === undefined || d.dia === undefined)) notes.push({ key: 'bp', tone: 'info', text: both('Hypertension chosen: blood pressure not fully recorded', 'تم اختيار ارتفاع الضغط: لم يسجل الضغط كاملا') });
+  if (has('anticoagulant') && d.inr === undefined) notes.push({ key: 'inr', tone: 'info', text: both('Anticoagulant chosen: INR not recorded (needed for warfarin-type drugs, not for most direct oral anticoagulants)', 'تم اختيار مضاد تخثر: لم يسجل INR (مطلوب للوارفارين وليس لمعظم مضادات التخثر الفموية المباشرة)') });
+  if (has('pregnancy') && d.trimester === undefined) notes.push({ key: 'trimester', tone: 'info', text: both('Pregnancy chosen: trimester not recorded', 'تم اختيار الحمل: لم يسجل الثلث') });
   if (has('antiresorptive')) {
     notes.push({
       key: 'mronj',

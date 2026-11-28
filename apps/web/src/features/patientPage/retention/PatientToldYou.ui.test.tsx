@@ -189,7 +189,7 @@ describe('the page insights card (the same card as a shared link\'s)', () => {
     api.fetchPageInsights.mockResolvedValue(pro);
     await mount(<PatientPageInsights pageId="pg1" pro />);
     expect(q('pp-insights')!.textContent).toContain('إحصاءات الصفحة');
-    expect(q('pp-insights')!.textContent).toContain('فُتحت 9 مرة');
+    expect(q('pp-insights')!.textContent).toContain('فتحت 9 مرة');
     await i18n.changeLanguage('en');
   });
 });

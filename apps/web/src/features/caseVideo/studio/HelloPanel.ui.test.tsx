@@ -205,7 +205,7 @@ describe('your own hello', () => {
   it('reads in Arabic as well', async () => {
     await i18n.changeLanguage('ar');
     await render();
-    expect(q('hello-record')!.textContent).toBe('سجّل تحيتك');
+    expect(q('hello-record')!.textContent).toBe('سجل تحيتك');
     await i18n.changeLanguage('en');
   });
 

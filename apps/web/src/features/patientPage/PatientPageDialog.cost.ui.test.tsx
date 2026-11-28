@@ -142,18 +142,18 @@ describe('Patient page dialog: what the first page costs, above "Create the pati
   it('after the free ones, one case from the plan: "Uses 1 case from your plan (9 left)"', async () => {
     await render(card({ patientPages: NONE_FREE, quota: onPlan(15, 5) }));
     expect(cost()!.dataset.cost).toBe('plan');
-    expect(cost()!.textContent).toContain('Uses 1 case from your plan (9 left)');
+    expect(cost()!.textContent).toContain('Uses 1 credit from your plan (9 left)');
     expect(cost()!.textContent).toContain('You pay once for this patient. Updating the page later is free.');
   });
 
   it('on a trial and on an extra pack', async () => {
     await render(card({ patientPages: NONE_FREE, quota: { trialUsed: 1 } }));
-    expect(cost()!.textContent).toContain('Uses 1 of your free trial cases (1 left)');
+    expect(cost()!.textContent).toContain('Uses 1 of your free trial credits (1 left)');
     await act(async () => root!.unmount());
     host!.remove();
     document.body.innerHTML = '';
     await render(card({ patientPages: NONE_FREE, quota: { ...onPlan(15, 15), bonusRemaining: 5 } }));
-    expect(cost()!.textContent).toContain('Uses 1 extra case from your pack (4 left)');
+    expect(cost()!.textContent).toContain('Uses 1 extra credit from your pack (4 left)');
   });
 
   it('on credits: "Uses 1 credit (EGP 10)"', async () => {
@@ -166,11 +166,11 @@ describe('Patient page dialog: what the first page costs, above "Create the pati
   it('nothing left: the same out-of-cases message and Recharge button as the export page, and the page cannot be made', async () => {
     await render(card({ patientPages: NONE_FREE, quota: onPlan(15, 15) }));
     const block = q('[data-testid="out-of-cases"]')!;
-    expect(block.textContent).toContain('You have no cases left. Recharge to make this patient page.');
+    expect(block.textContent).toContain('You have no credits left. Recharge to make this patient page.');
     expect(cost()).toBeNull();
     expect(createBtn().disabled).toBe(true);
     // the reason is beside the greyed-out button too
-    expect(q('[data-testid="pp-cost-foot"]')!.textContent).toBe('You have no cases left. Recharge to make this patient page.');
+    expect(q('[data-testid="pp-cost-foot"]')!.textContent).toBe('You have no credits left. Recharge to make this patient page.');
     const recharge = [...block.querySelectorAll('button')].find((b) => (b.textContent ?? '').trim() === i18n.t('addCases.cta'))!;
     await click(recharge);
     expect(mocks.openAddCases).toHaveBeenCalledTimes(1);
@@ -179,7 +179,7 @@ describe('Patient page dialog: what the first page costs, above "Create the pati
 
   it('a used-up trial says so', async () => {
     await render(card({ patientPages: NONE_FREE, quota: { trialUsed: 3 } }));
-    expect(q('[data-testid="out-of-cases"]')!.textContent).toContain('You have used all your free trial cases. Recharge to make this patient page.');
+    expect(q('[data-testid="out-of-cases"]')!.textContent).toContain('You have used all your free trial credits. Recharge to make this patient page.');
   });
 
   it('offline: the first page cannot be made, with a plain sentence next to the cost', async () => {
@@ -232,7 +232,7 @@ describe('Patient page dialog: paying and what is said afterwards', () => {
     await click(createBtn());
     await settle(200);
     expect(mocks.create).not.toHaveBeenCalled();
-    expect(q('[data-testid="out-of-cases"]')!.textContent).toContain('You have no cases left. Recharge to make this patient page.');
+    expect(q('[data-testid="out-of-cases"]')!.textContent).toContain('You have no credits left. Recharge to make this patient page.');
     expect(cost()).toBeNull();
   });
 
@@ -266,16 +266,16 @@ describe('Patient page dialog: the cost line in Arabic', () => {
     await i18n.changeLanguage('ar');
     document.documentElement.dir = 'rtl';
     await render(card());
-    expect(cost()!.textContent).toContain('أول 2 صفحات مريض لك مجانية · تبقّى لك 1 بعد هذه');
+    expect(cost()!.textContent).toContain('أول 2 صفحات مريض لك مجانية · تبقى لك 1 بعد هذه');
     await act(async () => root!.unmount());
     host!.remove();
     document.body.innerHTML = '';
     await render(card({ patientPages: NONE_FREE, quota: onPlan(15, 5) }));
-    expect(cost()!.textContent).toContain('تستهلك حالة واحدة من باقتك (تبقّى 9)');
+    expect(cost()!.textContent).toContain('تستهلك رصيدا واحدا من باقتك (تبقى 9)');
     await act(async () => root!.unmount());
     host!.remove();
     document.body.innerHTML = '';
     await render(card({ patientPages: NONE_FREE, quota: onPlan(15, 15) }));
-    expect(q('[data-testid="out-of-cases"]')!.textContent).toContain('لا توجد لديك حالات متبقية. اشحن رصيدك لإنشاء صفحة المريض هذه.');
+    expect(q('[data-testid="out-of-cases"]')!.textContent).toContain('لم يتبق لديك رصيد. اشحن رصيدك لإنشاء صفحة المريض هذه.');
   });
 });

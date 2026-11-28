@@ -51,8 +51,8 @@ export function gradeModifiers(data: Pick<PerioChartData, 'smoking' | 'diabetes'
   const out: Modifier[] = [];
   const L10 = PERIO_NORMS.modifierLines;
 
-  if (data.smoking === 'heavy') out.push({ grade: 'C', reason: L('smoking 10 or more a day', 'التدخين 10 فأكثر يوميًا') });
-  else if (data.smoking === 'light') out.push({ grade: 'B', reason: L('smoking under 10 a day', 'التدخين أقل من 10 يوميًا') });
+  if (data.smoking === 'heavy') out.push({ grade: 'C', reason: L('smoking 10 or more a day', 'التدخين 10 فأكثر يوميا') });
+  else if (data.smoking === 'light') out.push({ grade: 'B', reason: L('smoking under 10 a day', 'التدخين أقل من 10 يوميا') });
   else if (data.smoking === undefined && conditions.includes('smoking')) {
     out.push({ grade: 'B', reason: L(`smoker in the Medical risk record (cigarettes a day not recorded: Grade C if ${L10.cigarettes} or more)`, `مدخن في سجل المخاطر الطبية (عدد السجائر غير مسجل: Grade C إن كان ${L10.cigarettes} فأكثر)`) });
   }
@@ -89,7 +89,7 @@ export function proposeGrade(data: Pick<PerioChartData, 'smoking' | 'diabetes' |
   const raised = modifiers.filter((m) => RANK[m.grade] > RANK[base]);
   const reason = both(
     `bone loss ${bone}% ÷ age ${years} = ${ratio} (${band}: Grade ${base})${raised.length ? `; raised by ${raised.map((m) => m.reason.en).join(' and ')}` : ''}`,
-    `فقد العظم ${bone}% ÷ العمر ${years} = ${ratio} (${bandAr}: Grade ${base})${raised.length ? `؛ ورُفعت بسبب ${raised.map((m) => m.reason.ar).join(' و')}` : ''}`,
+    `فقد العظم ${bone}% ÷ العمر ${years} = ${ratio} (${bandAr}: Grade ${base})${raised.length ? `؛ ورفعت بسبب ${raised.map((m) => m.reason.ar).join(' و')}` : ''}`,
   );
   return { ratio, base, modifiers, suggested: { value, reason }, missing };
 }

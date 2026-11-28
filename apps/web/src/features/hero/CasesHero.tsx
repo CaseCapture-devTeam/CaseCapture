@@ -120,6 +120,7 @@ export function CasesHero({
   onSeePlans,
   work,
   smartLine = SHOW_SMART_LINE,
+  showRewards = true,
 }: {
   variant: CasesHeroVariant;
   /** Where "Recharge" sends a free-trial dentist who has several plans to compare; defaults to the Plans page. */
@@ -128,6 +129,8 @@ export function CasesHero({
   work?: HeroWork | null;
   /** Show the smart line (Home only). Off unless `SHOW_SMART_LINE` is switched on; a test can force it on to cover the line itself. */
   smartLine?: boolean;
+  /** PROTOTYPE (Plans look b): the rewards progress lives on Home only. */
+  showRewards?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const ar = i18n.language === 'ar';
@@ -167,7 +170,7 @@ export function CasesHero({
   };
   // A low balance: the Recharge button glows, so the Invite chip beside it stays gold but calm (never two glowing buttons).
   const rechargeGlows = !!model && isLowBalance(model);
-  const rewards = !!model && hasRewards(model, gifts);
+  const rewards = showRewards && !!model && hasRewards(model, gifts);
   // The queued next plan ("Next: Monthly starts 30 October") is not a line of the box: the "Your case balance" pop-up says it.
   const notices = model ? model.notices.filter((n): n is BoxNotice => n.kind !== 'nextPlan') : [];
 

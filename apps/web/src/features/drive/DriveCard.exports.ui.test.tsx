@@ -108,9 +108,9 @@ describe('DriveCard: saving exported files', () => {
     setDrive('idle');
     await db.kv.put({ key: KV.exportsRoot, value: { id: 'r1', link: 'https://drive.google.com/drive/folders/r1' } });
     await render();
-    expect(text()).toContain('احفظ كل ملف مصدَّر في جوجل درايف تلقائيًا');
+    expect(text()).toContain('احفظ كل ملف مصدر في جوجل درايف تلقائيا');
     expect(text()).toContain('فتح مجلد CaseCapture الخاص بي');
-    expect(text()).toContain('يقدّم جوجل درايف أمرين');
+    expect(text()).toContain('يقدم جوجل درايف أمرين');
     expect(text()).toContain('CaseCapture › التخصص › المريض');
   });
 });
@@ -209,7 +209,7 @@ describe('DriveCard: which files are saved automatically', () => {
     setDrive('idle');
     await render();
     const g = group()!;
-    expect(g.querySelector('legend')!.textContent).toBe('الملفات التي تُحفظ');
+    expect(g.querySelector('legend')!.textContent).toBe('الملفات التي تحفظ');
     expect([...g.querySelectorAll('label')].map((l) => l.textContent)).toEqual(['باوربوينت', 'PDF', 'صفحة ويب تفاعلية']);
     expect(text()).toContain('إلغاء تحديد الأنواع الثلاثة يوقف الحفظ التلقائي');
     // Logical spacing only: no left/right classes in the group.

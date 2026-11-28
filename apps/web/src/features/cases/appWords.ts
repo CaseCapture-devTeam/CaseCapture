@@ -73,6 +73,12 @@ interface OptionName {
 /** Option name (in either language) → the options that carry it. */
 type NameIndex = Map<string, OptionName[]>;
 
+/**
+ * Arabic without its diacritics (fatha, tanween, shadda...). The app's Arabic words lost their diacritics on 2026-11-28 (the owner's rule: no tashkeel),
+ * but older cases (and an owner's catalog typed with them) still hold the old spelling: every comparison below is made on the bare form, so both read the same.
+ */
+const bare = (s: string): string => s.replace(/[\u064B-\u0652]/g, '');
+
 const treeNamesCache = new WeakMap<readonly ToothOption[], OptionName[]>();
 /** The name paths of every option of a tree, worked out once per tree (a path walks the tree, so doing it for every option on every change of a case would be wasted work). */
 function treeNames(nodes: readonly ToothOption[]): OptionName[] {
@@ -121,7 +127,7 @@ function nameIndex(nodes: readonly ToothOption[], labels: ToothOptionLabels | un
   };
   for (const name of all) {
     add(name.en, name);
-    if (name.ar !== name.en) add(name.ar, name);
+    if (bare(name.ar) !== name.en) add(bare(name.ar), name);
   }
   return index;
 }
@@ -156,11 +162,11 @@ function isNumbers(text: string, other: boolean): boolean {
 
 /** The count form of a finding ("8 teeth", "8 أسنان"): only above the number of teeth the app lists, and the Arabic noun agrees with the number. */
 function countOf(text: string): number | null {
-  const m = /^(\d+) (?:teeth|(أسنان|سنًا))$/.exec(text);
+  const m = /^(\d+) (?:teeth|(أسنان|سنا))$/.exec(text);
   if (!m) return null;
   const n = Number(m[1]);
   if (n <= COUNT_FORM_OVER) return null;
-  if (m[2] !== undefined && m[2] !== (n <= 10 ? 'أسنان' : 'سنًا')) return null;
+  if (m[2] !== undefined && m[2] !== (n <= 10 ? 'أسنان' : 'سنا')) return null;
   return n;
 }
 
@@ -185,12 +191,13 @@ function write(name: OptionName, teeth: Teeth, counters: string, lang: Lang): st
 const MISSING_EN = /^Missing teeth: (\d+)$/;
 
 /** What the app wrote in this text, in both languages, or null. */
-function readWord(text: string, kind: Kind, names: NameIndex): AppWord | null {
+function readWord(raw: string, kind: Kind, names: NameIndex): AppWord | null {
+  const text = bare(raw);
   const found = new Map<string, AppWord>();
   const take = (name: OptionName, teeth: Teeth, counters: string) => {
     const word = { en: write(name, teeth, counters, 'en'), ar: write(name, teeth, counters, 'ar') };
     // exact: the text must be one of the two forms the app would have written
-    if (word.en === text || word.ar === text) found.set(`${word.en}\u0000${word.ar}`, word);
+    if (word.en === text || bare(word.ar) === text) found.set(`${word.en}\u0000${word.ar}`, word);
   };
   if (kind === 'finding') {
     const m = MISSING_EN.exec(text);
@@ -240,7 +247,8 @@ function memoryTexts(widgets: Readonly<Record<string, unknown>> | undefined): { 
 }
 
 /** A whole-mouth treatment of the catalogue (a plan line like "Roth" stays English as stored) in both languages, else null. */
-function mouthWord(text: string): AppWord | null {
+function mouthWord(raw: string): AppWord | null {
+  const text = bare(raw);
   const ar = mouthArabic(text);
   return ar ? { en: text, ar } : null;
 }

@@ -197,8 +197,8 @@ describe('Finance, Decisions: three readings that end in one suggested number', 
     expect(body.kind).toBe('trial_cases');
     expect(body.after).toEqual({ cases: 5 });
     expect(body.reason.en).toContain('34 of every 100 dentists who use all 3 free cases');
-    expect(body.reason.ar).toMatch(/[٠-٩؀-ۿ]/);
-    expect(body.reason.ar).toContain('يدفعون خلال 30 يومًا');
+    expect(body.reason.ar).toMatch(/[0-9؀-ۿ]/);
+    expect(body.reason.ar).toContain('يدفعون خلال 30 يوما');
     expect(body.effect).toMatchObject({ note: 'trial_cost' });
     expect(api.approveProposal).not.toHaveBeenCalled();
     expect(text(document.body)).toContain('Proposed. Nothing has changed');
@@ -299,8 +299,8 @@ describe('Finance, Approvals: the owner decides', () => {
     await click(buttons(proposalBox()!).find((b) => b.textContent === 'العربية'));
     const area = proposalBox()!.querySelector<HTMLTextAreaElement>('textarea')!;
     expect(area.getAttribute('dir')).toBe('rtl');
-    expect(area.value).toContain('٢٢ أكتوبر ٢٠٢٦');
-    expect(area.value).toContain('٦ جنيه');
+    expect(area.value).toContain('22 أكتوبر 2026');
+    expect(area.value).toContain('6 جنيه');
   });
 
   it('Approve and schedule sends the start (midnight in Egypt of the picked day), the switch and both languages of the words; then reloads', async () => {
@@ -314,7 +314,7 @@ describe('Finance, Approvals: the owner decides', () => {
     expect(body.noticeOn).toBe(true);
     expect(Object.keys(body.notice).sort()).toEqual(['bodyAr', 'bodyEn', 'titleAr', 'titleEn']);
     expect(body.notice.bodyEn).toContain('22 October 2026');
-    expect(body.notice.bodyAr).toContain('٢٢ أكتوبر ٢٠٢٦');
+    expect(body.notice.bodyAr).toContain('22 أكتوبر 2026');
     expect(text(document.body)).toContain('Approved. It starts on 22 Oct 2026.');
     expect(api.proposals.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
@@ -731,12 +731,12 @@ describe('Finance smart parts: Arabic, right to left', () => {
   it('Decisions and Approvals read in Arabic, with Arabic digits, and no raw keys anywhere', async () => {
     await show();
     expect(i18n.dir()).toBe('rtl');
-    expect(text(card('plan'))).toContain('٩٢ طبيبًا يدفعون لباقة «الباقة الشهرية»');
-    expect(text(card('trial_cases'))).toContain('٣٤ من كل 100 طبيب يستعملون كل الحالات المجانية');
-    expect(text($('#finance-approvals'))).toContain('بانتظار قرارك (٢)');
+    expect(text(card('plan'))).toContain('92 طبيبا يدفعون لباقة «الباقة الشهرية»');
+    expect(text(card('trial_cases'))).toContain('34 من كل 100 طبيب يستعملون كل الحالات المجانية');
+    expect(text($('#finance-approvals'))).toContain('بانتظار قرارك (2)');
     const area = proposalBox()!.querySelector<HTMLTextAreaElement>('textarea')!;
-    expect(area.value).toContain('من ٢٢ أكتوبر ٢٠٢٦');
-    expect(text(proposalBox()!)).toContain('وافق وجدوِل');
+    expect(area.value).toContain('من 22 أكتوبر 2026');
+    expect(text(proposalBox()!)).toContain('وافق وجدول');
     expect(text(document.body)).not.toMatch(/console\.finance/);
     expect($$('[data-fact]', proposalBox()!)).toHaveLength(5);
   });
@@ -746,20 +746,20 @@ describe('Finance smart parts: Arabic, right to left', () => {
     api.scenarios.mockResolvedValue({ scenarios: SCENARIOS });
     await show('economics');
     expect(text($('[data-econ="income"]'))).toContain('الدخل لكل طبيب يدفع');
-    expect(text($('[data-econ="income"]'))).toContain('كل الدخل مقسومًا على ١٦٤ طبيبًا يدفعون');
-    expect(text($('[data-econ="margin"]'))).toContain('٩٨ من كل 100');
+    expect(text($('[data-econ="income"]'))).toContain('كل الدخل مقسوما على 164 طبيبا يدفعون');
+    expect(text($('[data-econ="margin"]'))).toContain('98 من كل 100');
     expect(text(document.body)).not.toMatch(/console\.finance/);
     act(() => root?.unmount());
     host?.remove();
     await show('forecast');
     expect(text($('[data-finance="forecast-chart"]'))).toContain('هو موجب منذ الشهر الأول');
-    expect(text($('#finance-forecast'))).toContain('الاثنا عشر شهرًا القادمة');
+    expect(text($('#finance-forecast'))).toContain('الاثنا عشر شهرا القادمة');
     expect(text(document.body)).not.toMatch(/console\.finance/);
     act(() => root?.unmount());
     host?.remove();
     await show('goals');
-    expect(text($('[data-goal="paying_dentists"]'))).toContain('٢٥٠ طبيبًا دافعًا');
-    expect(text($('[data-goal="paying_dentists"]'))).toContain('متأخر قليلًا');
+    expect(text($('[data-goal="paying_dentists"]'))).toContain('250 طبيبا دافعا');
+    expect(text($('[data-goal="paying_dentists"]'))).toContain('متأخر قليلا');
     expect(text(document.body)).not.toMatch(/console\.finance/);
   });
 });

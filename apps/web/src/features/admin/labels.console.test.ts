@@ -8,8 +8,8 @@ describe('the owner console explains why a period started or ended', () => {
     expect(auditActionLabel(t, 'subscription.queued_started')).toBe('Paid renewal started early (cases used up)');
     expect(endedReasonLabel(t, 'renewed_early')).toBe('Cases used up, a paid renewal started early');
     await i18n.changeLanguage('ar');
-    expect(auditActionLabel(i18n.t.bind(i18n), 'subscription.queued_started')).toBe('بدأ تجديد مدفوع مبكرًا (انتهت الحالات)');
-    expect(endedReasonLabel(i18n.t.bind(i18n), 'renewed_early')).toBe('انتهت الحالات وبدأ تجديد مدفوع مبكرًا');
+    expect(auditActionLabel(i18n.t.bind(i18n), 'subscription.queued_started')).toBe('بدأ تجديد مدفوع مبكرا (انتهت الحالات)');
+    expect(endedReasonLabel(i18n.t.bind(i18n), 'renewed_early')).toBe('انتهت الحالات وبدأ تجديد مدفوع مبكرا');
     await i18n.changeLanguage('en');
   });
   it('no reason shows a dash; an unknown code shows as it is', () => {

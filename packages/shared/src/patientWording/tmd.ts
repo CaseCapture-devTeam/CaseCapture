@@ -20,30 +20,30 @@ export default wordingMap([
   ['Joint tenderness', 'The jaw joint is tender when pressed', 'مفصل الفك مؤلم عند الضغط'],
 
   // ---- Problem list / Contributing factors
-  ['Bruxism', 'Grinding or clenching your teeth, often during sleep', 'صرير الأسنان أو الضغط عليها، غالبًا أثناء النوم'],
-  ['Clenching', 'Pressing your teeth together tightly, often without noticing', 'الضغط القوي بين الأسنان، وغالبًا دون الانتباه'],
-  ['Stress', 'Stress, which can tighten the jaw muscles', 'الضغط النفسي، وقد يشدّ عضلات الفك'],
+  ['Bruxism', 'Grinding or clenching your teeth, often during sleep', 'صرير الأسنان أو الضغط عليها، غالبا أثناء النوم'],
+  ['Clenching', 'Pressing your teeth together tightly, often without noticing', 'الضغط القوي بين الأسنان، وغالبا دون الانتباه'],
+  ['Stress', 'Stress, which can tighten the jaw muscles', 'الضغط النفسي، وقد يشد عضلات الفك'],
   ['Poor sleep', 'Poor sleep, which can make jaw problems worse', 'قلة النوم الجيد، وقد تزيد مشاكل الفك'],
-  ['Occlusal interference', 'Some teeth touch too early or in the wrong way when you bite', 'بعض الأسنان تتلامس مبكرًا أو بطريقة غير مناسبة عند العض'],
+  ['Occlusal interference', 'Some teeth touch too early or in the wrong way when you bite', 'بعض الأسنان تتلامس مبكرا أو بطريقة غير مناسبة عند العض'],
   ['Trauma', 'A past injury to the jaw or face', 'إصابة سابقة في الفك أو الوجه'],
 
   // ---- Problem list / Diagnosis (DC/TMD); the same chips are used in the plan list
   ['Myalgia', 'Pain in the jaw muscles', 'ألم في عضلات الفك'],
   ['Local myalgia', 'Pain in one spot of the jaw muscles', 'ألم في موضع واحد من عضلات الفك'],
   ['Myofascial pain', 'Pain spreading through the jaw muscles and the tissue around them', 'ألم ينتشر في عضلات الفك والنسيج المحيط بها'],
-  ['Myofascial pain with referral', 'Muscle pain that also spreads to other areas, such as the head or ear', 'ألم عضلي ينتشر أيضًا إلى مناطق أخرى مثل الرأس أو الأذن'],
+  ['Myofascial pain with referral', 'Muscle pain that also spreads to other areas, such as the head or ear', 'ألم عضلي ينتشر أيضا إلى مناطق أخرى مثل الرأس أو الأذن'],
   ['Arthralgia', 'Pain in the jaw joint', 'ألم في مفصل الفك'],
   ['Headache attributed to TMD', 'Headache that comes from the jaw joint or jaw muscles', 'صداع سببه مفصل الفك أو عضلاته'],
   ['Disc displacement with reduction', 'The cushion in the jaw joint slips out of place, then clicks back when you open', 'وسادة مفصل الفك تنزلق من مكانها ثم تعود بطقطقة عند الفتح'],
-  ['Disc displacement with reduction and intermittent locking', 'The joint cushion slips out and clicks back, and sometimes the jaw gets stuck', 'وسادة المفصل تنزلق وتعود بطقطقة، وأحيانًا يعلق الفك'],
+  ['Disc displacement with reduction and intermittent locking', 'The joint cushion slips out and clicks back, and sometimes the jaw gets stuck', 'وسادة المفصل تنزلق وتعود بطقطقة، وأحيانا يعلق الفك'],
   ['Disc displacement without reduction', 'The cushion in the jaw joint stays out of place, so the mouth may not open fully', 'وسادة مفصل الفك تبقى خارج مكانها، فقد لا ينفتح الفم بالكامل'],
-  ['Degenerative joint disease', 'Wear-and-tear changes in the jaw joint', 'تغيّرات تآكلية في مفصل الفك'],
+  ['Degenerative joint disease', 'Wear-and-tear changes in the jaw joint', 'تغيرات تآكلية في مفصل الفك'],
   ['Subluxation', 'The jaw slips forward out of its socket for a moment when opened wide, then goes back', 'ينزلق الفك للأمام لحظة عند فتح الفم على اتساع ثم يعود'],
 
   // ---- Treatment plan / Splint therapy
-  ['Upper stabilisation splint', 'A clear hard plastic guard worn over the upper teeth to relax the jaw', 'واقٍ بلاستيكي صلب شفاف يُلبس على الأسنان العلوية لإرخاء الفك'],
-  ['Lower stabilisation splint', 'A clear hard plastic guard worn over the lower teeth to relax the jaw', 'واقٍ بلاستيكي صلب شفاف يُلبس على الأسنان السفلية لإرخاء الفك'],
-  ['None', 'No guard is needed', 'لا حاجة لواقٍ للأسنان'],
+  ['Upper stabilisation splint', 'A clear hard plastic guard worn over the upper teeth to relax the jaw', 'واق بلاستيكي صلب شفاف يلبس على الأسنان العلوية لإرخاء الفك'],
+  ['Lower stabilisation splint', 'A clear hard plastic guard worn over the lower teeth to relax the jaw', 'واق بلاستيكي صلب شفاف يلبس على الأسنان السفلية لإرخاء الفك'],
+  ['None', 'No guard is needed', 'لا حاجة لواق للأسنان'],
 
   // ---- Treatment plan / Adjuncts
   ['Physiotherapy', 'Exercises and treatment for the jaw from a physiotherapist', 'تمارين وعلاج للفك على يد أخصائي علاج طبيعي'],
@@ -52,17 +52,17 @@ export default wordingMap([
   ['Botox referral', 'A visit to a specialist to consider Botox injections for the muscles', 'زيارة لأخصائي لدراسة حقن البوتوكس في العضلات'],
 
   // ---- Treatment steps / Conservative
-  ['Education & reassurance', 'Explaining the condition and what to expect', 'شرح الحالة وما يمكن توقّعه'],
+  ['Education & reassurance', 'Explaining the condition and what to expect', 'شرح الحالة وما يمكن توقعه'],
   ['Soft diet', 'Eating soft foods for a while to rest the jaw', 'تناول أطعمة طرية لفترة لإراحة الفك'],
   ['Jaw exercises', 'Gentle jaw exercises to improve movement and ease tension', 'تمارين لطيفة للفك لتحسين الحركة وتخفيف الشد'],
   ['Heat / cold', 'Warm or cold packs on the jaw to ease the pain', 'كمادات دافئة أو باردة على الفك لتخفيف الألم'],
-  ['NSAIDs', 'Anti-inflammatory pain medicine, taken as advised', 'مسكنات مضادة للالتهاب تُؤخذ حسب الإرشاد'],
-  ['Habit reversal', 'Learning to notice and stop clenching or grinding', 'التدرّب على ملاحظة الضغط أو الصرير على الأسنان والتوقف عنه'],
+  ['NSAIDs', 'Anti-inflammatory pain medicine, taken as advised', 'مسكنات مضادة للالتهاب تؤخذ حسب الإرشاد'],
+  ['Habit reversal', 'Learning to notice and stop clenching or grinding', 'التدرب على ملاحظة الضغط أو الصرير على الأسنان والتوقف عنه'],
 
   // ---- Treatment steps / Appliance
-  ['Stabilisation splint', 'A hard plastic guard that protects the teeth and relaxes the jaw', 'واقٍ بلاستيكي صلب يحمي الأسنان ويُرخي الفك'],
-  ['Anterior repositioning splint', 'A guard that holds the jaw slightly forward to support the joint cushion', 'واقٍ يُبقي الفك متقدمًا قليلًا لدعم وسادة المفصل'],
-  ['Splint adjustment', 'Adjusting your guard so it fits and feels comfortable', 'تعديل الواقي ليناسب الفم ويكون مريحًا'],
+  ['Stabilisation splint', 'A hard plastic guard that protects the teeth and relaxes the jaw', 'واق بلاستيكي صلب يحمي الأسنان ويرخي الفك'],
+  ['Anterior repositioning splint', 'A guard that holds the jaw slightly forward to support the joint cushion', 'واق يبقي الفك متقدما قليلا لدعم وسادة المفصل'],
+  ['Splint adjustment', 'Adjusting your guard so it fits and feels comfortable', 'تعديل الواقي ليناسب الفم ويكون مريحا'],
 
   // ---- Treatment steps / Review / referral
   ['Review in 4 weeks', 'A check-up visit in 4 weeks', 'زيارة متابعة بعد 4 أسابيع'],
@@ -75,7 +75,7 @@ export default wordingMap([
 export const labels = labelWording({
   stages: [
     ['Conservative', 'Gentle care without surgery', 'رعاية لطيفة بدون جراحة'],
-    ['Appliance', 'Wearing a guard', 'ارتداء واقٍ للأسنان'],
+    ['Appliance', 'Wearing a guard', 'ارتداء واق للأسنان'],
     ['Review / referral', 'Review, or referral to a specialist', 'المراجعة أو التحويل إلى أخصائي'],
   ],
   planRows: [

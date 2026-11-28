@@ -43,13 +43,13 @@ const INJURY: SelectField = {
     injury('complicated', 'Complicated crown fracture (pulp exposed)', 'كسر تاجي معقد (اللب مكشوف)'),
     injury('crownroot', 'Crown-root fracture (crown and root, below the gum line)', 'كسر تاجي جذري (التاج والجذر تحت خط اللثة)'),
     injury('root', 'Root fracture', 'كسر جذري'),
-    injury('alveolar', 'Alveolar fracture (the bone holding the teeth is broken; several teeth often move together)', 'كسر سنخي (انكسار العظم الحامل للأسنان؛ وغالبًا تتحرك عدة أسنان معًا)'),
-    injury('concussion', 'Concussion (tender to touch, not loose, not displaced)', 'رضّ (مؤلم عند اللمس دون تخلخل أو إزاحة)'),
+    injury('alveolar', 'Alveolar fracture (the bone holding the teeth is broken; several teeth often move together)', 'كسر سنخي (انكسار العظم الحامل للأسنان؛ وغالبا تتحرك عدة أسنان معا)'),
+    injury('concussion', 'Concussion (tender to touch, not loose, not displaced)', 'رض (مؤلم عند اللمس دون تخلخل أو إزاحة)'),
     injury('subluxation', 'Subluxation (loose, not displaced)', 'خلع جزئي (متخلخل دون إزاحة)'),
-    injury('extrusion', 'Extrusion (partly out of the socket)', 'بروز (خارج السنخ جزئيًا)'),
-    injury('lateral', 'Lateral luxation (displaced sideways)', 'خلع جانبي (مزاح جانبيًا)'),
+    injury('extrusion', 'Extrusion (partly out of the socket)', 'بروز (خارج السنخ جزئيا)'),
+    injury('lateral', 'Lateral luxation (displaced sideways)', 'خلع جانبي (مزاح جانبيا)'),
     injury('intrusion', 'Intrusion (pushed into the bone)', 'انغراز (مدفوع داخل العظم)'),
-    injury('avulsion', 'Avulsion (completely out of the socket)', 'اقتلاع (خارج السنخ كليًا)'),
+    injury('avulsion', 'Avulsion (completely out of the socket)', 'اقتلاع (خارج السنخ كليا)'),
   ],
 };
 const INJURY_DATE: DateField = { kind: 'date', key: 'injuryDate', abbr: 'Date', label: both('Date of injury', 'تاريخ الإصابة'), source: 'Standard record item' };
@@ -82,21 +82,21 @@ const DRY: NumberField = {
     'The record is for avulsion; leave it empty for other injuries.',
   ],
   bands: [
-    { when: { lte: D.dry.mostLikelyViable }, label: both('About 15 minutes or less: the PDL cells are most likely viable if the tooth was replanted at the place of the accident', 'نحو 15 دقيقة أو أقل: خلايا الرباط اللثوي على الأرجح حيّة إن أُعيد زرع السن في مكان الحادث'), tone: 'normal' },
-    { when: { gt: D.dry.mostLikelyViable, lt: D.dry.nonViableOver }, label: both('Under 60 minutes: the PDL cells may be viable but compromised when a suitable storage medium was used', 'أقل من 60 دقيقة: قد تكون خلايا الرباط اللثوي حيّة لكن متأثرة إن حُفظ السن في وسط مناسب'), tone: 'high' },
-    { when: { gte: D.dry.nonViableOver, lte: D.dry.nonViableOver }, label: both('Exactly 60 minutes: the IADT groups are “under” and “over” 60 minutes; judge this case', 'بالضبط 60 دقيقة: مجموعات IADT هي «أقل من» و«أكثر من» 60 دقيقة؛ قدّر الحالة'), tone: 'high' },
-    { when: { gt: D.dry.nonViableOver }, label: both('Over 60 minutes: the PDL cells are likely non-viable', 'أكثر من 60 دقيقة: خلايا الرباط اللثوي على الأرجح غير حيّة'), tone: 'flag' },
+    { when: { lte: D.dry.mostLikelyViable }, label: both('About 15 minutes or less: the PDL cells are most likely viable if the tooth was replanted at the place of the accident', 'نحو 15 دقيقة أو أقل: خلايا الرباط اللثوي على الأرجح حية إن أعيد زرع السن في مكان الحادث'), tone: 'normal' },
+    { when: { gt: D.dry.mostLikelyViable, lt: D.dry.nonViableOver }, label: both('Under 60 minutes: the PDL cells may be viable but compromised when a suitable storage medium was used', 'أقل من 60 دقيقة: قد تكون خلايا الرباط اللثوي حية لكن متأثرة إن حفظ السن في وسط مناسب'), tone: 'high' },
+    { when: { gte: D.dry.nonViableOver, lte: D.dry.nonViableOver }, label: both('Exactly 60 minutes: the IADT groups are “under” and “over” 60 minutes; judge this case', 'بالضبط 60 دقيقة: مجموعات IADT هي «أقل من» و«أكثر من» 60 دقيقة؛ قدر الحالة'), tone: 'high' },
+    { when: { gt: D.dry.nonViableOver }, label: both('Over 60 minutes: the PDL cells are likely non-viable', 'أكثر من 60 دقيقة: خلايا الرباط اللثوي على الأرجح غير حية'), tone: 'flag' },
   ],
 };
 const STORAGE: SelectField = {
   kind: 'select',
   key: 'storage',
   abbr: 'Storage',
-  label: both('Avulsion: where the tooth was kept', 'الاقتلاع: أين حُفظ السن'),
+  label: both('Avulsion: where the tooth was kept', 'الاقتلاع: أين حفظ السن'),
   source: IADT_AV,
   docRules: ['IADT 2020 lists, in descending order of preference, milk, HBSS, saliva and saline; water is a poor medium but better than leaving the tooth to dry in the air.'],
   options: [
-    { value: 'replanted', label: both('Replanted at the place of the accident', 'أُعيد زرعه في مكان الحادث'), tone: 'normal' },
+    { value: 'replanted', label: both('Replanted at the place of the accident', 'أعيد زرعه في مكان الحادث'), tone: 'normal' },
     { value: 'milk', label: both('Milk', 'حليب'), tone: 'normal' },
     { value: 'hbss', label: both('HBSS (tooth-saver solution)', 'محلول HBSS (محلول حفظ الأسنان)'), tone: 'normal' },
     { value: 'saliva', label: both('Saliva', 'لعاب'), tone: 'normal' },
@@ -139,20 +139,20 @@ export const FOLLOW_UP = {
   none: { en: 'No follow-up needed for an isolated injury of this kind', ar: 'لا حاجة لمتابعة لإصابة معزولة من هذا النوع' },
   permEnamel: { en: '6–8 weeks, 1 year', ar: '6–8 أسابيع، سنة' },
   permComplicated: { en: '6–8 weeks, 3 months, 6 months, 1 year', ar: '6–8 أسابيع، 3 أشهر، 6 أشهر، سنة' },
-  permCrownRoot: { en: '1 week, 6–8 weeks, 3 months, 6 months, 1 year, then yearly for at least 5 years', ar: 'أسبوع، 6–8 أسابيع، 3 أشهر، 6 أشهر، سنة، ثم سنويًا لمدة 5 سنوات على الأقل' },
-  permRoot: { en: '4 weeks, 6–8 weeks, 4 months, 6 months, 1 year, then yearly for at least 5 years', ar: '4 أسابيع، 6–8 أسابيع، 4 أشهر، 6 أشهر، سنة، ثم سنويًا لمدة 5 سنوات على الأقل' },
+  permCrownRoot: { en: '1 week, 6–8 weeks, 3 months, 6 months, 1 year, then yearly for at least 5 years', ar: 'أسبوع، 6–8 أسابيع، 3 أشهر، 6 أشهر، سنة، ثم سنويا لمدة 5 سنوات على الأقل' },
+  permRoot: { en: '4 weeks, 6–8 weeks, 4 months, 6 months, 1 year, then yearly for at least 5 years', ar: '4 أسابيع، 6–8 أسابيع، 4 أشهر، 6 أشهر، سنة، ثم سنويا لمدة 5 سنوات على الأقل' },
   permConcussion: { en: '4 weeks, 1 year', ar: '4 أسابيع، سنة' },
-  permSubluxation: { en: '2 weeks, 12 weeks, 6 months, 1 year', ar: 'أسبوعان، 12 أسبوعًا، 6 أشهر، سنة' },
-  permLuxation: { en: '2 weeks, 4 weeks, 8 weeks, 12 weeks, 6 months, 1 year, then yearly for at least 5 years', ar: 'أسبوعان، 4 أسابيع، 8 أسابيع، 12 أسبوعًا، 6 أشهر، سنة، ثم سنويًا لمدة 5 سنوات على الأقل' },
-  permAvulsion: { en: '2 weeks, 4 weeks, 3 months, 6 months, 1 year, then yearly for at least 5 years', ar: 'أسبوعان، 4 أسابيع، 3 أشهر، 6 أشهر، سنة، ثم سنويًا لمدة 5 سنوات على الأقل' },
-  permAvulsionOpen: { en: '2 weeks, then 1, 2, 3 and 6 months, 1 year, then yearly for at least 5 years (open apex: more often)', ar: 'أسبوعان، ثم 1 و2 و3 و6 أشهر، سنة، ثم سنويًا لمدة 5 سنوات على الأقل (ذروة مفتوحة: بوتيرة أكبر)' },
+  permSubluxation: { en: '2 weeks, 12 weeks, 6 months, 1 year', ar: 'أسبوعان، 12 أسبوعا، 6 أشهر، سنة' },
+  permLuxation: { en: '2 weeks, 4 weeks, 8 weeks, 12 weeks, 6 months, 1 year, then yearly for at least 5 years', ar: 'أسبوعان، 4 أسابيع، 8 أسابيع، 12 أسبوعا، 6 أشهر، سنة، ثم سنويا لمدة 5 سنوات على الأقل' },
+  permAvulsion: { en: '2 weeks, 4 weeks, 3 months, 6 months, 1 year, then yearly for at least 5 years', ar: 'أسبوعان، 4 أسابيع، 3 أشهر، 6 أشهر، سنة، ثم سنويا لمدة 5 سنوات على الأقل' },
+  permAvulsionOpen: { en: '2 weeks, then 1, 2, 3 and 6 months, 1 year, then yearly for at least 5 years (open apex: more often)', ar: 'أسبوعان، ثم 1 و2 و3 و6 أشهر، سنة، ثم سنويا لمدة 5 سنوات على الأقل (ذروة مفتوحة: بوتيرة أكبر)' },
   primEnamelDentin: { en: 'Primary tooth: 6–8 weeks', ar: 'سن لبني: 6–8 أسابيع' },
   primSoft: { en: 'Primary tooth: 1 week, 6–8 weeks', ar: 'سن لبني: أسبوع، 6–8 أسابيع' },
   primYear: { en: 'Primary tooth: 1 week, 6–8 weeks, 1 year', ar: 'سن لبني: أسبوع، 6–8 أسابيع، سنة' },
   primLuxation: { en: 'Primary tooth: 1 week, 6–8 weeks, 6 months, 1 year', ar: 'سن لبني: أسبوع، 6–8 أسابيع، 6 أشهر، سنة' },
-  primIntrusion: { en: 'Primary tooth: 1 week, 6–8 weeks, 6 months, 1 year; for a severe intrusion also at 6 years of age (to watch the permanent tooth erupt)', ar: 'سن لبني: أسبوع، 6–8 أسابيع، 6 أشهر، سنة؛ وفي الانغراز الشديد أيضًا عند عمر 6 سنوات (لمتابعة بزوغ السن الدائم)' },
+  primIntrusion: { en: 'Primary tooth: 1 week, 6–8 weeks, 6 months, 1 year; for a severe intrusion also at 6 years of age (to watch the permanent tooth erupt)', ar: 'سن لبني: أسبوع، 6–8 أسابيع، 6 أشهر، سنة؛ وفي الانغراز الشديد أيضا عند عمر 6 سنوات (لمتابعة بزوغ السن الدائم)' },
   primAlveolar: { en: 'Primary tooth: 1 week, 4 weeks (splint removal), 8 weeks, 1 year, and again at 6 years of age for the permanent teeth', ar: 'سن لبني: أسبوع، 4 أسابيع (إزالة الجبيرة)، 8 أسابيع، سنة، ثم عند عمر 6 سنوات للأسنان الدائمة' },
-  permAlveolar: { en: '4 weeks (splint removal), 6–8 weeks, 4 months, 6 months, 1 year, then yearly for at least 5 years', ar: '4 أسابيع (إزالة الجبيرة)، 6–8 أسابيع، 4 أشهر، 6 أشهر، سنة، ثم سنويًا لمدة 5 سنوات على الأقل' },
+  permAlveolar: { en: '4 weeks (splint removal), 6–8 weeks, 4 months, 6 months, 1 year, then yearly for at least 5 years', ar: '4 أسابيع (إزالة الجبيرة)، 6–8 أسابيع، 4 أشهر، 6 أشهر، سنة، ثم سنويا لمدة 5 سنوات على الأقل' },
   primAvulsion: { en: 'Primary tooth: 6–8 weeks, and again at 6 years of age for the permanent tooth', ar: 'سن لبني: 6–8 أسابيع، ثم عند عمر 6 سنوات للسن الدائم' },
 } as const satisfies Record<string, Sched>;
 export type FollowUpId = keyof typeof FOLLOW_UP;
@@ -178,49 +178,49 @@ export function followUpFor(injuryType: string | undefined, tooth: string | unde
       case 'extrusion':
         return pick('primYear', 'Primary tooth: clinical reviews at 1 week, 6–8 weeks and 1 year (IADT 2020, part 3)', 'سن لبني: مراجعات سريرية عند أسبوع و6–8 أسابيع وسنة (IADT 2020، الجزء 3)');
       case 'intrusion':
-        return pick('primIntrusion', 'Primary tooth, intrusion: clinical reviews at 1 week, 6–8 weeks, 6 months and 1 year, and for a severe intrusion again at 6 years of age (IADT 2020, part 3)', 'سن لبني، انغراز: مراجعات سريرية عند أسبوع و6–8 أسابيع و6 أشهر وسنة، وفي الانغراز الشديد أيضًا عند عمر 6 سنوات (IADT 2020، الجزء 3)');
+        return pick('primIntrusion', 'Primary tooth, intrusion: clinical reviews at 1 week, 6–8 weeks, 6 months and 1 year, and for a severe intrusion again at 6 years of age (IADT 2020, part 3)', 'سن لبني، انغراز: مراجعات سريرية عند أسبوع و6–8 أسابيع و6 أشهر وسنة، وفي الانغراز الشديد أيضا عند عمر 6 سنوات (IADT 2020، الجزء 3)');
       case 'alveolar':
         return pick('primAlveolar', 'Primary tooth, alveolar fracture: clinical reviews at 1 week, 4 weeks (splint removal), 8 weeks and 1 year, radiographs at 4 weeks and 1 year, and again at 6 years of age (IADT 2020, part 3)', 'سن لبني، كسر سنخي: مراجعات سريرية عند أسبوع و4 أسابيع (إزالة الجبيرة) و8 أسابيع وسنة، وأشعة عند 4 أسابيع وسنة، ثم عند عمر 6 سنوات (IADT 2020، الجزء 3)');
       case 'lateral':
         return pick('primLuxation', 'Primary tooth: clinical reviews at 1 week, 6–8 weeks, 6 months and 1 year (IADT 2020, part 3)', 'سن لبني: مراجعات سريرية عند أسبوع و6–8 أسابيع و6 أشهر وسنة (IADT 2020، الجزء 3)');
       case 'avulsion':
-        return pick('primAvulsion', 'Primary tooth: review at 6–8 weeks and at 6 years of age (IADT 2020, part 3). An avulsed primary tooth is not replanted', 'سن لبني: مراجعة عند 6–8 أسابيع وعند عمر 6 سنوات (IADT 2020، الجزء 3). لا يُعاد زرع السن اللبني المقتلع');
+        return pick('primAvulsion', 'Primary tooth: review at 6–8 weeks and at 6 years of age (IADT 2020, part 3). An avulsed primary tooth is not replanted', 'سن لبني: مراجعة عند 6–8 أسابيع وعند عمر 6 سنوات (IADT 2020، الجزء 3). لا يعاد زرع السن اللبني المقتلع');
     }
     return undefined;
   }
   switch (injuryType) {
     case 'infraction':
-      return pick('none', 'Enamel infraction on its own: no follow-up is needed if it is certain that there is no other injury (IADT 2020)', 'تشقق مينائي وحده: لا حاجة لمتابعة إن كان مؤكدًا عدم وجود إصابة أخرى (IADT 2020)');
+      return pick('none', 'Enamel infraction on its own: no follow-up is needed if it is certain that there is no other injury (IADT 2020)', 'تشقق مينائي وحده: لا حاجة لمتابعة إن كان مؤكدا عدم وجود إصابة أخرى (IADT 2020)');
     case 'enamel':
     case 'enameldentin':
       return pick('permEnamel', 'Permanent tooth, crown fracture without pulp exposure: clinical and radiographic review at 6–8 weeks and 1 year (IADT 2020)', 'سن دائم، كسر تاجي دون كشف اللب: مراجعة سريرية وشعاعية عند 6–8 أسابيع وسنة (IADT 2020)');
     case 'complicated':
       return pick('permComplicated', 'Permanent tooth, complicated crown fracture: reviews at 6–8 weeks, 3 months, 6 months and 1 year (IADT 2020)', 'سن دائم، كسر تاجي معقد: مراجعات عند 6–8 أسابيع و3 أشهر و6 أشهر وسنة (IADT 2020)');
     case 'crownroot':
-      return pick('permCrownRoot', 'Permanent tooth, crown-root fracture: reviews at 1 week, 6–8 weeks, 3 months, 6 months, 1 year, then yearly for at least 5 years (IADT 2020)', 'سن دائم، كسر تاجي جذري: مراجعات عند أسبوع و6–8 أسابيع و3 أشهر و6 أشهر وسنة، ثم سنويًا لمدة 5 سنوات على الأقل (IADT 2020)');
+      return pick('permCrownRoot', 'Permanent tooth, crown-root fracture: reviews at 1 week, 6–8 weeks, 3 months, 6 months, 1 year, then yearly for at least 5 years (IADT 2020)', 'سن دائم، كسر تاجي جذري: مراجعات عند أسبوع و6–8 أسابيع و3 أشهر و6 أشهر وسنة، ثم سنويا لمدة 5 سنوات على الأقل (IADT 2020)');
     case 'root':
-      return pick('permRoot', 'Permanent tooth, root fracture: reviews at 4 weeks (splint off for a mid-root or apical fracture), 6–8 weeks, 4 months (splint off for a cervical fracture), 6 months, 1 year, then yearly for at least 5 years (IADT 2020)', 'سن دائم، كسر جذري: مراجعات عند 4 أسابيع (إزالة الجبيرة في كسر منتصف الجذر أو الذروي) و6–8 أسابيع و4 أشهر (إزالة الجبيرة في الكسر الرقبي) و6 أشهر وسنة، ثم سنويًا لمدة 5 سنوات على الأقل (IADT 2020)');
+      return pick('permRoot', 'Permanent tooth, root fracture: reviews at 4 weeks (splint off for a mid-root or apical fracture), 6–8 weeks, 4 months (splint off for a cervical fracture), 6 months, 1 year, then yearly for at least 5 years (IADT 2020)', 'سن دائم، كسر جذري: مراجعات عند 4 أسابيع (إزالة الجبيرة في كسر منتصف الجذر أو الذروي) و6–8 أسابيع و4 أشهر (إزالة الجبيرة في الكسر الرقبي) و6 أشهر وسنة، ثم سنويا لمدة 5 سنوات على الأقل (IADT 2020)');
     case 'alveolar':
-      return pick('permAlveolar', 'Permanent tooth, alveolar fracture: clinical and radiographic reviews at 4 weeks (splint removal), 6–8 weeks, 4 months, 6 months, 1 year, then yearly for at least 5 years (IADT 2020)', 'سن دائم، كسر سنخي: مراجعات سريرية وشعاعية عند 4 أسابيع (إزالة الجبيرة) و6–8 أسابيع و4 أشهر و6 أشهر وسنة، ثم سنويًا لمدة 5 سنوات على الأقل (IADT 2020)');
+      return pick('permAlveolar', 'Permanent tooth, alveolar fracture: clinical and radiographic reviews at 4 weeks (splint removal), 6–8 weeks, 4 months, 6 months, 1 year, then yearly for at least 5 years (IADT 2020)', 'سن دائم، كسر سنخي: مراجعات سريرية وشعاعية عند 4 أسابيع (إزالة الجبيرة) و6–8 أسابيع و4 أشهر و6 أشهر وسنة، ثم سنويا لمدة 5 سنوات على الأقل (IADT 2020)');
     case 'concussion':
-      return pick('permConcussion', 'Permanent tooth, concussion: reviews at 4 weeks and 1 year (IADT 2020)', 'سن دائم، رضّ: مراجعات عند 4 أسابيع وسنة (IADT 2020)');
+      return pick('permConcussion', 'Permanent tooth, concussion: reviews at 4 weeks and 1 year (IADT 2020)', 'سن دائم، رض: مراجعات عند 4 أسابيع وسنة (IADT 2020)');
     case 'subluxation':
-      return pick('permSubluxation', 'Permanent tooth, subluxation: reviews at 2 weeks (splint off, if one was used), 12 weeks, 6 months and 1 year (IADT 2020)', 'سن دائم، خلع جزئي: مراجعات عند أسبوعين (إزالة الجبيرة إن وُجدت) و12 أسبوعًا و6 أشهر وسنة (IADT 2020)');
+      return pick('permSubluxation', 'Permanent tooth, subluxation: reviews at 2 weeks (splint off, if one was used), 12 weeks, 6 months and 1 year (IADT 2020)', 'سن دائم، خلع جزئي: مراجعات عند أسبوعين (إزالة الجبيرة إن وجدت) و12 أسبوعا و6 أشهر وسنة (IADT 2020)');
     case 'extrusion':
     case 'lateral':
     case 'intrusion':
-      return pick('permLuxation', 'Permanent tooth, luxation injury: reviews at 2, 4, 8 and 12 weeks, 6 months, 1 year, then yearly for at least 5 years (IADT 2020)', 'سن دائم، إصابة خلع: مراجعات عند 2 و4 و8 و12 أسبوعًا و6 أشهر وسنة، ثم سنويًا لمدة 5 سنوات على الأقل (IADT 2020)');
+      return pick('permLuxation', 'Permanent tooth, luxation injury: reviews at 2, 4, 8 and 12 weeks, 6 months, 1 year, then yearly for at least 5 years (IADT 2020)', 'سن دائم، إصابة خلع: مراجعات عند 2 و4 و8 و12 أسبوعا و6 أشهر وسنة، ثم سنويا لمدة 5 سنوات على الأقل (IADT 2020)');
     case 'avulsion':
       return apex === 'closed'
-        ? pick('permAvulsion', 'Permanent tooth, avulsion, closed apex: reviews at 2 weeks, 4 weeks, 3 months, 6 months, 1 year, then yearly for at least 5 years (IADT 2020)', 'سن دائم، اقتلاع، ذروة مغلقة: مراجعات عند أسبوعين و4 أسابيع و3 أشهر و6 أشهر وسنة، ثم سنويًا لمدة 5 سنوات على الأقل (IADT 2020)')
+        ? pick('permAvulsion', 'Permanent tooth, avulsion, closed apex: reviews at 2 weeks, 4 weeks, 3 months, 6 months, 1 year, then yearly for at least 5 years (IADT 2020)', 'سن دائم، اقتلاع، ذروة مغلقة: مراجعات عند أسبوعين و4 أسابيع و3 أشهر و6 أشهر وسنة، ثم سنويا لمدة 5 سنوات على الأقل (IADT 2020)')
         : pick(
             'permAvulsionOpen',
             apex === 'open'
               ? 'Permanent tooth, avulsion, open apex: reviews at 2 weeks, then 1, 2, 3 and 6 months, 1 year, then yearly for at least 5 years (IADT 2020)'
               : 'Root development is not recorded, so the more frequent open-apex schedule is shown (a closed apex is reviewed at 2 weeks, 4 weeks, 3 months, 6 months, 1 year, then yearly)',
             apex === 'open'
-              ? 'سن دائم، اقتلاع، ذروة مفتوحة: مراجعات عند أسبوعين، ثم 1 و2 و3 و6 أشهر وسنة، ثم سنويًا لمدة 5 سنوات على الأقل (IADT 2020)'
-              : 'نمو الجذر غير مسجل، لذا يُعرض الجدول الأكثر تواترًا للذروة المفتوحة (الذروة المغلقة: أسبوعان و4 أسابيع و3 أشهر و6 أشهر وسنة ثم سنويًا)',
+              ? 'سن دائم، اقتلاع، ذروة مفتوحة: مراجعات عند أسبوعين، ثم 1 و2 و3 و6 أشهر وسنة، ثم سنويا لمدة 5 سنوات على الأقل (IADT 2020)'
+              : 'نمو الجذر غير مسجل، لذا يعرض الجدول الأكثر تواترا للذروة المفتوحة (الذروة المغلقة: أسبوعان و4 أسابيع و3 أشهر و6 أشهر وسنة ثم سنويا)',
           );
   }
   return undefined;
@@ -258,16 +258,16 @@ export function traumaReview(g: Record<string, unknown>, siblings: readonly Reco
   const kind = typeof g.injury === 'string' ? g.injury : '';
   const emergency = Array.isArray(g.emergency) ? (g.emergency as string[]) : [];
   if (kind === 'avulsion') {
-    if (g.dryMinutes === undefined) notes.push({ key: 'dry', tone: 'info', text: both('Extra-oral dry time is not recorded: the IADT groups an avulsed tooth by it', 'الزمن الجاف خارج الفم غير مسجل: تصنّف IADT السن المقتلع وفقه') });
+    if (g.dryMinutes === undefined) notes.push({ key: 'dry', tone: 'info', text: both('Extra-oral dry time is not recorded: the IADT groups an avulsed tooth by it', 'الزمن الجاف خارج الفم غير مسجل: تصنف IADT السن المقتلع وفقه') });
     if (tooth && !isPrimary(tooth) && g.rootMaturity === undefined) notes.push({ key: 'apex', tone: 'info', text: both('Root development is not recorded: it decides the avulsion follow-up', 'نمو الجذر غير مسجل: وهو يحدد متابعة الاقتلاع') });
     if (tooth && isPrimary(tooth) && emergency.includes('replant')) {
-      notes.push({ key: 'primaryReplant', tone: 'flag', label: both('Check', 'للتأكد'), text: both('An avulsed primary tooth is not replanted (IADT 2020, part 3): check the tooth number and the entry', 'لا يُعاد زرع السن اللبني المقتلع (IADT 2020، الجزء 3): تحقق من رقم السن والإدخال') });
+      notes.push({ key: 'primaryReplant', tone: 'flag', label: both('Check', 'للتأكد'), text: both('An avulsed primary tooth is not replanted (IADT 2020, part 3): check the tooth number and the entry', 'لا يعاد زرع السن اللبني المقتلع (IADT 2020، الجزء 3): تحقق من رقم السن والإدخال') });
     }
   }
   const sameTooth = siblings.filter((s) => s !== g && Array.isArray(s.tooth) && s.tooth[0] === tooth && tooth);
   if (kind && sameTooth.length) {
     const other = sameTooth.map((s) => (typeof s.injury === 'string' ? s.injury : '')).filter(Boolean);
-    if ([kind, ...other].some((k) => LUXATIONS.has(k))) notes.push({ key: 'combined', tone: 'info', text: both('This tooth has more than one injury recorded: the more frequent follow-up of the luxation injury applies (IADT 2020)', 'لهذا السن أكثر من إصابة مسجلة: تنطبق المتابعة الأكثر تواترًا لإصابة الخلع (IADT 2020)') });
+    if ([kind, ...other].some((k) => LUXATIONS.has(k))) notes.push({ key: 'combined', tone: 'info', text: both('This tooth has more than one injury recorded: the more frequent follow-up of the luxation injury applies (IADT 2020)', 'لهذا السن أكثر من إصابة مسجلة: تنطبق المتابعة الأكثر تواترا لإصابة الخلع (IADT 2020)') });
   }
   return notes;
 }

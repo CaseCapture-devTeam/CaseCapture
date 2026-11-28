@@ -174,7 +174,7 @@ describe('Settings > Data: "Sync now"', () => {
     await render();
     expect(syncButton().textContent).toBe('زامن الآن');
     expect(result().textContent).toBe('وصلت حالتان');
-    expect(text()).toContain('أبقِ أجهزتي متطابقة');
+    expect(text()).toContain('أبق أجهزتي متطابقة');
     expect(radio('عادي')).toBeDefined();
     expect(radio('أسرع')).toBeDefined();
   });

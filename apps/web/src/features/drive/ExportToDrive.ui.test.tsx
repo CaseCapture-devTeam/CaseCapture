@@ -292,7 +292,7 @@ describe('Arabic', () => {
       setUp('idle');
       await render([file('html')]);
       expect(button('حفظ في جوجل درايف')).toBeDefined();
-      expect(text()).toContain('لا يشغّلها كصفحة حيّة');
+      expect(text()).toContain('لا يشغلها كصفحة حية');
       await act(async () => button('حفظ في جوجل درايف')!.click());
       await settle();
       expect(text()).toContain('تم الحفظ في جوجل درايف');

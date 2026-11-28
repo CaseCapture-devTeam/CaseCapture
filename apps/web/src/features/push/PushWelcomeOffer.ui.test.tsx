@@ -109,7 +109,7 @@ describe('the first-run step "Turn on notifications"', () => {
     await show();
     await opened();
     expect(dialog()!.textContent).toContain('احصل على الإشعارات على هذا الهاتف');
-    expect(dialog()!.textContent).toContain('لا يحتوي الإشعار أبدًا على أي بيانات عن المريض.');
+    expect(dialog()!.textContent).toContain('لا يحتوي الإشعار أبدا على أي بيانات عن المريض.');
     expect(button('تشغيل الإشعارات')).not.toBeNull();
     expect(button('ليس الآن')).not.toBeNull();
   });

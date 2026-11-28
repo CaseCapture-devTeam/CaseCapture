@@ -229,7 +229,7 @@ describe('the cards in the page', () => {
         expect(pane, lang).toContain('data-a="note"');
       }
       expect(rate, lang).toContain(lang === 'en' ? 'The doctor may show my words on their public page, without my name' : 'يمكن للطبيب عرض كلماتي في صفحته العامة دون ذكر اسمي');
-      expect(rate, lang).toContain(lang === 'en' ? 'Leave this box empty and only the clinic reads your words.' : 'اترك المربع فارغًا وستقرأ العيادة كلماتك وحدها.');
+      expect(rate, lang).toContain(lang === 'en' ? 'Leave this box empty and only the clinic reads your words.' : 'اترك المربع فارغا وستقرأ العيادة كلماتك وحدها.');
     }
     // the public review buttons stay out of the private card
     expect(/<section class="cc" data-cc="rate"[^]*?<\/section>/.exec(copyOf(html, 'en'))![0]).not.toContain('review');

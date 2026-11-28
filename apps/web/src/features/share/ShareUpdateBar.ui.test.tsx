@@ -212,6 +212,6 @@ describe('the "Update the shared case?" bar', () => {
     act(() => armShareUpdate(c.id));
     await settle();
     expect(bar()!.textContent).toContain('تحديث الحالة المشاركة؟');
-    expect(q('[data-testid="share-update-bar-later"]')!.textContent).toBe('لاحقًا');
+    expect(q('[data-testid="share-update-bar-later"]')!.textContent).toBe('لاحقا');
   });
 });

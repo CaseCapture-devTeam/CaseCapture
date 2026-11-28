@@ -26,7 +26,7 @@ export function PageTabs({ label, tabs, className }: { label: string; tabs: Page
           end={tab.end}
           className={({ isActive }) =>
             cx(
-              'relative inline-flex min-h-11 shrink-0 items-center gap-2 px-3.5 text-[14.5px] font-semibold transition-colors duration-150 focus-visible:-outline-offset-2',
+              'relative inline-flex min-h-11 shrink-0 items-center gap-2 px-2.5 text-[14.5px] sm:px-3.5 font-semibold transition-colors duration-150 focus-visible:-outline-offset-2',
               // The underline sits on the bar's own line, so the lit tab reads as part of it.
               'after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:transition-colors after:duration-150',
               isActive ? 'text-accent-text after:bg-accent' : 'text-ink-2 hover:text-ink hover:after:bg-line-strong',

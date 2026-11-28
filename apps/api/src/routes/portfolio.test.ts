@@ -320,7 +320,7 @@ describe('patient feedback on the page (the rating badge and the comments patien
     await subscribeTo(ctx, u.id, 'pro');
     return u;
   };
-  const NOTE2 = { sourceId: SRC2, text: 'مرتاحة جدًا مع الدكتورة', month: '2026-09' };
+  const NOTE2 = { sourceId: SRC2, text: 'مرتاحة جدا مع الدكتورة', month: '2026-09' };
 
   it('is OFF by default: a new page shows no rating and no comment, to anyone', async () => {
     const ctx = await createTestContext({ egyptCatalogue: true });
@@ -402,9 +402,9 @@ describe('patient feedback on the page (the rating badge and the comments patien
     expect(await rows(ctx, 'portfolio_testimonials')).toHaveLength(2);
     await feedback(ctx, u, { on: true, rating: { average: 4, count: 9 }, testimonials: [NOTE2] });
     expect((await rows(ctx, 'portfolio_testimonials')).map((r) => r.source_id)).toEqual([SRC2]);
-    const shorter = { ...NOTE2, text: 'مرتاحة جدًا' };
+    const shorter = { ...NOTE2, text: 'مرتاحة جدا' };
     const after = await json(await feedback(ctx, u, { on: true, rating: { average: 4, count: 9 }, testimonials: [shorter, NOTE1] }));
-    expect(after.page.testimonials.map((t: { text: string }) => t.text)).toEqual(['مرتاحة جدًا', NOTE1.text]);
+    expect(after.page.testimonials.map((t: { text: string }) => t.text)).toEqual(['مرتاحة جدا', NOTE1.text]);
   });
 
   it('switching OFF removes the rating and every comment at once; it is not shown, and the stored rows are gone', async () => {

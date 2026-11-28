@@ -77,10 +77,10 @@ export const PERIO_WORDS = {
     'Stage: needs interdental attachment loss (gingival margin positions) or radiographic bone loss; probing depth alone is not enough',
     'المرحلة (Stage): تحتاج إلى فقدان الارتباط البيني (مواضع حافة اللثة) أو فقدان العظم الشعاعي؛ عمق الجس وحده لا يكفي',
   ),
-  gradeNeedsData: both('Grade: needs progression evidence (not derived from this chart)', 'الدرجة (Grade): تحتاج إلى دليل على التقدم (لا تُستنتج من هذا المخطط)'),
+  gradeNeedsData: both('Grade: needs progression evidence (not derived from this chart)', 'الدرجة (Grade): تحتاج إلى دليل على التقدم (لا تستنتج من هذا المخطط)'),
   noCaseDefinition: both(
     'The periodontitis case definition is not met on the entered data (no interdental attachment loss at 2 or more non-adjacent teeth, and no buccal/oral loss of 3 mm or more with a pocket deeper than 3 mm at 2 or more teeth)',
-    'لا ينطبق تعريف التهاب دواعم السن على البيانات المدخلة (لا فقدان ارتباط بيني في سنّين متباعدين أو أكثر، ولا فقدان شدقي/فموي 3 مم أو أكثر مع جيب أعمق من 3 مم في سنّين أو أكثر)',
+    'لا ينطبق تعريف التهاب دواعم السن على البيانات المدخلة (لا فقدان ارتباط بيني في سنين متباعدين أو أكثر، ولا فقدان شدقي/فموي 3 مم أو أكثر مع جيب أعمق من 3 مم في سنين أو أكثر)',
   ),
   health: both('No pocket deeper than 3 mm and bleeding on fewer than 10% of sites', 'لا جيوب أعمق من 3 مم ونزف في أقل من 10% من المواضع'),
   gingivitisLocalized: both('Localized gingivitis pattern (bleeding on 10–30% of sites, no pocket deeper than 3 mm)', 'نمط التهاب لثة موضعي (نزف في 10–30% من المواضع ولا جيوب أعمق من 3 مم)'),
@@ -91,7 +91,7 @@ export const PERIO_WORDS = {
   ),
   caseDefinitionMet: both(
     'Periodontitis case definition met: interdental attachment loss at 2 or more non-adjacent teeth, or buccal/oral attachment loss of 3 mm or more with a pocket deeper than 3 mm at 2 or more teeth',
-    'تعريف التهاب دواعم السن متحقق: فقدان ارتباط بيني في سنّين متباعدين أو أكثر، أو فقدان ارتباط شدقي/فموي 3 مم أو أكثر مع جيب أعمق من 3 مم في سنّين أو أكثر',
+    'تعريف التهاب دواعم السن متحقق: فقدان ارتباط بيني في سنين متباعدين أو أكثر، أو فقدان ارتباط شدقي/فموي 3 مم أو أكثر مع جيب أعمق من 3 مم في سنين أو أكثر',
   ),
   localized: both('Localized', 'موضعي (Localized)'),
   generalized: both('Generalized', 'معمم (Generalized)'),
@@ -104,17 +104,17 @@ const joinTeeth = (teeth: readonly string[]) => teeth.join(', ');
 /** Sentences with numbers in them. Terms like "Stage" stay in English inside the Arabic text (owner decision). */
 export const PERIO_TEXT = {
   stageDerived: (n: 1 | 2 | 3, cal: number): L10n =>
-    both(`Stage ${ROMAN[n]} (greatest estimated interdental attachment loss ${cal} mm, from probing depth plus the margin position entered)`, `Stage ${ROMAN[n]} (أكبر فقدان ارتباط بيني مُقدَّر ${cal} مم، من عمق الجس مع موضع الحافة المُدخل)`),
+    both(`Stage ${ROMAN[n]} (greatest estimated interdental attachment loss ${cal} mm, from probing depth plus the margin position entered)`, `Stage ${ROMAN[n]} (أكبر فقدان ارتباط بيني مقدر ${cal} مم، من عمق الجس مع موضع الحافة المدخل)`),
   stageByBone: (n: 1 | 2 | 3, bone: number, calStage?: 1 | 2 | 3): L10n =>
     both(
       `Stage ${ROMAN[n]} (radiographic bone loss ${bone}%${calStage ? `; the attachment loss entered so far already points to Stage ${ROMAN[calStage]}` : ''}; no complete interdental attachment loss entered)`,
-      `Stage ${ROMAN[n]} (فقدان العظم الشعاعي ${bone}%${calStage ? `؛ وفقدان الارتباط المُدخل حتى الآن يشير أصلًا إلى Stage ${ROMAN[calStage]}` : ''}؛ ولم يُدخل فقدان الارتباط البيني كاملًا)`,
+      `Stage ${ROMAN[n]} (فقدان العظم الشعاعي ${bone}%${calStage ? `؛ وفقدان الارتباط المدخل حتى الآن يشير أصلا إلى Stage ${ROMAN[calStage]}` : ''}؛ ولم يدخل فقدان الارتباط البيني كاملا)`,
     ),
   /** Added to a CAL-based stage when the radiographic bone loss points to another stage: the dentist checks both. */
   stageBoneCheck: (n: 1 | 2 | 3, bone: number): L10n =>
-    both(`radiographic bone loss ${bone}% points to Stage ${ROMAN[n]}: please check the margin positions entered`, `فقدان العظم الشعاعي ${bone}% يشير إلى Stage ${ROMAN[n]}: يرجى مراجعة مواضع الحافة المُدخلة`),
+    both(`radiographic bone loss ${bone}% points to Stage ${ROMAN[n]}: please check the margin positions entered`, `فقدان العظم الشعاعي ${bone}% يشير إلى Stage ${ROMAN[n]}: يرجى مراجعة مواضع الحافة المدخلة`),
   stageAtLeast: (n: 1 | 2 | 3, known: number, of: number): L10n =>
-    both(`At least Stage ${ROMAN[n]} (recession entered on ${known} of ${of} teeth, so more loss may be missing)`, `Stage ${ROMAN[n]} على الأقل (الانحسار مُدخل لـ ${known} من ${of} أسنان، وقد يكون فقدان الارتباط أكبر)`),
+    both(`At least Stage ${ROMAN[n]} (recession entered on ${known} of ${of} teeth, so more loss may be missing)`, `Stage ${ROMAN[n]} على الأقل (الانحسار مدخل لـ ${known} من ${of} أسنان، وقد يكون فقدان الارتباط أكبر)`),
   extent: (kind: 'localized' | 'generalized', teeth: number, of: number, pct: number): L10n =>
     both(
       `${kind === 'localized' ? 'Localized' : 'Generalized'}: pockets of 4 mm or more on ${teeth} of ${of} teeth (${Math.round(pct)}%)`,
@@ -125,7 +125,7 @@ export const PERIO_TEXT = {
   factorMobility: (teeth: readonly string[]): L10n =>
     both(
       `Mobility grade 2 or 3 on ${joinTeeth(teeth)} (a Stage IV complexity factor; Stage IV also needs complex rehabilitation, which only you can judge)`,
-      `حركة من الدرجة 2 أو 3 في ${joinTeeth(teeth)} (عامل تعقيد للمرحلة IV؛ وتحتاج المرحلة IV أيضًا إلى تأهيل معقد، وهذا تقديرك أنت)`,
+      `حركة من الدرجة 2 أو 3 في ${joinTeeth(teeth)} (عامل تعقيد للمرحلة IV؛ وتحتاج المرحلة IV أيضا إلى تأهيل معقد، وهذا تقديرك أنت)`,
     ),
   gradeModifier: (g: 'B' | 'C', reasons: readonly L10n[]): L10n =>
     both(
@@ -134,9 +134,9 @@ export const PERIO_TEXT = {
     ),
   factorToothLoss: (n: number): L10n =>
     n >= P0.toothLoss.stage4From
-      ? both(`${n} teeth lost to periodontitis (a Stage IV complexity factor; Stage IV also needs complex rehabilitation, which only you can judge)`, `${n} أسنان فُقدت بسبب التهاب دواعم السن (عامل تعقيد للمرحلة IV؛ وتحتاج المرحلة IV أيضًا إلى تأهيل معقد، وهذا تقديرك أنت)`)
-      : both(`${n === 1 ? '1 tooth' : `${n} teeth`} lost to periodontitis (Stage III complexity factor)`, `${n} ${n === 1 ? 'سن فُقد' : 'أسنان فُقدت'} بسبب التهاب دواعم السن (عامل تعقيد للمرحلة III)`),
-  recessionProgress: (known: number, of: number): L10n => both(`Recession entered on ${known} of ${of} probed teeth`, `الانحسار مُدخل لـ ${known} من ${of} أسنان مفحوصة`),
+      ? both(`${n} teeth lost to periodontitis (a Stage IV complexity factor; Stage IV also needs complex rehabilitation, which only you can judge)`, `${n} أسنان فقدت بسبب التهاب دواعم السن (عامل تعقيد للمرحلة IV؛ وتحتاج المرحلة IV أيضا إلى تأهيل معقد، وهذا تقديرك أنت)`)
+      : both(`${n === 1 ? '1 tooth' : `${n} teeth`} lost to periodontitis (Stage III complexity factor)`, `${n} ${n === 1 ? 'سن فقد' : 'أسنان فقدت'} بسبب التهاب دواعم السن (عامل تعقيد للمرحلة III)`),
+  recessionProgress: (known: number, of: number): L10n => both(`Recession entered on ${known} of ${of} probed teeth`, `الانحسار مدخل لـ ${known} من ${of} أسنان مفحوصة`),
 } as const;
 
 /** Chips the chart offers (texts copy the perio specialty's own presets). */
@@ -171,8 +171,8 @@ export const PERIO_CHIPS = {
 export const PERIO_MODIFIERS = {
   smoking: [
     { value: 'none', label: both('Non-smoker', 'غير مدخن'), grade: undefined },
-    { value: 'light', label: both('Smoker, under 10 a day', 'مدخن، أقل من 10 يوميًا'), grade: 'B' as const },
-    { value: 'heavy', label: both('Smoker, 10 or more a day', 'مدخن، 10 فأكثر يوميًا'), grade: 'C' as const },
+    { value: 'light', label: both('Smoker, under 10 a day', 'مدخن، أقل من 10 يوميا'), grade: 'B' as const },
+    { value: 'heavy', label: both('Smoker, 10 or more a day', 'مدخن، 10 فأكثر يوميا'), grade: 'C' as const },
   ],
   diabetes: [
     { value: 'none', label: both('No diabetes', 'لا يوجد سكري'), grade: undefined },
@@ -195,10 +195,10 @@ export const EXTENT_OPTIONS = [
 
 /** Grade modifiers can only raise a grade; this is the wording of the reading and who it belongs to. */
 export const MODIFIER_WORDS = {
-  smokingLight: both('smoking under 10 a day (Grade B modifier)', 'التدخين أقل من 10 يوميًا (معدِّل للدرجة B)'),
-  smokingHeavy: both('smoking 10 or more a day (Grade C modifier)', 'التدخين 10 فأكثر يوميًا (معدِّل للدرجة C)'),
-  diabetesControlled: both('diabetes with HbA1c under 7.0% (Grade B modifier)', 'سكري مع HbA1c أقل من 7.0% (معدِّل للدرجة B)'),
-  diabetesUncontrolled: both('diabetes with HbA1c 7.0% or more (Grade C modifier)', 'سكري مع HbA1c 7.0% فأكثر (معدِّل للدرجة C)'),
+  smokingLight: both('smoking under 10 a day (Grade B modifier)', 'التدخين أقل من 10 يوميا (معدل للدرجة B)'),
+  smokingHeavy: both('smoking 10 or more a day (Grade C modifier)', 'التدخين 10 فأكثر يوميا (معدل للدرجة C)'),
+  diabetesControlled: both('diabetes with HbA1c under 7.0% (Grade B modifier)', 'سكري مع HbA1c أقل من 7.0% (معدل للدرجة B)'),
+  diabetesUncontrolled: both('diabetes with HbA1c 7.0% or more (Grade C modifier)', 'سكري مع HbA1c 7.0% فأكثر (معدل للدرجة C)'),
 } satisfies Record<string, L10n>;
 
 /* ============================================================ the review rows */

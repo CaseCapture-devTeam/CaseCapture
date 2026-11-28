@@ -88,6 +88,6 @@ describe('"Include this dentist in WhatsApp outreach lists" (dentist page)', () 
     await i18n.changeLanguage('ar');
     await show({ blocked: true, canEdit: true });
     expect(host!.textContent).toContain('إدراج هذا الطبيب في قوائم التواصل عبر واتساب');
-    expect(host!.textContent).toContain('طلب ألا يُتواصل معه عبر واتساب');
+    expect(host!.textContent).toContain('طلب ألا يتواصل معه عبر واتساب');
   });
 });

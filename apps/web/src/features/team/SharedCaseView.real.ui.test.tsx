@@ -315,7 +315,7 @@ describe('export by a colleague', () => {
     ['locked', { ok: false, why: 'locked' }, 'Open your invite link on this device to export this case.'],
     ['error (charged)', { ok: false, why: 'error', charged: true }, 'Your case was already counted, so trying again is free.'],
     ['error (free)', { ok: false, why: 'error', charged: false }, 'Nothing was charged.'],
-    ['no allowance', { ok: false, why: 'no_allowance', reason: 'limit_reached' }, 'You have no cases left to export this. Recharge to continue.'],
+    ['no allowance', { ok: false, why: 'no_allowance', reason: 'limit_reached' }, 'You have no credits left to export this. Recharge to continue.'],
   ])('says it in plain words when the export is refused: %s', async (_n, res, words) => {
     mocks.exportCase.mockResolvedValue(res);
     const world = await sharedWorld({ as: 'member' });

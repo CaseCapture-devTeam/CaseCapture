@@ -329,14 +329,14 @@ describe('the Specialist combobox', () => {
     await type('سا');
     await wait(300);
     expect(host!.querySelector('label')!.textContent).toBe('الأخصائي');
-    expect(input().placeholder).toBe('أنت (اتركه فارغاً)');
+    expect(input().placeholder).toBe('أنت (اتركه فارغا)');
     const list = options();
-    expect(list[0]!.textContent).toBe('استخدم «سا» كما كُتب');
+    expect(list[0]!.textContent).toBe('استخدم «سا» كما كتب');
     expect(list[1]!.textContent).toContain('Dr Sara Hassan');
     expect(list[1]!.textContent).toContain('القاهرة');
     expect(list[1]!.textContent).toContain('على CaseCapture');
     const text = decodeURIComponent(invite()!.href.split('?text=')[1]!);
-    expect(text).toBe(`د. Mona اختارك أخصائياً لمرحلة Endodontics في حالة على CaseCapture. أنشئ حسابك المجاني: ${window.location.origin}/register?src=invite_step`);
+    expect(text).toBe(`د. Mona اختارك أخصائيا لمرحلة Endodontics في حالة على CaseCapture. أنشئ حسابك المجاني: ${window.location.origin}/register?src=invite_step`);
     // logical positions only: nothing in the field is placed with left/right
     expect(host!.innerHTML).not.toMatch(/\b(?:ml|mr|pl|pr|left|right)-\d/);
     expect(host!.innerHTML).not.toMatch(/text-(?:left|right)/);
@@ -452,7 +452,7 @@ describe('Notify (a colleague picked from CaseCapture)', () => {
     expect(host!.textContent).toContain('لا شيء عن المريض أو الحالة');
     api.sendStageNotice.mockRejectedValue(new ApiError(404, 'dentist_not_found'));
     await tap();
-    expect(toasts.toast).toHaveBeenCalledWith('لم يعد Dr Sara Hassan موجودًا على CaseCapture. يبقى الاسم على المرحلة.', { tone: 'error' });
+    expect(toasts.toast).toHaveBeenCalledWith('لم يعد Dr Sara Hassan موجودا على CaseCapture. يبقى الاسم على المرحلة.', { tone: 'error' });
     api.sendStageNotice.mockResolvedValue(true);
     await tap();
     expect(notified()!.textContent).toBe('تم الإشعار');

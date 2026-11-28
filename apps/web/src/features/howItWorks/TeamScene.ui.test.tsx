@@ -211,7 +211,7 @@ describe('scenes 22 and 26 with the Team cases switch ON', () => {
     await i18n.changeLanguage('ar');
     document.documentElement.dir = 'rtl';
     mount('/how-it-works?scene=22');
-    expect(host!.querySelector('h2')!.textContent).toBe('اعملوا على الحالة معًا');
+    expect(host!.querySelector('h2')!.textContent).toBe('اعملوا على الحالة معا');
     expect(host!.querySelector('[data-testid="story-step-label"]')!.textContent).toBe('الحالات المشتركة');
     expect(live()).toContain('المشهد 12 من 13');
     expect(live()).toContain('تبقى الحالة مقفلة: لا يفتحها إلا من تدعوهم');

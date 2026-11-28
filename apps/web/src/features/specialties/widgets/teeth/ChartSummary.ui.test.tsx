@@ -128,10 +128,10 @@ describe('ChartSummary', () => {
     };
     show({ rows: [mk(1), mk(2), mk(3), mk(11), mk(100)] });
     const labels = $$('li > button').map((b) => b.getAttribute('aria-label')!);
-    expect(labels[0]).toContain('سن واحد، 11. حدّد هذا السن');
-    expect(labels[1]).toContain('سنّان، 11، 12. حدّد هذين السنّين');
+    expect(labels[0]).toContain('سن واحد، 11. حدد هذا السن');
+    expect(labels[1]).toContain('سنان، 11، 12. حدد هذين السنين');
     expect(labels[2]).toContain('3 أسنان، 11، 12، 13');
-    expect(labels[3]).toContain('11 سنًّا');
+    expect(labels[3]).toContain('11 سنا');
     expect(labels[4]).toContain('100 سن، ');
     for (const l of labels) expect(l).not.toMatch(/\{\{|summaryRow/);
     expect($$('[data-summary-teeth]').every((c) => c.getAttribute('dir') === 'ltr')).toBe(true);

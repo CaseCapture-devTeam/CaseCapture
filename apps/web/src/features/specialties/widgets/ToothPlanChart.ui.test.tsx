@@ -385,10 +385,10 @@ describe('planning tooth chart', () => {
     });
     mount(<Host specialty="ortho" />);
     click(tooth('36'));
-    expect($('[data-undo-by-hand]')!.textContent).toBe('محدد كمكتمل يدويًا · تراجع');
+    expect($('[data-undo-by-hand]')!.textContent).toBe('محدد كمكتمل يدويا · تراجع');
     click($('[data-undo-by-hand]'));
     await flush();
-    expect(document.body.textContent).toContain('السن 36 لم يعد محددًا كمكتمل');
+    expect(document.body.textContent).toContain('السن 36 لم يعد محددا كمكتمل');
   });
 
   it('Clear chart forgets a hand correction too', async () => {
@@ -477,13 +477,13 @@ describe('planning tooth chart', () => {
     click(tooth('16'));
     expect(popup()!.getAttribute('dir')).toBe('rtl');
     ctrl('26');
-    expect(heading()).toBe('سنّان: 16, 26');
+    expect(heading()).toBe('سنان: 16, 26');
     click(quick('العلوية'));
     expect(heading()).toBe('الفك العلوي');
     expect($('.sr-only', $('[data-tooth-chart]')!)!.textContent).toBe('يمين المريض على يسارك.');
     const text = document.body.textContent!;
     expect(text).not.toMatch(/\{\{|toothPlan\.|widgets\.teeth|undefined/);
-    expect(text).not.toContain('مرّر جانبيًا');
+    expect(text).not.toContain('مرر جانبيا');
     expect(text).not.toContain('منقولة من مخطط الأسنان');
     await flush();
   });
@@ -1007,7 +1007,7 @@ describe('planning chart: the first screen of the pop-up', () => {
     mount(<Host specialty="endo" />);
     click(tooth('16'));
     const txt = $('[data-tooth-story]', panel())!.textContent!;
-    expect(txt).toContain('المخطط: لم يُخطَّط شيء بعد');
+    expect(txt).toContain('المخطط: لم يخطط شيء بعد');
     expect(txt).toContain('لم يبدأ');
     expect(txt).not.toMatch(/\{\{|story\./);
   });

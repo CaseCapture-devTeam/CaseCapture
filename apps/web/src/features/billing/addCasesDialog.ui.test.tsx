@@ -132,7 +132,7 @@ describe('the chooser', () => {
     await open();
     const d = dialog()!;
     expect(d.textContent).toContain('Recharge');
-    expect(d.textContent).toContain('Choose how you want to get more cases.');
+    expect(d.textContent).toContain('Choose how you want to get more credits.');
     const cards = q('[data-testid="add-cases-cards"]')!;
     expect(cards.children).toHaveLength(2);
     expect(cards.className).toContain('grid-cols-1');
@@ -148,9 +148,9 @@ describe('the chooser', () => {
     expect(card.tagName).toBe('BUTTON');
     expect(card.querySelector('svg')).not.toBeNull();
     expect(card.textContent).toContain('Plan');
-    expect(card.textContent).toContain('15 cases a month, or 180 a year');
+    expect(card.textContent).toContain('15 credits a month, or 180 a year');
     // 100 000 piasters for 180 cases = 5.56 a case (the yearly price is the lower one).
-    expect(norm(card)).toContain('From EGP 5.56 per case');
+    expect(norm(card)).toContain('From EGP 5.56 per credit');
     expect(card.textContent).toContain('Renews when you choose');
   });
 
@@ -159,9 +159,9 @@ describe('the chooser', () => {
     await mount();
     await open();
     const card = q('[data-testid="add-cases-plan"]')!;
-    expect(card.textContent).toContain('15 cases a month');
+    expect(card.textContent).toContain('15 credits a month');
     expect(card.textContent).not.toContain('a year');
-    expect(norm(card)).toContain('From EGP 8 per case');
+    expect(norm(card)).toContain('From EGP 8 per credit');
   });
 
   it('Wallet card: icon, pay only for what you use, the price per case, credits never expire', async () => {
@@ -172,7 +172,7 @@ describe('the chooser', () => {
     expect(card.querySelector('svg')).not.toBeNull();
     expect(card.textContent).toContain('Wallet');
     expect(card.textContent).toContain('Pay only for what you use');
-    expect(norm(card)).toContain('EGP 10 per case');
+    expect(norm(card)).toContain('EGP 10 per credit');
     expect(card.textContent).toContain('Credits never expire');
   });
 
@@ -241,7 +241,7 @@ describe('what each card leads to', () => {
     useSession.setState({ licence: licence({ trial: true }) });
     await mount();
     await open();
-    expect(q('[data-testid="add-cases-plan"]')!.textContent).toContain('15 cases a month, or 180 a year');
+    expect(q('[data-testid="add-cases-plan"]')!.textContent).toContain('15 credits a month, or 180 a year');
     await click(q('[data-testid="add-cases-plan"]'));
     await tick();
     expect(useCheckout.getState().target).toEqual({ kind: 'plan', choose: true, planCode: 'monthly', heading: 'choose' });
@@ -256,7 +256,7 @@ describe('what each card leads to', () => {
     const card = q('[data-testid="add-cases-plan"]')!;
     expect(card.textContent).toContain('Monthly or yearly plans');
     // The lowest per case over a year across both plans: 200 000 / 480 = 4.17.
-    expect(norm(card)).toContain('From EGP 4.17 per case');
+    expect(norm(card)).toContain('From EGP 4.17 per credit');
     await click(card);
     await tick();
     expect(useCheckout.getState().target).toBeNull();
@@ -318,7 +318,7 @@ describe('only one way available: no chooser', () => {
     useBilling.setState({ plans: response([]) });
     await mount();
     await open();
-    expect(q('[data-testid="add-cases-none"]')!.textContent).toBe('Adding cases is not available right now. Please try again later.');
+    expect(q('[data-testid="add-cases-none"]')!.textContent).toBe('Adding credits is not available right now. Please try again later.');
     expect(q('[data-testid="add-cases-cards"]')).toBeNull();
     expect(useCheckout.getState().target).toBeNull();
   });
@@ -365,7 +365,7 @@ describe('offline', () => {
     useSession.setState({ online: false });
     await mount();
     await open();
-    expect(q('[data-testid="add-cases-offline"]')!.textContent).toBe('You are offline. Connect to the internet to add cases.');
+    expect(q('[data-testid="add-cases-offline"]')!.textContent).toBe('You are offline. Connect to the internet to add credits.');
     expect((q('[data-testid="add-cases-plan"]') as HTMLButtonElement).disabled).toBe(true);
     expect((q('[data-testid="add-cases-wallet"]') as HTMLButtonElement).disabled).toBe(true);
   });
@@ -411,23 +411,23 @@ describe('in Arabic', () => {
     await open();
     const d = dialog()!;
     expect(d.textContent).toContain('اشحن الرصيد');
-    expect(d.textContent).toContain('اختر الطريقة التي تفضّلها للحصول على حالات أكثر.');
+    expect(d.textContent).toContain('اختر الطريقة التي تفضلها للحصول على رصيد أكثر.');
     expect(q('[data-testid="add-cases-badge"]')!.textContent).toBe('الأوفر');
     const plan1 = q('[data-testid="add-cases-plan"]')!;
     expect(plan1.textContent).toContain('الباقة');
-    expect(plan1.textContent).toContain('15 حالة في الشهر، أو 180 في السنة');
+    expect(plan1.textContent).toContain('15 رصيد في الشهر، أو 180 في السنة');
     expect(plan1.textContent).toContain('تتجدد حين تختار أنت');
-    expect(plan1.textContent).toMatch(/من .+ للحالة/);
+    expect(plan1.textContent).toMatch(/من .+ للرصيد/);
     const wallet = q('[data-testid="add-cases-wallet"]')!;
     expect(wallet.textContent).toContain('المحفظة');
     expect(wallet.textContent).toContain('ادفع فقط مقابل ما تستخدمه');
     expect(wallet.textContent).toContain('رصيدك لا تنتهي صلاحيته');
-    expect(wallet.textContent).toMatch(/للحالة/);
+    expect(wallet.textContent).toMatch(/للرصيد/);
   });
 
   it('uses the Arabic forms for one, two, a few and many cases a month, and says Recommended in Arabic when it is not Best value', async () => {
     const forms = [1, 2, 5, 15].map((count) => i18n.t('addCases.plan.cases', { count, year: 12 * count }));
-    expect(forms).toEqual(['حالة واحدة في الشهر، أو 12 في السنة', 'حالتان في الشهر، أو 24 في السنة', '5 حالات في الشهر، أو 60 في السنة', '15 حالة في الشهر، أو 180 في السنة']);
+    expect(forms).toEqual(['رصيد واحد في الشهر، أو 12 في السنة', '2 رصيد في الشهر، أو 24 في السنة', '5 رصيد في الشهر، أو 60 في السنة', '15 رصيد في الشهر، أو 180 في السنة']);
     useSession.setState({ licence: licence({ price: 400 }) });
     await mount();
     await open();

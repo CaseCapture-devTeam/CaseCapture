@@ -125,7 +125,7 @@ export function renderMarketingEmail(content: EmailContent, opts: MarketingEmail
   const ar = paragraphsOf(content.bodyAr);
   const button = content.button;
   const identity = opts.identityLine.trim();
-  const testNote = opts.test ? 'This is a TEST sent only to you. Nothing was sent to dentists. | هذه رسالة تجريبية أُرسلت إليك وحدك. لم يُرسل شيء إلى الأطباء.' : '';
+  const testNote = opts.test ? 'This is a TEST sent only to you. Nothing was sent to dentists. | هذه رسالة تجريبية أرسلت إليك وحدك. لم يرسل شيء إلى الأطباء.' : '';
 
   const text = [
     ...(testNote ? [testNote, ''] : []),

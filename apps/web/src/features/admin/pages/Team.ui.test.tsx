@@ -228,8 +228,8 @@ describe('Team → Invite someone: the two ways', () => {
     await choose(select, 'developer');
     expect(dialogText()).toContain('Developer — sees support, usage, issues and the audit log to fix problems; no money, no accounts.');
     // the Arabic words (the same keys the picker uses)
-    expect(i18n.t('console.roles.developer', { lng: 'ar' })).toBe('مطوّر');
-    expect(i18n.t('console.roleHelp.developer', { lng: 'ar' })).toBe('مطوّر — يرى الدعم والاستخدام والمشاكل وسجل المراجعة ليصلح الأعطال؛ بلا أموال وبلا حسابات.');
+    expect(i18n.t('console.roles.developer', { lng: 'ar' })).toBe('مطور');
+    expect(i18n.t('console.roleHelp.developer', { lng: 'ar' })).toBe('مطور — يرى الدعم والاستخدام والمشاكل وسجل المراجعة ليصلح الأعطال؛ بلا أموال وبلا حسابات.');
     await click(byText('Give this role'));
     expect(teamPromote).toHaveBeenCalledWith({ userId: dentist(1).id, role: 'developer' });
   });

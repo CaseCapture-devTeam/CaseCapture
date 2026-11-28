@@ -11,6 +11,8 @@ import { ProgressBar } from './ProgressBar';
 import { useRewardTexts } from './rewardText';
 import { PortfolioRewardRow } from '@/features/portfolio/HomeRow';
 import { useRewardsOpen } from './useRewards';
+import { RewardsShort } from './RewardsShort';
+import { readDiagnoseProto, readRewardsLook } from '@/app/diagnoseProto';
 import type { HeroModel } from './heroModel';
 import type { UnseenGifts } from './rewardSignals';
 
@@ -33,6 +35,17 @@ interface RewardsProps {
   /** Where the wide form sits in the box's grid (the box places it on a row so the action column can line up with it). */
   className?: string;
   style?: CSSProperties;
+}
+
+/** The body of the open card: the short card in the new design, today's "Next reward" card + portfolio row otherwise. */
+function RewardsBody({ model, glow, shineMedal }: Pick<RewardsProps, 'model' | 'glow' | 'shineMedal'>) {
+  if (readDiagnoseProto()) return <RewardsShort model={model} look={readRewardsLook()} shineMedal={shineMedal} glow={glow} />;
+  return (
+    <>
+      <NextRewardCard model={model} shineMedal={shineMedal} glow={glow} />
+      <PortfolioRewardRow />
+    </>
+  );
 }
 
 /** The highlight at the top of the box: the level-up moment, or the gifts waiting. */
@@ -62,8 +75,7 @@ function FullRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = null, 
       {moment}
       <Highlight gifts={gifts} levelUp={levelUp} onGotIt={onGotIt} />
       <div className="my-auto">
-        <NextRewardCard model={model} shineMedal={shineMedal} glow={glow} />
-        <PortfolioRewardRow />
+        <RewardsBody model={model} glow={glow} shineMedal={shineMedal} />
       </div>
     </section>
   );
@@ -141,8 +153,7 @@ function CompactRewards({ model, gifts, glow, shineMedal, onGotIt, levelUp = nul
       {open && (
         <div id={bodyId} data-testid="rewards-body" className="space-y-2.5 px-3 pb-3 pt-1">
           <Highlight gifts={gifts} levelUp={levelUp} onGotIt={onGotIt} />
-          <NextRewardCard model={model} shineMedal={shineMedal} glow={glow} />
-          <PortfolioRewardRow />
+          <RewardsBody model={model} glow={glow} shineMedal={shineMedal} />
         </div>
       )}
     </section>

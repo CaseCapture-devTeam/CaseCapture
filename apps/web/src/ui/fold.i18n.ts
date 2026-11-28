@@ -11,13 +11,13 @@ const en = {
 };
 
 const ar = {
-  state: { todo: 'لم تبدأ', partly: 'قيد العمل', done: 'تمّت', optional: 'اختياري' },
-  left_zero: 'لا شيء متبقٍّ',
-  left_one: 'متبقٍّ واحد',
-  left_two: 'متبقّيان',
-  left_few: '{{count}} متبقّية',
-  left_many: '{{count}} متبقّيًا',
-  left_other: '{{count}} متبقّيًا',
+  state: { todo: 'لم تبدأ', partly: 'قيد العمل', done: 'تمت', optional: 'اختياري' },
+  left_zero: 'لا شيء متبق',
+  left_one: 'متبق واحد',
+  left_two: 'متبقيان',
+  left_few: '{{count}} متبقية',
+  left_many: '{{count}} متبقيا',
+  left_other: '{{count}} متبقيا',
   count: '{{done}} من {{total}}',
   progress: 'اكتمل {{done}} من {{total}}',
   stepOf: 'الخطوة {{n}} من {{total}}، {{state}}.',

@@ -394,7 +394,7 @@ describe('"Update the patient\'s page?" after a step is done', () => {
     await act(async () => dones()[0]!.click());
     await settle();
     expect(bar()!.textContent).toContain('تحديث صفحة المريض؟');
-    expect(bar()!.textContent).toContain('لاحقًا');
+    expect(bar()!.textContent).toContain('لاحقا');
   });
 });
 

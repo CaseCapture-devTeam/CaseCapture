@@ -327,6 +327,8 @@ if (!movingAway) {
   startInstall();
   // The owner's published content, remembered from last time (works offline). It is downloaded after sign-in.
   startContent();
+  // DEV ONLY: the local demo filler (window.__ccDemoFill / __ccDemoClear). A production build drops this line and never contains the file.
+  if (import.meta.env.DEV) void import('./dev/demoData');
 
   // The first thing on opening: is a newer build live? If so the page is replaced right here by the new one (with the "Updating to the latest version…" screen)
   // and nothing below is drawn. Offline, slow (1.5 s at most) or already the newest: the app opens at once. See app/openUpdate.ts.

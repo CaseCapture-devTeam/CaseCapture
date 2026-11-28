@@ -258,7 +258,7 @@ describe('Settings > Patient reminders (Arabic)', () => {
     await click(stepBtn('endo', 'every', 'up'));
     expect(stepText('endo', 'every')).toBe('أسبوعان');
     expect(q<HTMLInputElement>('#reminders-review').getAttribute('dir')).toBe('ltr');
-    expect([...host!.querySelectorAll('[role="radio"]')].map((r) => r.textContent)).toEqual(['صباحًا', 'بعد الظهر', 'مساءً']);
+    expect([...host!.querySelectorAll('[role="radio"]')].map((r) => r.textContent)).toEqual(['صباحا', 'بعد الظهر', 'مساء']);
   });
 
   it('uses logical spacing only (no left/right margins or padding)', async () => {

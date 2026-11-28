@@ -37,7 +37,7 @@ export const SAMPLE_PORTFOLIO: PublicPortfolioResponse = {
       title: 'Smile makeover',
       specialty: 'cosmetic',
       month: '2026-10',
-      plan: [line('Whiten the front teeth', 'تبييض الأسنان الأمامية'), line('Reshape two chipped teeth', 'تجميل سنّين مكسورين')],
+      plan: [line('Whiten the front teeth', 'تبييض الأسنان الأمامية'), line('Reshape two chipped teeth', 'تجميل سنين مكسورين')],
       done: [line('Two whitening visits', 'جلستا تبييض'), line('Two tooth-coloured fillings', 'حشوتان بلون السن')],
       pictures: [
         { key: 'before-1', role: 'before' },

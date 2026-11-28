@@ -239,12 +239,12 @@ describe('on a waiting case in Shared with me', () => {
     mocks.unlock.mockImplementation(async () => 'failed');
     await h.click(h.btn('فتح'));
     await flush(100);
-    expect(h.q('[data-open-now]')!.textContent).toContain('تعذّر الفتح. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.');
+    expect(h.q('[data-open-now]')!.textContent).toContain('تعذر الفتح. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.');
     mocks.unlock.mockImplementation(async () => 'opened');
     await h.click(h.btn('فتح'));
     await flush(100);
     text = h.q('[data-locked]')!.textContent ?? '';
-    expect(text).toContain('تم قبول كلمة المرور. ستُفتح هذه الحالة تلقائيًا بعد قليل، بمجرد أن يتصل جهاز');
+    expect(text).toContain('تم قبول كلمة المرور. ستفتح هذه الحالة تلقائيا بعد قليل، بمجرد أن يتصل جهاز');
     expect(text).toContain('Dr. Lead');
     expect(h.body()).not.toMatch(/\{\{|team\./);
   });

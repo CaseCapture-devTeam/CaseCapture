@@ -243,7 +243,7 @@ describe('Link for another app (the dentist\'s section)', () => {
     await setLanguage('ar');
     await mount();
     expect(h.body()).toContain('رابط لتطبيق آخر');
-    expect(h.body()).toContain('يُفتح فقط على الأجهزة المسجَّل الدخول فيها إلى حسابك');
+    expect(h.body()).toContain('يفتح فقط على الأجهزة المسجل الدخول فيها إلى حسابك');
     expect(h.body()).not.toContain('Link for another app');
   });
 });

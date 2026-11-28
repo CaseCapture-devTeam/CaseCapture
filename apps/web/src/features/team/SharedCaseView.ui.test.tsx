@@ -346,7 +346,7 @@ describe('Arabic and right to left', () => {
     await setLanguage('ar');
     await h.mount(page, '/cases/shared/sample-1?tab=track');
     await h.click(within(stage('p:2'), 'التعليقات (1)'));
-    expect(h.q('textarea')!.getAttribute('placeholder')).toBe('اكتب تعليقًا للفريق…');
+    expect(h.q('textarea')!.getAttribute('placeholder')).toBe('اكتب تعليقا للفريق…');
     await h.click(h.btn('إغلاق'));
     await flush(60);
     await h.click(within(stage('p:0'), 'اقتراح تغيير'));

@@ -358,8 +358,8 @@ describe('what the share page adds to the case frame', () => {
   it('the closing card names the doctor only when it is asked to, and the shared page never asks (the closing page above it says "Presented by")', () => {
     expect(endCardHtml('en', 'Dr. Sara Hassan')).toContain('Dr. Sara Hassan made this case with CaseCapture in minutes.');
     expect(endCardHtml('en', '')).toContain('This case was made with CaseCapture in minutes.');
-    expect(endCardHtml('ar', 'د. سارة')).toContain('أعدّ د. سارة هذه الحالة بواسطة CaseCapture في دقائق.');
-    expect(endCardHtml('ar', '')).toContain('أُعدّت هذه الحالة بواسطة CaseCapture في دقائق.');
+    expect(endCardHtml('ar', 'د. سارة')).toContain('أعد د. سارة هذه الحالة بواسطة CaseCapture في دقائق.');
+    expect(endCardHtml('ar', '')).toContain('أعدت هذه الحالة بواسطة CaseCapture في دقائق.');
     // a name can never become markup, nor a replacement pattern
     expect(endCardHtml('en', '<img src=x onerror=alert(1)>')).not.toContain('<img');
     expect(endCardHtml('en', "$& $1 $'")).toContain("$&amp; $1 $&#39;");
@@ -367,7 +367,7 @@ describe('what the share page adds to the case frame', () => {
     expect(injectShareFrame(page)).toContain('This case was made with CaseCapture in minutes.');
     expect(injectShareFrame(page)).not.toContain('Sara Hassan made this case');
     const titled = '<html lang="ar"><head><meta name="cc-doctor" content="د. سارة"></head><body></body></html>';
-    expect(injectShareFrame(titled)).toContain('أُعدّت هذه الحالة بواسطة CaseCapture في دقائق.');
+    expect(injectShareFrame(titled)).toContain('أعدت هذه الحالة بواسطة CaseCapture في دقائق.');
   });
 
   it('a link with the identity card loses the case page\'s own top row (the dentist is named once, by the card); a link without it keeps it; room for the bottom bar is kept when asked for', () => {

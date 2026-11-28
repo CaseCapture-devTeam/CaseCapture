@@ -194,20 +194,8 @@ export function PatientAnswers() {
     );
   }
 
-  return (
-    <Card as="section" aria-labelledby="patient-answers-title" className="mt-5 p-4 sm:p-5" data-testid="patient-answers">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <h2 id="patient-answers-title" className="text-[22px] font-bold leading-tight tracking-[-0.015em] text-ink">
-          {t(`${T}title`)}
-        </h2>
-        {needCall > 0 && (
-          <span className="inline-flex items-center rounded-full bg-danger-soft px-2.5 py-0.5 text-[12.5px] font-semibold text-danger" data-testid="answers-need-call">
-            {t(`${T}needCall`, { count: needCall })}
-          </span>
-        )}
-      </div>
-      <p className="mt-1.5 max-w-[68ch] text-[14px] leading-relaxed text-ink-3">{t(`${T}helper`)}</p>
-
+  const body = (
+    <>
       <div role="group" aria-label={t(`${T}filters`)} className="mt-4 flex flex-wrap gap-2">
         {FILTERS.map((f) => {
           const on = filter === f;
@@ -258,6 +246,24 @@ export function PatientAnswers() {
           </button>
         )}
       </div>
+    </>
+  );
+
+  return (
+    <Card as="section" aria-labelledby="patient-answers-title" className="mt-5 p-4 sm:p-5" data-testid="patient-answers">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <h2 id="patient-answers-title" className="text-[22px] font-bold leading-tight tracking-[-0.015em] text-ink">
+          {t(`${T}title`)}
+        </h2>
+        {needCall > 0 && (
+          <span className="inline-flex items-center rounded-full bg-danger-soft px-2.5 py-0.5 text-[12.5px] font-semibold text-danger" data-testid="answers-need-call">
+            {t(`${T}needCall`, { count: needCall })}
+          </span>
+        )}
+      </div>
+      <p className="mt-1.5 max-w-[68ch] text-[14px] leading-relaxed text-ink-3">{t(`${T}helper`)}</p>
+
+      {body}
     </Card>
   );
 }

@@ -366,7 +366,7 @@ describe('the Plan chapter', () => {
     await mount(<PlanChapter />);
     expect($('[data-problems-treatment]')?.textContent).toContain('النتائج وعلاجها');
     // The problem's name was written in English; the row shows it in Arabic now, with the Arabic "not planned yet".
-    const waiting = rows().find((r) => clean(r.textContent).includes('لم تُخطَّط بعد'));
+    const waiting = rows().find((r) => clean(r.textContent).includes('لم تخطط بعد'));
     expect(waiting).toBeTruthy();
     expect(clean(waiting!.textContent)).not.toContain('Missing');
     expect($('[data-why-plan]')?.textContent).toContain('لماذا هذا العلاج');

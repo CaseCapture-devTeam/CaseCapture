@@ -40,7 +40,7 @@ export const recipe: SampleRecipe = {
       protrusiveRange: 9,
       startPct: 50,
       advancement: 5,
-      titration: { en: 'Started at 4.5 mm; +0.5 mm per visit while snoring persists; morning repositioner worn', ar: 'بدأ عند 4.5 مم؛ زيادة 0.5 مم كل زيارة طالما استمر الشخير؛ يستعمل معيد وضع الفك صباحًا' },
+      titration: { en: 'Started at 4.5 mm; +0.5 mm per visit while snoring persists; morning repositioner worn', ar: 'بدأ عند 4.5 مم؛ زيادة 0.5 مم كل زيارة طالما استمر الشخير؛ يستعمل معيد وضع الفك صباحا' },
       titrationLog: [
         { id: 'v1', advance: 4.5, symptoms: ['snoring', 'sleepiness'], sideEffects: ['toothSoreness', 'salivation'] },
         { id: 'v2', advance: 5, symptoms: ['snoring'], sideEffects: ['muscleStiffness'] },

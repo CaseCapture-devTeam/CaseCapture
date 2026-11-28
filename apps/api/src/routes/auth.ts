@@ -134,7 +134,7 @@ export function createAuthRoutes(deps: AppDeps): Hono {
     const verifyMail = linkEmail({
       subject: 'Verify your CaseCapture email / تأكيد بريدك الإلكتروني',
       introEn: 'Welcome to CaseCapture! Please verify your email address:',
-      introAr: 'أهلاً بك في CaseCapture! يرجى تأكيد بريدك الإلكتروني:',
+      introAr: 'أهلا بك في CaseCapture! يرجى تأكيد بريدك الإلكتروني:',
       url: `${config.APP_URL}/verify-email?token=${verifyToken}`,
       ctaEn: 'Verify email',
       ctaAr: 'تأكيد البريد',
@@ -314,7 +314,7 @@ export function createAuthRoutes(deps: AppDeps): Hono {
       const mail = linkEmail({
         subject: 'Reset your CaseCapture password / إعادة تعيين كلمة المرور',
         introEn: 'We received a request to reset your password. This link is valid for 30 minutes:',
-        introAr: 'تلقينا طلبًا لإعادة تعيين كلمة المرور الخاصة بك. صالح لمدة 30 دقيقة:',
+        introAr: 'تلقينا طلبا لإعادة تعيين كلمة المرور الخاصة بك. صالح لمدة 30 دقيقة:',
         url: `${config.APP_URL}/reset-password?token=${token}`,
         ctaEn: 'Reset password',
         ctaAr: 'إعادة تعيين كلمة المرور',

@@ -40,7 +40,7 @@ const WORDS = {
   mob: { en: 'M = mobility grade', ar: 'M = درجة الحركة' },
   fur: { en: 'F = furcation degree', ar: 'F = درجة التشعب' },
   plaque: { en: 'P = plaque', ar: 'P = لويحة' },
-  missing: { en: 'Missing / not charted', ar: 'مفقود / غير مُدرج' },
+  missing: { en: 'Missing / not charted', ar: 'مفقود / غير مدرج' },
   upper: { en: 'Upper arch (buccal above, palatal below)', ar: 'القوس العلوي (الشدقي فوق والحنكي تحت)' },
   lower: { en: 'Lower arch (lingual above, buccal below)', ar: 'القوس السفلي (اللساني فوق والشدقي تحت)' },
 };

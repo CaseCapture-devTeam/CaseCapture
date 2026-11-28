@@ -89,7 +89,7 @@ export function userApprovedEmail(
   },
 ): Body {
   const en: string[] = ['Your payment was approved. Thank you!', `Reference: ${info.referenceCode}`];
-  const ar: string[] = ['تمت الموافقة على دفعتك. شكراً لك!', `الرقم المرجعي: ${info.referenceCode}`];
+  const ar: string[] = ['تمت الموافقة على دفعتك. شكرا لك!', `الرقم المرجعي: ${info.referenceCode}`];
   if (info.kind === 'plan' && info.billing) {
     en.push(`Plan: ${info.nameEn} (${info.billing})`);
     ar.push(`الباقة: ${info.nameAr} (${BILLING_AR[info.billing]})`);
@@ -97,7 +97,7 @@ export function userApprovedEmail(
     if (info.scheduled) {
       if (info.startsWhenUsedUp) {
         en.push(`It starts on ${formatDate(info.startsAt, info.timeZone)} when your current plan ends, or as soon as the cases of your current plan are used up if that comes first. It runs for the full period from the day it starts.`);
-        ar.push(`تبدأ في ${formatDate(info.startsAt, info.timeZone)} عند انتهاء باقتك الحالية، أو فور استخدام كل حالات باقتك الحالية إن حدث ذلك أولاً. وتستمر طوال مدتها الكاملة من يوم بدايتها.`);
+        ar.push(`تبدأ في ${formatDate(info.startsAt, info.timeZone)} عند انتهاء باقتك الحالية، أو فور استخدام كل حالات باقتك الحالية إن حدث ذلك أولا. وتستمر طوال مدتها الكاملة من يوم بدايتها.`);
       } else {
         en.push(`It starts on ${formatDate(info.startsAt, info.timeZone)} when your current plan ends, and runs until ${formatDate(info.endsAt, info.timeZone)}.`);
         ar.push(`تبدأ في ${formatDate(info.startsAt, info.timeZone)} عند انتهاء باقتك الحالية، وتستمر حتى ${formatDate(info.endsAt, info.timeZone)}.`);
@@ -110,7 +110,7 @@ export function userApprovedEmail(
       const cases = info.monthlyCases;
       if (pool !== null) {
         en.push(`It is active now with ${enCases(pool)} for the whole year, to use any time until ${formatDate(info.endsAt, info.timeZone)}. Unused cases end with the year.`);
-        ar.push(`الباقة فعّالة الآن بـ ${arCases(pool)} للسنة كلها، تستخدمها في أي وقت حتى ${formatDate(info.endsAt, info.timeZone)}. والحالات غير المستخدمة تنتهي مع نهاية السنة.`);
+        ar.push(`الباقة فعالة الآن بـ ${arCases(pool)} للسنة كلها، تستخدمها في أي وقت حتى ${formatDate(info.endsAt, info.timeZone)}. والحالات غير المستخدمة تنتهي مع نهاية السنة.`);
         en.push(info.replacedPool ? 'Your previous cases were all used, so your new year starts now.' : 'Your previous month ended today because all its cases were used, so your new year starts now.');
         ar.push(info.replacedPool ? 'استخدمت كل حالاتك السابقة، لذلك تبدأ سنتك الجديدة الآن.' : 'انتهى شهرك السابق اليوم لأنك استخدمت كل حالاته، لذلك تبدأ سنتك الجديدة الآن.');
       } else {
@@ -119,20 +119,20 @@ export function userApprovedEmail(
           info.replacedPool ? 'Your previous cases were all used, so your new month starts now.' : 'Your previous month ended today because all its cases were used, so your new month starts now.',
         );
         ar.push(
-          `الباقة فعّالة الآن${cases == null ? ' بحالات غير محدودة' : ` بـ ${arCases(cases)} ${info.billing === 'yearly' ? 'كل شهر' : 'لهذا الشهر'}`} وتستمر حتى ${formatDate(info.endsAt, info.timeZone)}.`,
+          `الباقة فعالة الآن${cases == null ? ' بحالات غير محدودة' : ` بـ ${arCases(cases)} ${info.billing === 'yearly' ? 'كل شهر' : 'لهذا الشهر'}`} وتستمر حتى ${formatDate(info.endsAt, info.timeZone)}.`,
           info.replacedPool ? 'استخدمت كل حالاتك السابقة، لذلك يبدأ شهرك الجديد الآن.' : 'انتهى شهرك السابق اليوم لأنك استخدمت كل حالاته، لذلك يبدأ شهرك الجديد الآن.',
         );
       }
     } else if (pool !== null) {
       en.push(`It is active now with ${enCases(pool)} for the whole year, to use any time until ${formatDate(info.endsAt, info.timeZone)}. Unused cases end with the year.`);
-      ar.push(`الباقة فعّالة الآن بـ ${arCases(pool)} للسنة كلها، تستخدمها في أي وقت حتى ${formatDate(info.endsAt, info.timeZone)}. والحالات غير المستخدمة تنتهي مع نهاية السنة.`);
+      ar.push(`الباقة فعالة الآن بـ ${arCases(pool)} للسنة كلها، تستخدمها في أي وقت حتى ${formatDate(info.endsAt, info.timeZone)}. والحالات غير المستخدمة تنتهي مع نهاية السنة.`);
     } else {
       en.push(`It is active now and runs until ${formatDate(info.endsAt, info.timeZone)}.`);
-      ar.push(`الباقة فعّالة الآن وتستمر حتى ${formatDate(info.endsAt, info.timeZone)}.`);
+      ar.push(`الباقة فعالة الآن وتستمر حتى ${formatDate(info.endsAt, info.timeZone)}.`);
     }
     if (info.extraDays > 0) {
       en.push(`Includes ${info.extraDays} extra days from your previous plan.`);
-      ar.push(`تشمل ${info.extraDays} يوماً إضافياً من باقتك السابقة.`);
+      ar.push(`تشمل ${info.extraDays} يوما إضافيا من باقتك السابقة.`);
     }
   } else if (info.kind === 'topup' && info.topup) {
     const { amount, bonus, balance } = info.topup;
@@ -147,6 +147,6 @@ export function userApprovedEmail(
 
 export function userRejectedEmail(info: RequestEmailInfo & { note: string }): Body {
   const en = ['Your payment could not be approved.', `Reference: ${info.referenceCode}`, `Reason: ${info.note}`, 'You can send a new request with a clearer receipt.'];
-  const ar = ['تعذّر قبول دفعتك.', `الرقم المرجعي: ${info.referenceCode}`, `السبب: ${info.note}`, 'يمكنك إرسال طلب جديد مع إيصال أوضح.'];
+  const ar = ['تعذر قبول دفعتك.', `الرقم المرجعي: ${info.referenceCode}`, `السبب: ${info.note}`, 'يمكنك إرسال طلب جديد مع إيصال أوضح.'];
   return { subject: 'Payment not approved / لم تتم الموافقة على الدفع', ...shell({ en, ar }) };
 }
