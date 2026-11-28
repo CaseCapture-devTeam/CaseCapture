@@ -66,8 +66,6 @@ describe('inviting a dentist by name, no link', () => {
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ id: teamId, locked: false, role: 'contributor' });
     expect(list[0]!.title).not.toBe('');
-    // The colleague accepted in the app (the lead never added them directly).
-    expect(calls(lead, 'addMember')).toHaveLength(0);
     expect(await keyRow(col, teamId)).toBeDefined();
     // And the case opens, with the stages the lead gave.
     const open = await w.as(col, () => col.store.open(teamId));
@@ -199,6 +197,7 @@ describe('inviting a dentist by name, no link', () => {
     expect(await listOf(col)).toEqual([]);
     expect(await keyRow(col, teamId)).toBeUndefined();
     // Brought back by name: their device is still registered, so the case opens again at once, with a new box.
+    w.server.advance(1);
     await add(caseId, col);
     expect((await listOf(col))[0]).toMatchObject({ id: teamId, locked: false });
     expect(w.server.boxesOf(teamId).some((b) => b.userId === col.userId)).toBe(true);
@@ -290,12 +289,12 @@ describe('adding a dentist by name: the words of the failures', () => {
   });
 
   it('says the case is full at the member cap', async () => {
-    const { caseId, teamId } = await shared();
-    const api = w.server.as(lead.userId);
+    const { caseId } = await shared();
     for (let i = 0; i < TEAM_MEMBERS_MAX; i++) {
       const id = `1a2b3c4d-0000-4000-8000-${String(900_000 + i).padStart(12, '0')}`;
       w.server.addUser(id, `Dr. Filler ${i}`);
-      await api.addMember(teamId, { userId: id, role: 'viewer', boxes: [] });
+      const inv = await w.as(lead, () => lead.store.inviteDentist(caseId, { userId: id, name: `Dr. Filler ${i}`, role: 'viewer', stageIds: [] }));
+      await w.server.as(id).acceptInvite(inv.inviteId);
     }
     await expect(add(caseId, col)).rejects.toBeInstanceOf(TeamInviteError);
     await expect(add(caseId, col)).rejects.toMatchObject({ why: 'full' });
@@ -379,7 +378,7 @@ describe('privacy of the whole in-app flow', () => {
     expect(all.some((c) => /"d":|privateKey|BEGIN PRIVATE/.test(c.text))).toBe(false);
     expect(carriedAnywhere(all, 'MIIBIj')).toBe(true);
     // The boxes that left the devices are exactly 342 base64url characters, and what the server holds is the same.
-    const sent = all.filter((c) => c.method === 'addMember' || c.method === 'putBoxes').flatMap((c) => {
+    const sent = all.filter((c) => c.method === 'putBoxes').flatMap((c) => {
       const body = c.args[1] as { boxes?: Array<{ box: string }> } | Array<{ box: string }>;
       return Array.isArray(body) ? body : (body.boxes ?? []);
     });

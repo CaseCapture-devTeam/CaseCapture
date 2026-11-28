@@ -141,7 +141,7 @@ export async function declineTeamSuggestion(db: Db, me: string, id: string, sugg
  *  3. the invitation e-mail guard for an address with NO verified account (keyed on the address, once per case per day, whatever the preferences);
  *  4. a pending `team_email_invites` row for such an address (a live one for the same address is kept, no second row);
  *  5. an active dentist account with that VERIFIED address that is not in the case yet: the notice `shared_invited` (random id = the proof that this very batch let
- *     them in, like `addTeamMember`), the member row WITHOUT key boxes (the "almost ready" path of `needsBoxes` delivers the key), a consumed `team_email_invites`
+ *     them in, like `acceptTeamInvite`), the member row WITHOUT key boxes (the "almost ready" path of `needsBoxes` delivers the key), a consumed `team_email_invites`
  *     row (so it counts for the daily cap exactly like a pending one), the "added you" e-mail guard (their preference counts) and the case's `changed_at`.
  * An address that already belongs to the case (or is the lead's own) changes nothing. The caps: the case's members, `TEAM_EMAIL_INVITES_PER_DAY` created by this
  * lead in 24 hours (429 `team_email_invite_daily`) and `TEAM_EMAIL_INVITES_LIVE_MAX` live ones in the case (429 `team_email_invites_full`).

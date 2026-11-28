@@ -28,7 +28,6 @@ import {
   teamCaseEndsAt,
   teamInviteEndsAt,
   type AcceptTeamInviteResponse,
-  type AddTeamMemberBody,
   type AppendTeamEntryBody,
   type CreateTeamCaseBody,
   type OpenTeamCaseResponse,
@@ -1092,60 +1091,6 @@ function storeBoxesSql(caseId: string, me: string, boxes: readonly TeamBoxIn[], 
         or exists (select 1 from team_members tm where tm.team_case_id = c.id and tm.user_id = ${user} and tm.removed_at is null)
         or exists (select 1 from team_invites ti where ti.team_case_id = c.id and ti.for_user_id = ${user} and ti.revoked_at is null and ti.expires_at > ${now} and ti.uses < ti.max_uses))
     on conflict (team_case_id, user_id, device_id) do update set box = excluded.box, by_user_id = excluded.by_user_id, created_at = excluded.created_at`;
-}
-
-/**
- * Add a colleague picked by name, with no link (the lead only). ONE batch, in this order (the `shared_invited` notice, with a random id, is the proof that this
- * very batch let the person in, like the `shared_joined` notice of an accept, so every later statement is conditional on it and nothing can be written twice):
- *  1. a select of the facts (case, my account, the colleague, the member count, whether they already are a member) - it decides the answer when nothing was written;
- *  2. the colleague's older UNREAD `shared_invited` notice for this case is dropped (a lead who removes and adds again never floods the bell: one unread stays);
- *  3. the notice - written only if EVERY rule holds (the case is mine and alive, my account is active, the colleague passes `activeColleagueSql` (so is not me),
- *     fewer than 20 active members, the colleague is not an active member already);
- *  4. the member row (a new one, or a removed member comes back: `removed_at` cleared, new role and grant, `joined_at` now, no invite);
- *  5. the boxes, only for devices the colleague has registered (any other is skipped);
- *  6. `active_at` and `changed_at` of the case; 7. the roster entry that is the answer.
- */
-export async function addTeamMember(db: Db, me: string, id: string, body: AddTeamMemberBody, now: number): Promise<{ member: TeamMemberDto; push: PushRow[] }> {
-  const { userId: target, role, boxes } = body;
-  const grant = body.stageGrant ?? null;
-  const proof = randomUUID();
-  const joined = sql`exists (select 1 from notifications where id = ${proof})`;
-  const targetOk = sql`exists (select 1 from users t where t.id = ${target} and ${activeColleagueSql('t', me)})`;
-  const members = sql`(select count(*) from team_members tm where tm.team_case_id = c.id and tm.removed_at is null)`;
-  const isMember = sql`exists (select 1 from team_members tm where tm.team_case_id = c.id and tm.user_id = ${target} and tm.removed_at is null)`;
-  const allowed = sql`c.id = ${id} and c.lead_id = ${me} and ${aliveSql('c', now)} and ${activeUserSql(me)} and ${targetOk} and ${members} < ${TEAM_MEMBERS_MAX} and not ${isMember}`;
-  const raw = await teamBatch({ caseId: id, me, extra: [target] }, db, [
-    db.all(sql`select ${activeUserSql(me)} as user_ok, ${targetOk} as target_ok, ${members} as members, ${isMember} as is_member
-      from team_cases c where c.id = ${id} and c.lead_id = ${me} and ${aliveSql('c', now)}`),
-    db.run(sql`delete from notifications where user_id = ${target} and type = 'shared_invited' and read_at is null and json_extract(data, '$.teamCaseId') = ${id}
-      and exists (select 1 from team_cases c where ${allowed})`),
-    db.run(sql`insert into notifications (id, user_id, type, data, created_at, actor_id)
-      select ${proof}, ${target}, 'shared_invited', json_object('teamCaseId', c.id, 'fromName', a.name), ${now}, ${me}
-      from team_cases c join users a on a.id = ${me} where ${allowed}`),
-    db.run(sql`insert into team_members (team_case_id, user_id, role, stage_grant, invite_id, joined_at, removed_at)
-      select c.id, ${target}, ${role}, ${grant}, null, ${now}, null from team_cases c where c.id = ${id} and ${joined}
-      on conflict (team_case_id, user_id) do update set role = excluded.role, stage_grant = excluded.stage_grant, invite_id = null,
-        joined_at = excluded.joined_at, removed_at = null where team_members.removed_at is not null`),
-    ...(boxes.length === 0 ? [] : [db.run(storeBoxesSql(id, me, boxes, now, joined))]),
-    // round 7: the colleague suggestion this approves (an OPEN one of THIS case) is marked approved in the same batch
-    ...(body.suggestionId === undefined
-      ? []
-      : [db.run(sql`update team_suggestions set status = 'approved', decided_at = ${now} where id = ${body.suggestionId} and team_case_id = ${id} and status = 'open' and ${joined}`)]),
-    db.run(sql`update team_cases set active_at = ${now}, changed_at = ${now} where id = ${id} and ${joined}`),
-    db.all(sql`select ${MEMBER_COLUMNS}, exists (select 1 from team_key_boxes kb where kb.team_case_id = tm.team_case_id and kb.user_id = tm.user_id) as key_ready
-      from team_members tm join users u on u.id = tm.user_id
-      where tm.team_case_id = ${id} and tm.user_id = ${target} and tm.removed_at is null and ${joined}`),
-    noticePushStmt(db, { now, actor: me, recipient: target, caseId: id, types: ['shared_invited'] }),
-  ]);
-  const found = rowsOfBatchEntry(raw[0])[0];
-  if (!found) throw gone();
-  const row = rowsOfBatchEntry(raw[raw.length - 2])[0];
-  if (row) return { member: { ...toMemberDto(row), keyReady: num(row.key_ready) === 1 }, push: pushRowsOf(raw[raw.length - 1]) };
-  if (!num(found.user_ok)) throw inactive();
-  if (!num(found.target_ok)) throw new ApiError(422, TEAM_ERROR.memberNotDentist, 'This colleague cannot be added to a shared case.');
-  if (num(found.is_member)) throw new ApiError(409, TEAM_ERROR.memberExists, 'This colleague is already in this shared case.');
-  if (num(found.members) >= TEAM_MEMBERS_MAX) throw new ApiError(409, TEAM_ERROR.full, 'This shared case already has the most colleagues allowed.');
-  throw gone();
 }
 
 /**

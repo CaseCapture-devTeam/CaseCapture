@@ -11,8 +11,6 @@ import {
   type TeamAccountLock,
   type AcceptTeamInviteResponse,
   type AddTeamBlobResponse,
-  type AddTeamMemberBody,
-  type AddTeamMemberResponse,
   type AppendTeamEntryBody,
   type AppendTeamEntryResponse,
   type CreateTeamCaseBody,
@@ -55,8 +53,8 @@ import { db } from '@/storage/db';
  * a name, a title or any other readable word about a case or a patient (the shape of this interface is itself the proof: there is nowhere to put one).
  *
  * A device that has a lock names itself in the `X-Team-Device` header of every team-case request (an id the device made for itself, never a secret), so the
- * answer can carry the case key locked for it. The device calls (`putDevice`, `deleteDevice`, `dentistDevices`) carry only public keys and ids; `addMember` and
- * `putBoxes` carry boxes (the case key locked for one device: ciphertext only the target device can open).
+ * answer can carry the case key locked for it. The device calls (`putDevice`, `deleteDevice`, `dentistDevices`) carry only public keys and ids; `putBoxes`
+ * carries boxes (the case key locked for one device: ciphertext only the target device can open).
  *
  * `TeamApi` is an interface so the tests can swap in `FakeTeamServer` (`fakeServer.ts`), which enforces the same rules. Failures are the usual `ApiError`
  * (`status`, `code`, `fields`); `0` / `offline` means the network could not be reached.
@@ -106,8 +104,6 @@ export interface TeamApi {
   deleteDevice(deviceId: string): Promise<void>;
   /** Device 3: the locks (public keys) of a dentist who can be added to a case: none for an unknown or inactive dentist. */
   dentistDevices(userId: string): Promise<TeamDevicePublic[]>;
-  /** Route 18 (lead): add a dentist picked by name, at once, with the case key locked for each of their devices. */
-  addMember(id: string, body: AddTeamMemberBody): Promise<TeamMemberDto>;
   /** Route 19 (lead, or a member for their OWN devices): store boxes for devices that still wait for one. Resolves how many were stored. */
   putBoxes(id: string, boxes: TeamBoxIn[]): Promise<number>;
   /** Account 1: the account lock of the signed-in dentist (their locked private half and their public half), or null when none was made yet. */
@@ -299,10 +295,6 @@ export const teamApi: TeamApi = {
       const ok = teamDevicePublicSchema.safeParse(d);
       return ok.success ? [ok.data] : [];
     });
-  },
-
-  async addMember(id, body) {
-    return (await call<AddTeamMemberResponse>('POST', `/team-cases/${caseId(id)}/members`, body)).member;
   },
 
   async putBoxes(id, boxes) {

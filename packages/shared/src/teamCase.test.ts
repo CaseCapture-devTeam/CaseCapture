@@ -267,26 +267,6 @@ describe('the device locks', () => {
     expect(T.teamBoxInSchema.safeParse({ ...boxIn(), box: b64(300) }).success).toBe(false);
     expect(T.teamBoxInSchema.safeParse({ ...boxIn(), by: UUID }).success).toBe(false);
   });
-  it('add member: a colleague, a member role, an optional ciphertext stage grant and 0..8 boxes that are all for that colleague', () => {
-    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: [] }).success).toBe(true);
-    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'contributor', stageGrant: b64(80), boxes: [boxIn(UUID, DEVICE), boxIn(UUID, DEVICE2)] }).success).toBe(true);
-    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: Array.from({ length: 8 }, (_, i) => boxIn(UUID, 'dEv_ice-000' + i)) }).success).toBe(true);
-    // too many boxes
-    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: Array.from({ length: 9 }, (_, i) => boxIn(UUID, 'dEv_ice-000' + i)) }).success).toBe(false);
-    // a box for another user
-    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: [boxIn(UUID2, DEVICE)] }).success).toBe(false);
-    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: [boxIn(UUID, DEVICE), boxIn(UUID2, DEVICE2)] }).success).toBe(false);
-    // the shape of everything else
-    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'lead', boxes: [] }).success).toBe(false);
-    expect(T.addTeamMemberBodySchema.safeParse({ userId: 'u1', role: 'viewer', boxes: [] }).success).toBe(false);
-    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', stageGrant: 'p:1,p:2', boxes: [] }).success).toBe(false);
-    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer' }).success).toBe(false);
-    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: [], key: 'k' }).success).toBe(false);
-    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: [{ ...boxIn(), box: b64(100) }] }).success).toBe(false);
-    expect(T.addTeamMemberResponseSchema.safeParse({ member: memberDto }).success).toBe(true);
-    expect(T.addTeamMemberResponseSchema.safeParse({ member: { ...memberDto, keyReady: false } }).success).toBe(true);
-    expect(T.addTeamMemberResponseSchema.safeParse({}).success).toBe(false);
-  });
   it('store boxes: 1..40 boxes per call', () => {
     expect(T.putTeamBoxesBodySchema.safeParse({ boxes: [boxIn()] }).success).toBe(true);
     expect(T.putTeamBoxesBodySchema.safeParse({ boxes: Array.from({ length: 40 }, (_, i) => boxIn(UUID, 'dEv_ice-0' + String(i).padStart(3, '0'))) }).success).toBe(true);
@@ -475,11 +455,6 @@ describe('round 7: the team as a network', () => {
     expect(T.teamEmailInviteDtoSchema.safeParse(dto).success).toBe(true);
     expect(T.teamEmailInviteDtoSchema.safeParse({ ...dto, stageGrant: b64(60) }).success).toBe(false);
     expect(T.revokeTeamEmailInviteResponseSchema.safeParse({ ok: true }).success).toBe(true);
-  });
-
-  it('member add: suggestionId is optional and must be a uuid', () => {
-    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: [], suggestionId: UUID2 }).success).toBe(true);
-    expect(T.addTeamMemberBodySchema.safeParse({ userId: UUID, role: 'viewer', boxes: [], suggestionId: 'x' }).success).toBe(false);
   });
 
   it('the open answer carries suggestions, mySuggestions and emailInvites as OPTIONAL fields', () => {

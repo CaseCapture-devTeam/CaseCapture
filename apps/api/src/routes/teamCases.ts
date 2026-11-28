@@ -8,7 +8,6 @@ import {
   TEAM_DEVICE_ID_RE,
   TEAM_ACCOUNT_DEVICE_ID,
   TEAM_ERROR,
-  addTeamMemberBodySchema,
   appendTeamEntryBodySchema,
   createTeamCaseBodySchema,
   createTeamInviteBodySchema,
@@ -24,7 +23,6 @@ import {
   teamTurnBodySchema,
   type AcceptTeamInviteResponse,
   type AddTeamBlobResponse,
-  type AddTeamMemberResponse,
   type AppendTeamEntryResponse,
   type CreateTeamCaseResponse,
   type CreateTeamInviteResponse,
@@ -55,7 +53,6 @@ import {
   TEAM_TRASH_DRAIN_LIST,
   acceptTeamInvite,
   addTeamBlob,
-  addTeamMember,
   appendTeamEntry,
   createTeamCase,
   createTeamInvite,
@@ -106,11 +103,10 @@ async function parseTeamJson<T>(c: Context, schema: ZodType<T>): Promise<T> {
  * raw `application/octet-stream` ciphertext the server never parses; entries are JSON with a ciphertext `data`. Every answer, errors included, is
  * `private, no-store`. Every "no" about a case is the same 404 `team_case_gone` (about an invite: `team_invite_gone`), whatever the reason.
  *
- * Lead-only routes (publish, patch, stop, delete photos, invites, add or change a member) answer that 404 to everybody who is not the lead, members included.
+ * Lead-only routes (publish, patch, stop, delete photos, invites, change a member) answer that 404 to everybody who is not the lead, members included.
  *
- * Device locks (an in-app invite without a link): `PUT|DELETE /me/team-device` registers or forgets one of MY devices (id + PUBLIC key); `POST /team-cases/:id/members`
- * adds a colleague with the case key locked for each of their devices; `PUT /team-cases/:id/boxes` stores more boxes later. The list and open answers carry the box
- * locked for the asking device (the `X-Team-Device` header). A box is ciphertext the server cannot open.
+ * Device locks: `PUT|DELETE /me/team-device` registers or forgets one of MY devices (id + PUBLIC key); `PUT /team-cases/:id/boxes` stores the case key locked
+ * for a colleague's devices. The list and open answers carry the box locked for the asking device (the `X-Team-Device` header). A box is ciphertext the server cannot open.
  *
  * The team as a network (round 7, services/teamNetwork.ts): `POST /team-cases/:id/turn` ("it is your turn": bell + at most one e-mail per case per day), `POST|decline /suggestions` (a colleague
  * suggests, the lead decides), `POST|DELETE /email-invites` (invite a dentist by e-mail, with or without an account; always the same answer). E-mails are sent AFTER the batch and never fail the request.
@@ -332,16 +328,6 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
     return c.json(out);
   });
 
-  // 17. add a colleague picked by name, with no link (lead). `boxes` carry the case key locked for each of their devices.
-  app.post('/team-cases/:id/members', writes, async (c) => {
-    const id = idOf(c);
-    const body = await parseTeamJson(c, addTeamMemberBodySchema);
-    const added = await addTeamMember(db, getAuth(c).userId, id, body, now());
-    push(c, added.push);
-    const out: AddTeamMemberResponse = { member: added.member };
-    return c.json(out, 201);
-  });
-
   // 18. store boxes (lead, or a member for their own devices only).
   app.put('/team-cases/:id/boxes', writes, async (c) => {
     const id = idOf(c);
@@ -400,7 +386,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
     return c.json(out, 201);
   });
 
-  // 25. decline a suggestion (lead). Idempotent. (Approving is not a route: the lead adds the colleague with `suggestionId`.)
+  // 25. decline a suggestion (lead). Idempotent. (Approving is not a route: the lead invites the colleague with `suggestionId`.)
   app.post('/team-cases/:id/suggestions/:sid/decline', writes, async (c) => {
     const id = idOf(c);
     const sid = c.req.param('sid');

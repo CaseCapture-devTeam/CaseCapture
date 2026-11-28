@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   TEAM_ACCOUNT_DEVICE_ID,
   TEAM_DEVICES_MAX,
-  addTeamMemberResponseSchema,
   openTeamCaseResponseSchema,
   teamAccountResponseSchema,
   teamCaseDtoSchema,
@@ -314,11 +313,8 @@ describe('accountBox', () => {
     const m = await makeUser(ctx, 'user');
     await registerAccount(ctx, m);
     const box = boxOf();
-    const res = await addByName(ctx, c, m, { boxes: [accountBoxFor(m.id, box)] });
-    expect(res.status).toBe(201);
-    const body = await json(res);
-    expect(addTeamMemberResponseSchema.safeParse(body).success).toBe(true);
-    expect(body.member.keyReady).toBe(true);
+    expect((await addByName(ctx, c, m)).status).toBe(201);
+    expect((await putBoxes(ctx, c.lead, c.id, [accountBoxFor(m.id, box)])).status).toBe(200);
     expect(await boxRows()).toMatchObject([{ team_case_id: c.id, user_id: m.id, device_id: ACCOUNT, box }]);
     const listed = await json(await list(m));
     expect(teamCaseDtoSchema.safeParse(listed.joined[0]).success).toBe(true);
@@ -357,9 +353,8 @@ describe('accountBox', () => {
   it('a box for the reserved id of somebody who has no lock is skipped, like a box for an unknown device', async () => {
     const c = await startCase(ctx);
     const m = await makeUser(ctx, 'user');
-    const res = await addByName(ctx, c, m, { boxes: [accountBoxFor(m.id)] });
-    expect(res.status).toBe(201);
-    expect((await json(res)).member.keyReady).toBe(false);
+    expect((await addByName(ctx, c, m)).status).toBe(201);
+    expect((await putBoxes(ctx, c.lead, c.id, [accountBoxFor(m.id)])).status).toBe(200);
     expect(await boxRows()).toHaveLength(0);
   });
 

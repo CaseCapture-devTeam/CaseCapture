@@ -565,29 +565,6 @@ export type PatchTeamMemberResponse = z.infer<typeof patchTeamMemberResponseSche
 export const removeTeamMemberResponseSchema = z.strictObject({ ok: z.literal(true) });
 export type RemoveTeamMemberResponse = z.infer<typeof removeTeamMemberResponseSchema>;
 
-/**
- * `POST /v1/team-cases/:id/members` (lead): adds a colleague picked by name, with no link. `boxes` carry the case key locked for each of the
- * colleague's devices (none when the colleague has no device yet: they get theirs later, from `needsBoxes` of the open answer); every box must be
- * for `userId`. 201.
- */
-export const addTeamMemberBodySchema = z
-  .strictObject({
-    userId: z.uuid('team_user_invalid'),
-    role: teamMemberRoleSchema,
-    stageGrant: teamStageGrantSchema.optional(),
-    boxes: z.array(teamBoxInSchema).max(TEAM_DEVICES_MAX, 'team_boxes_invalid'),
-    /** Round 7: the colleague suggestion this approves; it is marked `approved` in the same batch. */
-    suggestionId: z.uuid('team_suggestion_invalid').optional(),
-  })
-  .superRefine((d, ctx) => {
-    d.boxes.forEach((b, i) => {
-      if (b.userId !== d.userId) ctx.addIssue({ code: 'custom', message: 'team_box_user_invalid', path: ['boxes', i, 'userId'] });
-    });
-  });
-export type AddTeamMemberBody = z.infer<typeof addTeamMemberBodySchema>;
-export const addTeamMemberResponseSchema = z.strictObject({ member: teamMemberDtoSchema });
-export type AddTeamMemberResponse = z.infer<typeof addTeamMemberResponseSchema>;
-
 /** `PUT /v1/team-cases/:id/boxes` (lead, or an active member who holds the key): stores boxes for members' devices. Idempotent per (case, user, device). */
 export const putTeamBoxesBodySchema = z.strictObject({ boxes: z.array(teamBoxInSchema).min(1, 'team_boxes_invalid').max(TEAM_BOXES_PER_CALL_MAX, 'team_boxes_invalid') });
 export type PutTeamBoxesBody = z.infer<typeof putTeamBoxesBodySchema>;
@@ -691,13 +668,13 @@ export type TeamSuggestionBody = z.infer<typeof teamSuggestionBodySchema>;
 export const teamSuggestionResponseSchema = z.strictObject({ id: z.uuid() });
 export type TeamSuggestionResponse = z.infer<typeof teamSuggestionResponseSchema>;
 
-/** `POST /v1/team-cases/:id/suggestions/:suggestionId/decline` (lead; no body). Idempotent. Approval is NOT a route: the lead adds the colleague (member add or e-mail invite) with `suggestionId`. */
+/** `POST /v1/team-cases/:id/suggestions/:suggestionId/decline` (lead; no body). Idempotent. Approval is NOT a route: the lead invites the colleague (named or by e-mail) with `suggestionId`. */
 export const declineTeamSuggestionResponseSchema = z.strictObject({ ok: z.literal(true) });
 export type DeclineTeamSuggestionResponse = z.infer<typeof declineTeamSuggestionResponseSchema>;
 
 /**
  * `POST /v1/team-cases/:id/email-invites` (lead): invite a dentist by e-mail, with or without an account. `stageGrant` is CIPHERTEXT made on the lead's
- * device, as in the member add; `suggestionId` marks that suggestion approved in the same batch. The answer is ALWAYS `{ sent: true }`, so nobody can
+ * device, as in a named invitation; `suggestionId` marks that suggestion approved in the same batch. The answer is ALWAYS `{ sent: true }`, so nobody can
  * learn whether an address has an account.
  */
 export const teamEmailInviteBodySchema = z.strictObject({

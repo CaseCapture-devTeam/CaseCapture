@@ -72,15 +72,6 @@ describe('the device calls', () => {
 });
 
 describe('the member and box calls', () => {
-  it('POST /v1/team-cases/:id/members with the role, the grant and the boxes', async () => {
-    const body = { userId: USER, role: 'contributor' as const, stageGrant: 'g'.repeat(60), boxes: [{ userId: USER, deviceId: 'AAAAAAAAAAAA', box: BOX }] };
-    const member = { userId: USER, name: 'Dr. X', specialty: null, role: 'contributor', stageGrant: null, joinedAt: 1, removedAt: null };
-    answer = () => json(201, { member });
-    expect(await teamApi.addMember(ID, body)).toEqual(member);
-    expect(seen[0]).toMatchObject({ url: `/v1/team-cases/${ID}/members`, method: 'POST' });
-    expect(JSON.parse(seen[0]!.body!)).toEqual(body);
-  });
-
   it('PUT /v1/team-cases/:id/boxes and resolves how many were stored', async () => {
     const boxes = [{ userId: USER, deviceId: 'AAAAAAAAAAAA', box: BOX }];
     answer = () => json(200, { stored: 1 });
@@ -88,11 +79,6 @@ describe('the member and box calls', () => {
     expect(seen[0]).toMatchObject({ url: `/v1/team-cases/${ID}/boxes`, method: 'PUT' });
     expect(JSON.parse(seen[0]!.body!)).toEqual({ boxes });
     await expect(teamApi.putBoxes('nope', boxes)).rejects.toMatchObject({ status: 404 });
-  });
-
-  it('a refusal comes back as the usual error with its code', async () => {
-    answer = () => json(409, { error: { code: 'team_member_exists', message: 'x', fields: [] } });
-    await expect(teamApi.addMember(ID, { userId: USER, role: 'viewer', boxes: [] })).rejects.toMatchObject({ status: 409, code: 'team_member_exists' });
   });
 });
 

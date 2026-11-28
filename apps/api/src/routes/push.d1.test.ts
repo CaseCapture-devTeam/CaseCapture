@@ -78,7 +78,7 @@ describe('what the phone notification routes cost, in Cloudflare D1 calls', () =
     step();
     expect(await counted(() => post(a, '/suggestions', { userId: target.id }))).toEqual({ calls: 1, status: 201 });
     step();
-    expect(await counted(() => post(c.lead, '/members', { userId: target.id, role: 'viewer', boxes: [] }))).toEqual({ calls: 1, status: 201 });
+    expect(await counted(() => post(c.lead, '/members', { userId: target.id, role: 'viewer', boxes: [] }))).toEqual({ calls: 0, status: 404 });
     step();
     expect(await counted(() => post(c.lead, '/email-invites', { email: late.email, role: 'viewer' }))).toEqual({ calls: 1, status: 200 });
     step();
