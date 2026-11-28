@@ -8,12 +8,12 @@ import { useSettings } from '@/app/stores';
 import { thumbUrl } from '@/features/photos/thumbUrl';
 import { Button, cx } from '@/ui/primitives';
 import { ChatPreviewCard } from './ChatPreviewCard';
-import { cardOf, previewLangOf, previewWords, teethPhotos } from './model';
+import { cardOf, previewLangOf, previewWords, usablePreviewPhotos } from './model';
 import { renderPreviewJpeg } from './render';
 
 /**
- * "Chat preview": what the dentist sees and decides about the card a chat app shows when this link is pasted into it. A live card (the very picture and words that will be sent), the teeth-only photo picker
- * ("No photo" = a branded card), and one plain sentence about what is readable by whom. Controlled: the dialog keeps the pick and sends it with the link.
+ * "Chat preview": what the dentist sees and decides about the card a chat app shows when this link is pasted into it. A live card (the very picture and words that will be sent), the photo picker
+ * (any usable case photo; "No photo" = a branded card), and one plain sentence about what is readable by whom. Controlled: the dialog keeps the pick and sends it with the link.
  * One component for the shared-case dialog and the patient-page dialog (`kind` decides the words).
  */
 export function ChatPreviewBlock({
@@ -51,9 +51,9 @@ export function ChatPreviewBlock({
   const settingsDoctor = useSettings((s) => s.doctor) ?? '';
   const lang = previewLangOf(kind, c);
   const words = useMemo(() => previewWords(c, sp, { kind, showName, settingsDoctor }), [c, sp, kind, showName, settingsDoctor]);
-  const offered = useMemo(() => teethPhotos(sp, photos), [sp, photos]);
+  const offered = useMemo(() => usablePreviewPhotos(sp, photos), [sp, photos]);
   const picked = pick ? offered.find((p) => p.id === pick) ?? null : null;
-  // The patient promise is made once per account (sign-up), so a picked photo is simply shown.
+  // A picked photo is only sent to the server after the case agreement was confirmed.
   const shown = picked;
 
   // The card, drawn on this device exactly as it will be sent. Drawn again (after a short pause) whenever the words or the photo change.

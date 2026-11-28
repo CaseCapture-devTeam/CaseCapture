@@ -9,7 +9,7 @@ import { SORTER_EXTRA_VERSION, sorterBrainSchema, sorterExtraSchema, type BrainR
  * a fixed projection; it cannot be turned back into a picture), the photo's KIND (face / intra / ...), the specialty id and whether the sorter was right (`auto_ok`) or the dentist changed it
  * (`corrected`). Never the photo, a file name, a case id, a patient's word, a date or any text. The route accepts nothing else: the schema is strict, so an extra field is refused, not ignored.
  *
- * WHAT A DEVICE GETS BACK: the shared model, a few prototype fingerprints per kind, made by a daily job from everybody's examples.
+ * WHAT A DEVICE GETS BACK: the shared model, a few prototype fingerprints per kind plus the nightly-trained brain, made by a daily job from everybody's examples. The brain also reads 21 extra numbers per photo (colour measurements, face-check numbers, frame shape, camera, gray) but never the picture itself.
  */
 
 export const SORTER_KINDS = ['face', 'intra', 'opg', 'ceph', 'rad', 'during', 'final', 'profile'] as const;

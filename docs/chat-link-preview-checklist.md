@@ -19,7 +19,7 @@ The pictures you approved are in `docs/link-preview-options/` (B2, B3, B4, B5 an
 ## What to read once
 
 - The privacy sentence (rule 7, the eighth stated way) and the Privacy page paragraph: `docs/privacy-chat-preview-paragraph.md` (English and Arabic).
-  **In short:** the title, the dentist's name, an optional patient first name and an optional teeth-only photo are readable on our server for the life of the link; nothing else about the patient; never a face; removed with the link.
+  **In short:** the title, the dentist's name, an optional patient first name and one photo the dentist picked (a face photo included, only after the per-case confirmation) are readable on our server for the life of the link; nothing else about the patient; removed with the link.
 - The case type you type (for example "Non-extraction case") goes into the card. Do not type a patient's name there (the dialog shows exactly what is sent).
 
 ## Not done / for later

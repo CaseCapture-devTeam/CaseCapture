@@ -8,7 +8,6 @@ const reg = vi.hoisted(() => ({ register: vi.fn() }));
 vi.mock('./session', () => ({
   useSession: (sel: (s: unknown) => unknown) => sel({ register: reg.register, notice: null, clearNotice: () => undefined }),
 }));
-
 import RegisterPage from './RegisterPage';
 import { clearStoredReferralCode } from '@/features/referral/refCode';
 import { clearStoredSignupSource } from './signupSource';
@@ -195,5 +194,14 @@ describe('Register page: the specialty picked under the home page film (?sp=)', 
     await open('?sp=nonsense');
     expect(document.querySelector('[data-testid="register-specialty"]')).toBeNull();
     expect(sessionStorage.getItem('cc.sp')).toBeNull();
+  });
+});
+
+describe('Register page: no patient-photo promise', () => {
+  it('asks only for the terms tick', async () => {
+    await open('');
+    expect(host!.querySelector('[data-testid="register-patient-promise"]')).toBeNull();
+    await fillAndSubmit();
+    expect(reg.register).toHaveBeenCalledTimes(1);
   });
 });

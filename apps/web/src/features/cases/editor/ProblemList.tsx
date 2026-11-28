@@ -2,7 +2,8 @@ import { useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } 
 import { useTranslation } from 'react-i18next';
 import { Check, Circle, CircleDot, Flag, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { getSpecialty, useEditor } from '@/app/stores';
-import { caseValues, useLearning, useSuggestions } from '@/features/learning/engine';
+import { specialtyTerm } from '@/features/specialties/terms';
+import { useLearning } from '@/features/learning/engine';
 import { slotKey } from '@/features/templates/identity';
 import { eqi, splitChipText } from '@/lib/text';
 import { Menu, toast, type MenuItem } from '@/ui/overlays';
@@ -26,6 +27,7 @@ import { useEditorWords } from './useEditorWords';
 import { usePlanWords } from './usePlanWords';
 import { ProblemDot } from '../cycle/ProblemDot';
 import { useProblemOrder } from '../cycle/useProblemOrder';
+import { stableSuggestions } from './stableSuggestions';
 
 /** How many of the specialty's usual findings are offered under the box. */
 const SUGGESTIONS_SHOWN = 6;
@@ -181,7 +183,7 @@ function Row({ point: p, siblings, numbering, badge, say, typed, slot, onAdd }: 
 
 /** ONE box ("Add a point" + Enter): the problem goes to the column the specialty's hints choose. Under it the specialty's usual findings, each adding a starred problem. */
 function AddProblem({ listed }: { listed: readonly DiagnosisPoint[] }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
   const recordUse = useLearning((s) => s.use);
@@ -191,8 +193,7 @@ function AddProblem({ listed }: { listed: readonly DiagnosisPoint[] }) {
   const initial = useRef<string[] | null>(null);
   if (initial.current === null) initial.current = listed.map((p) => p.text);
   const exclude = useMemo(() => (initial.current ?? []).filter((x) => listed.some((p) => eqi(p.text, x))), [listed]);
-  const ranked = useSuggestions(field, sp.findings, { exclude, context: caseValues(c) });
-  const offered = ranked.slice(0, SUGGESTIONS_SHOWN);
+  const offered = useMemo(() => stableSuggestions(sp.findings, exclude, SUGGESTIONS_SHOWN).map((value) => ({ value })), [sp.findings, exclude]);
 
   /** Learn the words under the column they went to, as the column's own box used to. */
   const learn = (words: string) => {
@@ -246,13 +247,14 @@ function AddProblem({ listed }: { listed: readonly DiagnosisPoint[] }) {
           <span className="text-[12.5px] font-semibold text-ink-3">{t('cycle.list.suggestions')}</span>
           {offered.map((s) => {
             const picked = hasProblem(c, s.value);
+            const label = specialtyTerm(s.value, i18n.language);
             return (
               <button
                 key={s.value}
                 type="button"
                 data-suggestion={s.value}
                 disabled={picked}
-                aria-label={picked ? s.value : t('cycle.list.suggest', { text: s.value })}
+                aria-label={picked ? label : t('cycle.list.suggest', { text: label })}
                 onClick={() => pick(s.value)}
                 className={cx(
                   'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-accent/50',
@@ -260,7 +262,7 @@ function AddProblem({ listed }: { listed: readonly DiagnosisPoint[] }) {
                 )}
               >
                 {picked ? <Check className="size-3.5" aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
-                {s.value}
+                {label}
               </button>
             );
           })}
@@ -274,12 +276,12 @@ function AddProblem({ listed }: { listed: readonly DiagnosisPoint[] }) {
 
 /** "Grouping for the files · Teeth & restorations 2 · Periodontium 1": ONE folded line that opens the specialty's columns, for whoever wants to move a problem between areas. */
 function Grouping() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
   const [open, setOpen] = useState(false);
   const counts = sp.problem
-    .map((col, i) => ({ label: col.label.trim(), n: (c.problem?.[slotKey(col, i)] ?? []).filter((x) => x.text.trim()).length }))
+    .map((col, i) => ({ label: specialtyTerm(col.label.trim(), i18n.language), n: (c.problem?.[slotKey(col, i)] ?? []).filter((x) => x.text.trim()).length }))
     .filter((x) => x.label && x.n > 0);
   const summary = counts.length ? counts.map((x) => `${x.label} ${x.n}`).join(' · ') : t('cycle.list.groupingNone');
   return (

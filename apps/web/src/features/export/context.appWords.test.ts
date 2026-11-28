@@ -43,7 +43,7 @@ describe('the export prints the names the app wrote in the language of the deck'
 
   it('the same case in an Arabic deck keeps Arabic, and a name written in English becomes Arabic', () => {
     const f = arabicCase('ar');
-    f.c.steps['1'] = [{ text: 'Crown: upper arch', hl: false }];
+    f.c.steps['1'] = [{ text: 'Crown: upper jaw', hl: false }];
     const ctx = buildPreviewContext(f.c, f.sp, f.photos);
     expect(phaseTexts(ctx)).toEqual(expect.arrayContaining(['خلع: 18', 'تاج: الفك العلوي']));
     expect(ctx.c.findings[0]!.text).toBe('مفقود: 16');

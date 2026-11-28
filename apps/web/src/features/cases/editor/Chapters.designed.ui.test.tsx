@@ -374,7 +374,7 @@ describe('the Records accordion', () => {
     chooseMotion('auto');
   });
 
-  it('the last tool says “Next: Diagnosis” and leads on to the problems', async () => {
+  it('the last tool says “Next: Diagnosis” and leads on to the findings', async () => {
     await mount(<DiagnoseStep clinical={<RecordsPanel />} />);
     await until(() => !!$('[data-record-chart]'));
     await click(head('caseComplexity'));
@@ -431,7 +431,7 @@ describe('the Plan chapter, designed', () => {
     expect(row('Missing').className).toContain('bg-warn-soft');
     expect(row('Missing').querySelector('[data-not-planned] svg')).not.toBeNull(); // an icon too, not colour alone
     expect($('[data-other-problems]')!.textContent).toContain('Bruxism');
-    expect(clean($('[data-coverage]')!.textContent)).toContain('1 of 4 problems have a treatment');
+    expect(clean($('[data-coverage]')!.textContent)).toContain('1 of 4 findings have a treatment');
     expect($('[data-coverage] [role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('1');
   });
 
@@ -451,7 +451,7 @@ describe('the Plan chapter, designed', () => {
     expect(link.getAttribute('href')).toBe(`/cases/${current().id}/diagnose`);
   });
 
-  it('puts the plan chart beside the problems (two columns from the xl width) and under the chart-stacked rule', async () => {
+  it('puts the plan chart beside the findings (two columns from the xl width) and under the chart-stacked rule', async () => {
     await mount(<PlanChapter />);
     expect($('[data-plan-top]')!.className).toContain('xl:grid-cols-2');
     expect($('[data-plan-top] .chart-stacked [data-plan-chart]')).not.toBeNull();
@@ -564,7 +564,7 @@ describe('the Plan chapter, designed', () => {
     expect(lines.sort()).toEqual(['Crown: 44', 'Crown: 45']);
   });
 
-  it('Why this plan is folded while empty (tested with the older chapter tests) and the bar is under the title', async () => {
+  it('Why this treatment is folded while empty (tested with the older chapter tests) and the bar is under the title', async () => {
     await mount(<PlanChapter />);
     expect($('[data-chapter-header] [data-cycle-bar]')).not.toBeNull();
     expect($('[data-chapter-header] h2')!.textContent).toBe('Plan');

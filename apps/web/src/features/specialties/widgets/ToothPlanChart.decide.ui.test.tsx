@@ -131,7 +131,7 @@ describe('the pop-up of the planning chart in the connected flow', () => {
     expect(picker().textContent).not.toContain('check stage');
   });
 
-  it('offers the reason as one-tap chips: a tap writes it where "Why this plan" reads it, a second tap takes it back, and skipping writes nothing', () => {
+  it('offers the reason as one-tap chips: a tap writes it where "Why this treatment" reads it, a second tap takes it back, and skipping writes nothing', () => {
     start();
     mount(<Host />);
     click(tooth('16'));
@@ -330,7 +330,7 @@ describe('the pop-up of the planning chart in the connected flow', () => {
   });
 });
 
-describe('"Next problem"', () => {
+describe('"Next finding"', () => {
   const problems = () =>
     start('prostho', (x) => {
       x.widgets.teeth = { formatVersion: 1, system: 'FDI', dentition: 'permanent', teeth: { '22': { status: ['caries.deep'] }, '48': { status: ['impacted'] }, '46': { status: ['missing'] } } };
@@ -342,8 +342,8 @@ describe('"Next problem"', () => {
     // no problem asked for: the pop-up was opened on a tooth of the first problem
     click(tooth('22'));
     const next = () => $<HTMLButtonElement>('[data-next-problem]');
-    expect(next()!.textContent).toBe('Next problem: 48 Impacted'.replace('48 Impacted', next()!.textContent!.replace('Next problem: ', '')));
-    expect(next()!.textContent).toMatch(/^Next problem: 4[68] /);
+    expect(next()!.textContent).toBe('Next finding: 48 Impacted'.replace('48 Impacted', next()!.textContent!.replace('Next finding: ', '')));
+    expect(next()!.textContent).toMatch(/^Next finding: 4[68] /);
     choose('Root canal', 'rct');
     const label = next()!.textContent!;
     click(next());
@@ -352,7 +352,7 @@ describe('"Next problem"', () => {
     expect(heading).toMatch(/Tooth 4[68]/);
     // the pop-up now talks about another problem: the block starts again
     expect(block().hasAttribute('data-decide-empty')).toBe(true);
-    // plan both: nothing is left, so the button is gone (its place on a phone stays). Each problem gets its own usual treatment: a treatment is only the answer of the problem it was chosen for.
+    // plan both: nothing is left, so the button is gone (its place on a phone stays). Each problem gets its own usual treatment: a treatment is only the answer of the finding it was chosen for.
     const planThisOne = () => (($('[data-tooth-popup] h2') ?? $('[role="dialog"] h2'))!.textContent!.includes('48') ? choose('Surgical extraction', 'extraction.surgical') : choose('Implant', 'implant'));
     planThisOne();
     click(next());
@@ -363,7 +363,7 @@ describe('"Next problem"', () => {
 });
 
 describe('what stays as it was', () => {
-  it('a chart a host (the team page) draws has no block, no Next problem and keeps its own plan chips off', () => {
+  it('a chart a host (the team page) draws has no block, no Next finding and keeps its own plan chips off', () => {
     start();
     const host: ChartHost = { system: 'FDI', dentition: 'permanent', lang: 'en', widgets: c().widgets };
     mount(<Host host={host} />);

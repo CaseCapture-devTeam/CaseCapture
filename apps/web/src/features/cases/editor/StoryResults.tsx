@@ -28,7 +28,7 @@ function storiesZipName(stories: readonly StoryFile[]): string {
 
 /**
  * The finished story pictures (9:16, 1080 x 1920) with share / download buttons. Before anything leaves the app, pictures that show the
- * patient's photos are covered by the one-time promise made at sign-up (an older account is asked once).
+ * patient's photos are covered by a confirmation for this case.
  *  - "Share all": ONE share sheet with every picture, where the device can do that.
  *  - "Download all": ONE zip file (never a burst of downloads, which phones and in-app browsers swallow).
  */
@@ -63,7 +63,7 @@ export function StoryResults({ stories, onShared, env }: { stories: StoryFile[];
   const canShareAll = platform.canShareFiles(stories);
   const withFaces = stories.some((s) => s.hasPhotos);
 
-  /** Run an action that takes the pictures out of the app; when they show the patient, an older account that never made the one-time promise is asked once first. */
+  /** Run an action that takes the pictures out of the app; when they show the patient, the case's agreement is confirmed first. */
   const guard = (action: () => Promise<void> | void) => {
     if (withFaces) void ensureAgreement(t).then((ok) => { if (ok) void action(); });
     else void action();

@@ -1,5 +1,6 @@
 import { publicEn } from './console/public';
 import { support } from './support';
+import { VOCABULARY } from '@casecapture/shared';
 import { accountExtra, appConfig, authExtra, emailChange, legal, profile } from './console/misc';
 import { driveI18n } from '@/features/drive/i18n';
 import { syncDetailsI18n } from '@/features/sync/i18n';
@@ -42,6 +43,8 @@ import { photoHealthI18n } from '@/features/photos/health/i18n';
 import { sampleI18n } from '@/features/sample/i18n';
 import { socialPictureI18n } from '@/features/export/social/i18n';
 
+const V = VOCABULARY;
+
 const en = {
   app: { name: 'CaseCapture', tagline: 'Dental case presentations' },
   nav: { menu: 'Menu', main: 'Main navigation', home: 'Home', cases: 'Cases', feedback: 'Patient feedback', newCase: 'New case', settings: 'Settings', plans: 'Plans', howItWorks: 'How it works', portfolio: 'Public portfolio', myTemplates: 'My templates', account: 'Account & settings', mode: 'Mode: {{mode}}', language: 'Language: {{lang}}', collapse: 'Collapse sidebar', expand: 'Expand sidebar' },
@@ -81,7 +84,7 @@ const en = {
     statCases: 'Cases', statExported: 'Exported', statThisMonth: 'This month', statPhotos: 'Photos',
     emptyTitle: 'Your first case is two minutes away',
     emptyBody: 'Drop in the photos, tick a few chips, and CaseCapture builds the PowerPoint, PDF and an interactive web page for you.',
-    privacy: 'Your patients’ photos and data stay on this device (and in your own Google Drive if you connect it), unless you share a link to a case: then an encrypted copy that we cannot read is kept on our server until the link dies or you remove it. If you add finished cases to your public portfolio, only the pictures and plain-words highlights you choose are kept readable on our server, with the patient’s agreement, until you take them down.',
+    privacy: 'Your patients’ photos and data stay on this device (and in your own Google Drive if you connect it), unless you share a link to a case: then an encrypted copy that we cannot read is kept on our server until the link dies or you remove it. If you add finished cases to your public portfolio, only the pictures and plain-words highlights you choose are kept readable on our server, after you confirm the patient agreed, until you take them down.',
     seeHow: 'See how it works',
   },
   library: {
@@ -91,9 +94,9 @@ const en = {
     emptyTitle: 'No cases yet', emptyBody: 'Start your first case — it’s saved automatically as you work.',
     noMatch: 'No cases match these filters.', clearFilters: 'Clear filters',
     shareHint: 'Open a case and tap Share to send it to a colleague. Each colleague who signs up from it counts toward your medal.', shareHintClose: 'Close this tip',
-    useAsTemplate: 'Use as template', moveToTrash: 'Move to trash', deleteForever: 'Delete forever', exported: 'Exported',
+    useAsTemplate: 'New case from this', moveToTrash: 'Move to trash', deleteForever: 'Delete forever', exported: 'Exported',
     photos: '{{count}} photos', selected: '{{count}} selected', markStatus: 'Mark as', history: 'Version history',
-    trashed: 'Moved to trash', duplicated: 'Case duplicated', templated: 'New case created from template', deletedForever: 'Deleted permanently',
+    trashed: 'Moved to trash', duplicated: 'Case duplicated', templated: 'A new case was created from this case', deletedForever: 'Deleted permanently',
     confirmDeleteForever: 'Delete this case and its photos permanently? This can’t be undone.',
     selectCase: 'Select this case', trashedMany: '{{count}} moved to trash', restored: 'Restored', restoredMany: '{{count}} restored',
     restoreSelected: 'Restore', deleteForeverSelected: 'Delete forever', emptyTrash: 'Empty trash',
@@ -105,15 +108,17 @@ const en = {
   specialtyPicker: { title: 'Choose a specialty', subtitle: 'Categories, phases, suggestions, photo checklist and slide titles all adapt to what you pick.', yours: 'Your templates', similar: 'Start from a similar case?', similarHint: 'Copies the clinical structure of “{{name}}” — not the patient or photos.', blank: 'Start blank' },
   editor: {
     untitled: 'New patient', export: 'Export', steps: 'Steps', progress: '{{done}} of {{total}} sections filled',
-    changeSpecialty: 'Change specialty', changeSpecialtyWarn: 'Switching specialty resets the problem list, steps, plan and findings for this case. Photos and patient details are kept.',
+    changeSpecialty: 'Change specialty', changeSpecialtyWarn: `Switching specialty resets the ${VOCABULARY.findings.en.toLowerCase()}, ${VOCABULARY.treatment.en.toLowerCase()} and ${VOCABULARY.steps.en.toLowerCase()} for this case. Photos and patient details are kept.`,
     history: 'Version history', historyEmpty: 'Snapshots appear here each time you export or change specialty.', restoreSnapshot: 'Restore this version',
     snapshotRestored: 'Version restored', caseSettings: 'Case settings', status: 'Status', tags: 'Tags', tagsPh: 'Add a tag & press Enter',
     reference: 'Case photos', referenceHint: 'Tap to enlarge', notFound: 'This case doesn’t exist any more.', goToCases: 'Go to cases',
     shortcuts: 'Shortcuts', beforeRestore: 'Before restore',
   },
   steps: {
-    photos: 'Photos', patient: 'Patient', diagnose: 'Diagnose', track: 'Track', clinical: 'Clinical records', findings: 'Key findings', problem: 'Problem list', plan: 'Treatment plan',
-    justify: 'Justification', steps: 'Treatment steps', notes: 'Notes page', export: 'Review & export',
+    photos: 'Photos', patient: 'Patient', diagnose: 'Diagnose', track: 'Track', clinical: 'Clinical records',
+    // Both `findings` and `problem` map to V.findings by design; navigation is disambiguated by position/subtitle.
+    findings: V.findings.en, problem: V.findings.en, plan: V.treatment.en, steps: V.steps.en,
+    justify: 'Justification', notes: 'Notes page', export: 'Review & export',
   },
   photos: {
     title: 'Photos', subtitle: 'Drop all your case photos in — they are sorted automatically (X-ray vs photo, mouth vs face) and learn from your corrections.',
@@ -150,13 +155,12 @@ const en = {
     hero: 'Photo beside the name', heroAdd: 'Add photo', heroAddAria: 'Add a photo beside the name', heroChange: 'Change',
     heroChangeAria: 'Change the photo beside the name: {{name}}', heroNoPhotos: 'Add photos first', heroNoPhotosAria: 'Add photos first: go to the Photos step',
   },
-  findings: { title: 'Key findings', subtitle: 'Highlights for the cover slide. Flag anything clinically important.', add: 'Add finding', flag: 'Flag', flagged: 'Flagged', quickAdd: 'Suggestions', placeholder: 'Type a finding & press Enter', flagHint: 'Tap a finding to flag it as important', empty: 'No findings yet — tap a suggestion or type one.' },
+  findings: { title: V.findings.en, subtitle: `Highlights for the cover slide. Mark anything clinically ${V.important.en.toLowerCase()}.`, add: `Add ${V.finding.en.toLowerCase()}`, flag: V.important.en, flagged: V.important.en, quickAdd: 'Suggestions', placeholder: `Type a ${V.finding.en.toLowerCase()} & press Enter`, flagHint: `Tap a ${V.finding.en.toLowerCase()} to mark it as ${V.important.en.toLowerCase()}`, empty: `No ${V.findings.en.toLowerCase()} yet — tap a suggestion or type one.` },
   chips: { add: 'Add', selected: 'Added items', typeEnter: 'Type & press Enter…', suggestions: 'Suggestions', learnedHint: 'Learned from your cases', pin: 'Pin to top', unpin: 'Unpin', hide: 'Hide suggestion', highlight: 'Click to highlight in the file', showMore: 'Show {{count}} more', showLess: 'Show less', pickedTap: 'Picked — tap to remove', edit: 'Edit', duplicate: 'That one is already in the list', moved: 'Moved to position {{pos}} of {{total}}', reorderHint: 'Hold a chip and drag to reorder' },
-  problem: { subtitle: 'Add points per column. Click a point to highlight it (yellow) in the final file. Empty columns are hidden.' },
+  problem: { subtitle: `Add ${V.findings.en.toLowerCase()} per column. Click a ${V.finding.en.toLowerCase()} to mark it ${V.important.en.toLowerCase()} (yellow) in the final file. Empty columns are hidden.` },
   plan: { subtitle: 'Choose the case type if you want one, then add one or more values per row.', caseTypeUnset: 'Not set', caseTypeHintExtraction: 'The tooth chart plans extractions on {{teeth}}.', caseTypeHintNone: 'The tooth chart plans treatment with no extractions.', caseTypeUse: 'Use {{type}}', addRow: 'Add row', rowLabel: 'Row label', removeRow: 'Remove row', valuePh: 'Add a value & press Enter…' },
-  justify: { subtitle: 'Why did you choose each part of the plan? Your usual reasons are suggested first.', empty: 'Fill in the treatment plan first — your choices appear here to justify.', placeholder: 'Why this choice?', autofill: 'Fill with my usual reasons', filled: 'Filled {{count}} rationales' },
+  justify: { subtitle: `Why did you choose each part of the ${V.treatment.en.toLowerCase()}? Your usual reasons are suggested first.`, empty: `Fill in the ${V.treatment.en.toLowerCase()} first — your choices appear here to justify.`, placeholder: 'Why this choice?', autofill: 'Fill with my usual reasons', filled: 'Filled {{count}} rationales' },
   stepsPage: { subtitle: 'Add each step per phase.' },
-  // The treatment journey: the case editor's "Treatment steps" step grown into ordered stages with a status on each step.
   journey: {
     stepName: 'Treatment journey',
     title: 'Treatment journey',
@@ -258,7 +262,7 @@ const en = {
       editShort: 'Change teeth',
       dialogTitle: 'Teeth of a step',
       dialogHint: 'Tap the teeth this step is about. The patient’s page shows them as a chart.',
-      suggested: 'The step and the plan point at:',
+      suggested: `The ${V.step.en.toLowerCase()} and ${V.treatment.en.toLowerCase()} point at:`,
       use: 'Use {{teeth}}',
       selected_one: '{{count}} tooth:',
       selected_other: '{{count}} teeth:',
@@ -379,7 +383,7 @@ const en = {
     },
     suggested: {
       title: 'Suggested for this case', hint: 'Nothing is added until you tap a chip. You can undo it.',
-      findings: 'Key findings', problem: 'Problem list · {{column}}', plan: 'Treatment plan · {{row}}',
+      findings: V.findings.en, problem: `${V.findings.en} · {{column}}`, plan: `${V.treatment.en} · {{row}}`,
       added: 'Added', addedHint: 'Added · tap to remove', restore: 'Tap to bring back', dismiss: 'Dismiss suggestion “{{text}}”',
       addAria: 'Add “{{text}}” to {{where}}', removeAria: 'Remove “{{text}}” from {{where}}', removedToast: 'Removed “{{text}}” from {{where}}', addedToast: 'Added “{{text}}” to {{where}}', undo: 'Undo',
       showDismissed_one: 'Show {{count}} dismissed', showDismissed_other: 'Show {{count}} dismissed', hideDismissed: 'Hide dismissed',
@@ -465,7 +469,7 @@ const en = {
     generate: 'Generate', generating: 'Generating…', preparing: 'Preparing photos…', checkingCredit: 'Checking your credit…', making: 'Building {{fmt}}…',
     readyTitle: 'Your files are ready', download: 'Download', share: 'Share', saveAll: 'Save all to a folder', openPage: 'Open web page',
     needName: 'Add the patient’s name first.', needFormat: 'Pick at least one format.', failed: '{{fmt}} failed: {{msg}}',
-    summary: 'Summary', missing: 'Worth checking', missingName: 'Patient name is empty', missingPhotos: 'No photos added', missingPlan: 'Treatment plan is empty',
+    summary: 'Summary', missing: 'Worth checking', missingName: 'Patient name is empty', missingPhotos: 'No photos added', missingPlan: `${V.treatment.en} is empty`,
     pages: '{{count}} slides', hidden: 'Hidden', resetOrder: 'Reset order', showSlide: 'Show slide', hideSlide: 'Hide slide',
     preview: 'Preview', previewTitle: 'Slide preview', previewSlide: 'Preview slide: {{title}}', previewNote: 'Preview. The exported file may wrap text slightly differently.',
     previewPage: 'Slide {{current}} of {{total}}', previewPageBadge: 'Page {{page}} of {{pages}}', previewGoTo: 'Go to slide {{n}}: {{title}}', previewStrip: 'All slides',
@@ -503,13 +507,13 @@ const en = {
     motionHint: 'Auto follows your phone: if your phone asks for less motion, the app keeps moving, only more gently. Choose Off for no movement at all.',
     learningHint: 'Values you use often move to the front of suggestions. Pin, hide or forget anything here.', learnedEmpty: 'Nothing learned yet — it fills up as you work.', forget: 'Forget', resetLearning: 'Reset all learning', resetLearningConfirm: 'Forget everything CaseCapture learned about your preferences?', learningReset: 'Learning reset', uses: '{{count}} uses',
     backup: 'Back up everything', backupHint: 'Download all cases and photos as one .ccbackup file.', restore: 'Restore a backup', restoreHint: 'Adds cases from a .ccbackup file (existing cases are kept).', wipe: 'Delete all local data', wipeConfirm: 'Delete every case, photo and preference on this device? Make a backup first.',
-    storage: 'Storage used on this device', why: 'Why', logoFailed: 'Could not read that image.', privacy: 'Patient data never leaves this device unless you export it or connect your own Google Drive, or share a link to a case: then an encrypted copy that we cannot read is kept on our server until the link dies or you remove it. If you add finished cases to your public portfolio, only the pictures and plain-words highlights you choose are kept readable on our server, with the patient’s agreement, until you take them down.', backupDone: 'Backup downloaded', restoreDone: 'Restored {{count}} cases',
+    storage: 'Storage used on this device', why: 'Why', logoFailed: 'Could not read that image.', privacy: 'Patient data never leaves this device unless you export it or connect your own Google Drive, or share a link to a case: then an encrypted copy that we cannot read is kept on our server until the link dies or you remove it. If you add finished cases to your public portfolio, only the pictures and plain-words highlights you choose are kept readable on our server, after you confirm the patient agreed, until you take them down.', backupDone: 'Backup downloaded', restoreDone: 'Restored {{count}} cases',
   },
   auth: {
     brandTagline: 'From case photos to a polished presentation — in minutes.',
     point1: 'PowerPoint, PDF and an interactive web page from one set of photos and notes',
     point2: 'Built for your specialty, in English and Arabic',
-    point3: 'Patient photos and notes stay on your own device, unless you share a link: then only an encrypted copy that we cannot read is kept. Your public portfolio keeps only the finished cases you choose, with the patient’s agreement',
+    point3: 'Patient photos and notes stay on your own device, unless you share a link: then only an encrypted copy that we cannot read is kept. Your public portfolio keeps only the finished cases you choose, after you confirm the patient agreed',
     backHome: 'CaseCapture home',
     showPassword: 'Show password', hidePassword: 'Hide password', orDivider: 'or',
     fixTheseFields: 'Please check the highlighted fields.',
@@ -657,7 +661,7 @@ const en = {
       otherTab: 'Another CaseCapture tab on this device is syncing. If this stays, close the other tabs and tap Sync now.',
       stale: 'Nothing is waiting here, but this device has not looked at Google Drive for newer copies lately. Tap Sync now.',
     },
-    privacy: 'Only anonymous usage counts are sent — never patient names, photos or notes in readable form. If you share a link to a case, an encrypted copy that we cannot read is kept on our server until the link dies or you remove it. If you add finished cases to your public portfolio, only the pictures and plain-words highlights you choose are kept readable on our server, with the patient’s agreement, until you take them down.',
+    privacy: 'Only anonymous usage counts are sent — never patient names, photos or notes in readable form. If you share a link to a case, an encrypted copy that we cannot read is kept on our server until the link dies or you remove it. If you add finished cases to your public portfolio, only the pictures and plain-words highlights you choose are kept readable on our server, after you confirm the patient agreed, until you take them down.',
   },
   quota: {
     chipTrial: '{{left}} of {{total}} free credits left', chipMonth: '{{left}} of {{total}} credits left this month', chipYear: '{{left}} of {{total}} credits left this year', chipUnlimited: 'Unlimited plan', chipHint: 'See your plan and credits left',
@@ -678,6 +682,7 @@ const en = {
     currentPlan: 'Current plan', trial: 'Free trial', oneTime: 'One-time allowance',
     trialLeft: '{{left}} of {{total}} free credits left', usedMonth: '{{used}} of {{total}} credits used this month', left: '{{count}} left', usage: 'Credits used',
     renews: 'Your monthly allowance resets on {{date}}.', unlimited: 'Your plan has no monthly limit on credits.',
+    planEnded: 'Your {{name}} plan ended on {{date}}.',
     monthly: 'Monthly', yearly: 'Yearly', activeUntil: 'Active until {{date}}',
     daysLeft_one: '{{count}} day left', daysLeft_other: '{{count}} days left', endsSoon: 'Ends soon',
     bonus_one: '{{count}} extra credit available', bonus_other: '{{count}} extra credits available',
@@ -996,7 +1001,7 @@ const en = {
     title: 'Getting started', progress: '{{done}} of {{total}} done', hide: 'Hide checklist', allDone: 'You are all set. Great start!',
     stepDone: 'Done',
     photos: 'Add your photos', photosHint: 'Drop in the photos of a case.',
-    patient: 'Fill in the patient and plan', patientHint: 'The patient name and a treatment plan.',
+    patient: `Fill in the patient and ${V.treatment.en.toLowerCase()}`, patientHint: `The patient name and a ${V.treatment.en.toLowerCase()}`,
     export: 'Export your case', exportHint: 'Make the PowerPoint, PDF or web page.',
     share: 'Share or present it', shareHint: 'Share a file or open the web page.',
     backup: 'Back up to Google Drive', backupHint: 'Keep a safe copy of your cases in your own Drive.',

@@ -221,7 +221,7 @@ describe('How it works: the story', () => {
     expect(current()).toBe('33');
     click(btn(/^Go to scene 7:/)); // the buttons count positions in the part: the 7th is scene 4
     expect(current()).toBe('4');
-    expect(live()).toContain('Plan: every problem gets a treatment');
+    expect(live()).toContain('Plan: every finding gets a treatment');
     // Going by hand while paused stays paused.
     await tick(20_000);
     expect(current()).toBe('4');
@@ -716,11 +716,11 @@ describe('How it works: the later scenes (the app around the editor)', () => {
     { n: 11, title: 'Your cases, everywhere', body: 'Sign in on any device and your cases are there, in your own Google Drive, in tidy folders per patient.', label: 'On every device', art: 'Google Drive' },
     { n: 12, title: 'Make it yours', body: 'Your own columns, plans and wording for each specialty. The app suggests, you decide.', label: 'Your templates', art: 'My templates' },
     { n: 13, title: 'Rewards as you go', body: 'Levels, streaks and weekly goals turn your work into free credits.', label: 'Rewards', art: '13 more cases to Silver' },
-    { n: 14, title: 'Plan the whole treatment, tick it off as you go', body: 'Turn the treatment steps into stages, add a stage from another specialty, say who does it, and mark each step done. Your library and your exports show the progress.', label: 'Treatment journey', art: 'Re-evaluation' },
+    { n: 14, title: 'Plan the whole treatment, tick it off as you go', body: 'Turn the steps into stages, add a stage from another specialty, say who does it, and mark each step done. Your library and your exports show the progress.', label: 'Treatment journey', art: 'Re-evaluation' },
     { n: 15, title: 'Your patient sees the plan and the progress', body: 'One private link, written in plain words in Arabic or English. Update it after each visit; the link stays the same. Patients ask questions on WhatsApp. A patient page uses 1 credit, once per patient (your first pages are free), and updates never cost anything.', label: 'Patient page', art: 'I have a question' },
     { n: 16, title: 'Change it once. It is everywhere.', body: 'Your name, theme, language and your own templates follow you to every device within seconds. On a new device, your cases come back from your own Google Drive with a clear progress bar.', label: 'Your account', art: 'My templates' },
     { n: 17, title: 'Updates arrive by themselves', body: 'New versions download quietly in the background and switch in while you are away, or when you open your cases. You never wait, and nothing you wrote is ever lost.', label: 'Updates', art: 'Updating quietly…' },
-    { n: 18, title: 'Every step, with its photos', body: 'Attach photos to a treatment step and mark them Before, During or After. They appear under that step in PowerPoint, PDF, the web page and your patient’s page.', label: 'Step photos', art: 'Treatment photos by step' },
+    { n: 18, title: 'Every step, with its photos', body: 'Attach photos to a step and mark them Before, During or After. They appear under that step in PowerPoint, PDF, the web page and your patient’s page.', label: 'Step photos', art: 'Treatment photos by step' },
     { n: 19, title: 'More detail on every tooth', body: 'Tooth chart options now branch: Extraction, then Surgical, then With cyst removal. Tick several on one tooth, and add your own options and marks in My templates.', label: 'Tooth chart', art: 'Extraction · surgical · with cyst removal: 38' },
     { n: 20, title: 'Name the specialist for each stage', body: 'Type a name or pick a colleague who is on CaseCapture, then invite them on WhatsApp or notify them in the app. It prints as “with Dr …” in your files, and you can write your own stage names too.', label: 'Specialists', art: 'On CaseCapture' },
     { n: 21, title: 'Make it yours: your own templates', body: 'Tap New template in My templates: a name, an icon and a specialty to start from. There is also a new specialty, Full-mouth rehabilitation, with six phases.', label: 'Your own templates', art: 'Full-mouth Rehabilitation' },
@@ -728,7 +728,7 @@ describe('How it works: the later scenes (the app around the editor)', () => {
     { n: 24, title: 'See the treatment move forward, tooth by tooth', body: 'Every finished tooth gets a tick as the steps of the journey are done. Your patient’s page shows the same mouth map in plain words.', label: 'Progress', art: '5 of 8 teeth finished' },
     { n: 25, title: 'Open a photo: draw on it, zoom into it', body: 'In the web page and in shared links the pen is ready as soon as a photo opens, and two fingers zoom on a phone or tablet. If a device cannot open your pictures, CaseCapture notices, protects your work and brings them back.', label: 'Photos', art: 'Protected' },
     { n: 27, title: 'Pay, attach the screenshot, done', body: 'Pay with InstaPay or Vodafone Cash, attach the screenshot and tap Send. It is checked in a few seconds and you type nothing. Only the payment screenshot is read, never patient photos.', label: 'Credits', art: 'Approved · credits added' },
-    { n: 32, title: 'See which problem each step is for', body: 'Each problem has its own colour, and every step wears the colour of the problem it treats, with its name under it. Switch Track to “By problem” and each problem becomes a card with its own progress bar.', label: 'Step links', art: 'Upper crowding' },
+    { n: 32, title: 'See which finding each step is for', body: 'Each finding has its own colour, and every step wears the colour of the finding it treats, with its name under it. Switch Track to “By finding” and each finding becomes a card with its own progress bar.', label: 'Step links', art: 'Upper crowding' },
     { n: 33, title: 'Photos sort themselves by visit', body: 'Every photo lands in Start, a visit or Final by the day it was taken. A photo with no date? One tap on “When were these taken?” places it. The app also matches before and after pairs for you to confirm.', label: 'Visits', art: 'When were these taken?' },
     { n: 34, title: 'The app learns how you sort photos', body: 'When the app is not sure, the photo waits in “Not sorted yet” instead of a wrong guess. Move it once and the next similar photo is sorted right. Only a short number goes to the shared sorter, never the photo, and you can switch it off.', label: 'Sorting', art: 'Not sorted yet' },
     { n: 35, title: 'Your shared links can earn', body: 'With Pro, a shared link wears your clinic’s logo and a readable address. You see how often it was opened and from which cities, and anyone can tap “Ask Dr…” to send a question that reaches your bell.', label: 'Pro links', art: 'Link insights' },
@@ -847,7 +847,7 @@ describe('How it works: the later scenes (the app around the editor)', () => {
       // Scene 31: the buzz on the patient’s phone, the visit card with the answer ticked, and the dentist’s list with the locked answers.
       { n: 31, has: ['News about your treatment', 'Visit tomorrow, 4:30 pm', 'Yes, I will come', 'Patients’ answers', 'Please call me', 'Locked, only you can read it'], not: [] },
       // Scene 32 stands on the "By problem" view (the stage view only exists while moving): the switch, the problem cards with their progress and the open card's steps.
-      { n: 32, has: ['By stage', 'By problem', 'Upper crowding', '2 of 3 done', 'Gum health', '1 of 2 done', 'Fit braces', 'Retainers'], not: ['Scale and polish', 'for Upper crowding'] },
+      { n: 32, has: ['By stage', 'By finding', 'Upper crowding', '2 of 3 done', 'Gum health', '1 of 2 done', 'Fit braces', 'Retainers'], not: ['Scale and polish', 'for Upper crowding'] },
       // Scene 33: the three boxes, the question with its one-tap answers and the suggested pair, confirmed.
       { n: 33, has: ['Start', 'Visit 2', 'Final', 'When were these taken?', 'Suggested pair', 'Confirmed'], not: [] },
       // Scene 34: the three boxes, what was learned and the privacy line.
@@ -914,7 +914,7 @@ describe('How it works: the later scenes (the app around the editor)', () => {
       { n: 27, title: 'ادفع وأرفق لقطة الشاشة وانتهى الأمر', label: 'الرصيد', art: 'تمت الموافقة · أضيف الرصيد' },
       { n: 28, title: 'علم هنا، وشاهده هناك فورا', label: 'الأجهزة', art: 'الصور تلحق بها خلال ثوان' },
       { n: 31, title: 'مرضاك يعودون في موعدهم', label: 'التذكيرات', art: 'إجابات المرضى' },
-      { n: 32, title: 'اعرف لأي مشكلة كل خطوة', label: 'ربط الخطوات', art: 'ازدحام الأسنان العلوية' },
+      { n: 32, title: 'اعرف لأي نتيجة كل خطوة', label: 'ربط الخطوات', art: 'ازدحام الأسنان العلوية' },
       { n: 33, title: 'صورك ترتب نفسها حسب الزيارة', label: 'الزيارات', art: 'متى التقطت هذه الصور؟' },
       { n: 34, title: 'التطبيق يتعلم طريقتك في ترتيب الصور', label: 'الترتيب', art: 'لم ترتب بعد' },
       { n: 35, title: 'روابطك المشتركة قد تجلب لك مرضى', label: 'روابط احترافية', art: 'إحصاءات الرابط' },

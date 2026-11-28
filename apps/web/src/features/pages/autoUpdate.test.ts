@@ -57,7 +57,7 @@ function kit(over: { case?: Partial<CaseRecord>; page?: Partial<NonNullable<Case
     reads: 0,
     photoReads: 0,
     patientError: null as unknown,
-    shareOutcome: { kind: 'done' } as UpdateOutcome,
+    shareOutcome: { kind: 'done', hasFacePhotos: false } as UpdateOutcome,
   };
   const deps: Partial<AutoDeps> = {
     now: () => Date.now(),
@@ -81,6 +81,7 @@ function kit(over: { case?: Partial<CaseRecord>; page?: Partial<NonNullable<Case
       // what the real update does: the page now matches the case
       state.behind = false;
       state.c = { ...state.c, patientPage: { ...state.c.patientPage!, updatedAt: Date.now(), hash: 'new' } } as CaseRecord;
+      return 'done';
     },
     readShares: async () => (state.link ? [state.link] : []),
     sendShare: async (_c, local) => {
@@ -88,7 +89,7 @@ function kit(over: { case?: Partial<CaseRecord>; page?: Partial<NonNullable<Case
       if (state.shareOutcome.kind === 'done') {
         // the real update remembers the new fingerprint with the link
         state.link = { ...local, sharedAt: Date.now(), sharedSig: 'sig-after' };
-        return { kind: 'done', dto: {} as ShareDto, local: state.link };
+        return { kind: 'done', dto: {} as ShareDto, local: state.link, hasFacePhotos: false };
       }
       return state.shareOutcome;
     },
@@ -490,7 +491,7 @@ describe('the shared case', () => {
       sendShare: async (_c, local) => {
         state.shareSent.push(local.shareId);
         state.link = { ...local, sharedAt: Date.now(), card: true };
-        return { kind: 'done', dto: {} as ShareDto, local: state.link };
+        return { kind: 'done', dto: {} as ShareDto, local: state.link, hasFacePhotos: false };
       },
     });
 
@@ -641,6 +642,24 @@ describe('what the dialogs are told (autoStatus)', () => {
     noteChange('c1');
     await settle(QUIET_MS + 1);
     expect(st().kinds['patient:c1']).toEqual({ s: 'blocked', why: 'elsewhere' });
+  });
+
+  it('a case waiting for patient agreement is left behind, not marked as sent', async () => {
+    const { deps } = kit({ link: null });
+    deps.sendPatient = async () => 'consent';
+    startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
+    expect(st().kinds['patient:c1']).toEqual({ s: 'blocked', why: 'consent' });
+  });
+
+  it('a shared link waiting for patient agreement says so, not that the pictures failed', async () => {
+    const a = kit({ page: null });
+    a.state.shareOutcome = { kind: 'aborted' };
+    startAutoUpdate(() => undefined, { ...a.deps, caseIds: async () => [] });
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
+    expect(st().kinds['share:c1']).toEqual({ s: 'blocked', why: 'consent' });
   });
 
   it('a failed send says "could not send just now" and counts down to the next try', async () => {

@@ -231,7 +231,7 @@ describe('Plan', () => {
     }
   });
 
-  it('reads "Problems and their treatment" under the coverage bar: the editor rows with no buttons, the other problems calm, and the chart after them', async () => {
+  it('reads "Findings and their treatment" under the coverage bar: the editor rows with no buttons, the other problems calm, and the chart after them', async () => {
     plugSampleStore(
       both(
         planBody,
@@ -243,15 +243,15 @@ describe('Plan', () => {
     await h.mount(page, '/cases/shared/sample-1?tab=plan');
     await flush(400);
     const card = h.q('[data-testid="plan-problems"]')!;
-    expect(card.querySelector('h3')!.textContent).toBe('Problems and their treatment');
+    expect(card.querySelector('h3')!.textContent).toBe('Findings and their treatment');
     const rows = [...card.querySelectorAll('[data-problem-row][data-status]')].filter((r) => r.getAttribute('data-status') !== 'no-teeth');
     expect(rows.length).toBeGreaterThan(1);
     expect(card.querySelector('[data-status="planned"] [data-treatments]')).not.toBeNull();
     expect(card.querySelector('[data-status="none"] [data-not-planned]')!.textContent).toContain('Not planned yet');
     expect(card.querySelectorAll('button:not([data-other-toggle]):not([data-findings-toggle]):not([data-dots-note-close])')).toHaveLength(0); // read only: no "Choose a treatment", no tooth buttons (only the folds open and close, and the dots note can be hidden)
     expect(card.querySelector('[data-plan-it]')).toBeNull();
-    // the coverage is on TOP, first thing of the chapter, then the problems, then the other problems, then the chart
-    expect(h.q('[data-coverage]')!.textContent).toMatch(/^\d+ of \d+ problems have a treatment/);
+    // the coverage is on TOP, first thing of the chapter, then the findings, then the other problems, then the chart
+    expect(h.q('[data-coverage]')!.textContent).toMatch(/^\d+ of \d+ findings have a treatment/);
     const order = ['[data-coverage]', '[data-testid="plan-problems"]', '[data-other-problems]', '[data-testid="chart-fold-plan"]', '[data-testid="plan-read"]'].map((q) => [...document.querySelectorAll('*')].indexOf(document.querySelector(q)!));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -261,7 +261,7 @@ describe('Plan', () => {
     expect(other.querySelector('[data-other-summary]')!.textContent).toMatch(/\d+ without a treatment/);
   });
 
-  it('draws no "Problems and their treatment" card while nothing was found, and the chart fold is there on its own', async () => {
+  it('draws no "Findings and their treatment" card while nothing was found, and the chart fold is there on its own', async () => {
     plugSampleStore(withBody((b) => void ((b.widgets = { teethPlan: PLAN }), (b.problem = {}), (b.findings = []))));
     await h.mount(page, '/cases/shared/sample-1?tab=plan');
     await flush(300);
@@ -270,7 +270,7 @@ describe('Plan', () => {
     expect(h.q('[data-testid="chart-fold-plan"]')).not.toBeNull();
   });
 
-  it('hides "Why this plan" while there are no reasons, and the planning chart when nothing is planned', async () => {
+  it('hides "Why this treatment" while there are no reasons, and the planning chart when nothing is planned', async () => {
     plugSampleStore(withBody((b) => void (b.widgets = { teeth: FINDINGS })));
     await h.mount(page, '/cases/shared/sample-1?tab=plan');
     await flush(200);

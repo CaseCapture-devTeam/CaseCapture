@@ -57,7 +57,7 @@ export function createAuthRoutes(deps: AppDeps): Hono {
   const { db, config, mailer, now } = deps;
 
   const loginLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
-  const registerLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 5 });
+  const registerLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 100 });
   const forgotLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 5 });
   const mfaLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
   const inviteLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: 10 });

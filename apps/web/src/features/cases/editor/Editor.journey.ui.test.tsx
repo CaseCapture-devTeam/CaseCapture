@@ -85,8 +85,8 @@ describe('the Treatment steps step and the owner switch', () => {
 
   it('with the journey switched off for everyone it is today\'s screen under its old name: phases and chips, no stages, no rings', async () => {
     await show({ journey: false });
-    expect(railLabel()).toBe('Treatment steps');
-    expect(host!.querySelector('h1')?.textContent).toContain('Treatment steps');
+    expect(railLabel()).toBe('Steps');
+    expect(host!.querySelector('h1')?.textContent).toContain('Steps');
     expect(addStageButton()).toBeUndefined();
     expect(host!.querySelector('[data-stage]')).toBeNull();
     expect(host!.querySelector('[data-chip-status]')).toBeNull();

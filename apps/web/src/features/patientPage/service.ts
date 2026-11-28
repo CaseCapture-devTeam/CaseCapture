@@ -325,7 +325,7 @@ async function createOrUpdateUnlocked(c: CaseRecord, opts: CreateOrUpdateOptions
     }
     if (stopId && stopId !== made.id) await stopQuietly({ id: stopId });
 
-    // The card a chat app shows for this page (its words in the case's language, the first name only when the page shows it, and the teeth-only photo the dentist picked with the patient's agreement). Best effort: the page is
+    // The card a chat app shows for this page (its words in the case's language, the first name only when the page shows it, and the photo the dentist picked after the case agreement). Best effort: the page is
     // sent either way, and the card is sent again with every update.
     await sendPreview({ kind: 'patient', id: made.id, c, sp, showName: opts.showName, photos: opts.photos });
     // A page built with the engine's cards on a free case takes its place among the free cases (every device of the account sees it at once); a Pro dentist's page is not marked.

@@ -3,7 +3,7 @@ import type { CaseRecord } from '@/domain/types';
 import { getSpecialty } from '@/app/stores';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { fixtureCase } from '@/features/export/preview/fixtures';
-import { NO_PREVIEW_PHOTO, bestPreviewPhoto, cardOf, choiceToKeep, initialPreviewPick, parsePreviewPhoto, previewLangOf, previewWords, teethPhotos, usablePreviewPhoto } from './model';
+import { NO_PREVIEW_PHOTO, bestPreviewPhoto, cardOf, choiceToKeep, initialPreviewPick, parsePreviewPhoto, previewLangOf, previewWords, usablePreviewPhoto, usablePreviewPhotos } from './model';
 
 /** What is decided on the device before anything is drawn or sent: which photos may be offered, which saved choice still holds, and the words. */
 const ortho = getSpecialty('ortho');
@@ -14,15 +14,15 @@ const photo = (id: string, category: string, order = 0) => ({ id, category, orde
 describe('which photos may be offered for the card', () => {
   it('any photo of the case, in the case\'s order (a face, a profile and an X-ray too); only "Don\'t use" is left out', () => {
     const photos = [photo('face', idOf('face'), 0), photo('b', idOf('intra'), 2), photo('profile', idOf('profile'), 1), photo('a', idOf('intra'), 1), photo('opg', idOf('opg'), 3), photo('unused', 'unused', 4)];
-    expect(teethPhotos(ortho, photos).map((p) => p.id)).toEqual(['face', 'profile', 'a', 'b', 'opg']);
-    expect(teethPhotos(ortho, [photo('face', idOf('face'))]).map((p) => p.id)).toEqual(['face']);
+    expect(usablePreviewPhotos(ortho, photos).map((p) => p.id)).toEqual(['face', 'profile', 'a', 'b', 'opg']);
+    expect(usablePreviewPhotos(ortho, [photo('face', idOf('face'))]).map((p) => p.id)).toEqual(['face']);
   });
 
   it('every specialty of the app offers a photo of every one of its categories', () => {
     for (const id of ['ortho', 'endo', 'perio', 'prostho', 'implant', 'pedo', 'cosmetic']) {
       const sp = getSpecialty(id);
       const all = photoCategoriesFor(sp).map((c, i) => photo(`p-${c.id}`, c.id, i));
-      expect(teethPhotos(sp, all).map((p) => p.category), id).toEqual(all.filter((p) => p.category !== 'unused').map((p) => p.category));
+      expect(usablePreviewPhotos(sp, all).map((p) => p.category), id).toEqual(all.filter((p) => p.category !== 'unused').map((p) => p.category));
     }
   });
 });

@@ -19,7 +19,7 @@ export type SessionStatus = 'booting' | 'signedOut' | 'signedIn' | 'locked';
 export type LockReason = 'grace_expired' | 'clock_rollback';
 
 /** What a login attempt led to: signed in, or "the password was right, now the authenticator code" (staff). */
-export type LoginOutcome = { kind: 'done' } | { kind: 'mfa'; mfaToken: string };
+export type LoginOutcome = { kind: 'done' } | { kind: 'mfa'; mfaToken: string; remember: boolean };
 
 export interface SessionState {
   status: SessionStatus;
@@ -34,7 +34,7 @@ export interface SessionState {
   boot: () => Promise<void>;
   login: (identifier: string, password: string, remember?: boolean) => Promise<LoginOutcome>;
   /** Second step of a staff login. */
-  completeMfa: (mfaToken: string, proof: MfaProof) => Promise<void>;
+  completeMfa: (mfaToken: string, proof: MfaProof, remember?: boolean) => Promise<void>;
   /** Replace the signed-in user with a fresher copy (e.g. after saving the profile answers). */
   setUser: (user: UserDto) => Promise<void>;
   register: (body: RegisterBody) => Promise<void>;
@@ -184,7 +184,7 @@ export function createSessionStore(deps: SessionDeps) {
     }
 
     /** Verify the payload's licence, remember the account on this device, open its database, show the app. */
-    async function enter(payload: AuthPayload, freshSignIn: boolean) {
+    async function enter(payload: AuthPayload, freshSignIn: boolean, remember?: boolean) {
       if (payload.licence === applied && get().status === 'signedIn' && get().user?.id === payload.user.id) {
         set({ user: payload.user, mfaSetupRequired: payload.mfaSetupRequired === true });
         return;
@@ -209,6 +209,7 @@ export function createSessionStore(deps: SessionDeps) {
         licenceToken: payload.licence,
         lastServerTime: Math.max(prev?.lastServerTime ?? 0, serverTime),
         lastSignedInAt: freshSignIn ? deps.now() : (prev?.lastSignedInAt ?? deps.now()),
+        rememberMe: remember ?? prev?.rememberMe ?? true,
       });
       await deps.meta.setCurrentUserId(u.id);
 
@@ -291,16 +292,16 @@ export function createSessionStore(deps: SessionDeps) {
 
       async login(identifier, password, remember = true) {
         const result = await deps.api.login(identifier, password, remember);
-        if (isMfaRequired(result)) return { kind: 'mfa', mfaToken: result.mfaToken };
-        await enter(result, true);
+        if (isMfaRequired(result)) return { kind: 'mfa', mfaToken: result.mfaToken, remember };
+        await enter(result, true, remember);
         handOver(password, result.user);
         return { kind: 'done' };
       },
 
-      async completeMfa(mfaToken, proof) {
+      async completeMfa(mfaToken, proof, remember = true) {
         if (!deps.api.mfa) throw new ApiError(0, 'unknown', 'Two-step login is not available');
         const payload = await deps.api.mfa(mfaToken, proof);
-        await enter(payload, true);
+        await enter(payload, true, remember);
       },
 
       async setUser(user) {

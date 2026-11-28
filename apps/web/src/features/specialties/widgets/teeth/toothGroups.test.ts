@@ -67,8 +67,8 @@ describe('the words of a group', () => {
   it('are sentence case on their own and a small letter inside a line (English only)', () => {
     expect(groupWords({ kind: 'whole' }, 'en')).toBe('Full mouth');
     expect(groupWords({ kind: 'whole' }, 'en', true)).toBe('full mouth');
-    expect(groupWords({ kind: 'upper' }, 'en')).toBe('Upper arch');
-    expect(groupWords({ kind: 'lower' }, 'en', true)).toBe('lower arch');
+    expect(groupWords({ kind: 'upper' }, 'en')).toBe('Upper jaw');
+    expect(groupWords({ kind: 'lower' }, 'en', true)).toBe('lower jaw');
     expect(groupWords({ kind: 'quadrant', quadrant: 'UR' }, 'en')).toBe('Upper right');
     expect(groupWords({ kind: 'quadrant', quadrant: 'LL' }, 'en', true)).toBe('lower left');
     expect(groupWords({ kind: 'whole' }, 'ar')).toBe('الفم كامل');
@@ -101,6 +101,11 @@ describe('the words of a group', () => {
     expect(words).toEqual(expect.arrayContaining(['Full mouth', 'full mouth', 'الفم كامل']));
     expect(groupWordingsOf(['16', '26'])).toEqual([]);
     expect(groupWordingsOf(teethOf('mixed'))).toContain('full mouth');
+  });
+
+  it('still recognises the old "arch" wording used in stored cases before the rename to "jaw"', () => {
+    expect(groupWordingsOf(ARCH_ORDER.permanent.upper)).toEqual(expect.arrayContaining(['upper arch', 'Upper jaw', 'upper jaw']));
+    expect(groupWordingsOf(ARCH_ORDER.permanent.lower)).toContain('lower arch');
   });
 });
 

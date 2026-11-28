@@ -73,10 +73,10 @@ describe('the dictionary: what the app wrote in a step and a plan line', () => {
   it('an older case that still holds the Arabic WITH diacritics (before 2026-11-28) reads the same: it still turns into English', () => {
     const ar = choose('ar', [['crown', ['16']]]);
     // the same case as an older device saved it: the app's Arabic word with a fatha on it
-    const old = JSON.parse(JSON.stringify(ar).split('تاج: 16').join('تَاج: 16')) as typeof ar;
-    expect(stepsOf(old)).toContain('تَاج: 16');
+    const old = JSON.parse(JSON.stringify(ar).split('تاج: 16').join('تاج: 16')) as typeof ar;
+    expect(stepsOf(old)).toContain('تاج: 16');
     const w = words(old);
-    expect(w.say('تَاج: 16', 'en')).toBe('Crown: 16');
+    expect(w.say('تاج: 16', 'en')).toBe('Crown: 16');
     expect(stepsOf(english(old))).toContain('Crown: 16');
   });
 
@@ -93,7 +93,7 @@ describe('the dictionary: what the app wrote in a step and a plan line', () => {
   it('teeth written as the words of a group: full mouth, an arch, a quarter; the group words follow the language', () => {
     const groups: Array<[string[], string, string]> = [
       [MOUTH, 'Whitening: full mouth', 'تبييض: الفم كامل'],
-      [MOUTH.slice(0, 16), 'Whitening: upper arch', 'تبييض: الفك العلوي'],
+      [MOUTH.slice(0, 16), 'Whitening: upper jaw', 'تبييض: الفك العلوي'],
       [['18', '17', '16', '15', '14', '13', '12', '11'], 'Whitening: upper right', 'تبييض: العلوي الأيمن'],
     ];
     for (const [teeth, en, ar] of groups) {

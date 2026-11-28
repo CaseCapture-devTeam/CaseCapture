@@ -12,8 +12,8 @@ import { JourneyStep } from './JourneyStep';
 import { useDotsNote } from '../cycle/DotsNote';
 
 /**
- * Track: which problem each step is for. The quiet line under a step (A), the box that asks about a step nobody linked (E: Link / Pick another / Not now), the "…" menu line and its window,
- * and "By problem" (D), in English and in Arabic.
+ * Track: which finding each step is for. The quiet line under a step (A), the box that asks about a step nobody linked (E: Link / Pick another / Not now), the "…" menu line and its window,
+ * and "By finding" (D), in English and in Arabic.
  */
 vi.setConfig({ testTimeout: 20000 });
 vi.mock('@/features/specialist/api', () => ({ searchDentists: vi.fn(), sendStageNotice: vi.fn() }));
@@ -128,12 +128,12 @@ describe('a step nobody linked asks, and remembers the answer', () => {
     const row = rowOf('p:0', 'Torque control');
     const box = row.querySelector<HTMLElement>('[data-link-ask]')!;
     expect(box).toBeTruthy();
-    expect(box.textContent).toContain('Link to a problem?');
+    expect(box.textContent).toContain('Link to a finding?');
     // no word in common with any problem here: the box simply asks (no guess, so no Link button)
     expect(box.querySelector('[data-link-guess]')).toBeNull();
     expect(button(box, 'Link')).toBeUndefined();
     expect(button(box, 'Not now')).toBeTruthy();
-    await click(button(box, 'Pick a problem')!);
+    await click(button(box, 'Pick a finding')!);
     const choice = box.querySelector<HTMLElement>(`[data-for-choice="${OVERJET}"]`)!;
     expect(choice).toBeTruthy();
     expect(box.querySelector('[data-for-choice="*"]')).toBeTruthy();
@@ -175,7 +175,7 @@ describe('a step nobody linked asks, and remembers the answer', () => {
     applyDir('ar');
     await show();
     const box = rowOf('p:0', 'Torque control').querySelector<HTMLElement>('[data-link-ask]')!;
-    expect(box.textContent).toContain('ربط بمشكلة؟');
+    expect(box.textContent).toContain('ربط بنتيجة؟');
     expect(button(box, 'ليس الآن')).toBeTruthy();
   });
 
@@ -191,7 +191,7 @@ describe('a step nobody linked asks, and remembers the answer', () => {
     expect(host!.querySelector('[data-steps-view]')).toBeNull(); // nothing to arrange by
   });
 
-  it('with many unlinked steps only the first few ask, the rest keep a quiet "Link to a problem"', async () => {
+  it('with many unlinked steps only the first few ask, the rest keep a quiet "Link to a finding"', async () => {
     const c = newCase();
     c.steps['0'] = ['A', 'B', 'C', 'D', 'E'].map((x) => tag(`Step ${x}`));
     c.journey = { v: 1 };
@@ -201,12 +201,12 @@ describe('a step nobody linked asks, and remembers the answer', () => {
   });
 });
 
-describe('the "…" menu line "Link to a problem"', () => {
+describe('the "…" menu line "Link to a finding"', () => {
   it('opens a window with every problem and the whole treatment; a tap adds or takes one off', async () => {
     await show();
     const row = rowOf('p:0', 'IPR');
     await openMenu(row.querySelector('[data-chip-menu]')!);
-    const item = menuItems().find((i) => i.textContent === 'Link to a problem')!;
+    const item = menuItems().find((i) => i.textContent === 'Link to a finding')!;
     expect(item).toBeTruthy();
     await click(item);
     await settle();
@@ -222,14 +222,14 @@ describe('the "…" menu line "Link to a problem"', () => {
 });
 
 describe('By stage | By problem', () => {
-  it('the switch is there, kept per device, and By problem lists the steps under their problems with progress and "also in"', async () => {
+  it('the switch is there, kept per device, and By finding lists the steps under their findings with progress and "also in"', async () => {
     const c = newCase();
     c.journey = { ...c.journey!, marks: { [markKey('p:0', 'IPR')]: { s: 'done', at: 5 } } };
     await show(c);
     const view = host!.querySelector<HTMLElement>('[data-steps-view]')!;
     expect(button(view, 'By stage')!.getAttribute('aria-checked')).toBe('true');
     expect(host!.querySelector('[data-by-problem]')).toBeNull();
-    await click(button(view, 'By problem')!);
+    await click(button(view, 'By finding')!);
     expect(localStorage.getItem('cc.stepsView')).toBe('problem');
     const cards = [...host!.querySelectorAll<HTMLElement>('[data-problem-card]')];
     expect(cards.map((x) => x.getAttribute('data-problem-card'))).toEqual([CROWD, OVERJET, '*', 'loose']);
@@ -268,7 +268,7 @@ describe('By stage | By problem', () => {
     applyDir('ar');
     localStorage.setItem('cc.stepsView', 'problem');
     await show();
-    expect(host!.querySelector('[data-steps-view]')!.textContent).toContain('حسب المشكلة');
+    expect(host!.querySelector('[data-steps-view]')!.textContent).toContain('حسب نتيجة');
     expect(host!.querySelector('[data-problem-card]')!.textContent).toContain('تم 0 من 2');
   });
 });
@@ -284,7 +284,7 @@ describe('the window "What is this step for?" puts the problems that fit first',
   }
   async function openWindow(name: string) {
     await openMenu(rowOf('p:0', name).querySelector('[data-chip-menu]')!);
-    const item = menuItems().find((i) => ['Link to a problem', 'ربط بمشكلة'].includes(i.textContent ?? ''))!;
+    const item = menuItems().find((i) => ['Link to a finding', 'ربط بنتيجة'].includes(i.textContent ?? ''))!;
     await click(item);
     await settle();
     return dialog()!;
@@ -308,7 +308,7 @@ describe('the window "What is this step for?" puts the problems that fit first',
     expect(store().journey!.for![markKey('p:0', 'Reduce the overjet')]).toEqual([GUMMY, OVERJET]);
   });
 
-  it('a step nothing fits has no "Suggested" group: one list with every problem', async () => {
+  it('a step nothing fits has no "Suggested" group: one list with every finding', async () => {
     await show(withOverjetStep());
     const win = await openWindow('IPR');
     expect(win.querySelector('[data-for-group]')).toBeNull();
@@ -322,7 +322,7 @@ describe('the window "What is this step for?" puts the problems that fit first',
     const win = await openWindow('Reduce the overjet');
     const [top, rest] = groups(win);
     expect(top!.textContent).toContain('مقترحة');
-    expect(rest!.textContent).toContain('باقي المشكلات');
+    expect(rest!.textContent).toContain('باقي النتائج');
   });
 });
 
@@ -346,7 +346,7 @@ describe('the coloured dots say what they are', () => {
   it('one quiet line explains them on Track; it can be hidden once and stays away on this device', async () => {
     await show();
     const note = host!.querySelector('[data-dots-note]')!;
-    expect(note.textContent).toBe('Each problem has its own colour. A step wears the colour of the problem it treats.');
+    expect(note.textContent).toBe('Each finding has its own colour. A step wears the colour of the finding it treats.');
     await click(note.querySelector('[data-dots-note-close]')!);
     expect(host!.querySelector('[data-dots-note]')).toBeNull();
     expect(localStorage.getItem('cc.dotsNote')).toBe('off');
@@ -361,7 +361,7 @@ describe('the coloured dots say what they are', () => {
     await i18n.changeLanguage('ar');
     applyDir('ar');
     await show();
-    expect(host!.querySelector('[data-dots-note]')!.textContent).toBe('لكل مشكلة لونها الخاص، وتحمل الخطوة لون المشكلة التي تعالجها.');
+    expect(host!.querySelector('[data-dots-note]')!.textContent).toBe('لكل نتيجة لونها الخاص، وتحمل الخطوة لون النتيجة التي تعالجها.');
   });
 
   it('every dot has the problem\'s name as its title and beside it; a problem with no treatment and no step wears a hollow ring in the lists', async () => {
@@ -374,7 +374,7 @@ describe('the coloured dots say what they are', () => {
       expect(dot.parentElement!.textContent).toContain(name!);
     }
     await openMenu(rowOf('p:0', 'IPR').querySelector('[data-chip-menu]')!);
-    await click(menuItems().find((i) => i.textContent === 'Link to a problem')!);
+    await click(menuItems().find((i) => i.textContent === 'Link to a finding')!);
     await settle();
     const win = dialog()!;
     expect(win.querySelector(`[data-for-choice="${CROWD}"] [data-problem-dot]`)!.getAttribute('data-problem-dot')).toBe('1');

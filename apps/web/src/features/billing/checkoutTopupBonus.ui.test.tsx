@@ -80,6 +80,17 @@ describe('the recharge sheet with the Egypt wallet', () => {
     expect(clean(dialog().textContent)).toContain('Minimum EGP 100');
   });
 
+  it('reserves space for the "You get" row before an amount is picked so the button does not jump', async () => {
+    await mountSheet();
+    const row = dialog().querySelector('[aria-live="polite"] > div:last-child') as HTMLElement;
+    expect(row).not.toBeNull();
+    expect(clean(row.textContent)).toContain('You get');
+    expect(row.classList.contains('invisible')).toBe(true);
+    await act(async () => chips()[0]!.click());
+    await flush();
+    expect(row.classList.contains('invisible')).toBe(false);
+  });
+
   it('picking the 500 EGP chip: you get 27 credits, 2 of them free', async () => {
     await mountSheet(50_000);
     const summary = summaryText();

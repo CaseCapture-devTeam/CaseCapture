@@ -174,11 +174,11 @@ describe('"Choose a treatment" opens the planning chart\'s pop-up on the problem
     setMedia(false);
     startWith(allWith('wear', UPPER));
     await mount(<PlanChapter />);
-    expect(clean(badge('Wear').textContent)).toBe('Upper arch');
+    expect(clean(badge('Wear').textContent)).toBe('Upper jaw');
     await click(planIt('Wear'));
     expect($('[role="dialog"]')).not.toBeNull();
     expect($('[data-tooth-popup]')).toBeNull();
-    expect(heading()).toBe('Upper arch');
+    expect(heading()).toBe('Upper jaw');
     expect(sorted(selected())).toEqual(sorted(UPPER));
   });
 
@@ -226,11 +226,11 @@ describe('the tooth badge of every row', () => {
   it('is named by the group words for a group, and is 44 px high on a touch screen', async () => {
     startWith(allWith('wear', LOWER));
     await mount(<PlanChapter />);
-    expect(badge('Wear').getAttribute('aria-label')).toBe('Plan: Lower arch');
+    expect(badge('Wear').getAttribute('aria-label')).toBe('Plan: Lower jaw');
     expect(badge('Wear').className).toContain('pointer-coarse:min-h-11');
     expect(planIt('Wear').className).toContain('min-h-11');
     await click(badge('Wear'));
-    expect(heading()).toBe('Lower arch');
+    expect(heading()).toBe('Lower jaw');
   });
 
 });
@@ -427,7 +427,7 @@ describe('the words of the rows (English and Arabic)', () => {
   it('a group of unplanned teeth reads as the group, a short list as numbers', async () => {
     startWith(allWith('wear'), allWith('crown', LOWER));
     await mount(<PlanChapter />);
-    expect(clean(rowOf('Wear').querySelector('[data-not-planned]')!.textContent)).toBe('Upper arch is not planned yet');
+    expect(clean(rowOf('Wear').querySelector('[data-not-planned]')!.textContent)).toBe('Upper jaw is not planned yet');
   });
 
   it('speaks Arabic with the right plural forms', async () => {

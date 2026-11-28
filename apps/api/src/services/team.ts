@@ -29,6 +29,7 @@ const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface Actor {
   id: string;
+  name: string;
   role: StaffRole;
 }
 
@@ -128,7 +129,7 @@ export async function inviteStaff(
     role: invite.role as StaffRole,
     expiresAt: invite.expiresAt.toISOString(),
     expired: false,
-    invitedBy: { id: actor.id, name: '' },
+    invitedBy: { id: actor.id, name: actor.name },
     createdAt: invite.createdAt.toISOString(),
   };
 }

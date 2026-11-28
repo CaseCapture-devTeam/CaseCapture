@@ -20,5 +20,6 @@
     ".claude/**",
     "apps/web/scripts/**"
   ],
-  "ignoreBinaries": ["gitleaks"]
+  "ignoreBinaries": ["gitleaks"],
+  "ignoreDependencies": ["lefthook"]
 }

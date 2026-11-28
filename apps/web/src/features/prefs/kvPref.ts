@@ -3,8 +3,8 @@ import { kvGet, kvSet } from '@/storage/db';
 
 /**
  * Account preferences that live in the on-device key/value table under `pref.<key>` (they have no field in the settings store):
- * today the tooth numbering system, when the profile questions were last offered, and when the team-case quick tour was seen. This is the storage half; `accountPref.ts` adds the
- * "tell the sync engine" half for the screens, and the sync engine uses this file directly to put an account value in without an echo.
+ * today the tooth numbering system, when the profile questions were last offered, when the team-case quick tour was seen, and when the one-time patient-photo promise was made. This is the storage half;
+ * `accountPref.ts` adds the "tell the sync engine" half for the screens, and the sync engine uses this file directly to put an account value in without an echo.
  */
 export const KV_PREF_KEYS = ['toothNumbering', 'profilePromptAt', 'teamTour', 'patientAgreementAt'] as const satisfies readonly PrefKey[];
 export type KvPrefKey = (typeof KV_PREF_KEYS)[number];

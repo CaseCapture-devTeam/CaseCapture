@@ -62,6 +62,20 @@ beforeEach(async () => {
   usePrefsSettled.setState({ settled: true });
   usePulse.setState({ casesElsewhere: 0 });
   await openUserDb(userId);
+  await db.cases.put({
+    id: 'real-case',
+    specialty: 'ortho',
+    status: 'active',
+    tags: [],
+    createdAt: 1,
+    updatedAt: 1,
+    deletedAt: null,
+    syncId: 'sync-1',
+    countedAt: 1,
+    exportedAt: 1,
+    patient: { name: 'Test' },
+    plan: [],
+  } as never);
   await i18n.changeLanguage('en');
   mocks.kvGet.mockReset();
   mocks.kvGet.mockResolvedValue(undefined);

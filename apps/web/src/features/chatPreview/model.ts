@@ -11,7 +11,7 @@ import { firstNameOf } from '@/features/patientPage/content';
  *  - Any photo of the case may be offered (a mouth photo, a face, a profile, an X-ray), except a photo set to "Don't use". (Changed 2026-11-25 from "intra-oral only"; the privacy paragraph and CLAUDE.md rule 7 must say so before release.)
  *  - A photo is used only if it is the case's choice (`CaseRecord.previewPhoto`; its `at` is stamped automatically). Since 2026-11-27 the dialog STARTS with the most fitting photo picked by
  *    itself (`bestPreviewPhoto`: a teeth photo first), and the dentist may change it or choose "no photo", which is kept as `NO_PREVIEW_PHOTO` so it is never picked again for him. A case
- *    with no choice saved yet (links made before) keeps the branded card on its automatic updates: an old link is not re-judged. The patient promise is made once per account at sign-up.
+ *    with no choice saved yet (links made before) keeps the branded card on its automatic updates: an old link is not re-judged. The case agreement is confirmed when personal content is shared.
  *  - The patient's FIRST name is in the words only when the dentist's own switch for that link ("Show the patient's name" on a shared link, "Show the first name" on a patient page) is on. Never a surname, an age, a number.
  *  - A shared case link's words are English (shared cases are English-only); a patient page's follow the case's language.
  */
@@ -46,9 +46,9 @@ export function previewWords(c: Pick<CaseRecord, 'output' | 'casetype' | 'doctor
 
 /**
  * The photos a dentist may pick for the card: ANY photo of the case (the owner's decision of 2026-11-24 and 2026-11-25: faces, profiles and X-rays too, not only the mouth), in the case's order.
- * Only a photo set to "Don't use" is left out. The pick's time (`CaseRecord.previewPhoto.at`) is stamped automatically; the patient promise was made once, at sign-up.
+ * Only a photo set to "Don't use" is left out. The pick's time (`CaseRecord.previewPhoto.at`) is stamped automatically; a face photo is only sent after the case agreement is confirmed.
  */
-export function teethPhotos<P extends Pick<PhotoRecord, 'category' | 'order'>>(sp: Specialty, photos: readonly P[]): P[] {
+export function usablePreviewPhotos<P extends Pick<PhotoRecord, 'category' | 'order'>>(sp: Specialty, photos: readonly P[]): P[] {
   const known = new Set(photoCategoriesFor(sp).map((x) => x.id));
   return photos.filter((p) => p.category !== 'unused' && known.has(p.category)).sort((a, b) => a.order - b.order);
 }
@@ -64,7 +64,7 @@ type PickablePhoto = Pick<PhotoRecord, 'id' | 'category' | 'order'> & Partial<Pi
  * yet" comes last (its kind is only a guess). Null when the case has no usable photo.
  */
 export function bestPreviewPhoto<P extends PickablePhoto>(sp: Specialty, photos: readonly P[]): P | null {
-  const usable = teethPhotos(sp, photos);
+  const usable = usablePreviewPhotos(sp, photos);
   if (!usable.length) return null;
   const kindOf = new Map(photoCategoriesFor(sp).map((x) => [x.id, x.kind]));
   const score = (p: P): number => {
@@ -97,11 +97,10 @@ export function parsePreviewPhoto(raw: unknown): CasePreviewPhoto | null {
 }
 
 /**
- * The photo the card may use right now: the saved choice, only if it still names a usable photo of this case. Anything else (the photo was deleted or moved to another category, no agreement
- * on record) is "no photo": the branded card.
+ * The photo the card may use right now: the saved choice, only if it still names a usable photo of this case. Anything else (the photo was deleted or moved to another category) is "no photo": the branded card.
  */
 export function usablePreviewPhoto<P extends Pick<PhotoRecord, 'id' | 'category' | 'order'>>(c: Pick<CaseRecord, 'previewPhoto'>, sp: Specialty, photos: readonly P[]): P | null {
   const choice = parsePreviewPhoto(c.previewPhoto);
   if (!choice) return null;
-  return teethPhotos(sp, photos).find((p) => p.id === choice.id) ?? null;
+  return usablePreviewPhotos(sp, photos).find((p) => p.id === choice.id) ?? null;
 }

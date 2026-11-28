@@ -12,7 +12,8 @@ import { useSession } from '@/features/auth/session';
 import { useSettings } from '@/app/stores';
 import { ChatPreviewBlock } from '@/features/chatPreview/ChatPreviewBlock';
 import { ensureAgreement } from '@/features/agreement/agreement';
-import { choiceToKeep, initialPreviewPick, previewWords, teethPhotos } from '@/features/chatPreview/model';
+import { isFacePhoto } from '@/features/agreement/logic';
+import { choiceToKeep, initialPreviewPick, previewWords, usablePreviewPhotos } from '@/features/chatPreview/model';
 import { commitPreviewPhoto, sendPreview } from '@/features/chatPreview/sync';
 import { useGlobalFeatures } from '@/features/appconfig/store';
 import { listPhotos } from '@/features/cases/repo';
@@ -94,8 +95,11 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   const [phase, setPhase] = useState<Phase>({ kind: 'form' });
   const [scope, setScope] = useState<ShareScope>('highlights');
   const [showPatient, setShowPatient] = useState(false);
+  const [includeFreeText, setIncludeFreeText] = useState(false);
+  const includeFreeTextRef = useRef(includeFreeText);
+  includeFreeTextRef.current = includeFreeText;
   const [keepOld, setKeepOld] = useState(false);
-  // The chat preview (the card a chat app shows): the teeth-only photo picked for it and the patient's agreement. Starts from what the case remembers.
+  // The chat preview (the card a chat app shows): the photo picked for it and the case agreement. Starts from what the case remembers.
   const [previewPick, setPreviewPick] = useState<string | null>(null);
   const [previewAgreedAt, setPreviewAgreedAt] = useState<number | null>(null);
   const [previewSaving, setPreviewSaving] = useState(false);
@@ -143,7 +147,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       started.current.add(which);
       const mine = gen.current;
       setPreviews((p) => ({ ...p, [which]: { status: 'building' } }));
-      buildShareHtml(c, sp, photos, { hidePatient: hideRef.current, scope: which, ...extras() }).then(
+      buildShareHtml(c, sp, photos, { hidePatient: hideRef.current, scope: which, includeFreeText: which === 'highlights' ? includeFreeTextRef.current : undefined, ...extras() }).then(
         (b) => mine === gen.current && alive.current && setPreviews((p) => ({ ...p, [which]: { status: 'ready', bytes: b.bytes + ENCRYPTION_OVERHEAD, hasFacePhotos: b.hasFacePhotos } })),
         () => mine === gen.current && alive.current && setPreviews((p) => ({ ...p, [which]: { status: 'error' } })),
       );
@@ -194,6 +198,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
     setPhase({ kind: 'form' });
     setScope('highlights');
     setShowPatient(false);
+    setIncludeFreeText(false);
     setKeepOld(false);
     // the most fitting photo is picked by itself (the dentist can change it, or choose none: that is remembered)
     setPreviewPick(initialPreviewPick(c, sp, photos));
@@ -217,7 +222,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
   const busy = phase.kind === 'busy';
   const settingsDoctor = useSettings((s) => s.doctor) ?? '';
   /** The choice as it will be kept on the case: a photo only with the patient's agreement. */
-  const previewChoice = choiceToKeep(previewPick, previewAgreedAt, teethPhotos(sp, photos).length);
+  const previewChoice = choiceToKeep(previewPick, previewAgreedAt, usablePreviewPhotos(sp, photos).length);
   /** The line that goes before the link in Copy, WhatsApp and Share (it never names the patient). */
   const previewMessage = useMemo(() => previewWords(c, sp, { kind: 'share', showName: false, settingsDoctor }).message, [c, sp, settingsDoctor]);
   // What the first link of a never-charged case uses (nothing for a charged case). A used-up free trial is a local stop; a used-up plan still asks the server.
@@ -306,12 +311,13 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       await assertAllReadable(fresh);
       guard();
       await refreshAskAvailable(); // a Pro page offers "Ask Dr ..." only when this device can open the questions
+      const previewPicked = previewChoice && fresh.find((p) => p.id === previewChoice.id);
+      const previewFace = !!previewPicked && isFacePhoto(sp, previewPicked);
       setPhase({ kind: 'busy', step: 'building' });
       const builtAt = Date.now();
-      const built = await buildShareHtml(c, sp, fresh, { hidePatient: !showPatient, scope, ...extras() });
+      const built = await buildShareHtml(c, sp, fresh, { hidePatient: !showPatient, scope, includeFreeText: scope === 'highlights' ? includeFreeText : undefined, ...extras() });
       guard();
-      // The patient promise is made once per account (sign-up); an older account is asked here, once.
-      if (built.hasFacePhotos && !(await ensureAgreement(t))) return back(null);
+      if ((built.hasFacePhotos || previewFace) && !(await ensureAgreement(t, { caseId: c.id }))) return back(null);
       const total = built.bytes + ENCRYPTION_OVERHEAD;
       if (total > SHARE_MAX_BYTES) return back({ kind: 'too_large', size: total });
 
@@ -430,6 +436,8 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
 
   /** "Update the preview of my link": keep the pick on the case and send the card again for each live link of this case (each with its own name switch). */
   const savePreview = async () => {
+    const picked = previewChoice && photos.find((p) => p.id === previewChoice.id);
+    if (picked && isFacePhoto(sp, picked) && !(await ensureAgreement(t, { caseId: c.id }))) return;
     setPreviewSaving(true);
     try {
       if (!sameChoice(c.previewPhoto, previewChoice)) await commitPreviewPhoto(c.id, previewChoice);
@@ -468,12 +476,17 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
     if (!l.local) return;
     setUpdating(l.id);
     try {
-      if (!(await ensureAgreement(t))) return;
-      const out = await updateSharedCopy({ c, sp, local: l.local, journey });
+      const out = await updateSharedCopy({
+        c,
+        sp,
+        local: l.local,
+        journey,
+        beforeUpload: async (built) => !built.hasFacePhotos || (await ensureAgreement(t, { caseId: c.id })),
+      });
       if (!alive.current) return;
       if (out.kind === 'done') toast(t('share.update.done'), { tone: 'ok' });
-      else toast(updateMessage(out), { tone: 'error' });
-      await refresh();
+      else if (out.kind !== 'aborted') toast(updateMessage(out), { tone: 'error' });
+      if (out.kind !== 'aborted') await refresh();
     } catch {
       if (alive.current) toast(t('share.update.failed'), { tone: 'error' });
     } finally {
@@ -670,6 +683,24 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
             {scopeCard('full')}
           </div>
         </fieldset>
+
+        {scope === 'highlights' && (
+          <div className="flex flex-col gap-1">
+            <CheckRow
+              checked={includeFreeText}
+              onChange={(v) => {
+                setIncludeFreeText(v);
+                includeFreeTextRef.current = v;
+                started.current.delete('highlights');
+                startPreview('highlights');
+              }}
+              testId="share-free-text"
+            >
+              {t('share.includeFreeText')}
+            </CheckRow>
+            <p className="ms-[26px] text-[12.5px] leading-snug text-ink-3">{t('share.includeFreeTextHint')}</p>
+          </div>
+        )}
 
         <div className="flex flex-col gap-1">
           <Switch checked={showPatient} onChange={setShowPatient} label={t('share.showPatient')} disabled={busy} />

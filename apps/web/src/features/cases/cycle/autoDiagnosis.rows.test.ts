@@ -60,7 +60,7 @@ describe('one row for the teeth chosen together', () => {
     // an arch chosen together with one more tooth chosen alone: the arch is one row, the tooth another
     const upper = Object.fromEntries(PERMANENT_FDI.slice(0, 16).map((f) => [f, ['wear']]));
     const items = derive(caseOf({ teeth: chartOf({ ...upper, '46': ['wear'] }, { _groups: { wear: [PERMANENT_FDI.slice(0, 16)] } }) }));
-    expect(items.map((i) => i.text)).toEqual(['Wear: upper arch', 'Wear: 46']);
+    expect(items.map((i) => i.text)).toEqual(['Wear: upper jaw', 'Wear: 46']);
   });
 
   it('a big group is one row with a short id that still names the same teeth', () => {

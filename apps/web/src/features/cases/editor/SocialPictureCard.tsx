@@ -199,9 +199,8 @@ export function SocialPictureCard({
       if (alive.current) setPhase('failed');
     }
   };
-  /** The patient promise is made once per account (sign-up); an older account is asked here, once, before the picture is made. */
   const tapMake = () => {
-    void ensureAgreement(t).then((ok) => { if (ok) void make(); });
+    void ensureAgreement(t, { caseId: c.id }).then((ok) => { if (ok) void make(); });
   };
 
   const say = (r: DeliverResult) => {

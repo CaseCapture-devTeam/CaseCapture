@@ -14,7 +14,7 @@ describe('splitPlanValue', () => {
 
   it('reads the words of a group as the one chip, in either language and either case', () => {
     expect(splitPlanValue('Crown: full mouth')).toEqual({ name: 'Crown', teeth: ['full mouth'] });
-    expect(splitPlanValue('Crown: Upper arch')).toEqual({ name: 'Crown', teeth: ['Upper arch'] });
+    expect(splitPlanValue('Crown: Upper jaw')).toEqual({ name: 'Crown', teeth: ['Upper jaw'] });
     expect(splitPlanValue('Veneer: lower right')).toEqual({ name: 'Veneer', teeth: ['lower right'] });
     expect(splitPlanValue('تاج: الفم كامل')).toEqual({ name: 'تاج', teeth: ['الفم كامل'] });
     expect(splitPlanValue('تاج: الفك السفلي')).toEqual({ name: 'تاج', teeth: ['الفك السفلي'] });

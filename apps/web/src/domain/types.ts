@@ -302,7 +302,7 @@ export interface CasePatientPage {
  */
 /** The photo the dentist picked for the chat link card, and the moment it was picked (ms; stamped automatically, no per-case tick). See `CaseRecord.previewPhoto`. */
 export interface CasePreviewPhoto {
-  /** The id of one of this case's photos (an intra-oral one). */
+  /** The id of one of this case's photos (any category). */
   id: string;
   /** When the photo was picked. */
   at: number;
@@ -471,13 +471,15 @@ export interface CaseRecord {
   charge?: CaseCharge | null;
   /** The patient's living page, once made (see `CasePatientPage`). */
   patientPage?: CasePatientPage;
+  /** The dentist's confirmation that this patient agreed to share personal content, and what it covered (see features/agreement). */
+  patientConsent?: { at: number; sig: string };
   /**
    * Only ever `false`: the dentist switched "Keep this page up to date by itself" off for the case's SHARED CASE link. Absent = on. It lives on the case (not with the link's key, which stays on
    * one device) so every device of the dentist agrees.
    */
   shareAuto?: false;
   /**
-   * CHAT LINK PREVIEW (the eighth stated exception in CLAUDE.md rule 7): the teeth-only photo (an intra-oral photo of this case) the dentist picked for the card a chat app shows when the case's shared link or patient page is pasted into a chat,
+   * CHAT LINK PREVIEW (a stated exception in CLAUDE.md rule 7): the photo the dentist picked for the card a chat app shows when the case's shared link or patient page is pasted into a chat (a face photo only after the case agreement is confirmed),
    * and when it was picked (older cases carry the time of the old tick). Absent = no photo: the cards are branded, with no photo at all. A copy of the case never carries it (the patient's consent belongs to this case).
    */
   previewPhoto?: CasePreviewPhoto;

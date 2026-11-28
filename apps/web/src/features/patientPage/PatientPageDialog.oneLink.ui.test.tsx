@@ -261,6 +261,12 @@ describe('"Use a link I already sent"', () => {
     return q('#pp-paste-link') as HTMLInputElement;
   };
 
+  it('is not offered for a brand-new page with no existing link', async () => {
+    await render();
+    expect(q('[data-testid="pp-use-link"]')).toBeNull();
+    expect(q('#pp-paste-link')).toBeNull();
+  });
+
   it('a text that is not a patient link is refused on the spot, nothing is sent', async () => {
     await withPage();
     const field = await open();

@@ -13,7 +13,7 @@ import { useSession } from './session';
  * Second step of a staff sign-in: the 6-digit code from the authenticator app, or (link below) one of the saved
  * recovery codes. If the first step has expired the person is sent back to the password.
  */
-export function MfaStep({ mfaToken, onBack }: { mfaToken: string; onBack: () => void }) {
+export function MfaStep({ mfaToken, remember, onBack }: { mfaToken: string; remember?: boolean; onBack: () => void }) {
   const { t } = useTranslation();
   const autoFocus = useAutoFocus();
   const completeMfa = useSession((s) => s.completeMfa);
@@ -40,7 +40,7 @@ export function MfaStep({ mfaToken, onBack }: { mfaToken: string; onBack: () => 
     setBusy(true);
     setError(null);
     try {
-      await completeMfa(mfaToken, proof);
+      await completeMfa(mfaToken, proof, remember);
     } catch (err) {
       const code = isApiError(err) ? err.code : 'unknown';
       if (MFA_RESTART_CODES.includes(code)) {

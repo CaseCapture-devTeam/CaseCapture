@@ -101,15 +101,15 @@ const altArrow = (key: 'ArrowRight' | 'ArrowLeft') =>
 const onStep = (step: string) => here.endsWith(`/${step}`);
 
 describe('the case editor follows the step order', () => {
-  it('lists the steps in the rail with Clinical records right after Patient and before Key findings', async () => {
+  it('lists the steps in the rail with Clinical records right after Patient and before Findings', async () => {
     await show('clinical', { wide: true });
-    expect(railLabels()).toEqual(['Photos', 'Patient', 'Clinical records', 'Key findings', 'Problem list', 'Treatment plan', 'Justification', 'Treatment journey', 'Notes page', 'Review & export']);
+    expect(railLabels()).toEqual(['Photos', 'Patient', 'Clinical records', 'Findings', 'Findings', 'Treatment', 'Justification', 'Treatment journey', 'Notes page', 'Review & export']);
     expect(getSpecialty('ortho').widgets.length).toBeGreaterThan(0);
   });
 
   it('shows the same order as pills on a phone or tablet, and Next goes from the patient to the clinical step to the findings', async () => {
     await show('patient', { wide: false });
-    expect(pillLabels()).toEqual(['Photos', 'Patient', 'Clinical records', 'Key findings', 'Problem list', 'Treatment plan', 'Justification', 'Treatment journey', 'Notes page', 'Review & export']);
+    expect(pillLabels()).toEqual(['Photos', 'Patient', 'Clinical records', 'Findings', 'Findings', 'Treatment', 'Justification', 'Treatment journey', 'Notes page', 'Review & export']);
     expect(host!.textContent).toContain('2/10');
     await click(byText(/^Next$/));
     expect(onStep('clinical')).toBe(true);
@@ -122,17 +122,17 @@ describe('the case editor follows the step order', () => {
   it('has Back and Next (desktop footer) named after the neighbouring steps, and pressing them moves along the same order', async () => {
     await show('clinical', { wide: true });
     expect(onStep('clinical')).toBe(true);
-    expect(footerNames()).toEqual(['Patient', 'Key findings']);
+    expect(footerNames()).toEqual(['Patient', 'Findings']);
     // the footer's own Next button (index 1), not the rail button of the same name
     await click(footerButtons()[1]);
     expect(onStep('findings')).toBe(true);
     await waitFor(footerBackIs('Clinical records'));
-    expect(footerNames()).toEqual(['Clinical records', 'Problem list']);
+    expect(footerNames()).toEqual(['Clinical records', 'Findings']);
     // and the footer's Back button returns to the clinical step
     await click(footerButtons()[0]);
     expect(onStep('clinical')).toBe(true);
     await waitFor(footerBackIs('Patient'));
-    expect(footerNames()).toEqual(['Patient', 'Key findings']);
+    expect(footerNames()).toEqual(['Patient', 'Findings']);
   });
 
   it('Alt+Right and Alt+Left move along the same order (patient, clinical records, findings, problem list)', async () => {
@@ -182,27 +182,27 @@ describe('the case editor follows the step order', () => {
 
   it('keeps a link to /cases/<id>/problem on the problem list (steps are found by id, not by position)', async () => {
     await show('problem', { wide: true });
-    expect(host!.querySelector('nav[aria-label="Steps"] [aria-current="step"]')?.textContent).toContain('Problem list');
+    expect(host!.querySelector('nav[aria-label="Steps"] [aria-current="step"]')?.textContent).toContain('Findings');
   });
 
   it('has no clinical step for a specialty without clinical tools, and Next and Back go straight between the patient, the findings and the problem list', async () => {
     await show('patient', { wide: true, clinical: false });
-    expect(railLabels()).toEqual(['Photos', 'Patient', 'Key findings', 'Problem list', 'Treatment plan', 'Justification', 'Treatment journey', 'Notes page', 'Review & export']);
-    expect(footerNames()).toEqual(['Photos', 'Key findings']);
+    expect(railLabels()).toEqual(['Photos', 'Patient', 'Findings', 'Findings', 'Treatment', 'Justification', 'Treatment journey', 'Notes page', 'Review & export']);
+    expect(footerNames()).toEqual(['Photos', 'Findings']);
     // the footer's Next button: from the patient it lands on the findings, not on a clinical step
     await click(footerButtons()[1]);
     expect(onStep('findings')).toBe(true);
     // the footer's Back button on the findings is named after the patient (the clinical step is skipped, not just hidden)
     await waitFor(footerBackIs('Patient'));
-    expect(footerNames()).toEqual(['Patient', 'Problem list']);
+    expect(footerNames()).toEqual(['Patient', 'Findings']);
     await click(footerButtons()[1]);
     expect(onStep('problem')).toBe(true);
-    await waitFor(footerBackIs('Key findings'));
-    expect(footerNames()).toEqual(['Key findings', 'Treatment plan']);
+    await waitFor(footerBackIs('Findings'));
+    expect(footerNames()).toEqual(['Findings', 'Treatment']);
     await click(footerButtons()[0]);
     expect(onStep('findings')).toBe(true);
     await waitFor(footerBackIs('Patient'));
-    expect(footerNames()).toEqual(['Patient', 'Problem list']);
+    expect(footerNames()).toEqual(['Patient', 'Findings']);
   });
 
   it('skips the missing clinical step with the keyboard too', async () => {

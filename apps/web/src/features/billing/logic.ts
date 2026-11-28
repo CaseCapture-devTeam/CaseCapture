@@ -76,7 +76,11 @@ export function parsePounds(text: string): number | null {
   return pounds > 0 ? pounds * 100 : null;
 }
 
-export const pick = (text: LocalizedText | null | undefined, lang: string): string => (text ? (lang === 'ar' ? text.ar : text.en) || text.en : '');
+export const pick = (text: LocalizedText | string | null | undefined, lang: string): string => {
+  if (!text) return '';
+  if (typeof text === 'string') return text;
+  return (lang === 'ar' ? text.ar : text.en) || text.en;
+};
 
 /** A date on the dentist's own calendar (their time zone, summer time included). A moment that is not real (0, missing) prints a dash, never "1 January 1970". */
 export function formatDate(iso: string | number, lang: string, withYear = true): string {

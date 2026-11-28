@@ -36,6 +36,7 @@ export interface AuthVariables {
 export interface StaffAccess {
   userId: string;
   role: StaffRole;
+  userName: string;
   permissions: Permission[];
 }
 
@@ -85,7 +86,7 @@ async function staffMfaSatisfied(config: Config, db: Db, userId: string): Promis
 export async function loadStaffAccess(config: Config, db: Db, userId: string): Promise<StaffAccess | 'forbidden' | 'mfa_setup_required'> {
   // One statement: the account and its staff-role mark (a developer is a viewer account plus a mark, see services/staffRoles.ts).
   const [user] = await db
-    .select({ role: users.role, mark: staffRoleMarks.role, status: users.status })
+    .select({ role: users.role, mark: staffRoleMarks.role, status: users.status, name: users.name })
     .from(users)
     .leftJoin(staffRoleMarks, eq(staffRoleMarks.userId, users.id))
     .where(eq(users.id, userId))
@@ -93,7 +94,7 @@ export async function loadStaffAccess(config: Config, db: Db, userId: string): P
   const role = user ? realRole(user.role, user.mark) : '';
   if (!user || user.status !== 'active' || !isStaffRole(role)) return 'forbidden';
   if (!(await staffMfaSatisfied(config, db, userId))) return 'mfa_setup_required';
-  return { userId, role, permissions: await getRolePermissions(db, role) };
+  return { userId, role, userName: user.name, permissions: await getRolePermissions(db, role) };
 }
 
 /**

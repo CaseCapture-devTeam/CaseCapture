@@ -32,6 +32,7 @@ import { LightboxHost } from './ui/Lightbox';
 import { NewCaseDialog } from './features/cases/newCase';
 import { QuotaDialog } from './features/sync/QuotaDialog';
 import { CheckoutHost } from './features/billing/CheckoutDialog';
+import { FirstRun } from './features/sample/FirstRun';
 import { AddCasesHost } from './features/billing/AddCasesDialog';
 import { Dashboard } from './features/dashboard/Dashboard';
 import { AuthGate, PublicOnly } from './features/auth/AuthGate';
@@ -218,6 +219,7 @@ function routes(): RouteObject[] {
     ),
     children: [
       { path: '/oauth/drive', element: page(<OAuthDrivePage />) },
+      { path: '/first-run', element: <FirstRun /> },
       // The dentist's app: side rail + pages.
       {
         element: (

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { MailWarning, X } from 'lucide-react';
 import { Button, IconButton } from '@/ui/primitives';
 import { useEmailGate } from '@/features/sync/emailGate';
+import { useAppConfig } from '@/features/appconfig/store';
 import { useSession } from './session';
 import { useResendVerification } from './useResendVerification';
 
@@ -29,9 +30,10 @@ export function VerifyBanner() {
   const verified = useSession((s) => s.user?.emailVerified);
   const userId = useSession((s) => s.user?.id);
   const online = useSession((s) => s.online);
+  const required = useAppConfig((s) => s.config?.emailVerificationRequired);
   const { resend, busy } = useResendVerification();
   const [closed, setClosed] = useState(false);
-  if (verified !== false || !userId || closed || isVerifySnoozed(userId, Date.now())) return null;
+  if (verified !== false || !userId || !required || closed || isVerifySnoozed(userId, Date.now())) return null;
   const close = () => {
     try {
       localStorage.setItem(snoozeKey(userId), String(Date.now()));

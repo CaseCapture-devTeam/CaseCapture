@@ -42,6 +42,7 @@ import { OwnItemForm } from './OwnItemForm';
 import { wholeOf } from '../toothOptionsConfig';
 import { useToothOptions } from './mine.store';
 import { orderForSpecialty } from './mouthItems';
+import { getSpecialty } from '@/app/stores';
 import { indexOf } from './optionIds';
 import { buildSearchIndex, searchOptions } from './optionSearch';
 import { emptyDraft, draftOf, ownRootIds, retireOwnItem, saveOwnItem, type OwnDraft, type OwnProblem, type SaveResult } from './ownItems';
@@ -840,7 +841,8 @@ export function OptionPicker({ nodes, labels, lang, side, specialty, main, sugge
       </section>
     );
   } else if (commonItems.length && marked) {
-    const title = t('widgets.teeth.smart.common', { group: groupName(marked) });
+    const sp = specialty ? getSpecialty(specialty) : null;
+    const title = t('widgets.teeth.smart.common', { group: sp ? (lang === 'ar' ? sp.nameAr : sp.name) : groupName(marked) });
     suggestBlock = (
       <section className="flex flex-col gap-1.5" data-block="common" aria-label={title}>
         {heading(<Sparkles className="size-4 text-accent-text" aria-hidden />, title)}

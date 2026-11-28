@@ -158,6 +158,16 @@ describe('Share a link: the choices', () => {
     expect(mocks.build.mock.calls[0]![3]).toMatchObject({ scope: 'highlights', hidePatient: true });
   });
 
+  it('masks the free-text chief complaint in Highlights by default, and can include it with a toggle', async () => {
+    c.patient.cc = 'I do not like the gaps';
+    await render();
+    expect(body()).toContain('Include the free-text chief complaint');
+    expect(mocks.build.mock.calls[0]![3]).toMatchObject({ scope: 'highlights', includeFreeText: false });
+    await click(q('[data-testid="share-free-text"]'));
+    await settle();
+    expect(mocks.build.mock.calls.at(-1)![3]).toMatchObject({ scope: 'highlights', includeFreeText: true });
+  });
+
   it('measures the full case the moment it is chosen', async () => {
     await render();
     await click(q('[data-testid="share-scope-full"]'));
