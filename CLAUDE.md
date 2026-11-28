@@ -49,6 +49,9 @@ area-specific guides). The old `docs/PLAN.md` and static architecture HTML have 
    - No "my patient agreed" ticks. The dentist confirms patient agreement once per case at the moment personal
      content is shared; the time and a signature of what it covered are kept on the case (`patientConsent`) by
      `ensureAgreement`. A new face photo or patient detail asks again. Decided by the owner 2026-11-24.
+   - A chat link preview may carry one readable photo the dentist picked, including a face photo, but only after that
+     per-case confirmation. It stays readable on our server for the life of the link and is removed with the link.
+     Owner decision 2026-11-24; see `docs/privacy-chat-preview-paragraph.md`.
 
 ## Workflow: owner + developer (always follow)
 

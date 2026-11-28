@@ -208,7 +208,7 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
   const roster = useLeadRoster(c.team);
   const [photoIds, setPhotoIds] = useState<string[]>([]);
   const [say, setSay] = useState<PageSay>(NO_SAY);
-  // The chat preview (the card a chat app shows): the teeth-only photo picked for it and the patient's agreement. Starts from what the case remembers; sent with Create / Update.
+  // The chat preview (the card a chat app shows): the photo picked for it and the case agreement. Starts from what the case remembers; sent with Create / Update.
   const [previewPick, setPreviewPick] = useState<string | null>(null);
   const [previewAgreedAt, setPreviewAgreedAt] = useState<number | null>(null);
   const [editing, setEditing] = useState<string | null>(null);

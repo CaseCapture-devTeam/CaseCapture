@@ -82,7 +82,7 @@ export async function updateSharedCopyUnlocked(o: { c: CaseRecord; sp: Specialty
     }
     const next: ShareLocal = { ...local, sharedAt: startedAt, diesAt: dto.diesAt, sharedSig: caseSignature(c, fresh), card: built.card ? true : undefined };
     await rememberShare(next).catch(() => undefined);
-    // The card a chat app shows for this link follows the case (its words, and the teeth-only photo the dentist picked with the patient's agreement); best effort, tried again at the next update.
+    // The card a chat app shows for this link follows the case (its words, and the photo the dentist picked after the case agreement); best effort, tried again at the next update.
     await sendPreview({ kind: 'share', id: local.shareId, c, sp, showName: !local.hidePatient, photos: fresh });
     // A link that lets viewers download the case keeps its PDF as current as its page (same key, same choices). The page is already updated: a PDF that cannot be made now stays as it was.
     let shown = dto;

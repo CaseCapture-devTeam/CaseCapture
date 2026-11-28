@@ -70,7 +70,7 @@ describe('Chat preview', () => {
     expect(q('[data-testid="chat-preview-description"]')!.textContent).toBe('Dr. Yousef Samy Abbas shared a case with you on CaseCapture.');
     expect(q('[data-testid="chat-preview-card"]')!.textContent).toContain('casecapture.pro');
     expect(q('[data-testid="chat-preview-message"]')!.textContent).toContain('Dr. Yousef shared an Orthodontics case with you:');
-    expect(q('[data-testid="chat-preview-explain"]')!.textContent).toBe('WhatsApp shows this card. The photo is readable by our server and WhatsApp until the link ends. The patient’s first name appears only if "Show the patient’s name and details" is on.');
+    expect(q('[data-testid="chat-preview-explain"]')!.textContent).toBe('WhatsApp shows this card. Any photo of the case may be picked, including a face photo, but only after you confirm the patient agreed. It is readable by our server and WhatsApp until the link ends. The patient’s first name appears only if "Show the patient’s name and details" is on.');
   });
 
   it('the patient\'s name is in the card only when the switch is on, and only the first name', async () => {
