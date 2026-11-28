@@ -53,6 +53,21 @@ describe('when notifications arrive', () => {
     expect(deps.refreshSession).toHaveBeenCalledTimes(1);
   });
 
+  it('the sharer reward and "a colleague joined" arriving together pop up as ONE message (the reward); alone, "a colleague joined" still pops up', async () => {
+    const { deps, handle } = setup();
+    const reward = n('rw', 'referral_reward', { data: { role: 'sharer', credits: 1, amount: 2000, trigger: 'first_export' } });
+    expect(await handle([n('j', 'share_signup'), reward])).toBe(2);
+    expect(deps.announce).toHaveBeenCalledTimes(1);
+    expect(deps.announce.mock.calls[0]![0]).toMatchObject({ type: 'referral_reward' });
+    const other = setup();
+    await other.handle([n('j2', 'share_signup')]);
+    expect(other.deps.announce).toHaveBeenCalledTimes(1);
+    // an inviter's reward does not hide a share notice (they are about different colleagues)
+    const mixed = setup();
+    await mixed.handle([n('j3', 'share_signup'), n('rw3', 'referral_reward', { data: { role: 'inviter', credits: 2, amount: 4000, trigger: 'first_export' } })]);
+    expect(mixed.deps.announce).toHaveBeenCalledTimes(2);
+  });
+
   it('already-read notifications are ignored', async () => {
     const { deps, handle } = setup();
     expect(await handle([n('a', 'payment_approved', { readAt: '2026-10-01T01:00:00Z' })])).toBe(0);
