@@ -39,32 +39,35 @@ async function shared(): Promise<{ caseId: string; teamId: string; key: string }
   const key = (await w.as(lead, () => getCase(c.id)))!.team!.key;
   return { caseId: c.id, teamId, key };
 }
-const add = (caseId: string, who: Person, over: { role?: 'viewer' | 'contributor'; stageIds?: string[] } = {}) =>
-  w.as(lead, () => lead.store.inviteDentist(caseId, { userId: who.userId, name: who.name, role: over.role ?? 'contributor', stageIds: over.stageIds ?? [] }));
+const add = async (caseId: string, who: Person, over: { role?: 'viewer' | 'contributor'; stageIds?: string[] } = {}) => {
+  const invite = await w.as(lead, () => lead.store.inviteDentist(caseId, { userId: who.userId, name: who.name, role: over.role ?? 'contributor', stageIds: over.stageIds ?? [] }));
+  await w.server.as(who.userId).acceptInvite(invite.inviteId);
+  return invite;
+};
 const pass = (caseId: string) => w.as(lead, () => syncNow(caseId, lead.deps));
 const listOf = (p: Person) => w.as(p, () => p.store.listShared());
 const calls = (p: Person, method: string) => p.calls.filter((c) => c.method === method);
 const keyRow = (p: Person, teamId: string) => w.as(p, () => db.kv.get(teamKeyRow(teamId)));
 
-describe('adding a dentist by name, no link', () => {
-  it('the colleague is a member at once, gets a notice, and finds the case unlocked in Shared with me without any link', async () => {
+describe('inviting a dentist by name, no link', () => {
+  it('a named invitation notifies the colleague; after they accept, the case is unlocked in Shared with me', async () => {
     const { caseId, teamId } = await shared();
     await w.enroll(col);
-    const member = await add(caseId, col, { stageIds: ['p:1'] });
-    expect(member).toMatchObject({ userId: col.userId, name: 'Dr. Colleague', role: 'contributor', stageIds: ['p:1'] });
-    expect(w.server.notices).toContainEqual({ to: col.userId, type: 'shared_invited', teamCaseId: teamId, fromName: 'Dr. Lead' });
-    // The lead's own request carried one box for the colleague's one device.
-    const sent = calls(lead, 'addMember');
-    expect(sent).toHaveLength(1);
+    const invite = await add(caseId, col, { stageIds: ['p:1'] });
+    expect(invite.inviteId).toMatch(/^[A-Za-z0-9_-]{16}$/);
+    expect(w.server.notices.some((n) => n.type === 'shared_invited' && n.to === col.userId && n.teamCaseId === teamId)).toBe(true);
+    // The lead stored one box for the colleague's one device when making the invitation.
+    expect(calls(lead, 'createInvite')).toHaveLength(1);
     expect(calls(lead, 'dentistDevices')).toHaveLength(1);
+    expect(calls(lead, 'putBoxes')).toHaveLength(1);
     expect(w.server.boxesOf(teamId)).toHaveLength(1);
 
     const list = await listOf(col);
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ id: teamId, locked: false, role: 'contributor' });
     expect(list[0]!.title).not.toBe('');
-    // No link was opened, no invite was accepted.
-    expect(calls(col, 'acceptInvite')).toHaveLength(0);
+    // The colleague accepted in the app (the lead never added them directly).
+    expect(calls(lead, 'addMember')).toHaveLength(0);
     expect(await keyRow(col, teamId)).toBeDefined();
     // And the case opens, with the stages the lead gave.
     const open = await w.as(col, () => col.store.open(teamId));
@@ -85,10 +88,9 @@ describe('adding a dentist by name, no link', () => {
 
   it('a colleague with no registered device is a member at once, sees "almost ready", and is unlocked by the lead\'s next pass', async () => {
     const { caseId, teamId } = await shared();
-    const member = await add(caseId, col, { role: 'viewer' });
-    expect(member.keyReady).toBe(false);
+    await add(caseId, col, { role: 'viewer' });
     expect(w.server.boxesOf(teamId)).toHaveLength(0);
-    expect(calls(lead, 'addMember')[0]!.args[1]).toMatchObject({ boxes: [] });
+    expect(calls(lead, 'putBoxes')).toHaveLength(0);
 
     // They are on the list, locked: the card says "almost ready".
     expect((await listOf(col))[0]).toMatchObject({ id: teamId, locked: true, role: 'viewer' });
@@ -236,13 +238,14 @@ describe('adding a dentist by name, no link', () => {
     await add(caseId, col);
     const col2 = w.device(col);
     await w.enroll(col2);
+    const beforeBoxes = calls(lead, 'putBoxes').length;
     await pass(caseId);
-    expect(calls(lead, 'putBoxes')).toHaveLength(1);
+    expect(calls(lead, 'putBoxes')).toHaveLength(beforeBoxes + 1);
     const before = lead.calls.length;
     await pass(caseId);
     await pass(caseId);
     await pass(caseId);
-    expect(calls(lead, 'putBoxes')).toHaveLength(1);
+    expect(calls(lead, 'putBoxes')).toHaveLength(beforeBoxes + 1);
     // A quiet pass is still one request ("open"), nothing else.
     expect(lead.calls.slice(before).map((c) => c.method)).toEqual(['open', 'open', 'open']);
     expect(w.server.boxesOf(teamId)).toHaveLength(2);
@@ -283,7 +286,7 @@ describe('adding a dentist by name: the words of the failures', () => {
     const other = w.person('Dr. Other');
     await expect(add(caseId, other)).rejects.toMatchObject({ why: 'offline' });
     w.server.offline.delete(lead.userId);
-    await expect(add(caseId, other)).resolves.toMatchObject({ userId: other.userId });
+    await expect(add(caseId, other)).resolves.toMatchObject({ inviteId: expect.any(String) });
   });
 
   it('says the case is full at the member cap', async () => {

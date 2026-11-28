@@ -9,6 +9,7 @@ const V = VOCABULARY;
 
 const en = {
   missing: { title: 'This case is no longer shared', body: 'The lead stopped sharing it, removed you from it, or it ended. It has been taken off your list.' },
+  inviteAccept: { title: 'Join a shared case?', body: 'A colleague invited you to work on this case with them. Nothing is added to your list until you accept.', button: 'Accept invitation', failed: 'This invitation is no longer available. Ask the colleague to send a new one.', retry: 'The invitation could not be accepted just now. Try again when you are online.' },
   chip: {
     shared: 'Shared',
     sharedN: 'Shared · {{count}}',
@@ -100,7 +101,7 @@ const en = {
     pickedLabel: 'Inviting',
     pickedClear: 'Choose someone else',
     addButton: 'Invite',
-    added: '{{name}} was added. They get a notification.',
+    added: '{{name}} was invited. They must accept before joining.',
     addExists: '{{name}} is already on this case.',
     addNotDentist: '{{name}} cannot be invited here. Try the link below instead.',
     addFull: 'This case already has the most colleagues it can have.',
@@ -327,6 +328,7 @@ const en = {
 
 const ar = {
   missing: { title: 'لم تعد هذه الحالة مشتركة', body: 'أوقف القائد مشاركتها أو أزالك منها أو انتهت مدتها. أُزيلت من قائمتك.' },
+  inviteAccept: { title: 'الانضمام إلى حالة مشتركة؟', body: 'دعاك أحد الزملاء للعمل على هذه الحالة معه. لا تُضاف إلى قائمتك قبل أن توافق.', button: 'قبول الدعوة', failed: 'لم تعد هذه الدعوة متاحة. اطلب من الزميل إرسال دعوة جديدة.', retry: 'تعذّر قبول الدعوة الآن. حاول مرة أخرى عندما تكون متصلًا.' },
   chip: {
     shared: 'مشتركة',
     sharedN: 'مشتركة · {{count}}',
@@ -422,7 +424,7 @@ const ar = {
     pickedLabel: 'ستدعو',
     pickedClear: 'اختيار شخص آخر',
     addButton: 'دعوة',
-    added: 'تمت إضافة {{name}}، وسيصله إشعار.',
+    added: 'أُرسلت دعوة إلى {{name}}، ويجب أن يوافق قبل الانضمام.',
     addExists: '{{name}} موجود بالفعل في هذه الحالة.',
     addNotDentist: 'لا يمكن دعوة {{name}} من هنا. جرّب الرابط في الأسفل.',
     addFull: 'وصلت هذه الحالة إلى أقصى عدد من الزملاء.',

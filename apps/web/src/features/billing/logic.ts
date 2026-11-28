@@ -9,6 +9,7 @@ import {
   RECEIPT_MAX_BYTES,
   RECEIPT_MIME_TYPES,
   REFERRAL_TRIGGERS,
+  SHARE_ID_RE,
   TEAM_CASE_ID_RE,
   TEAM_STAGE_ID_RE,
   TEAM_CASE_WALLET_CYCLE,
@@ -482,7 +483,7 @@ export type NoticeView =
    * ever travel: never a patient or a case title. `teamCaseId` is '' when it is missing or malformed; `entry` is the kind of a `shared_activity` notice (null
    * when missing or unknown, and always null on the other types). `stageId` is the structural id of the stage a `shared_mention` points at (`p:1`, `x:abc`), else null.
    */
-  | { kind: 'shared'; type: SharedNoticeType; teamCaseId: string; fromName: string; entry: TeamEntryKind | null; stageId: string | null }
+  | { kind: 'shared'; type: SharedNoticeType; teamCaseId: string; fromName: string; entry: TeamEntryKind | null; stageId: string | null; inviteId: string | null }
   | { kind: 'unknown' };
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
@@ -545,6 +546,7 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
         fromName: (str(d.fromName) ?? '').trim().slice(0, 120),
         entry: n.type === 'shared_activity' && (TEAM_ENTRY_KINDS as readonly unknown[]).includes(d.kind) ? (d.kind as TeamEntryKind) : null,
         stageId: n.type === 'shared_mention' && typeof d.stageId === 'string' && TEAM_STAGE_ID_RE.test(d.stageId) ? d.stageId : null,
+        inviteId: n.type === 'shared_invited' && typeof d.inviteId === 'string' && SHARE_ID_RE.test(d.inviteId) ? d.inviteId : null,
       };
     default:
       return { kind: 'unknown' };
@@ -552,13 +554,14 @@ export function describeNotification(n: Pick<NotificationDto, 'type' | 'data'>, 
 }
 
 /**
- * Where a team case notice leads. An invitation now adds the dentist to the case at once (no link to open), so it opens the case itself, as joined and activity
- * do; a notice that the case is no longer available goes to the shared list (there is nothing left to open). A missing or malformed id leads to the list.
+ * Where a team case notice leads. A named invitation opens the accept screen; joined and activity open the case itself. A notice that the case is no longer
+ * available goes to the shared list. A missing or malformed id leads to the list.
  */
-export function sharedNoticeLink(v: { type: SharedNoticeType; teamCaseId: string; stageId?: string | null }): string {
+export function sharedNoticeLink(v: { type: SharedNoticeType; teamCaseId: string; stageId?: string | null; inviteId?: string | null }): string {
   if (v.type === 'shared_removed') return SHARED_ROUTE;
   if (!TEAM_CASE_ID_RE.test(v.teamCaseId)) return SHARED_ROUTE;
   const base = sharedCaseRoute(v.teamCaseId);
+  if (v.type === 'shared_invited' && v.inviteId && SHARE_ID_RE.test(v.inviteId)) return `${base}?invite=${v.inviteId}`;
   // Round 7: "it is your turn" and "a colleague suggests" land on the Overview; a mention opens the Journey with that stage's comments (or just the Journey when the stage is not named).
   if (v.type === 'shared_turn' || v.type === 'shared_suggested') return `${base}?tab=overview`;
   if (v.type === 'shared_mention') return v.stageId && TEAM_STAGE_ID_RE.test(v.stageId) ? `${base}?tab=journey&comments=${v.stageId}` : `${base}?tab=journey`;

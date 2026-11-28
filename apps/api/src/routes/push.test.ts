@@ -461,7 +461,7 @@ describe('the other team events', () => {
     const first = await received([...everyPhone(t), targetPhone]);
     expect(first).toHaveLength(1);
     expect(first[0]!.phone.endpoint).toBe(targetPhone.endpoint);
-    expect(first[0]!.payload).toEqual({ type: 'shared_invited', teamCaseId: t.c.id, fromName: await nameOf(t.lead), lang: 'ar' });
+    expect(first[0]!.payload).toEqual({ type: 'shared_invited', teamCaseId: t.c.id, fromName: await nameOf(t.lead), inviteId: expect.any(String), lang: 'ar' });
     service.clear();
     tick();
     const link = await call(ctx, t.lead.token, 'POST', `/v1/team-cases/${t.c.id}/invites`, { role: 'viewer' });

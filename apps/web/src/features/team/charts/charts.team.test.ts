@@ -88,10 +88,12 @@ describe('the permission sealed in the stage grant', () => {
     // 2. a dentist picked by name
     const sara = w.person('Dr. Sara', 'ortho');
     const added = await w.as(lead, () => lead.store.inviteDentist(s.caseId, { userId: sara.userId, name: sara.name, role: 'contributor', stageIds: ['p:2'], charts: true }));
-    expect(added).toMatchObject({ stageIds: ['p:2'], charts: true });
+    await w.server.as(sara.userId).acceptInvite(added.inviteId);
     expect((await w.as(lead, () => lead.store.listMembers(s.caseId))).find((m) => m.userId === sara.userId)).toMatchObject({ stageIds: ['p:2'], charts: true });
     const plainDentist = w.person('Dr. Plain', 'ortho');
-    expect(await w.as(lead, () => lead.store.inviteDentist(s.caseId, { userId: plainDentist.userId, name: plainDentist.name, role: 'contributor', stageIds: ['p:2'] }))).toMatchObject({ charts: false });
+    const plain = await w.as(lead, () => lead.store.inviteDentist(s.caseId, { userId: plainDentist.userId, name: plainDentist.name, role: 'contributor', stageIds: ['p:2'] }));
+    await w.server.as(plainDentist.userId).acceptInvite(plain.inviteId);
+    expect((await w.as(lead, () => lead.store.listMembers(s.caseId))).find((m) => m.userId === plainDentist.userId)).toMatchObject({ charts: false });
     // 3. an invitation by e-mail
     await w.as(lead, () => lead.store.inviteByEmail(s.caseId, { email: 'new@example.com', role: 'contributor', stageIds: ['p:0'], charts: true }));
     await w.as(lead, () => lead.store.inviteByEmail(s.caseId, { email: 'other@example.com', role: 'contributor', stageIds: ['p:0'] }));

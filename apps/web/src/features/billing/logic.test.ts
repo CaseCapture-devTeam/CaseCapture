@@ -331,7 +331,7 @@ describe('optional yearly price and level notices', () => {
     // The four team-case notices: only an id, a name and (on activity) one of six entry kinds are read; never anything else.
     const ID = 'AbCd_fGh-JkLmNoP';
     for (const type of ['shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested'] as const) {
-      expect(describeNotification({ type, data: { teamCaseId: ID, fromName: 'Dr Sara', patient: 'Ahmed' } }, 'en')).toEqual({ kind: 'shared', type, teamCaseId: ID, fromName: 'Dr Sara', entry: null, stageId: null });
+      expect(describeNotification({ type, data: { teamCaseId: ID, fromName: 'Dr Sara', patient: 'Ahmed' } }, 'en')).toEqual({ kind: 'shared', type, teamCaseId: ID, fromName: 'Dr Sara', entry: null, stageId: null, inviteId: null });
       expect(changesEntitlement({ type })).toBe(false);
     }
     for (const kind of ['step', 'comment', 'proposal', 'decision', 'photo', 'chart'] as const) {
@@ -341,8 +341,8 @@ describe('optional yearly price and level notices', () => {
     expect(describeNotification({ type: 'shared_joined', data: { teamCaseId: ID, kind: 'comment' } }, 'en')).toMatchObject({ entry: null, stageId: null });
     expect(describeNotification({ type: 'shared_activity', data: { teamCaseId: ID, kind: 'delete' } }, 'en')).toMatchObject({ entry: null, stageId: null });
     expect(describeNotification({ type: 'shared_activity', data: { teamCaseId: ID, kind: 7 } }, 'en')).toMatchObject({ entry: null, stageId: null });
-    expect(describeNotification({ type: 'shared_activity', data: { teamCaseId: '../x', fromName: 'x'.repeat(200) } }, 'ar')).toEqual({ kind: 'shared', type: 'shared_activity', teamCaseId: '', fromName: 'x'.repeat(120), entry: null, stageId: null });
-    expect(describeNotification({ type: 'shared_joined', data: {} }, 'en')).toEqual({ kind: 'shared', type: 'shared_joined', teamCaseId: '', fromName: '', entry: null, stageId: null });
+    expect(describeNotification({ type: 'shared_activity', data: { teamCaseId: '../x', fromName: 'x'.repeat(200) } }, 'ar')).toEqual({ kind: 'shared', type: 'shared_activity', teamCaseId: '', fromName: 'x'.repeat(120), entry: null, stageId: null, inviteId: null });
+    expect(describeNotification({ type: 'shared_joined', data: {} }, 'en')).toEqual({ kind: 'shared', type: 'shared_joined', teamCaseId: '', fromName: '', entry: null, stageId: null, inviteId: null });
     expect(describeNotification({ type: 'shared_joined', data: { fromName: '   ' } }, 'en')).toMatchObject({ fromName: '' });
     expect(describeNotification({ type: 'referral_reward', data: { role: 'inviter', credits: 3, amount: 3000 } }, 'en')).toEqual({ kind: 'referral_reward', role: 'inviter', credits: 3, amount: 3000, trigger: 'first_export' });
     // A notice saved before the owner could choose the trigger has none: it was paid on the first export. A known trigger is kept; an unknown one is ignored.
@@ -374,12 +374,12 @@ describe('a phone notification opens the place the bell opens for the same notic
   });
 
   it('opens the same case for every team notice (the push adds the tab it is about); a removal opens the shared list in both', () => {
-    const data = { teamCaseId: ID, fromName: 'Sara', stageId: 'p:1' };
+    const data = { teamCaseId: ID, fromName: 'Sara', stageId: 'p:1', inviteId: 'AbCdEfGhIjKlMnOp' };
     for (const type of PUSH_TEAM_TYPES) {
-      const push = pushLink({ type, teamCaseId: ID, stageId: 'p:1' });
+      const push = pushLink({ type, teamCaseId: ID, stageId: 'p:1', inviteId: 'AbCdEfGhIjKlMnOp' });
       const bellLink = bell(type, data);
       expect(push.split('?')[0], type).toBe(bellLink.split('?')[0]);
-      if (type === 'shared_removed') expect(push).toBe(bellLink);
+      if (type === 'shared_removed' || type === 'shared_invited') expect(push).toBe(bellLink);
     }
   });
 
@@ -395,6 +395,11 @@ describe('where a team case notice leads', () => {
     expect(sharedNoticeLink({ type: 'shared_removed', teamCaseId: ID })).toBe('/cases/shared');
     expect(sharedNoticeLink({ type: 'shared_joined', teamCaseId: ID })).toBe('/cases/shared/' + ID);
     expect(sharedNoticeLink({ type: 'shared_activity', teamCaseId: ID })).toBe('/cases/shared/' + ID);
+  });
+
+  it('sends a named invitation to the accept screen, not into a case the dentist has not joined', () => {
+    expect(sharedNoticeLink({ type: 'shared_invited', teamCaseId: ID, inviteId: 'AbCdEfGhIjKlMnOp' })).toBe('/cases/shared/' + ID + '?invite=AbCdEfGhIjKlMnOp');
+    expect(sharedNoticeLink({ type: 'shared_invited', teamCaseId: ID, inviteId: 'bad' })).toBe('/cases/shared/' + ID);
   });
 
   it('sends "your turn" and "suggested" to the Overview, and a mention to the Journey with that stage comments', () => {

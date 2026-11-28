@@ -411,16 +411,18 @@ describe('the lead', () => {
       const used = await lead.store.listInvites(caseId);
       expect(used.map((i) => i.usedBy?.name).sort()).toEqual(['Dr. Colleague', 'Dr. Other']);
       expect(used.find((i) => i.usedBy?.name === 'Dr. Colleague')!.terms).toEqual({ role: 'contributor', stageIds: ['p:1'] });
-      const fresh = await lead.store.invite(caseId, { role: 'viewer', stageIds: [], forUser: { userId: col.userId, name: 'Dr. Colleague' } });
+      const third = w.person('Dr. Third');
+      w.server.addUser(third.userId, 'Dr. Third');
+      const fresh = await lead.store.invite(caseId, { role: 'viewer', stageIds: [], forUser: { userId: third.userId, name: 'Dr. Third' } });
       const listed = (await lead.store.listInvites(caseId)).filter((i) => !i.usedBy);
       expect(listed).toHaveLength(1);
-      expect(listed[0]).toMatchObject({ inviteId: fresh.inviteId, forUser: { userId: col.userId, name: 'Dr. Colleague' } });
+      expect(listed[0]).toMatchObject({ inviteId: fresh.inviteId, forUser: { userId: third.userId, name: 'Dr. Third' } });
       await lead.store.revokeInvite(caseId, fresh.inviteId);
       expect((await lead.store.listInvites(caseId)).filter((i) => !i.usedBy)).toEqual([]);
       await lead.store.revoke(caseId, col.userId);
       expect((await lead.store.listMembers(caseId)).map((m) => m.name)).toEqual(['Dr. Other']);
     });
-    expect(w.server.notices.some((n) => n.type === 'shared_invited' && n.to === col.userId)).toBe(true);
+    expect(w.server.notices.some((n) => n.type === 'shared_invited')).toBe(true);
     expect(w.server.notices.some((n) => n.type === 'shared_removed' && n.to === col.userId)).toBe(true);
   });
 

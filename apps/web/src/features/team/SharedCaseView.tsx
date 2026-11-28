@@ -8,6 +8,8 @@ import type { StageView, StepStatus } from '@/features/cases/journey';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
 import { Button, EmptyState } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
+import { SHARE_ID_RE } from '@casecapture/shared';
+import { isApiError } from '@/features/auth/api';
 import { activityFeed, countNew, type ActivityRow } from './activity';
 import { CommentsSheet } from './CommentsSheet';
 import { InviteDialog } from './InviteDialog';
@@ -16,6 +18,8 @@ import { drName } from './names';
 import { presetsFor } from './presets';
 import { OpenWithPassword } from './OpenWithPassword';
 import { ledCaseOf } from './keys';
+import { teamApi } from './api';
+import { nudgeTeam } from './cache';
 import type { ProposalChange, ProposalView } from './journal';
 import { useLastSeen } from './seen';
 import type { SharedPhoto } from './store';
@@ -361,10 +365,45 @@ function CasePage({ id, api, link = false }: { id: string; api: ReadyApi; link?:
   );
 }
 
+function PendingInvite({ caseId, inviteId }: { caseId: string; inviteId: string }) {
+  const { t } = useTranslation();
+  const nav = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<null | 'gone' | 'retry'>(null);
+  const accept = async () => {
+    if (busy) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      await teamApi.acceptInvite(inviteId);
+      nudgeTeam();
+      nav(`/cases/shared/${caseId}`, { replace: true });
+    } catch (e) {
+      setProblem(isApiError(e) && e.status === 404 ? 'gone' : 'retry');
+      setBusy(false);
+    }
+  };
+  return (
+    <EmptyState
+      icon={<Users className="size-7" aria-hidden />}
+      title={t('team.inviteAccept.title')}
+      body={
+        <>
+          <span className="block">{t('team.inviteAccept.body')}</span>
+          {problem && <span role="alert" className="mt-2 block text-[13.5px] font-medium text-danger">{t(problem === 'gone' ? 'team.inviteAccept.failed' : 'team.inviteAccept.retry')}</span>}
+        </>
+      }
+      action={<Button variant="primary" size="lg" loading={busy} onClick={() => void accept()}>{t('team.inviteAccept.button')}</Button>}
+    />
+  );
+}
+
 /** One shared case (see `CasePage`), or the calm page that says why it cannot be shown yet: loading, gone, locked on this device, or an error with a retry. */
 export default function SharedCaseView() {
   const { id = '' } = useParams();
   const { t } = useTranslation();
+  const [params] = useSearchParams();
+  const invite = params.get('invite');
   const api = useSharedCase(id);
   const { state, view, reload, locked } = api;
 
@@ -383,6 +422,7 @@ export default function SharedCaseView() {
 
   if (state.kind === 'loading')
     return frame(<div role="status" aria-busy aria-label={t('common.loading')} className="mt-4 h-64 animate-pulse rounded-[var(--radius)] bg-surface-2 motion-reduce:animate-none" />);
+  if (invite && SHARE_ID_RE.test(invite)) return frame(<PendingInvite caseId={id} inviteId={invite} />);
   if (state.kind === 'missing')
     return frame(
       <EmptyState

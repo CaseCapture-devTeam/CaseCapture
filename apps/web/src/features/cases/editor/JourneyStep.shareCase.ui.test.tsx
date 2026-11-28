@@ -109,7 +109,7 @@ describe('"Share the case" beside Notify for a picked colleague', () => {
   it('on a case that is already shared it opens the invite form with that dentist picked and their stage ticked, and Invite adds them with no link', async () => {
     setTeams(true);
     const c = await show();
-    const inviteDentist = vi.fn(async (_id: string, o: { userId: string; name: string }) => ({ userId: o.userId, name: o.name, role: 'contributor' as const, joinedAt: 1, stageIds: ['p:1'] }));
+    const inviteDentist = vi.fn(async () => ({ inviteId: 'AbCdEfGhIjKlMnOp', url: 'http://localhost/j/AbCdEfGhIjKlMnOp#k=abc', ready: false }));
     const invite = vi.fn();
     const sample = plugSampleStore().store;
     setTeamStore(wrapStore(sample, { inviteDentist, invite }));

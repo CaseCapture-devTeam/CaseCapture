@@ -93,7 +93,7 @@ describe('POST /v1/dentists/:id/stage-notice', () => {
       for (const n of body.notifications) {
         seen.add(n.type);
         expect(Object.keys(n).sort()).toEqual(['createdAt', 'data', 'id', 'readAt', 'type']);
-        expect(Object.keys(n.data).every((k) => ['teamCaseId', 'fromName', 'kind'].includes(k))).toBe(true);
+        expect(Object.keys(n.data).every((k) => ['teamCaseId', 'fromName', 'kind', 'inviteId'].includes(k))).toBe(true);
       }
       expect(JSON.stringify(body)).not.toContain(lead.id);
       expect(JSON.stringify(body)).not.toContain(colleague.id);
