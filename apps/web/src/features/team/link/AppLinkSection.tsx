@@ -104,8 +104,7 @@ function Section({ c }: { c: CaseRecord }) {
 
   const make = async () => {
     setProblem(null);
-    // The patient promise is made once per account (sign-up); an older account is asked here, once, when a face photo is in the case.
-    if (faces && !team && !(await ensureAgreement(t))) return;
+    if (faces && !(await ensureAgreement(t, { caseId: c.id }))) return;
     setBusy('make');
     try {
       // 1. The case must be shared (quietly). The patient's name is part of what the link shows, so the shared copy carries it.

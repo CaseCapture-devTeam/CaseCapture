@@ -358,11 +358,11 @@ export function useVideoStudio(c: CaseRecord, sp: Specialty, photos: readonly Ph
     }
   }, [choices, flush, hello, lang, sample, sp]);
 
-  /** The "Make the video" tap: a face photo in the film asks an older account (one that never made the one-time promise at sign-up) once. */
+  /** The "Make the video" tap: a face photo in the film asks for this case's agreement first. */
   const start = useCallback(() => {
     if (!canMake) return;
     if (ready.hasFace && !isSample(caseRef.current)) {
-      void ensureAgreement(t).then((ok) => { if (ok) void run(); });
+      void ensureAgreement(t, { caseId: caseRef.current?.id }).then((ok) => { if (ok) void run(); });
       return;
     }
     void run();

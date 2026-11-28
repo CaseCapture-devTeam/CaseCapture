@@ -81,6 +81,7 @@ function kit(over: { case?: Partial<CaseRecord>; page?: Partial<NonNullable<Case
       // what the real update does: the page now matches the case
       state.behind = false;
       state.c = { ...state.c, patientPage: { ...state.c.patientPage!, updatedAt: Date.now(), hash: 'new' } } as CaseRecord;
+      return 'done';
     },
     readShares: async () => (state.link ? [state.link] : []),
     sendShare: async (_c, local) => {
@@ -641,6 +642,24 @@ describe('what the dialogs are told (autoStatus)', () => {
     noteChange('c1');
     await settle(QUIET_MS + 1);
     expect(st().kinds['patient:c1']).toEqual({ s: 'blocked', why: 'elsewhere' });
+  });
+
+  it('a case waiting for patient agreement is left behind, not marked as sent', async () => {
+    const { deps } = kit({ link: null });
+    deps.sendPatient = async () => 'consent';
+    startAutoUpdate(() => undefined, { ...deps, caseIds: async () => [] });
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
+    expect(st().kinds['patient:c1']).toEqual({ s: 'blocked', why: 'consent' });
+  });
+
+  it('a shared link waiting for patient agreement says so, not that the pictures failed', async () => {
+    const a = kit({ page: null });
+    a.state.shareOutcome = { kind: 'aborted' };
+    startAutoUpdate(() => undefined, { ...a.deps, caseIds: async () => [] });
+    noteChange('c1');
+    await settle(QUIET_MS + 1);
+    expect(st().kinds['share:c1']).toEqual({ s: 'blocked', why: 'consent' });
   });
 
   it('a failed send says "could not send just now" and counts down to the next try', async () => {

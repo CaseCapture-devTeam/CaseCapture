@@ -1,20 +1,42 @@
 import type { TFunction } from 'i18next';
+import { useEditor } from '@/app/stores';
+import { db } from '@/storage/db';
 import { confirmDialog } from '@/ui/overlays';
-import { getAccountPref, setAccountPref } from '@/features/prefs/accountPref';
+import { consentCurrent, consentSignature } from './logic';
 
-/**
- * THE ONE-TIME PROMISE about patients' photos (the owner's decision of 2026-11-24, replacing every per-case "my patient agreed" tick).
- * The dentist promises ONCE per account: at sign-up (see RegisterPage), or, for an account that signed up before this existed, the first time it is about to share something with photos.
- * The time is kept as an account preference (`patientAgreementAt`) so every device agrees. Nothing about a patient is stored.
- */
+export interface EnsureAgreementOptions {
+  caseId?: string;
+  force?: boolean;
+}
 
-/** Records the promise now (the sign-up box, or the one-time question). */
-export const recordAgreement = (): Promise<void> => setAccountPref('patientAgreementAt', Date.now());
+async function rememberConsent(caseId: string, value: { at: number; sig: string }): Promise<void> {
+  const editor = useEditor.getState();
+  if (editor.c?.id === caseId) {
+    const { past, future } = editor;
+    editor.update((d) => void (d.patientConsent = value));
+    useEditor.setState({ past, future });
+    await useEditor.getState().flush();
+    return;
+  }
+  await db.cases.update(caseId, { patientConsent: value });
+}
 
-/** True once the promise was made; an older account that never made it is asked now, once. A "no" stops the share. */
-export async function ensureAgreement(t: TFunction): Promise<boolean> {
-  if (await getAccountPref('patientAgreementAt')) return true;
-  const ok = await confirmDialog({ title: t('agreement.title'), body: t('agreement.body'), confirmLabel: t('agreement.confirm') });
-  if (ok) await recordAgreement();
-  return ok;
+export async function ensureAgreement(t: TFunction, options: EnsureAgreementOptions = {}): Promise<boolean> {
+  const caseId = options.caseId ?? useEditor.getState().c?.id;
+  if (!caseId) return true;
+  const editorCase = useEditor.getState().c;
+  const c = editorCase?.id === caseId ? editorCase : await db.cases.get(caseId);
+  if (!c) return true;
+  const photos = await db.photos.where('caseId').equals(caseId).toArray();
+  if (consentCurrent(c, photos, options.force ?? false)) return true;
+  const sig = consentSignature(c, photos);
+  const ok = await confirmDialog({
+    title: t('agreement.title'),
+    body: t('agreement.body'),
+    confirmLabel: t('agreement.confirm'),
+    cancelLabel: t('agreement.cancel'),
+  });
+  if (!ok) return false;
+  await rememberConsent(caseId, { at: Date.now(), sig });
+  return true;
 }

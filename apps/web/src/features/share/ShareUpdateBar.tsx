@@ -90,7 +90,7 @@ export function ShareUpdateBar() {
         sp: getSpecialty(c.specialty),
         local,
         journey,
-        beforeUpload: async (built) => !built.hasFacePhotos || (await ensureAgreement(t)),
+        beforeUpload: async (built) => !built.hasFacePhotos || (await ensureAgreement(t, { caseId: c.id })),
       });
       if (out.kind === 'done') {
         toast(t('share.update.done'), { tone: 'ok' });
