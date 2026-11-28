@@ -29,6 +29,7 @@ import { OutOfCasesCard } from '@/features/cases/editor/ExportCharge';
 import { NextVisitFields } from '@/features/cases/editor/NextVisitFields';
 import { ChatPreviewBlock } from '@/features/chatPreview/ChatPreviewBlock';
 import { ensureAgreement } from '@/features/agreement/agreement';
+import { isFacePhoto } from '@/features/agreement/logic';
 import { commitPreviewPhoto } from '@/features/chatPreview/sync';
 import { PatientPageError, listPatientPages } from './api';
 import { useWhileOpen } from '@/lib/useWhileOpen';
@@ -454,10 +455,10 @@ export function PatientPageDialog({ open, onOpenChange, c, sp, photos }: { open:
 
   const go = async (extra: { newLink?: true; adopt?: { id: string; key: string } } = {}) => {
     if (!canRun) return;
-    // The patient promise is made once per account (sign-up); an older account is asked here, once, when a face photo is on the page.
-    if (faceTicked && !(await ensureAgreement(t))) return;
-    // The chat preview's pick is kept on the case first, so the card sent with the page uses it (its time is stamped by the pick; the patient promise was made once, at sign-up).
+    if (faceTicked && !(await ensureAgreement(t, { caseId: c.id }))) return;
     const choice = choiceToKeep(previewPick, previewAgreedAt, usablePreviewPhotos(sp, photos).length);
+    const picked = choice && photos.find((p) => p.id === choice.id);
+    if (picked && isFacePhoto(sp, picked) && !(await ensureAgreement(t, { caseId: c.id }))) return;
     if (((useEditor.getState().c ?? c).previewPhoto?.id ?? null) !== (choice?.id ?? null)) await commitPreviewPhoto(c.id, choice).catch(() => undefined);
     const live = useEditor.getState().c ?? c;
     const hadPage = !!live.patientPage;

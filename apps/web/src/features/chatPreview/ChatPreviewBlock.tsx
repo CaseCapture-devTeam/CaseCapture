@@ -53,7 +53,7 @@ export function ChatPreviewBlock({
   const words = useMemo(() => previewWords(c, sp, { kind, showName, settingsDoctor }), [c, sp, kind, showName, settingsDoctor]);
   const offered = useMemo(() => usablePreviewPhotos(sp, photos), [sp, photos]);
   const picked = pick ? offered.find((p) => p.id === pick) ?? null : null;
-  // The patient promise is made once per account (sign-up), so a picked photo is simply shown.
+  // A picked photo is only sent to the server after the case agreement was confirmed.
   const shown = picked;
 
   // The card, drawn on this device exactly as it will be sent. Drawn again (after a short pause) whenever the words or the photo change.

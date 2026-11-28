@@ -291,8 +291,7 @@ export function AddCasesDialog({ open, onOpenChange, addedRefs, count, pageBody,
   };
 
   const publish = async (r: Loaded, d: PortfolioDraft, ids: string[]) => {
-    // The patient promise is made once per account (sign-up); an older account is asked here, once.
-    if (!(await ensureAgreement(t))) return;
+    if (!(await ensureAgreement(t, { caseId: r.c.id, force: true }))) return;
     setBusy(true);
     setError(null);
     try {

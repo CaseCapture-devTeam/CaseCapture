@@ -119,8 +119,7 @@ function InviteDialogOf({ open, onOpenChange, c, forUser, stageId, forEmail, sug
 
   const run = async (opts: ShareOptions, after?: () => void) => {
     setProblem(null);
-    // The patient promise is made once per account (sign-up); an older account is asked here, once, when a face photo is in the case.
-    if (faces && !(await ensureAgreement(t))) return;
+    if (faces && !(await ensureAgreement(t, { caseId: c.id }))) return;
     setSharing(true);
     try {
       await store.share(c.id, opts);

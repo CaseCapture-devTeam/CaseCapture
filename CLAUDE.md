@@ -46,9 +46,9 @@ area-specific guides). The old `docs/PLAN.md` and static architecture HTML have 
    Any feature that would send patient-derived data (even encrypted or derived, e.g. a shared-link copy, a public page)
    to our server is a privacy exception: it must be explicit, documented for the Privacy page, and agreed with the
    owner and developer first. Never log or store patient data in readable form.
-   - Per-case "my patient agreed" ticks and confirmations were replaced by ONE agreement taken at account sign-up
-     (`patientAgreementAt` account pref; older accounts are asked once by `ensureAgreement`). Decided by the owner
-     2026-11-25; the developer must review this change.
+   - No "my patient agreed" ticks. The dentist confirms patient agreement once per case at the moment personal
+     content is shared; the time and a signature of what it covered are kept on the case (`patientConsent`) by
+     `ensureAgreement`. A new face photo or patient detail asks again. Decided by the owner 2026-11-24.
 
 ## Workflow: owner + developer (always follow)
 

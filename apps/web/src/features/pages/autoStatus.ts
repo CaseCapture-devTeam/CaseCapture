@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
  * Nothing here is stored: it is the state of this open app.
  */
 
-export type AutoBlock = 'too_large' | 'ended' | 'elsewhere' | 'limit' | 'photos' | 'failed';
+export type AutoBlock = 'too_large' | 'ended' | 'elsewhere' | 'limit' | 'photos' | 'failed' | 'consent';
 
 type KindStatus = { s: 'sending' } | { s: 'sent'; at: number } | { s: 'blocked'; why: AutoBlock };
 

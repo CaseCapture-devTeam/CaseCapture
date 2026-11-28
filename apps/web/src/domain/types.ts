@@ -471,6 +471,8 @@ export interface CaseRecord {
   charge?: CaseCharge | null;
   /** The patient's living page, once made (see `CasePatientPage`). */
   patientPage?: CasePatientPage;
+  /** The dentist's confirmation that this patient agreed to share personal content, and what it covered (see features/agreement). */
+  patientConsent?: { at: number; sig: string };
   /**
    * Only ever `false`: the dentist switched "Keep this page up to date by itself" off for the case's SHARED CASE link. Absent = on. It lives on the case (not with the link's key, which stays on
    * one device) so every device of the dentist agrees.

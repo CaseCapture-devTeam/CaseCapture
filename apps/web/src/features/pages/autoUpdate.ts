@@ -3,6 +3,7 @@ import { getSpecialty, useEditor, useSettings } from '@/app/stores';
 import { db } from '@/storage/db';
 import { onCaseWritten } from '@/storage/caseWrites';
 import { getCase, listPhotos } from '@/features/cases/repo';
+import { consentCurrent } from '@/features/agreement/logic';
 import { currentGlobalFeatures } from '@/features/appconfig/store';
 import { useSession } from '@/features/auth/session';
 import { isSample } from '@/features/sample/flag';
@@ -75,7 +76,7 @@ export interface AutoDeps {
   /** Has the case changed since the patient page was sent? */
   patientBehind: (c: CaseRecord, photos: readonly PhotoRecord[]) => Promise<boolean>;
   /** Send the case's patient page again under its own link (the caller holds the page's turn). Throws on trouble. */
-  sendPatient: (c: CaseRecord) => Promise<void>;
+  sendPatient: (c: CaseRecord) => Promise<'done' | 'consent'>;
   readShares: (caseId: string) => Promise<ShareLocal[]>;
   sendShare: (c: CaseRecord, local: ShareLocal) => Promise<UpdateOutcome>;
   /**
@@ -344,7 +345,11 @@ async function tryPatient(c: CaseRecord, photosOf: () => Promise<PhotoRecord[]>)
       const p = fresh?.patientPage;
       if (!fresh || !p || p.auto === false || p.stoppedAt !== undefined || p.hash === '') return 'skipped' as const;
       if (!(await d.patientBehind(fresh, await d.readPhotos(c.id)))) return 'in_step' as const;
-      await d.sendPatient(fresh);
+      const sentPage = await d.sendPatient(fresh);
+      if (sentPage === 'consent') {
+        needsDentist(key, c.id, 'patient', 'consent');
+        return 'consent' as const;
+      }
       return 'updated' as const;
     });
     if (out === 'busy') {
@@ -354,11 +359,11 @@ async function tryPatient(c: CaseRecord, photosOf: () => Promise<PhotoRecord[]>)
       return 'skipped';
     }
     if (out === 'updated') sent(key, c.id, 'patient');
-    else {
+    else if (out !== 'consent') {
       status.setKind('patient', c.id, null);
       inStep(c.id, 'patient');
     }
-    return out;
+    return out === 'consent' ? 'skipped' : out;
   } catch (e) {
     // The page is not this dentist's to send from here, or has ended: the dentist decides. Anything else is the connection or the server: again, later.
     if (e instanceof PatientPageError && (e.reason === 'gone' || e.reason === 'elsewhere' || e.reason === 'too_large' || e.reason === 'limit')) needsDentist(key, c.id, 'patient', e.reason === 'gone' ? 'ended' : e.reason);
@@ -431,8 +436,8 @@ async function tryShare(c: CaseRecord, photosOf: () => Promise<PhotoRecord[]>): 
         status.setKind('share', c.id, null);
         continue;
       } else {
-        // a case too big for a link, pictures that cannot be read: the bar asks
-        needsDentist(key, c.id, 'share', out.kind === 'too_large' ? 'too_large' : 'photos');
+        // a case too big for a link, pictures that cannot be read, or patient agreement not confirmed: the bar asks
+        needsDentist(key, c.id, 'share', out.kind === 'too_large' ? 'too_large' : out.kind === 'aborted' ? 'consent' : 'photos');
       }
     } catch {
       backOff(key, c.id, 'share');
@@ -502,12 +507,17 @@ function realDeps(toastFor: (what: 'patient' | 'share') => void): AutoDeps {
     readPhotos: (id) => listPhotos(id),
     patientBehind: (c, photos) => needsUpdate(c, photos),
     sendPatient: async (c) => {
+      if (!consentCurrent(c, await listPhotos(c.id))) return 'consent';
       // (This module holds the page's turn; `onlyUpdate`: no new page, no charge, no new link.)
       await updateFromSaved(c, { onlyUpdate: true, unlocked: true });
+      return 'done';
     },
     readShares: (id) => loadShares(id),
     cardWanted: () => proCardWanted(),
-    sendShare: (c, local) => updateSharedCopyUnlocked({ c, sp: getSpecialty(c.specialty), local, journey: currentGlobalFeatures().journey }),
+    sendShare: async (c, local) => {
+      if (!consentCurrent(c, await listPhotos(c.id))) return { kind: 'aborted' as const };
+      return updateSharedCopyUnlocked({ c, sp: getSpecialty(c.specialty), local, journey: currentGlobalFeatures().journey });
+    },
     caseIds: async () => {
       const ids = new Set<string>();
       for (const s of await allLocalShares()) ids.add(s.caseId);

@@ -36,7 +36,10 @@ function start() {
     watchBrand: () => () => undefined,
     readPhotos: async () => [],
     patientBehind: async () => true,
-    sendPatient: async (c) => void sent.push(c.id),
+    sendPatient: async (c) => {
+      sent.push(c.id);
+      return 'done';
+    },
     readShares: async () => [],
     caseIds: async () => [],
   };

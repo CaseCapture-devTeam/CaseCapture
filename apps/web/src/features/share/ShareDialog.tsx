@@ -12,6 +12,7 @@ import { useSession } from '@/features/auth/session';
 import { useSettings } from '@/app/stores';
 import { ChatPreviewBlock } from '@/features/chatPreview/ChatPreviewBlock';
 import { ensureAgreement } from '@/features/agreement/agreement';
+import { isFacePhoto } from '@/features/agreement/logic';
 import { choiceToKeep, initialPreviewPick, previewWords, usablePreviewPhotos } from '@/features/chatPreview/model';
 import { commitPreviewPhoto, sendPreview } from '@/features/chatPreview/sync';
 import { useGlobalFeatures } from '@/features/appconfig/store';
@@ -310,12 +311,13 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
       await assertAllReadable(fresh);
       guard();
       await refreshAskAvailable(); // a Pro page offers "Ask Dr ..." only when this device can open the questions
+      const previewPicked = previewChoice && fresh.find((p) => p.id === previewChoice.id);
+      const previewFace = !!previewPicked && isFacePhoto(sp, previewPicked);
       setPhase({ kind: 'busy', step: 'building' });
       const builtAt = Date.now();
       const built = await buildShareHtml(c, sp, fresh, { hidePatient: !showPatient, scope, includeFreeText: scope === 'highlights' ? includeFreeText : undefined, ...extras() });
       guard();
-      // The patient promise is made once per account (sign-up); an older account is asked here, once.
-      if (built.hasFacePhotos && !(await ensureAgreement(t))) return back(null);
+      if ((built.hasFacePhotos || previewFace) && !(await ensureAgreement(t, { caseId: c.id }))) return back(null);
       const total = built.bytes + ENCRYPTION_OVERHEAD;
       if (total > SHARE_MAX_BYTES) return back({ kind: 'too_large', size: total });
 
@@ -434,6 +436,8 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
 
   /** "Update the preview of my link": keep the pick on the case and send the card again for each live link of this case (each with its own name switch). */
   const savePreview = async () => {
+    const picked = previewChoice && photos.find((p) => p.id === previewChoice.id);
+    if (picked && isFacePhoto(sp, picked) && !(await ensureAgreement(t, { caseId: c.id }))) return;
     setPreviewSaving(true);
     try {
       if (!sameChoice(c.previewPhoto, previewChoice)) await commitPreviewPhoto(c.id, previewChoice);
@@ -477,7 +481,7 @@ export function ShareDialog({ open, onOpenChange, c, sp, photos }: { open: boole
         sp,
         local: l.local,
         journey,
-        beforeUpload: async (built) => !built.hasFacePhotos || (await ensureAgreement(t)),
+        beforeUpload: async (built) => !built.hasFacePhotos || (await ensureAgreement(t, { caseId: c.id })),
       });
       if (!alive.current) return;
       if (out.kind === 'done') toast(t('share.update.done'), { tone: 'ok' });
