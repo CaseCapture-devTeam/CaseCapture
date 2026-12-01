@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { AnimatePresence, motion } from 'motion/react';
 import { useMotionMode } from '@/features/motion/motion';
 import { ArrowLeft, Check, ChevronLeft, ChevronRight, CircleAlert, Cloud, FileDown, Menu as MenuIcon, MessageCircle, Redo2, Undo2 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { useEditor, getSpecialty, useSpecialties } from '@/app/stores';
 import { useNavMenu } from '@/app/navMenu';
 import { useKeyboardOpen } from '@/app/keyboardSafe';
@@ -54,7 +55,8 @@ export default function Editor() {
   const { id = '', step } = useParams();
   const nav = useNavigate();
   const { t, i18n } = useTranslation();
-  const { c, photos, loading, missing, gone, open } = useEditor();
+  // Only what this screen draws: "saving…/saved" and the undo history change often and must not redraw the whole case (issue #17).
+  const { c, photos, loading, missing, gone, open } = useEditor(useShallow((s) => ({ c: s.c, photos: s.photos, loading: s.loading, missing: s.missing, gone: s.gone, open: s.open })));
   useSpecialties((s) => s.custom);
   const scroller = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery('(min-width: 1024px)');
