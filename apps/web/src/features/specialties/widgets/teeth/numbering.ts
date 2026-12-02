@@ -14,7 +14,7 @@ export type Quadrant = 'UR' | 'UL' | 'LL' | 'LR';
 
 export const NUMBERING_SYSTEMS: readonly NumberingSystem[] = ['FDI', 'Universal', 'Palmer'];
 /** The system a dentist who never chose one sees, in every case old or new (the stored teeth are FDI whatever is shown). */
-export const DEFAULT_SYSTEM: NumberingSystem = 'Palmer';
+const DEFAULT_SYSTEM: NumberingSystem = 'Palmer';
 
 let chosenSystem: NumberingSystem | null = null;
 /** The dentist's own choice of system (an account preference, see prefs/numberingChoice.ts): told here once it is read and whenever it changes. */

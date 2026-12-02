@@ -24,7 +24,7 @@ export function tabCounts(recorded: readonly string[]): Record<DentitionTab, num
 }
 
 /** The one tab that holds all these teeth, or null (none, or both kinds). */
-export function tabOfTeeth(teeth: readonly string[]): DentitionTab | null {
+function tabOfTeeth(teeth: readonly string[]): DentitionTab | null {
   if (!teeth.length) return null;
   if (teeth.every(isPrimary)) return 'baby';
   return teeth.some(isPrimary) ? null : 'adult';
