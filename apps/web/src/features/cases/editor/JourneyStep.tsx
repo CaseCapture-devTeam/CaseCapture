@@ -738,8 +738,11 @@ function StageCard({ stage, index, count, ctx, caseSpecialty, sp, lang, mode, ne
         values={values}
         onChange={(next) => setStageChips(stage.id, next.map((v) => ({ text: v.text, hl: !!v.hl })))}
         highlightable={!mode}
-        // PROTOTYPE (calm): a step whose teeth are in its badge does not repeat them in its name
-        labelOf={(v) => (readProtoCalm() && stepOf(v.text)?.teeth.length ? nameWithoutTeeth(say(v.text)) : say(v.text))}
+        // a step whose teeth are in its badge does not repeat them in its name (the new design)
+        labelOf={(v) => {
+          const teeth = stepOf(v.text)?.teeth;
+          return readProtoCalm() && teeth?.length ? nameWithoutTeeth(say(v.text), teeth) : say(v.text);
+        }}
         reorderable
         away={away}
         incoming={inSlot >= 0 ? { slot: inSlot, w: slotW, h: slotH } : null}
