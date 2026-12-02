@@ -49,6 +49,8 @@ export interface ToothPopupProps {
   onDoneAdding: () => void;
   /** The pop-up closed: put the keyboard back on the tooth that opened it (without scrolling the page). */
   returnFocus: () => void;
+  /** The teeth are given (Plan → "Choose another treatment": the problem's teeth): no arrows to other teeth and no "Add teeth". */
+  fixedTeeth?: boolean;
 }
 
 /**
@@ -64,7 +66,7 @@ const pickerIsDeep = (inside: HTMLElement | null): boolean => {
 /** Teeth named in the slim bar before "+n". */
 const LIST_MAX = 4;
 
-export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet, anchor, onClose, onGo, onAddMore, onDoneAdding, returnFocus }: ToothPopupProps) {
+export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet, anchor, onClose, onGo, onAddMore, onDoneAdding, returnFocus, fixedTeeth = false }: ToothPopupProps) {
   const { t, i18n } = useTranslation();
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -85,7 +87,7 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
   }, [sheetOpen, returnFocus]);
 
   // The arrows: the neighbour along the arch, wrapping round within the row (the map is never mirrored, so left is left in Arabic too).
-  const nav: ReactNode = one && (
+  const nav: ReactNode = one && !fixedTeeth && (
     <div dir="ltr" className="flex shrink-0 items-center" role="group" aria-label={t('widgets.teeth.popup.walk')} data-tooth-walk>
       {([-1, 1] as const).map((step) => {
         const to = neighbourInRow(rows, one, step);
@@ -107,7 +109,7 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
   const body = <ChartPanel {...panel} system={system} labelledBy={headingId} />;
   // New design: ONE small chip right after the tooth name adds teeth to this pop-up (the next taps on the chart add or take out teeth until Done).
   // It sits on the title's own line, so it costs no height; where the line is short (a phone, beside the arrows) it says "+ Tooth", else "+ Add teeth".
-  const addChip: ReactNode = readDiagnoseProto() && !panel.host && !adding && (
+  const addChip: ReactNode = readDiagnoseProto() && !panel.host && !adding && !fixedTeeth && (
     <button
       type="button"
       onClick={onAddMore}
@@ -131,7 +133,7 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
         </p>
       )}
       {/* PROTOTYPE (branch proto/diagnose-simple): the findings pop-up has one button, Done (tap another tooth on the chart, or use the arrows, to go on) */}
-      {!(readDiagnoseProto() && !panel.host) && (
+      {!(readDiagnoseProto() && !panel.host) && !fixedTeeth && (
         <Button variant="secondary" icon={<Plus className="size-4" aria-hidden />} onClick={onAddMore} data-add-more className="pointer-coarse:min-h-11">
           {t('widgets.teeth.popup.addMore')}
         </Button>

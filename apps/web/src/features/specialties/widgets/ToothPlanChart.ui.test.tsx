@@ -9,6 +9,8 @@ import { db, deleteUserDb, kvDelete, kvSet, openUserDb } from '@/storage/db';
 import { ConfirmHost, ToastHost } from '@/ui/overlays';
 import { setCycle } from '@/test/cycleSwitch';
 import { ToothPlanChart } from './ToothPlanChart';
+import { PopupOnlyContext } from './teeth/popupOnly';
+import { askPlanChart } from './teeth/planChartAsk';
 import { cycleMark, setStepTeeth } from '@/features/cases/journey';
 import { parseToothPlan, type ToothPlanData } from './teeth/planModel';
 import { BUILTIN_TREE } from './teeth/builtinTree';
@@ -1123,5 +1125,32 @@ describe('planning chart: the first screen of the pop-up', () => {
     click(button('Browse all by specialty', sheet));
     expect($('[data-group-tile]', sheet)!.parentElement!.className).toContain('grid-cols-3');
     expect($$('[data-group-tile]', sheet)[0]!.dataset.groupTile).toBe('endo');
+  });
+});
+
+describe('Plan → "Choose another treatment": only the pop-up', () => {
+  it('opens ONE pop-up (the sheet, even on a wide screen) on the problem\'s teeth, with no arrows and no "Add teeth"; closing it tells the host', async () => {
+    start();
+    let closed = 0;
+    mount(
+      <PopupOnlyContext.Provider value={{ onClosed: () => void closed++ }}>
+        <div hidden>
+          <Host specialty="ortho" />
+        </div>
+      </PopupOnlyContext.Provider>,
+    );
+    act(() => askPlanChart(['13', '23'], { rowId: 'r1', keyboard: false }));
+    await flush(300);
+    expect(popup()).toBeNull(); // never the popover beside a map
+    const sheets = $$('[role="dialog"][data-state="open"]');
+    expect(sheets).toHaveLength(1);
+    expect($('h2', sheets[0]!)!.textContent).toBe('13, 23');
+    expect($('[data-tooth-walk]')).toBeNull();
+    expect($('[data-add-more]')).toBeNull();
+    expect(closed).toBe(0);
+    click($('[data-popup-done]')!);
+    await flush(300);
+    expect($('[role="dialog"][data-state="open"]')).toBeNull();
+    expect(closed).toBe(1);
   });
 });

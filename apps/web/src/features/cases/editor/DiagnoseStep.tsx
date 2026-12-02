@@ -113,12 +113,12 @@ function DiagnoseProtoView({ version, chart, others }: { version: 'a' | 'b'; cha
   // B: no strip of steps and no "Next" button here (the bottom bar already has Next): the chart, then the findings once there is one, then the optional records
   return (
     <div data-proto="b" className="mx-auto flex max-w-5xl flex-col gap-5">
-      {/* one plain line that says what to do (a first-time user otherwise sees a chart and no instruction) */}
-      <p data-diagnose-hint className="text-[14.5px] font-semibold text-ink-2">
-        {found > 0
-          ? pt('Tap another tooth. For several teeth: hold one, then tap the others. Tap Next when you are done.', 'اضغط على سن آخر. لاختيار عدة أسنان: اضغط مطولا على سن ثم اضغط على الباقي. اضغط التالي عند الانتهاء.')
-          : pt('Tap a tooth, then choose what you see. For several teeth: hold one, then tap the others.', 'اضغط على سن ثم اختر ما تراه. لاختيار عدة أسنان: اضغط مطولا على سن ثم اضغط على الباقي.')}
-      </p>
+      {/* one short line while nothing is recorded yet (a first-time user otherwise sees a chart and no instruction); after the first finding it is gone */}
+      {found === 0 && (
+        <p data-diagnose-hint className="text-[14.5px] font-semibold text-ink-2">
+          {pt('Tap a tooth, then choose what you see.', 'اضغط على سن ثم اختر ما تراه.')}
+        </p>
+      )}
       <div className={cx('grid gap-5', found > 0 && 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start')}>
         {chartCard}
         {found > 0 && <DiagnosisCard title={pt('What you found', 'ما وجدته')} />}

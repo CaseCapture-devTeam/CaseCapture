@@ -8,10 +8,11 @@ import { Button, Card, EmptyState, cx } from '@/ui/primitives';
 import { readProtoCalm, readTry } from '@/app/diagnoseProto';
 import { pt } from '@/lib/protoText';
 import { StepFold, StepList, type FoldState } from '@/ui/fold';
-import { Dialog, toast } from '@/ui/overlays';
+import { toast } from '@/ui/overlays';
 import { PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { ShareUpdateBar } from '@/features/share/ShareUpdateBar';
 import { askPlanChart, dropOwnEditorAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
+import { PopupOnlyContext } from '@/features/specialties/widgets/teeth/popupOnly';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { findingIdOfRow, linkAnswer } from '../cycle/answers';
 import { locate } from '@/features/specialties/widgets/teeth/planSuggest';
@@ -326,6 +327,7 @@ function GuidedPlan() {
   const { i18n } = useTranslation();
   const tree = useToothTree(c.specialty);
   const [chartFor, setChartFor] = useState<string | null>(null);
+  const popupOnly = useMemo(() => ({ onClosed: () => setChartFor(null) }), []);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [later, setLater] = useState<string[]>([]);
   const learning = useLearning();
@@ -574,12 +576,15 @@ function GuidedPlan() {
         </ul>
       </details>}
 
-      {/* "Choose" on a problem on teeth: the teeth chart opens in a sheet, already on that problem's teeth, with its own pop-up (the same one the page chart has) */}
-      <Dialog open={chartFor !== null} onOpenChange={(o) => !o && setChartFor(null)} title={chartFor ? `${pt('Choose a treatment', 'اختر العلاج')} · ${chartFor}` : pt('Choose a treatment', 'اختر العلاج')} size="lg" sheet footer={<Button variant="primary" onClick={() => setChartFor(null)}>{pt('Done', 'تم')}</Button>}>
-        <div className="chart-stacked" data-guided-chart>
-          <PlanChartCard level={4} />
-        </div>
-      </Dialog>
+      {/* "Choose" on a problem on teeth: ONLY the treatment pop-up opens, on that problem's teeth (they were chosen in Diagnose). The chart that owns the
+          pop-up is kept out of sight; when the pop-up closes, it goes away. */}
+      {chartFor !== null && (
+        <PopupOnlyContext.Provider value={popupOnly}>
+          <div hidden data-guided-chart>
+            <PlanChartCard level={4} />
+          </div>
+        </PopupOnlyContext.Provider>
+      )}
       <OtherPlanDialog />
     </div>
   );

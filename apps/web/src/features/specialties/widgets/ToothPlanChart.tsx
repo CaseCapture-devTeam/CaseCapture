@@ -76,6 +76,7 @@ import {
 import { applyPlanChip, commitPlanChart, placePlanChip, planSuggestions, removePlanChip } from './teeth/planSuggest';
 import { SuggestionStrip } from './SuggestionStrip';
 import { scrollBehavior } from '@/features/motion/motion';
+import { usePopupOnly } from './teeth/popupOnly';
 
 const toLang = (l: string): Lang => (l.startsWith('ar') ? 'ar' : 'en');
 
@@ -109,7 +110,14 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
   const rows = useMemo(() => mouthRows(drawn), [drawn]);
   const root = useRef<HTMLDivElement>(null);
   const mapBox = useRef<HTMLDivElement>(null);
-  const ui = useChartPopup(rows, root);
+  // Plan → "Choose another treatment": only the pop-up shows (the host keeps the chart out of sight), as the sheet, and the host hears when it closes
+  const popupOnly = usePopupOnly();
+  const ui = useChartPopup(rows, root, { alwaysSheet: !!popupOnly });
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (popupOnly && wasOpen.current && !ui.open) popupOnly.onClosed();
+    wasOpen.current = ui.open;
+  }, [popupOnly, ui.open]);
   const switchTab = (next: DentitionTab) => {
     if (next === tabs.tab) return;
     // the ticked teeth belong to the tab that was shown; "Select teeth" stays on for the other tab
@@ -393,7 +401,9 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
         data-tooth-plan
       >
         {/* controls (the end column from `lg` on) */}
-        <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-1">
+        <div className="flex flex-col gap-4 empty:hidden lg:col-start-2 lg:row-start-1">
+          {/* New design: the quick picks are in the chart's own corner, so this row is not there */}
+          {!tabbed && (
           <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
             {!hasFindingsChart && !host && !tabbed && (
               <div className="flex flex-col gap-1">
@@ -401,8 +411,9 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
                 <Segmented size="sm" value={dentition} onChange={setOwnDentition} options={DENTITIONS.map((d) => ({ value: d, label: t(`toothPlan.dentitions.${d}`) }))} />
               </div>
             )}
-            <QuickSelect rows={rows} selected={sel.selected} onSelect={selectTeeth} onClear={ui.clear} fronts={tabbed} />
+            <QuickSelect rows={rows} selected={sel.selected} onSelect={selectTeeth} onClear={ui.clear} />
           </div>
+          )}
           {toCopy.length > 0 && !host && (
             <div>
               <Button
@@ -428,7 +439,13 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
 
         {/* the map: the mouth seen from above (the pop-up opens next to it) */}
         <div ref={mapBox} className="mx-auto w-full max-w-[508px] rounded-xl border border-line bg-surface-2 p-2 sm:p-3 lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:mx-0" data-tooth-chart>
-          {tabbed && <DentitionTabs tab={tabs.tab} counts={tabs.counts} onChange={switchTab} />}
+          {/* New design: one slim line in the chart's own corner: Permanent | Primary at the start, the three quick picks at the end */}
+          {tabbed && (
+            <div className="relative z-[1] flex flex-wrap items-center gap-x-1.5 gap-y-1 @container" data-chart-head>
+              <DentitionTabs tab={tabs.tab} counts={tabs.counts} onChange={switchTab} />
+              <QuickSelect icons rows={rows} selected={sel.selected} onSelect={selectTeeth} onClear={ui.clear} />
+            </div>
+          )}
           {tabbed && <SelectTeethBar picking={ui.picking} count={sel.selected.size} onChoose={ui.choosePicked} onCancel={ui.cancelPicking} />}
           <MouthChart
             dentition={drawn}
@@ -482,6 +499,7 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
           onAddMore={ui.startAdding}
           onDoneAdding={ui.doneAdding}
           returnFocus={returnFocus}
+          fixedTeeth={!!popupOnly}
         />
 
         {/* summary: one row per planned treatment; a row selects its teeth and opens the pop-up */}

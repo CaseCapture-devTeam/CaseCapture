@@ -531,3 +531,41 @@ describe('new design: one small "Add teeth" chip on the title line', () => {
     expect($('h2 [id]', sheet()!)!.textContent).toBe('16, 26');
   });
 });
+
+describe('new design: the quick picks are three arch icons in the corner of the chart', () => {
+  beforeEach(() => sessionStorage.setItem('diagnoseProto', 'b'));
+  afterEach(() => sessionStorage.removeItem('diagnoseProto'));
+
+  it('Full mouth, Upper and Lower only, on the line of the Permanent | Primary chip: no front-6 picks, no Clear, no grey box', async () => {
+    media(phone);
+    mount(<Harness />);
+    const head = $('[data-chart-head]')!;
+    expect($('[data-tooth-chart]')!.contains(head)).toBe(true);
+    expect($('[data-dentition-tabs]', head)).toBeTruthy();
+    expect($$('[data-quick-select]')).toHaveLength(1);
+    const picks = $$<HTMLButtonElement>('[data-quick-icons] button', head);
+    expect(picks.map((b) => b.getAttribute('aria-label'))).toEqual(['Full mouth', 'Upper', 'Lower']);
+    expect(picks.map((b) => b.querySelector('svg')!.getAttribute('data-arch-icon'))).toEqual(['whole', 'upper', 'lower']);
+    expect($('[data-quick="clear"]')).toBeNull();
+    expect($('[data-quick="upperFront"]')).toBeNull();
+
+    // a pick chooses its teeth and opens one pop-up for them; the pressed one clears
+    click(picks[1]!);
+    await flush(600);
+    expect(pressed()).toHaveLength(16);
+    expect(picks[1]!.getAttribute('aria-pressed')).toBe('true');
+    expect(sheet()).toBeTruthy();
+    click(picks[1]!);
+    await flush(600);
+    expect(pressed()).toHaveLength(0);
+    expect(sheet()).toBeNull();
+    expect(picks.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false']);
+  });
+
+  it("today's design keeps its own row: the names and Clear", () => {
+    sessionStorage.removeItem('diagnoseProto');
+    mount(<Harness />);
+    expect($('[data-chart-head]')).toBeNull();
+    expect($$('[data-quick-select] button').map((b) => b.textContent)).toEqual(['Full mouth', 'Upper', 'Lower', 'Clear']);
+  });
+});

@@ -16,11 +16,12 @@ import { useSelectionEscape, useToothSelection } from './useToothSelection';
 /** From this width on the page has its two columns (map | controls) and the choices open as a popover next to the map; narrower, as a bottom sheet. */
 export const POPOVER_QUERY = '(min-width: 1024px)';
 
-export function useChartPopup(rows: readonly (readonly string[])[], root: RefObject<HTMLElement | null>) {
-  // A chart inside a dialog (Plan → "Choose another treatment") has no room beside it: its choices open as the bottom sheet, on every screen.
+export function useChartPopup(rows: readonly (readonly string[])[], root: RefObject<HTMLElement | null>, opts?: { alwaysSheet?: boolean }) {
+  // A chart inside a dialog has no room beside it, and a chart that shows only its pop-up (see `popupOnly`) has no map to sit beside: the choices open as the
+  // bottom sheet, on every screen.
   const [inDialog, setInDialog] = useState(false);
   useEffect(() => setInDialog(!!root.current?.closest('[role="dialog"]')), [root]);
-  const sheet = !useMediaQuery(POPOVER_QUERY) || inDialog;
+  const sheet = !useMediaQuery(POPOVER_QUERY) || inDialog || !!opts?.alwaysSheet;
   const sel = useToothSelection(rows);
   const [openState, setOpen] = useState(false);
   const [addingState, setAdding] = useState(false);

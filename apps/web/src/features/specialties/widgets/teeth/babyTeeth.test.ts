@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { BUILTIN_TREE } from './builtinTree';
 import { drawnOf, firstTab, tabCounts } from './DentitionTabs';
 import { mouthRows } from './mouthMap';
-import { frontTeeth } from './QuickSelect';
 import { suggestPlan } from './smartSuggest';
 import { colourForName } from './OwnItemForm';
 import { OWN_COLORS } from './ownItems';
@@ -23,14 +22,6 @@ describe('Adult | Baby tabs', () => {
   it('each tab draws one full set: 32 adult or 20 baby teeth', () => {
     expect(mouthRows(drawnOf('adult')).flat()).toHaveLength(32);
     expect(mouthRows(drawnOf('baby')).flat()).toHaveLength(20);
-  });
-});
-
-describe('Upper front 6 / Lower front 6', () => {
-  it('canine to canine of the teeth that are drawn', () => {
-    expect(frontTeeth(mouthRows('permanent'), true).sort()).toEqual(['11', '12', '13', '21', '22', '23']);
-    expect(frontTeeth(mouthRows('permanent'), false).sort()).toEqual(['31', '32', '33', '41', '42', '43']);
-    expect(frontTeeth(mouthRows('primary'), true).sort()).toEqual(['51', '52', '53', '61', '62', '63']);
   });
 });
 

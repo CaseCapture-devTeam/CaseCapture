@@ -8,7 +8,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAccountPref } from '@/features/prefs/accountPref';
-import { Segmented } from '@/ui/primitives';
+import { cx, Segmented } from '@/ui/primitives';
 import { readDiagnoseProto } from '@/app/diagnoseProto';
 import { DentitionTabs, useDentitionTabs, type DentitionTab } from './teeth/DentitionTabs';
 import { SelectTeethBar } from './teeth/SelectTeethBar';
@@ -185,8 +185,8 @@ export function ToothChart({ value, onChange, specialty, host }: WidgetEditorPro
     <>
       {!host && <ChartsWaitingBar side="findings" />}
       <div ref={root} className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,484px)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-8 lg:gap-y-4">
-        {/* controls (the end column from `lg` on) */}
-        <div className="flex flex-wrap items-end gap-x-5 gap-y-3 lg:col-start-2 lg:row-start-1">
+        {/* controls (the end column from `lg` on). New design inside a host: nothing to show here (the quick picks are in the chart's corner). */}
+        <div className={cx('flex flex-wrap items-end gap-x-5 gap-y-3 lg:col-start-2 lg:row-start-1', tabbed && 'empty:hidden')}>
           {/* the numbering and the dentition are the case's own outside the editor (a host): nothing to change here */}
           {!host && (() => {
             const numbering = (
@@ -219,12 +219,18 @@ export function ToothChart({ value, onChange, specialty, host }: WidgetEditorPro
               numberingAndDentition
             );
           })()}
-          <QuickSelect rows={rows} selected={sel.selected} onSelect={ui.select} onClear={ui.clear} fronts={tabbed} />
+          {!tabbed && <QuickSelect rows={rows} selected={sel.selected} onSelect={ui.select} onClear={ui.clear} />}
         </div>
 
         {/* the map: the mouth seen from above (the pop-up opens next to it) */}
         <div ref={mapBox} className="mx-auto w-full max-w-[508px] rounded-xl border border-line bg-surface-2 p-2 sm:p-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mx-0" data-tooth-chart>
-          {tabbed && <DentitionTabs tab={tabs.tab} counts={tabs.counts} onChange={switchTab} />}
+          {/* New design: one slim line in the chart's own corner: Permanent | Primary at the start, the three quick picks at the end */}
+          {tabbed && (
+            <div className="relative z-[1] flex flex-wrap items-center gap-x-1.5 gap-y-1 @container" data-chart-head>
+              <DentitionTabs tab={tabs.tab} counts={tabs.counts} onChange={switchTab} />
+              <QuickSelect icons rows={rows} selected={sel.selected} onSelect={ui.select} onClear={ui.clear} />
+            </div>
+          )}
           {tabbed && <SelectTeethBar picking={ui.picking} count={sel.selected.size} onChoose={ui.choosePicked} onCancel={ui.cancelPicking} />}
           <MouthChart
             dentition={drawn}
