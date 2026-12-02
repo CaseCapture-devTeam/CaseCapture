@@ -10,6 +10,7 @@
 import { ancestorsOf, type ToothOption, type ToothOptionTree } from '@casecapture/shared';
 import { indexOf } from './optionIds';
 import { planIdForFinding } from './planModel';
+import { isPrimary, toothType } from './numbering';
 
 /** Finding id (a kind, else its root) → the plan options to suggest, best first. A kind's rule wins over its root's. */
 export const SUGGEST_RULES: Readonly<Record<string, readonly string[]>> = {
@@ -56,6 +57,15 @@ export const SUGGEST_RULES: Readonly<Record<string, readonly string[]>> = {
   sensitive: ['fluoride.desensitising'],
 };
 
+/**
+ * Rules that depend on WHICH tooth: an impacted permanent canine is usually brought into the arch (surgical exposure and bonding for orthodontic traction),
+ * not taken out; extraction stays the second choice. Other impacted teeth (wisdom teeth) keep the table's rule.
+ */
+function toothRule(findingId: string, fdi: string | undefined): string[] | null {
+  if (!fdi || isPrimary(fdi) || toothType(fdi) !== 'canine') return null;
+  return ancestorsOf(findingId)[0] === 'impacted' ? ['exposure.bonding', 'exposure', 'extraction.surgical'] : null;
+}
+
 /** Suggestions that show as "New bridge" (the bridge part of a failed bridge), and nothing else. */
 const NEW_BRIDGE_IDS: ReadonlySet<string> = new Set(['bridgeAbutment', 'bridgePontic']);
 
@@ -69,7 +79,9 @@ export interface PlanSuggestion {
 }
 
 /** The plan options one finding leads to: the most specific rule that knows it. */
-function rulesFor(findingId: string, tree: ToothOptionTree): string[] {
+function rulesFor(findingId: string, tree: ToothOptionTree, fdi?: string): string[] {
+  const own = toothRule(findingId, fdi);
+  if (own) return own;
   for (const a of [...ancestorsOf(findingId)].reverse()) {
     if (a === 'extraction') {
       const id = planIdForFinding(findingId, tree);
@@ -91,11 +103,11 @@ export function planOffers(tree: ToothOptionTree, id: string): boolean {
 }
 
 /** The suggestions for ONE tooth, before any filter on what the plan holds: best first, one per plan option. */
-function forTooth(findings: readonly string[], tree: ToothOptionTree): PlanSuggestion[] {
+function forTooth(findings: readonly string[], tree: ToothOptionTree, fdi?: string): PlanSuggestion[] {
   const out: PlanSuggestion[] = [];
   const seen = new Set<string>();
   for (const f of findings) {
-    for (const id of rulesFor(f, tree)) {
+    for (const id of rulesFor(f, tree, fdi)) {
       if (seen.has(id) || !planOffers(tree, id)) continue;
       seen.add(id);
       out.push({ id, because: f, newBridge: NEW_BRIDGE_IDS.has(id) && (f.startsWith('abutment.') || f.startsWith('pontic.')) });
@@ -110,14 +122,16 @@ export interface SuggestInput {
   tree: ToothOptionTree;
   /** The plan options every selected tooth already holds. */
   held: readonly string[];
+  /** The selected teeth (FDI), in the same order as `teeth`: some rules depend on the tooth (an impacted canine). */
+  fdis?: readonly string[];
   /** How many chips at most (default 4). */
   limit?: number;
 }
 
 /** What to suggest for the selected teeth. Empty when nothing is recorded on one of them. */
-export function suggestPlan({ teeth, tree, held, limit = 4 }: SuggestInput): PlanSuggestion[] {
+export function suggestPlan({ teeth, tree, held, fdis, limit = 4 }: SuggestInput): PlanSuggestion[] {
   if (!teeth.length || teeth.some((f) => !f.length)) return [];
-  const lists = teeth.map((f) => forTooth(f, tree));
+  const lists = teeth.map((f, i) => forTooth(f, tree, fdis?.[i]));
   const [first, ...rest] = lists;
   const covered = (id: string) => held.some((h) => h === id || h.startsWith(`${id}.`));
   return first!.filter((s) => !covered(s.id) && rest.every((l) => l.some((x) => x.id === s.id))).slice(0, limit);

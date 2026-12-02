@@ -8,7 +8,7 @@
  * - Escape with the pop-up closed clears the selection; with it open, the pop-up takes Escape itself.
  * The page never moves by itself: nothing in here scrolls.
  */
-import { useCallback, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useState, type RefObject } from 'react';
 import { useMediaQuery } from '@/lib/hooks';
 import type { MouthPickMods } from './MouthChart';
 import { useSelectionEscape, useToothSelection } from './useToothSelection';
@@ -17,13 +17,18 @@ import { useSelectionEscape, useToothSelection } from './useToothSelection';
 export const POPOVER_QUERY = '(min-width: 1024px)';
 
 export function useChartPopup(rows: readonly (readonly string[])[], root: RefObject<HTMLElement | null>) {
-  const sheet = !useMediaQuery(POPOVER_QUERY);
+  // A chart inside a dialog (Plan → "Choose another treatment") has no room beside it: its choices open as the bottom sheet, on every screen.
+  const [inDialog, setInDialog] = useState(false);
+  useEffect(() => setInDialog(!!root.current?.closest('[role="dialog"]')), [root]);
+  const sheet = !useMediaQuery(POPOVER_QUERY) || inDialog;
   const sel = useToothSelection(rows);
   const [openState, setOpen] = useState(false);
   const [addingState, setAdding] = useState(false);
   const [keyboard, setKeyboard] = useState(false);
+  // "Select teeth" mode: taps tick and untick teeth without opening the pop-up; Choose then opens ONE pop-up for all of them.
+  const [picking, setPicking] = useState(false);
   // The pop-up needs a tooth to talk about: if the selection emptied by itself (the dentition changed) it is closed.
-  const open = openState && sel.selected.size > 0;
+  const open = openState && sel.selected.size > 0 && !picking;
   const adding = open && addingState;
 
   const close = useCallback(() => {
@@ -33,12 +38,17 @@ export function useChartPopup(rows: readonly (readonly string[])[], root: RefObj
   const { clear: clearSelection, tap, replace, addAll } = sel;
   const clear = useCallback(() => {
     clearSelection();
+    setPicking(false);
     close();
   }, [clearSelection, close]);
 
   const onPick = useCallback(
     (fdi: string, _el: Element, mods: MouthPickMods) => {
       setKeyboard(!!mods.keyboard);
+      if (picking) {
+        tap(fdi, { shift: mods.shift, add: true });
+        return;
+      }
       if (adding) {
         if (tap(fdi, { shift: mods.shift, add: true }).size === 0) close();
         return;
@@ -46,11 +56,15 @@ export function useChartPopup(rows: readonly (readonly string[])[], root: RefObj
       setAdding(false);
       setOpen(tap(fdi, { shift: mods.shift, ctrl: mods.ctrl }).size > 0);
     },
-    [adding, tap, close],
+    [picking, adding, tap, close],
   );
   const onRange = useCallback(
     (fdis: string[]) => {
       setKeyboard(false);
+      if (picking) {
+        addAll(fdis);
+        return;
+      }
       if (adding) addAll(fdis);
       else {
         replace(fdis);
@@ -58,7 +72,7 @@ export function useChartPopup(rows: readonly (readonly string[])[], root: RefObj
       }
       setOpen(true);
     },
-    [adding, addAll, replace],
+    [picking, adding, addAll, replace],
   );
   /** Quadrant and quick-select buttons, and a button elsewhere on the page that asks for the pop-up: exactly these teeth (none = clear). */
   const select = useCallback(
@@ -70,10 +84,22 @@ export function useChartPopup(rows: readonly (readonly string[])[], root: RefObj
       setKeyboard(!!opts?.keyboard);
       replace(teeth);
       setAdding(false);
-      setOpen(true);
+      // in "Select teeth" mode a quick pick only ticks the teeth: Choose opens the pop-up
+      if (!picking) setOpen(true);
     },
-    [replace, clear],
+    [replace, clear, picking],
   );
+  /** "Select teeth": start with nothing ticked and the pop-up closed. */
+  const startPicking = useCallback(() => {
+    clearSelection();
+    close();
+    setPicking(true);
+  }, [clearSelection, close]);
+  /** Choose: one pop-up for every ticked tooth. */
+  const choosePicked = useCallback(() => {
+    setPicking(false);
+    setOpen(sel.selected.size > 0);
+  }, [sel.selected.size]);
   /** The ‹ › buttons of the pop-up: move to another tooth. */
   const go = useCallback((fdi: string) => replace([fdi]), [replace]);
 
@@ -84,7 +110,7 @@ export function useChartPopup(rows: readonly (readonly string[])[], root: RefObj
   }, [sel.lastFdi, root]);
 
   // Escape clears the selection when the pop-up is closed (and, with a sheet, while the sheet is out of the way).
-  useSelectionEscape(root, sel.selected.size > 0 && (!open || (sheet && adding)), clear, sel.lastFdi);
+  useSelectionEscape(root, picking || (sel.selected.size > 0 && (!open || (sheet && adding))), clear, sel.lastFdi);
 
   return {
     sel,
@@ -99,6 +125,10 @@ export function useChartPopup(rows: readonly (readonly string[])[], root: RefObj
     close,
     go,
     focusTooth,
+    picking,
+    startPicking,
+    choosePicked,
+    cancelPicking: clear,
     startAdding: useCallback(() => setAdding(true), []),
     doneAdding: useCallback(() => setAdding(false), []),
   };

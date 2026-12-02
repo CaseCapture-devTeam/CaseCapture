@@ -141,7 +141,7 @@ export function coverageOf(c0: CaseRecord, sp: Specialty, tree: ToothOptionTree,
     const status: CoverageStatus = unplanned.length === 0 ? 'planned' : planned.length === 0 ? 'none' : 'partly';
     const held = (plan.teeth[it.teeth[0]!]?.plan ?? []).filter((id) => it.teeth.every((f) => plan.teeth[f]?.plan.includes(id)));
     const skipped = status !== 'planned' && isSkipped(c.problemPlans, key);
-    const first = status === 'planned' || skipped ? undefined : suggestPlan({ teeth: it.teeth.map(() => [it.option]), tree, held })[0];
+    const first = status === 'planned' || skipped ? undefined : suggestPlan({ teeth: it.teeth.map(() => [it.option]), fdis: it.teeth, tree, held })[0];
     // the steps of the treatments that answer it: the ones the plan made for them (its records), and any step whose words name one of them
     const mine = new Set<string>();
     for (const [key, rec] of Object.entries(plan._steps ?? {})) if (answering.includes(planStepOptionOf(key)) && rec.teeth.some((f) => it.teeth.includes(f))) mine.add(`${rec.stage}|${chipKey(rec.text)}`);

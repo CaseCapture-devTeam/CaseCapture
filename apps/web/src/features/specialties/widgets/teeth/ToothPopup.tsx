@@ -196,6 +196,9 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
   }
 
   // ---- two columns: the popover
+  // A chart inside a dialog (Plan → "Choose another treatment"): the popover goes to the page's top layer, so it must sit ABOVE that dialog and its dark
+  // overlay, or its choices are hidden behind them.
+  const inDialog = !!anchor.current?.closest('[role="dialog"]');
   return (
     <Popover.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Popover.Anchor virtualRef={anchor as unknown as RefObject<{ getBoundingClientRect(): DOMRect }>} />
@@ -230,7 +233,11 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
           onEscapeKeyDown={(e) => {
             if (pickerIsDeep(content.current)) e.preventDefault();
           }}
-          className="z-[var(--z-popover)] flex max-h-[var(--radix-popover-content-available-height)] w-[min(92vw,400px)] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-lg outline-none"
+          className={cx(
+            inDialog ? 'z-[calc(var(--z-modal)+1)]' : 'z-[var(--z-popover)]',
+            'flex max-h-[var(--radix-popover-content-available-height)] w-[min(92vw,400px)] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-lg outline-none',
+          )}
+          data-in-dialog={inDialog || undefined}
         >
           <div className="flex items-start gap-2 px-4 pb-1 pt-2">
             <h2 id={headingId} ref={heading} tabIndex={-1} aria-live="polite" className="min-w-0 flex-1 py-2.5 text-[14.5px] font-bold leading-snug text-ink outline-none">

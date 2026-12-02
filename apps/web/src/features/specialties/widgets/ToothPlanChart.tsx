@@ -41,6 +41,9 @@ import { hostBadge, rowWaiting, useHostPopup, waitingSuffix, type ChartHost } fr
 import { ChartsWaitingBar, useEditorWaiting } from '@/features/team/charts/editorWaiting';
 import { useChartPopup } from './teeth/useChartPopup';
 import { mouthRows } from './teeth/mouthMap';
+import { DentitionTabs, useDentitionTabs, type DentitionTab } from './teeth/DentitionTabs';
+import { SelectTeethBar } from './teeth/SelectTeethBar';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
 import type { MarkContext } from './teeth/marks';
 import { pathOf } from './teeth/model';
 import { DENTITIONS, toothText, type Dentition } from './teeth/numbering';
@@ -98,10 +101,22 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
   const ctx = useMemo(() => planChartContext(widgets, plan, pref, fallbackDentition, tree), [widgets, plan, pref, fallbackDentition, tree]);
   const { findings, system, dentition } = ctx;
 
-  const rows = useMemo(() => mouthRows(dentition), [dentition]);
+  // New design (not on the team page): Adult teeth | Baby teeth, each a full-size chart; a view only, the words and steps keep the case's dentition.
+  const tabbed = !host && readDiagnoseProto() !== null;
+  const recordedList = useMemo(() => [...new Set([...Object.keys(findings?.teeth ?? {}), ...Object.keys(plan.teeth)])], [findings, plan]);
+  const tabs = useDentitionTabs(specialty, recordedList);
+  const drawn = tabbed ? tabs.drawn : dentition;
+  const rows = useMemo(() => mouthRows(drawn), [drawn]);
   const root = useRef<HTMLDivElement>(null);
   const mapBox = useRef<HTMLDivElement>(null);
   const ui = useChartPopup(rows, root);
+  const switchTab = (next: DentitionTab) => {
+    if (next === tabs.tab) return;
+    // the ticked teeth belong to the tab that was shown; "Select teeth" stays on for the other tab
+    if (ui.picking) ui.startPicking();
+    else ui.clear();
+    tabs.setTab(next);
+  };
   useHostPopup(host, ui.open);
   // In the editor: the teeth that a colleague's edit waits on carry a clock (the chart itself is the lead's real one).
   const editorWaiting = useEditorWaiting('plan', plan, tree);
@@ -124,7 +139,16 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
     askedBy.current = rowId;
     setAsking(rowId);
   }, []);
-  const { select: openOn, onPick: pickTooth, onRange: rangeTeeth, focusTooth, sheet } = ui;
+  const { select: selectOn, onPick: pickTooth, onRange: rangeTeeth, focusTooth, sheet } = ui;
+  const { follow } = tabs;
+  // the pop-up asked for on some teeth: show the tab (adult / baby) that holds them first, so they are never hidden
+  const openOn = useCallback<typeof selectOn>(
+    (teeth, opts) => {
+      if (tabbed) follow(teeth);
+      selectOn(teeth, opts);
+    },
+    [tabbed, follow, selectOn],
+  );
   useEffect(() => {
     const verdict = askVerdict(asked, { hosted, caseId: useEditor.getState().c?.id });
     if (!asked || verdict === 'none' || verdict === 'other') return;
@@ -295,7 +319,7 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
       const kinds = ancestorsOf(id).slice(1).map((k) => segmentLabel(tree.plan, plan.labels, k, lang));
       return { label: [t('toothOptions.bridge.name'), role, ...kinds].join(' · ') };
     };
-    return suggestPlan({ teeth: targets.map((f) => findings?.teeth[f]?.status ?? []), tree, held: heldByAll }).map((s) => ({
+    return suggestPlan({ teeth: targets.map((f) => findings?.teeth[f]?.status ?? []), fdis: targets, tree, held: heldByAll }).map((s) => ({
       id: s.id,
       reason: plainOptionLabel(tree.findings, findings?.labels, s.because, lang),
       ...(s.newBridge ? { label: t('toothOptions.bridge.newBridge') } : bridgeLabel(s.id)),
@@ -371,13 +395,13 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
         {/* controls (the end column from `lg` on) */}
         <div className="flex flex-col gap-4 lg:col-start-2 lg:row-start-1">
           <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
-            {!hasFindingsChart && !host && (
+            {!hasFindingsChart && !host && !tabbed && (
               <div className="flex flex-col gap-1">
                 <span className="text-[12.5px] font-semibold text-ink-3">{t('toothPlan.dentition')}</span>
                 <Segmented size="sm" value={dentition} onChange={setOwnDentition} options={DENTITIONS.map((d) => ({ value: d, label: t(`toothPlan.dentitions.${d}`) }))} />
               </div>
             )}
-            <QuickSelect rows={rows} selected={sel.selected} onSelect={selectTeeth} onClear={ui.clear} />
+            <QuickSelect rows={rows} selected={sel.selected} onSelect={selectTeeth} onClear={ui.clear} fronts={tabbed} />
           </div>
           {toCopy.length > 0 && !host && (
             <div>
@@ -404,8 +428,10 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
 
         {/* the map: the mouth seen from above (the pop-up opens next to it) */}
         <div ref={mapBox} className="mx-auto w-full max-w-[508px] rounded-xl border border-line bg-surface-2 p-2 sm:p-3 lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:mx-0" data-tooth-chart>
+          {tabbed && <DentitionTabs tab={tabs.tab} counts={tabs.counts} onChange={switchTab} />}
+          {tabbed && <SelectTeethBar picking={ui.picking} count={sel.selected.size} onStart={ui.startPicking} onChoose={ui.choosePicked} onCancel={ui.cancelPicking} />}
           <MouthChart
-            dentition={dentition}
+            dentition={drawn}
             system={system}
             statusOf={(f) => findings?.teeth[f]?.status ?? []}
             marks={findingMarks}

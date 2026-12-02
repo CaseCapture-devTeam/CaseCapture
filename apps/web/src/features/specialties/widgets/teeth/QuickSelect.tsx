@@ -6,8 +6,14 @@
 import { useTranslation } from 'react-i18next';
 import { cx } from '@/ui/primitives';
 import { QUICK_SCOPES, scopeOf, scopeTeeth, type QuickScope } from './toothGroups';
+import { isUpper, positionOf } from './numbering';
 
 export { scopeOf,   };
+
+/** Canine to canine of one arch, in the rows that are drawn (13-23 or 33-43; on baby teeth 53-63 or 73-83). */
+export function frontTeeth(rows: readonly (readonly string[])[], upper: boolean): string[] {
+  return rows.flat().filter((f) => isUpper(f) === upper && positionOf(f) <= 3);
+}
 
 const pill = (on: boolean) =>
   cx(
@@ -22,8 +28,11 @@ export function QuickSelect({
   onSelect,
   onClear,
   withClear = true,
+  fronts = false,
   className,
 }: {
+  /** Also "Upper front 6" and "Lower front 6" (canine to canine of the teeth drawn). */
+  fronts?: boolean;
   rows: readonly (readonly string[])[];
   selected: ReadonlySet<string>;
   onSelect: (teeth: string[]) => void;
@@ -41,6 +50,16 @@ export function QuickSelect({
           {t(`widgets.teeth.quick.${s}`)}
         </button>
       ))}
+      {fronts &&
+        (['upperFront', 'lowerFront'] as const).map((k) => {
+          const teeth = frontTeeth(rows, k === 'upperFront');
+          const on = teeth.length > 0 && teeth.length === selected.size && teeth.every((f) => selected.has(f));
+          return (
+            <button key={k} type="button" aria-pressed={on} onClick={() => (on ? onClear() : onSelect(teeth))} className={pill(on)} data-quick={k}>
+              {t(`widgets.teeth.quick.${k}`)}
+            </button>
+          );
+        })}
       {withClear && (
         <button type="button" disabled={!selected.size} onClick={onClear} className={pill(false)} data-quick="clear">
           {t('widgets.teeth.quick.clear')}

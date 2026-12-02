@@ -4,9 +4,10 @@
  * The same form edits an item that exists (the pencil in the Other group): rename it, change its icon or colour, or stop offering it.
  * The form checks the draft; the list's own rules (the 40 limit, an unfinished item elsewhere) are answered by `onSave` with a problem to show.
  */
-import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, EyeOff } from 'lucide-react';
+import { Check, ChevronDown, EyeOff } from 'lucide-react';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
 import { BADGE_RE, MARK_COLORS, type MarkShape, type ToothMark, type ToothOptionSide } from '@casecapture/shared';
 import { Button, Input, Segmented, cx } from '@/ui/primitives';
 import { RadioRow } from '@/features/toothOptions/markBits';
@@ -27,6 +28,13 @@ export interface OwnItemFormProps {
   onRetire?: () => void;
 }
 
+/** A colour that follows the name (the same name always gets the same colour), for a new item whose colour was not chosen by hand. */
+export function colourForName(name: string): string {
+  let h = 0;
+  for (const ch of name.trim().toLowerCase()) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
+  return OWN_COLORS[h % OWN_COLORS.length]!;
+}
+
 const colorToken = (id: string) => MARK_COLORS.find((c) => c.id === id)?.token ?? '--accent';
 /** What the drawing code reads to draw a mark that is not in any list yet. */
 const ctxOf = (side: ToothOptionSide, m: ToothMark) => ({ tree: treeOfMark(side, m) });
@@ -38,6 +46,13 @@ export function OwnItemForm({ side, initial, editing, onSave, onCancel, onRetire
   const [problem, setProblem] = useState<OwnProblem | null>(null);
   const [row, setRow] = useState(where?.initial ?? '');
   const nameRef = useRef<HTMLInputElement>(null);
+  // New design, a new item: only the name shows; the letters and the colour follow it, and "Change look" opens them.
+  const simple = readDiagnoseProto() !== null && !editing;
+  const [lookOpen, setLookOpen] = useState(!simple);
+  const [colorTouched, setColorTouched] = useState(!simple);
+  useEffect(() => {
+    if (simple) nameRef.current?.focus({ preventScroll: true });
+  }, [simple]);
   const badgeRef = useRef<HTMLInputElement>(null);
   const patch = (p: Partial<OwnDraft>) => {
     setD((cur) => ({ ...cur, ...p }));
@@ -83,11 +98,18 @@ export function OwnItemForm({ side, initial, editing, onSave, onCancel, onRetire
           className={cx(problem === 'name' && '!border-danger')}
           onChange={(e) => {
             const name = e.target.value;
-            patch({ name, ...(d.badgeTouched ? {} : { badge: suggestFor(name) }) });
+            patch({ name, ...(d.badgeTouched ? {} : { badge: suggestFor(name) }), ...(colorTouched ? {} : { color: colourForName(name) }) });
           }}
         />
       </div>
 
+      {simple && (
+        <button type="button" aria-expanded={lookOpen} onClick={() => setLookOpen((o) => !o)} className="inline-flex min-h-11 items-center gap-1 self-start text-[13px] font-semibold text-accent-text" data-own-look="">
+          <ChevronDown aria-hidden className={cx('size-4 transition-transform duration-150 motion-reduce:transition-none', lookOpen && 'rotate-180')} />
+          {t('toothOptions.own.changeLook')}
+        </button>
+      )}
+      {lookOpen && (<>
       <div className="flex flex-col gap-1.5">
         <span id={`${uid}-icon`} className="text-[13px] font-semibold text-ink-2">
           {t('toothOptions.own.icon')}
@@ -146,7 +168,10 @@ export function OwnItemForm({ side, initial, editing, onSave, onCancel, onRetire
           label={t('toothOptions.editor.colorGroup')}
           dataAttr="data-own-color"
           value={d.color}
-          onPick={(color) => patch({ color })}
+          onPick={(color) => {
+            setColorTouched(true);
+            patch({ color });
+          }}
           className="flex flex-wrap gap-1.5"
           options={colors.map((c) => ({
             value: c,
@@ -165,6 +190,8 @@ export function OwnItemForm({ side, initial, editing, onSave, onCancel, onRetire
         />
       </div>
 
+      </>)}
+
       {where && (
         <div className="flex flex-col gap-1.5">
           <span className="text-[13px] font-semibold text-ink-2">{t('toothOptions.own.goesIn')}</span>
@@ -179,13 +206,13 @@ export function OwnItemForm({ side, initial, editing, onSave, onCancel, onRetire
         </div>
       )}
 
-      <div className="flex items-center gap-3 rounded-lg border border-line bg-surface-2 px-3 py-2" data-own-preview="">
+      {lookOpen && <div className="flex items-center gap-3 rounded-lg border border-line bg-surface-2 px-3 py-2" data-own-preview="">
         <OcclusalSwatch side={side} id="preview" marks={previewMarks} className="size-14 shrink-0" />
         <div className="min-w-0">
           <p className="text-[12px] font-semibold text-ink-3">{t('toothOptions.own.preview')}</p>
           <p className="truncate text-[13.5px] font-bold text-ink">{nameName}</p>
         </div>
-      </div>
+      </div>}
 
       {message && (
         <p id={`${uid}-err`} role="alert" data-own-problem={problem} className="text-[13px] font-semibold text-danger">
@@ -194,8 +221,9 @@ export function OwnItemForm({ side, initial, editing, onSave, onCancel, onRetire
       )}
       <p className="text-[12.5px] leading-snug text-ink-3">{t(where ? 'toothOptions.own.hintWhole' : 'toothOptions.own.hint')}</p>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" variant="primary" data-own-save="" className="min-h-11">
+      {/* the new design keeps the buttons in sight at the bottom of the pop-up, so Save is never below the fold */}
+      <div className={cx('flex flex-wrap items-center gap-2', simple && 'sticky bottom-0 z-10 -mx-1 border-t border-line bg-surface px-1 pb-1 pt-3')}>
+        <Button type="submit" variant="primary" data-own-save="" className={cx('min-h-11', simple && 'flex-1')}>
           {t(editing ? 'toothOptions.own.saveEdit' : 'toothOptions.own.save')}
         </Button>
         <Button variant="secondary" data-own-cancel="" onClick={onCancel} className="min-h-11">
