@@ -464,3 +464,70 @@ describe('the tooth pop-up: the levels of the picker take Escape before it close
     expect($('[data-tooth-popup-body]')!.className).toContain('overflow-y-auto'); // the tiles live in the same scrolling body
   });
 });
+
+describe('new design: one small "Add teeth" chip on the title line', () => {
+  beforeEach(() => sessionStorage.setItem('diagnoseProto', 'b'));
+  afterEach(() => sessionStorage.removeItem('diagnoseProto'));
+  const chips = () => $$('[data-add-more]');
+
+  it('phone: the chip is in the title line (no row of its own), folds the sheet into the bar, and the teeth come back as one pop-up', async () => {
+    media(phone);
+    mount(<Harness />);
+    click(tooth('16'));
+    const dlg = sheet()!;
+    expect(chips()).toHaveLength(1);
+    expect($('h2', dlg)!.contains(chips()[0]!)).toBe(true);
+    expect($('[data-tooth-sheet]', dlg)!.contains(chips()[0]!)).toBe(false);
+    expect(chips()[0]!.getAttribute('aria-label')).toBe('Add more teeth');
+    expect($('h2 [id]', dlg)!.textContent).toBe('Tooth 16');
+    // the three "+ UL5 · + All four · + UR4" chips are gone
+    expect($('[data-more]')).toBeNull();
+    click(chips()[0]!);
+    await flush(600);
+    expect(sheet()).toBeNull();
+    expect($('[data-add-bar]')!.parentElement).toBe(document.body);
+    click(tooth('26'));
+    click($('[data-add-done]'));
+    await flush(600);
+    expect($('h2 [id]', sheet()!)!.textContent).toBe('16, 26');
+    expect(chips()).toHaveLength(1);
+    expect(latest).toBeUndefined(); // adding teeth records nothing by itself
+  });
+
+  it('mouse screen: the chip sits beside the title; while adding it gives way to the hint, then comes back', () => {
+    mount(<Harness />);
+    click(tooth('16'));
+    const head = $('[data-tooth-popup] h2')!;
+    expect(head.textContent).toBe('Tooth 16');
+    expect(chips()).toHaveLength(1);
+    expect(head.parentElement!.contains(chips()[0]!)).toBe(true);
+    click(chips()[0]!);
+    expect(chips()).toHaveLength(0);
+    expect($('[data-add-hint]')).toBeTruthy();
+    click(tooth('26'));
+    click($('[data-add-done]'));
+    expect($('[data-tooth-popup] h2')!.textContent).toBe('16, 26');
+    expect(chips()).toHaveLength(1);
+  });
+
+  it('a chart inside a dialog: the "Tap more teeth" bar is inside that dialog, where its Done can be pressed', async () => {
+    mount(
+      <div role="dialog" data-host-dialog>
+        <Harness />
+      </div>,
+    );
+    click(tooth('16'));
+    expect(popup()).toBeNull(); // inside a dialog the pop-up is always the sheet
+    click(chips()[0]!);
+    await flush(600);
+    const bar = $('[data-add-bar]')!;
+    expect(bar.parentElement).toBe($('[data-host-dialog]'));
+    expect(bar.className).toContain('absolute');
+    expect(bar.className).not.toContain('fixed');
+    click(tooth('26'));
+    click($('[data-add-done]', bar));
+    await flush(600);
+    expect($('[data-add-bar]')).toBeNull();
+    expect($('h2 [id]', sheet()!)!.textContent).toBe('16, 26');
+  });
+});

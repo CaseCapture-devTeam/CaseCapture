@@ -43,7 +43,6 @@ import { useChartPopup } from './teeth/useChartPopup';
 import { mouthRows } from './teeth/mouthMap';
 import { DentitionTabs, useDentitionTabs, type DentitionTab } from './teeth/DentitionTabs';
 import { SelectTeethBar } from './teeth/SelectTeethBar';
-import { moreTeeth } from './teeth/moreTeeth';
 import { readDiagnoseProto } from '@/app/diagnoseProto';
 import type { MarkContext } from './teeth/marks';
 import { pathOf } from './teeth/model';
@@ -466,8 +465,6 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
             note: targets.length ? { value: noteMixed ? '' : (noteTexts[0] ?? ''), max: PLAN_NOTE_MAX, mixed: noteMixed, onChange: editNote } : undefined,
             canClear: targets.some((f) => !!plan.teeth[f]),
             onClear: clearSelected,
-            // "+ UL3", "+ All four", "+ UR4": the teeth join the selection; the treatment is then chosen once for all of them
-            ...(tabbed ? { more: moreTeeth(targets, rows.flat(), ui.prev), onMore: ui.addTeeth } : {}),
             ...(host ? { host } : {}),
             ...(decide.block ? { decide: decide.block } : {}),
             ...(decide.next ? { nextProblem: decide.next } : {}),

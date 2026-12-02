@@ -426,7 +426,6 @@ const en = {
       quadrant: { group: 'Select a quarter of the mouth', UR: 'Upper right', UL: 'Upper left', LR: 'Lower right', LL: 'Lower left' },
       quick: { group: 'Select teeth', whole: 'Full mouth', upper: 'Upper', lower: 'Lower', clear: 'Clear', upperFront: 'Upper front 6', lowerFront: 'Lower front 6' },
       tabs: { group: 'Which teeth', adult: 'Permanent', baby: 'Primary' },
-      more: { group: 'Add teeth', four: 'All four', side: 'Other side', add: 'Add {{teeth}}' },
       numberingFold: 'Tooth numbering',
       select: { start: 'Select teeth', chosen: 'Teeth chosen: {{count}}', none: 'Tap the teeth to choose them', choose: 'Choose', cancel: 'Cancel' },
       // The panel under the chart: its heading says what is selected; the story block tells where one tooth stands.
@@ -434,7 +433,7 @@ const en = {
       // The pop-up that opens when a tooth is tapped (a popover where the page has two columns, a bottom sheet on phones and tablets).
       popup: {
         walk: 'Move to another tooth', prev: 'Previous tooth, {{n}}', next: 'Next tooth, {{n}}', sameAsLast: 'Same as last: {{name}}',
-        addMore: 'Add more teeth', tapMore: 'Tap more teeth', tapMoreHint: 'Tap more teeth to add them', barLabel: 'Adding teeth',
+        addMore: 'Add more teeth', addShort: 'Add teeth', addTiny: 'Tooth', tapMore: 'Tap more teeth', tapMoreHint: 'Tap more teeth to add them', barLabel: 'Adding teeth',
         describe: 'Choose options for the selected teeth. The chart behind updates as you choose.',
         handDone: 'Marked finished by hand · Undo',
         handUndone_one: 'Tooth {{n}} is no longer marked finished',

@@ -10,7 +10,7 @@
  */
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Plus, Trash2 } from 'lucide-react';
+import { Check, Trash2 } from 'lucide-react';
 import type { ToothOptionTree } from '@casecapture/shared';
 import { useEditor } from '@/app/stores';
 import { readDiagnoseProto } from '@/app/diagnoseProto';
@@ -22,7 +22,6 @@ import { Button, cx } from '@/ui/primitives';
 import type { Lang } from '../schema';
 import { OptionPicker, type OptionPickerProps, type PickerSuggestion } from './OptionPicker';
 import { defaultSystem, toothText, toothTitle, type NumberingSystem } from './numbering';
-import type { MoreTeeth } from './moreTeeth';
 import { parseToothPlan, toothOverride } from './planModel';
 import type { ChartHost } from './host';
 import type { ToothChartData } from './model';
@@ -77,9 +76,6 @@ export interface ChartPanelProps {
   chart?: ToothChartData;
   /** The footer's "Next problem" button (the chart works out which problem it is). Missing: no button. */
   nextProblem?: { label: string; onGo: (keyboard: boolean) => void };
-  /** The teeth that usually go with the selected ones (the other side, all four, the tooth before): one-tap chips on top. Missing: no chips. */
-  more?: readonly MoreTeeth[];
-  onMore?: (teeth: string[]) => void;
 }
 
 /** The story of one tooth in the open case: found, planned, the steps about it and its state. Nothing without an open case or for a tooth with no story. */
@@ -118,31 +114,7 @@ export function usePanelHeading(teeth: readonly string[], group: ToothGroup | nu
   );
 }
 
-/** "+ UL3 · + All four · + UR4": one tap adds the teeth that usually go with the selected ones (see moreTeeth.ts). */
-function MoreTeethChips({ more, system, onMore }: { more: readonly MoreTeeth[]; system: NumberingSystem; onMore: (teeth: string[]) => void }) {
-  const { t } = useTranslation();
-  if (!more.length) return null;
-  const words = (m: MoreTeeth) => (m.kind === 'four' ? t('widgets.teeth.more.four') : m.add.length === 1 ? toothText(m.add[0]!, system) : t('widgets.teeth.more.side'));
-  return (
-    <div role="group" aria-label={t('widgets.teeth.more.group')} className="flex flex-wrap items-center gap-1.5" data-more-teeth>
-      {more.map((m) => (
-        <button
-          key={m.kind}
-          type="button"
-          data-more={m.kind}
-          aria-label={t('widgets.teeth.more.add', { teeth: m.add.map((f) => toothText(f, system)).join(', ') })}
-          onClick={() => onMore(m.add)}
-          className="inline-flex min-h-9 items-center gap-1 rounded-full border border-line bg-surface px-2.5 text-[13px] font-semibold text-ink-2 outline-none transition-colors hover:border-accent hover:text-accent-text focus-visible:ring-[3px] focus-visible:ring-accent/50 pointer-coarse:min-h-11"
-        >
-          <Plus className="size-3.5 shrink-0" aria-hidden />
-          <bdi dir={m.kind === 'four' || m.add.length > 1 ? undefined : 'ltr'} className="tabular-nums">{words(m)}</bdi>
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last, held, onToggle, note, canClear, onClear, system = defaultSystem(), host, decide, chart, labelledBy, more, onMore }: ChartPanelProps & { labelledBy?: string }) {
+export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last, held, onToggle, note, canClear, onClear, system = defaultSystem(), host, decide, chart, labelledBy }: ChartPanelProps & { labelledBy?: string }) {
   const { t } = useTranslation();
   const ns = kind === 'plan' ? 'toothPlan' : 'widgets.teeth';
   const one = teeth.length === 1 ? teeth[0]! : null;
@@ -197,7 +169,6 @@ export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last,
   const short = proto ? { cameraOf: kind === 'findings' ? cams.cameraOf : () => null, extra: <>{repeatButton}{cams.sheet}</> } : undefined;
   return (
     <div role="region" aria-labelledby={labelledBy} data-chart-panel className="flex flex-col gap-3">
-      {more && onMore && <MoreTeethChips more={more} system={system} onMore={onMore} />}
       {one && (!proto || kind === 'plan') && <ToothStory fdi={one} tree={tree} lang={lang} kind={kind} host={host} oneLineSteps={!!decide} compact={!!readDiagnoseProto() && kind === 'plan' && !host} />}
       {/* The findings chart in the case editor: a camera for each finding the teeth hold (never on the planning chart or the team page). */}
       {!proto && photosNode}
