@@ -623,6 +623,7 @@ const FINDING_PLAINS: Plains = {
 
 const PLAN_SHORTS: Shorts = {
   'restoration.bonding': { en: 'direct bonding' },
+  'exposure.bonding': { en: 'bonding and traction', ar: 'لصق وشد تقويمي' },
   'implant.periTreatment': { en: 'treat peri-implantitis' },
   'perioSurgery.gingivectomy': { en: 'gingivectomy' },
   'splint.retainer': { en: 'fixed retainer' },

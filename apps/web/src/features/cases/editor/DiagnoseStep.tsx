@@ -116,8 +116,8 @@ function DiagnoseProtoView({ version, chart, others }: { version: 'a' | 'b'; cha
       {/* one plain line that says what to do (a first-time user otherwise sees a chart and no instruction) */}
       <p data-diagnose-hint className="text-[14.5px] font-semibold text-ink-2">
         {found > 0
-          ? pt('Tap another tooth, or use Select teeth to choose several. Tap Next when you are done.', 'اضغط على سن آخر، أو استخدم تحديد عدة أسنان لاختيار أكثر من سن. اضغط التالي عند الانتهاء.')
-          : pt('Tap a tooth on the chart, then choose what you see. To choose several teeth, use Select teeth.', 'اضغط على سن في المخطط، ثم اختر ما تراه. لاختيار أكثر من سن استخدم تحديد عدة أسنان.')}
+          ? pt('Tap another tooth. For several teeth: hold one, then tap the others. Tap Next when you are done.', 'اضغط على سن آخر. لاختيار عدة أسنان: اضغط مطولا على سن ثم اضغط على الباقي. اضغط التالي عند الانتهاء.')
+          : pt('Tap a tooth, then choose what you see. For several teeth: hold one, then tap the others.', 'اضغط على سن ثم اختر ما تراه. لاختيار عدة أسنان: اضغط مطولا على سن ثم اضغط على الباقي.')}
       </p>
       <div className={cx('grid gap-5', found > 0 && 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start')}>
         {chartCard}

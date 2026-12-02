@@ -19,6 +19,7 @@ import { useEditorWords } from './useEditorWords';
 import { PlanChartCard, showsPlanChart } from './PlanChartCard';
 import { PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { ShareUpdateBar } from '@/features/share/ShareUpdateBar';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 /** `embedded`: part of the Plan chapter (the chart and the page title are the chapter's own): only the case type and the plan rows. */
 export function PlanStep({ embedded = false }: { embedded?: boolean } = {}) {
@@ -28,7 +29,7 @@ export function PlanStep({ embedded = false }: { embedded?: boolean } = {}) {
   const sp = getSpecialty(c.specialty);
   const ctx = caseValues(c);
   const [numbering] = useAccountPref('toothNumbering');
-  const hint = caseTypeHint(sp, c, planChartContext(c.widgets, parseToothPlan(c.widgets?.teethPlan), numbering && NUMBERING_SYSTEMS.includes(numbering) ? numbering : 'FDI').system);
+  const hint = caseTypeHint(sp, c, planChartContext(c.widgets, parseToothPlan(c.widgets?.teethPlan), numbering && NUMBERING_SYSTEMS.includes(numbering) ? numbering : defaultSystem()).system);
   // The preset each row matched, remembered while the dentist renames it, so its learned chips stay put.
   const presetOfRow = useRef(new Map<string, string>());
   useEffect(() => {

@@ -22,6 +22,7 @@ import { chipKey } from '@/lib/chipAlias';
 import { eqi, uid } from '@/lib/text';
 import { compareFdi } from '@/features/specialties/widgets/teeth/numbering';
 import { RECIPE_VERSION, type Bi, type RecipePhoto, type SampleRecipe, type Txt } from './recipe';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 const DAY = 86_400_000;
 
@@ -70,7 +71,7 @@ function envOf(sp: Specialty, lang: Lang, untitled: ((n: number) => string) | un
   const sync: SyncContext = { sp, tree: BUILTIN_TREE, lang, taught: {} };
   return {
     sync,
-    plan: { lang, system: 'FDI' as const, specialtyId: sp.id, tree: BUILTIN_TREE, auto: { lang, ...(untitled ? { untitled } : {}) } },
+    plan: { lang, system: defaultSystem(), specialtyId: sp.id, tree: BUILTIN_TREE, auto: { lang, ...(untitled ? { untitled } : {}) } },
     commit: { specialtyOf: (id: string) => BUILT_IN_SPECIALTIES[id] ?? sp, taughtWay: {} as Record<string, 'all' | 'each'> },
   };
 }
@@ -100,7 +101,7 @@ export async function buildSampleCase(recipe: SampleRecipe, o: BuildOptions): Pr
 
   // The tooth chart of findings: one `applyStatusTogether` per entry (the teeth of an entry are chosen together: one row of the diagnosis), as the pop-up does.
   if (recipe.teeth) {
-    let chart: ToothChartData = parseToothChart({ formatVersion: 1, system: 'FDI', dentition: recipe.teeth.dentition ?? 'permanent', teeth: {} });
+    let chart: ToothChartData = parseToothChart({ formatVersion: 1, system: defaultSystem(), dentition: recipe.teeth.dentition ?? 'permanent', teeth: {} });
     for (const [option, teeth] of Object.entries(recipe.teeth.findings)) chart = applyStatusTogether(chart, teeth, option, true, BUILTIN_TREE);
     c.widgets = { ...c.widgets, teeth: chart };
   }
@@ -132,7 +133,7 @@ export async function buildSampleCase(recipe: SampleRecipe, o: BuildOptions): Pr
     if (t.why?.length) {
       const reasons = t.why.map((x) => say(x, lang));
       // every plan line of the groups this treatment made (one for all the teeth, or one per tooth)
-      const lines = (planTreatments(c, sp, BUILTIN_TREE, { lang, system: 'FDI' }).find((x) => x.item === t.item)?.groups ?? []).filter((g) => g.teeth.every((f) => t.teeth.includes(f)) && g.teeth.some((f) => t.teeth.includes(f)));
+      const lines = (planTreatments(c, sp, BUILTIN_TREE, { lang, system: defaultSystem() }).find((x) => x.item === t.item)?.groups ?? []).filter((g) => g.teeth.every((f) => t.teeth.includes(f)) && g.teeth.some((f) => t.teeth.includes(f)));
       if (!lines.length || lines.some((g) => !g.line)) throw new Error(`sample recipe ${recipe.specialty}: no plan line for ${t.item} on ${t.teeth.join(',')}`);
       for (const g of lines) c.justify = withReasons(c, g.line!, reasons).justify;
     }
@@ -218,4 +219,4 @@ export function linkSamplePhotos(c: CaseRecord, made: readonly MadePhoto[]): Cas
 /** Re-exported for the tests: which teeth each treatment of a built case has. */
 const plannedOf = (c: CaseRecord) => summarizePlan(parseToothPlan(c.widgets?.teethPlan, BUILTIN_TREE), BUILTIN_TREE).map((s) => ({ item: s.item, root: rootOf(s.item), teeth: s.teeth }));
 const chartOf = (c: CaseRecord): ToothChartData => parseToothChart(c.widgets?.teeth, BUILTIN_TREE);
-const systemOf = (c: CaseRecord) => storedSystem(c.widgets?.teeth) ?? 'FDI';
+const systemOf = (c: CaseRecord) => storedSystem(c.widgets?.teeth) ?? defaultSystem();

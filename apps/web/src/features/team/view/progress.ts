@@ -4,6 +4,7 @@ import type { JourneyView } from '@/features/cases/journey';
 import { toothJourney, type ToothJourney, type ToothJourneyEntry } from '@/features/cases/toothJourney';
 import { toothText, type Dentition, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { groupIdOf, groupWords, groupedTeeth } from '@/features/specialties/widgets/teeth/toothGroups';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 /**
  * Where the teeth of a shared case stand, for the Overview's "Progress in the mouth". The body comes from another device and is never trusted: the tooth
@@ -21,7 +22,7 @@ export interface MouthProgress {
   total: number;
 }
 
-const EMPTY: MouthProgress = { journey: { system: 'FDI', dentition: 'permanent', teeth: [] }, byFdi: new Map(), finished: [], inProgress: [], planned: [], total: 0 };
+const EMPTY: MouthProgress = { journey: { system: defaultSystem(), dentition: 'permanent', teeth: [] }, byFdi: new Map(), finished: [], inProgress: [], planned: [], total: 0 };
 
 /** The story with each step named in the language in use. Only the printed `stepText` changes; `stepKey` (how a step is found) stays the stored text's key. */
 function saidJourney(j: ToothJourney, say: (text: string) => string): ToothJourney {

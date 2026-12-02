@@ -106,7 +106,7 @@ describe('a colleague who may edit the charts', () => {
     expect($('[data-tooth-popup]')).not.toBeNull(); // the page's own chart, not the editor's
     expect(usePlanChartAsk.getState().pending).toBeNull(); // taken by the team page's chart
     expect(selected()).toEqual(['16', '26']);
-    expect(heading()).toContain('2 teeth');
+    expect(heading()).toBe('16, 26');
     expect(sentCount(world)).toBe(0);
   });
 

@@ -27,6 +27,8 @@ export function useChartPopup(rows: readonly (readonly string[])[], root: RefObj
   const [keyboard, setKeyboard] = useState(false);
   // "Select teeth" mode: taps tick and untick teeth without opening the pop-up; Choose then opens ONE pop-up for all of them.
   const [picking, setPicking] = useState(false);
+  // The tooth the pop-up was on just before a tap moved it to another one: the pop-up offers to keep it too ("+ UR4").
+  const [prev, setPrev] = useState<string | null>(null);
   // The pop-up needs a tooth to talk about: if the selection emptied by itself (the dentition changed) it is closed.
   const open = openState && sel.selected.size > 0 && !picking;
   const adding = open && addingState;
@@ -34,6 +36,7 @@ export function useChartPopup(rows: readonly (readonly string[])[], root: RefObj
   const close = useCallback(() => {
     setOpen(false);
     setAdding(false);
+    setPrev(null);
   }, []);
   const { clear: clearSelection, tap, replace, addAll } = sel;
   const clear = useCallback(() => {
@@ -54,9 +57,11 @@ export function useChartPopup(rows: readonly (readonly string[])[], root: RefObj
         return;
       }
       setAdding(false);
+      const before = open && !mods.shift && !mods.ctrl && sel.list.length === 1 && sel.list[0] !== fdi ? sel.list[0]! : null;
+      setPrev(before);
       setOpen(tap(fdi, { shift: mods.shift, ctrl: mods.ctrl }).size > 0);
     },
-    [picking, adding, tap, close],
+    [picking, adding, tap, close, open, sel.list],
   );
   const onRange = useCallback(
     (fdis: string[]) => {
@@ -70,6 +75,7 @@ export function useChartPopup(rows: readonly (readonly string[])[], root: RefObj
         replace(fdis);
         setAdding(false);
       }
+      setPrev(null);
       setOpen(true);
     },
     [picking, adding, addAll, replace],
@@ -84,6 +90,7 @@ export function useChartPopup(rows: readonly (readonly string[])[], root: RefObj
       setKeyboard(!!opts?.keyboard);
       replace(teeth);
       setAdding(false);
+      setPrev(null);
       // in "Select teeth" mode a quick pick only ticks the teeth: Choose opens the pop-up
       if (!picking) setOpen(true);
     },
@@ -95,6 +102,28 @@ export function useChartPopup(rows: readonly (readonly string[])[], root: RefObj
     close();
     setPicking(true);
   }, [clearSelection, close]);
+  /** A tooth was held (touch): ticking starts with it, like choosing photos on a phone; while ticking, a hold is a tap. */
+  const onHold = useCallback(
+    (fdi: string) => {
+      setKeyboard(false);
+      if (picking) {
+        tap(fdi, { add: true });
+        return;
+      }
+      close();
+      replace([fdi]);
+      setPicking(true);
+    },
+    [picking, tap, close, replace],
+  );
+  /** A chip of the pop-up ("+ UL3"): these teeth join the selection, and the pop-up stays. */
+  const addTeeth = useCallback(
+    (teeth: string[]) => {
+      addAll(teeth);
+      setPrev(null);
+    },
+    [addAll],
+  );
   /** Choose: one pop-up for every ticked tooth. */
   const choosePicked = useCallback(() => {
     setPicking(false);
@@ -126,6 +155,9 @@ export function useChartPopup(rows: readonly (readonly string[])[], root: RefObj
     go,
     focusTooth,
     picking,
+    prev,
+    onHold,
+    addTeeth,
     startPicking,
     choosePicked,
     cancelPicking: clear,

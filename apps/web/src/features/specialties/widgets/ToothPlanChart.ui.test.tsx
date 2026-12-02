@@ -109,7 +109,7 @@ describe('planning tooth chart', () => {
     click(tooth('16'));
     const pop = panel();
     expect(popup()).not.toBeNull();
-    expect(heading()).toBe('Tooth 16 · upper right first molar');
+    expect(heading()).toBe('Tooth 16');
     expect($$('[data-plan-item]', pop)).toHaveLength(0); // no long list, no suggestion: nothing is recorded on this tooth
     expect($('[data-block]', pop)).toBeNull();
     expect(searchBox(pop)!.getAttribute('placeholder')).toBe('Search a treatment…');
@@ -155,7 +155,7 @@ describe('planning tooth chart', () => {
     click(tooth('18'));
     ctrl('28');
     ctrl('38');
-    expect(heading()).toBe('3 teeth: 18, 28, 38');
+    expect(heading()).toBe('18, 28, 38');
     expect(pressed()).toEqual(['18', '28', '38']);
     chooseIn('data-plan-item', document, 'extraction');
     expect(Object.keys(plan().teeth).sort()).toEqual(['18', '28', '38']);
@@ -477,7 +477,7 @@ describe('planning tooth chart', () => {
     click(tooth('16'));
     expect(popup()!.getAttribute('dir')).toBe('rtl');
     ctrl('26');
-    expect(heading()).toBe('سنان: 16, 26');
+    expect(heading()).toBe('16, 26');
     click(quick('العلوية'));
     expect(heading()).toBe('الفك العلوي');
     expect($('.sr-only', $('[data-tooth-chart]')!)!.textContent).toBe('يمين المريض على يسارك.');
@@ -933,7 +933,7 @@ describe('planning chart summary', () => {
     click(button('Crown: 2 teeth, 16, 26. Select these teeth'));
     expect(pressed()).toEqual(['16', '26']);
     expect(popup()).not.toBeNull();
-    expect(heading()).toBe('2 teeth: 16, 26');
+    expect(heading()).toBe('16, 26');
     click(button('Clear chart')!);
     await flush();
     const confirm = button('Clear chart', $$('[role="dialog"]').find((d) => /Clear the whole/.test(d.textContent ?? ''))!);

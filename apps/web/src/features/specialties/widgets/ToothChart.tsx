@@ -41,12 +41,20 @@ import {
 } from './teeth/model';
 import { useToothTree } from './teeth/options.store';
 import { recordUse } from './teeth/usage';
-import { NUMBERING_SYSTEMS, isPrimary, toothText, type Dentition, type NumberingSystem } from './teeth/numbering';
+import { NUMBERING_SYSTEMS, defaultSystem, isPrimary, setChosenSystem, toothText, type Dentition, type NumberingSystem } from './teeth/numbering';
+import { moreTeeth } from './teeth/moreTeeth';
 
 /** The dentist's preferred numbering system: an account preference (kept on this device, the same on their other devices), read when a new chart starts. */
 export function useNumberingPreference(): [NumberingSystem, (s: NumberingSystem) => void] {
   const [pref, setPref] = useAccountPref('toothNumbering');
-  return [pref && NUMBERING_SYSTEMS.includes(pref) ? pref : 'FDI', setPref];
+  const choose = useCallback(
+    (s: NumberingSystem) => {
+      setChosenSystem(s); // at once, for the words written outside this screen
+      setPref(s);
+    },
+    [setPref],
+  );
+  return [pref && NUMBERING_SYSTEMS.includes(pref) ? pref : defaultSystem(), choose];
 }
 
 const toLang = (l: string): Lang => (l.startsWith('ar') ? 'ar' : 'en');
@@ -129,6 +137,12 @@ export function ToothChart({ value, onChange, specialty, host }: WidgetEditorPro
   }, [targets, data]);
   const clearSelected = () => {
     commit(targets.reduce((acc, f) => clearTooth(acc, f), data));
+  };
+  /** "+ UL3", "+ All four", "+ UR4": the teeth join the selection and get what the selected teeth hold, as one choice made together. */
+  const more = useMemo(() => (tabbed ? moreTeeth(targets, rows.flat(), ui.prev) : undefined), [tabbed, targets, rows, ui.prev]);
+  const addMore = (extra: string[]) => {
+    if (heldByAll.length) commit(heldByAll.reduce((acc, s) => applyStatusTogether(acc, [...targets, ...extra], s, true, tree), data));
+    ui.addTeeth(extra);
   };
   // The note of "Other": one text for every selected tooth that holds it (the picker shows the field while ALL selected teeth hold "other").
   const noteTeeth = useMemo(() => targets.filter((f) => data.teeth[f]?.status.includes('other')), [targets, data]);
@@ -218,7 +232,7 @@ export function ToothChart({ value, onChange, specialty, host }: WidgetEditorPro
         {/* the map: the mouth seen from above (the pop-up opens next to it) */}
         <div ref={mapBox} className="mx-auto w-full max-w-[508px] rounded-xl border border-line bg-surface-2 p-2 sm:p-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mx-0" data-tooth-chart>
           {tabbed && <DentitionTabs tab={tabs.tab} counts={tabs.counts} onChange={switchTab} />}
-          {tabbed && <SelectTeethBar picking={ui.picking} count={sel.selected.size} onStart={ui.startPicking} onChoose={ui.choosePicked} onCancel={ui.cancelPicking} />}
+          {tabbed && <SelectTeethBar picking={ui.picking} count={sel.selected.size} onChoose={ui.choosePicked} onCancel={ui.cancelPicking} />}
           <MouthChart
             dentition={drawn}
             system={data.system}
@@ -230,6 +244,7 @@ export function ToothChart({ value, onChange, specialty, host }: WidgetEditorPro
             onPick={ui.onPick}
             onExtend={sel.extend}
             onRange={ui.onRange}
+            {...(tabbed ? { onHold: ui.onHold } : {})}
             quadrants={{ onSelect: ui.select }}
             groupLabels={{ upper: t('widgets.teeth.upperTeeth'), lower: t('widgets.teeth.lowerTeeth') }}
           />
@@ -250,6 +265,7 @@ export function ToothChart({ value, onChange, specialty, host }: WidgetEditorPro
             chart: data,
             canClear: targets.some((f) => !!data.teeth[f]),
             onClear: clearSelected,
+            ...(more ? { more, onMore: addMore } : {}),
             ...(host ? { host } : {}),
           }}
           system={data.system}

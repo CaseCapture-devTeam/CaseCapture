@@ -43,6 +43,7 @@ import { useChartPopup } from './teeth/useChartPopup';
 import { mouthRows } from './teeth/mouthMap';
 import { DentitionTabs, useDentitionTabs, type DentitionTab } from './teeth/DentitionTabs';
 import { SelectTeethBar } from './teeth/SelectTeethBar';
+import { moreTeeth } from './teeth/moreTeeth';
 import { readDiagnoseProto } from '@/app/diagnoseProto';
 import type { MarkContext } from './teeth/marks';
 import { pathOf } from './teeth/model';
@@ -429,7 +430,7 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
         {/* the map: the mouth seen from above (the pop-up opens next to it) */}
         <div ref={mapBox} className="mx-auto w-full max-w-[508px] rounded-xl border border-line bg-surface-2 p-2 sm:p-3 lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:mx-0" data-tooth-chart>
           {tabbed && <DentitionTabs tab={tabs.tab} counts={tabs.counts} onChange={switchTab} />}
-          {tabbed && <SelectTeethBar picking={ui.picking} count={sel.selected.size} onStart={ui.startPicking} onChoose={ui.choosePicked} onCancel={ui.cancelPicking} />}
+          {tabbed && <SelectTeethBar picking={ui.picking} count={sel.selected.size} onChoose={ui.choosePicked} onCancel={ui.cancelPicking} />}
           <MouthChart
             dentition={drawn}
             system={system}
@@ -444,6 +445,7 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
             onPick={onPick}
             onExtend={sel.extend}
             onRange={onRange}
+            {...(tabbed ? { onHold: ui.onHold } : {})}
             quadrants={{ onSelect: selectTeeth }}
             groupLabels={{ upper: t('widgets.teeth.upperTeeth'), lower: t('widgets.teeth.lowerTeeth') }}
           />
@@ -464,6 +466,8 @@ export function ToothPlanChart({ value, onChange, specialty, host }: WidgetEdito
             note: targets.length ? { value: noteMixed ? '' : (noteTexts[0] ?? ''), max: PLAN_NOTE_MAX, mixed: noteMixed, onChange: editNote } : undefined,
             canClear: targets.some((f) => !!plan.teeth[f]),
             onClear: clearSelected,
+            // "+ UL3", "+ All four", "+ UR4": the teeth join the selection; the treatment is then chosen once for all of them
+            ...(tabbed ? { more: moreTeeth(targets, rows.flat(), ui.prev), onMore: ui.addTeeth } : {}),
             ...(host ? { host } : {}),
             ...(decide.block ? { decide: decide.block } : {}),
             ...(decide.next ? { nextProblem: decide.next } : {}),

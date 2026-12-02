@@ -425,7 +425,8 @@ const en = {
       dentitionBlocked: 'Some of the teeth that would be hidden have findings. Clear them first.',
       quadrant: { group: 'Select a quarter of the mouth', UR: 'Upper right', UL: 'Upper left', LR: 'Lower right', LL: 'Lower left' },
       quick: { group: 'Select teeth', whole: 'Full mouth', upper: 'Upper', lower: 'Lower', clear: 'Clear', upperFront: 'Upper front 6', lowerFront: 'Lower front 6' },
-      tabs: { group: 'Which teeth', adult: 'Adult teeth', baby: 'Baby teeth' },
+      tabs: { group: 'Which teeth', adult: 'Permanent', baby: 'Primary' },
+      more: { group: 'Add teeth', four: 'All four', side: 'Other side', add: 'Add {{teeth}}' },
       numberingFold: 'Tooth numbering',
       select: { start: 'Select teeth', chosen: 'Teeth chosen: {{count}}', none: 'Tap the teeth to choose them', choose: 'Choose', cancel: 'Cancel' },
       // The panel under the chart: its heading says what is selected; the story block tells where one tooth stands.

@@ -5,6 +5,7 @@ import { compareFdi, isValidFdi, parseToothText, universalToFdi, type NumberingS
 import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
 import { parseToothPlan, summarizePlan, type ToothPlanData } from '@/features/specialties/widgets/teeth/planModel';
 import { STEP_TEETH_MAX } from './journey';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 /**
  * "Which teeth is this step about?", worked out from the words of the step. Pure and careful: a suggestion is only ever a suggestion (the dentist taps
@@ -240,7 +241,7 @@ function planTeethNamed(text: string, c: Pick<CaseRecord, 'widgets'>, tree: Toot
  */
 export function suggestStepTeeth(stepText: string, c: Pick<CaseRecord, 'widgets' | 'specialty'>, tree: ToothOptionTree = treeFor(c)): string[] {
   if (!stepText.trim()) return [];
-  const system: NumberingSystem = storedSystem(c.widgets?.teeth) ?? 'FDI';
+  const system: NumberingSystem = storedSystem(c.widgets?.teeth) ?? defaultSystem();
   const found = new Set<string>([...teethWrittenIn(stepText, system), ...planTeethNamed(toWestern(stepText), c, tree)]);
   return [...found].filter(isValidFdi).sort(compareFdi).slice(0, STEP_TEETH_MAX);
 }

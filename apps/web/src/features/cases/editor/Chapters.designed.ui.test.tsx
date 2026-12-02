@@ -609,7 +609,7 @@ describe('the Track chapter, designed', () => {
 
   it('puts the next step first with one button, the bar of all steps, and the stages as rows with their tick', async () => {
     await mount(<TrackStep />);
-    expect(clean($('[data-next-line]')!.textContent)).toBe('Access · tooth 16');
+    expect(clean($('[data-next-line]')!.textContent)).toBe('Access · 16');
     expect($('[data-mark-done]')!.textContent).toContain('Mark done');
     expect(clean($('[data-steps-bar]')!.textContent)).toContain('0 of 3 steps');
     const stage = $('[data-stage="p:0"]')!;
@@ -665,7 +665,7 @@ describe('the Track chapter, designed', () => {
     const button = $<HTMLButtonElement>('[data-mark-done]')!;
     await click(button);
     expect(current().journey?.marks?.['p:0|access']).toBeDefined();
-    expect(clean($('[data-next-line]')!.textContent)).toBe('Obturation · tooth 16');
+    expect(clean($('[data-next-line]')!.textContent)).toBe('Obturation · 16');
     expect(clean($('[data-steps-bar]')!.textContent)).toContain('1 of 3 steps');
     expect($('[data-next-strip]')).toBe(strip);
     expect($('[data-mark-done]')).toBe(button);

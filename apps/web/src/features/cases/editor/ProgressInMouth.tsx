@@ -19,6 +19,7 @@ import { mouthProgress, progressChips } from '@/features/team/view/progress';
 import { Dialog } from '@/ui/overlays';
 import { Card, cx } from '@/ui/primitives';
 import { deriveJourney } from '../journey';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 const CHIP = 'rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2';
 
@@ -44,7 +45,7 @@ export default function ProgressInMouth() {
   const [pref] = useAccountPref('toothNumbering');
   const widgets = c.widgets as Record<string, unknown> | undefined;
   const plan = useMemo(() => parseToothPlan(widgets?.teethPlan, tree), [widgets, tree]);
-  const ctx = useMemo(() => planChartContext(widgets, plan, pref && NUMBERING_SYSTEMS.includes(pref) ? pref : 'FDI', 'permanent', tree), [widgets, plan, tree, pref]);
+  const ctx = useMemo(() => planChartContext(widgets, plan, pref && NUMBERING_SYSTEMS.includes(pref) ? pref : defaultSystem(), 'permanent', tree), [widgets, plan, tree, pref]);
   const prog = useMemo(() => mouthProgress(c, deriveJourney(c, getSpecialty(c.specialty)), tree), [c, tree]);
   const system = ctx.system;
   const planMarks = useMemo<MarkContext>(() => ({ tree, labels: plan.labels }), [tree, plan.labels]);

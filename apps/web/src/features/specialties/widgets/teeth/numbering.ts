@@ -13,6 +13,19 @@ export type Dentition = 'permanent' | 'primary' | 'mixed';
 export type Quadrant = 'UR' | 'UL' | 'LL' | 'LR';
 
 export const NUMBERING_SYSTEMS: readonly NumberingSystem[] = ['FDI', 'Universal', 'Palmer'];
+/** The system a dentist who never chose one sees, in every case old or new (the stored teeth are FDI whatever is shown). */
+export const DEFAULT_SYSTEM: NumberingSystem = 'Palmer';
+
+let chosenSystem: NumberingSystem | null = null;
+/** The dentist's own choice of system (an account preference, see prefs/numberingChoice.ts): told here once it is read and whenever it changes. */
+export function setChosenSystem(s: NumberingSystem | null | undefined): void {
+  chosenSystem = s && NUMBERING_SYSTEMS.includes(s) ? s : null;
+}
+/**
+ * The system to show when nothing more specific says otherwise: the dentist's own choice, else Palmer. Every fallback in the app asks this one
+ * function, so pop-ups, plan lines, steps, Track, the patient page and the exports all agree.
+ */
+export const defaultSystem = (): NumberingSystem => chosenSystem ?? DEFAULT_SYSTEM;
 export const DENTITIONS: readonly Dentition[] = ['permanent', 'primary', 'mixed'];
 
 const range = (from: number, to: number): number[] => {
@@ -155,4 +168,14 @@ export function toothName(fdi: string, lang: 'en' | 'ar'): string {
   if (lang === 'ar') return `${isPrimary(fdi) ? 'اللبني ' : ''}${pos} — ${quad}`.trim();
   const text = `${quad} ${isPrimary(fdi) ? 'primary ' : ''}${pos}`;
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * The title of ONE tooth, said once and short: Palmer "Upper right 3" / "أعلى اليمين 3" (a baby tooth: "Upper right C"). The other systems have no
+ * words of their own: null, and the caller writes the number its own way. Lists use {@link toothText} ("UR3, UL3").
+ */
+export function toothTitle(fdi: string, system: NumberingSystem, lang: 'en' | 'ar'): string | null {
+  if (system !== 'Palmer' || !isValidFdi(fdi)) return null;
+  const quad = quadrantWords(quadrantOf(fdi), lang);
+  return `${lang === 'ar' ? quad : quad.charAt(0).toUpperCase() + quad.slice(1)} ${fdiToPalmerPosition(fdi)}`;
 }

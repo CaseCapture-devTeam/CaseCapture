@@ -12,6 +12,7 @@ import { compareFdi, type Dentition, type NumberingSystem } from './numbering';
 import { treeFor } from './options.store';
 import { planChartContext } from './planContext';
 import { parseToothPlan, planPathOf } from './planModel';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 export interface StoryEntry {
   /** The option id as stored ("extraction.surgical"). */
@@ -45,7 +46,7 @@ export function toothStory(c: Pick<CaseRecord, 'widgets'> & Partial<Pick<CaseRec
   const widgets = c.widgets as Record<string, unknown> | undefined;
   const findings = parseToothChart(widgets?.teeth, tree);
   const plan = parseToothPlan(widgets?.teethPlan, tree);
-  const { system, dentition } = planChartContext(widgets, plan, 'FDI', 'permanent', tree);
+  const { system, dentition } = planChartContext(widgets, plan, defaultSystem(), 'permanent', tree);
   const fdis = [...new Set([...Object.keys(findings.teeth), ...Object.keys(plan.teeth)])].sort(compareFdi);
   return {
     system,

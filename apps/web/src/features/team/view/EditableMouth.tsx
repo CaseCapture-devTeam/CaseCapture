@@ -26,6 +26,7 @@ import { WaitingList } from './BatchLines';
 import { mouthProgress } from './progress';
 import { useChartSession } from './useChartSession';
 import { useTeamCharts, type ChartsCtx } from './teamCharts';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 export default function EditableMouth({ widgets, specialtyId, ctx, side: only, quiet = false }: { widgets: Record<string, unknown> | undefined; specialtyId: string; ctx: ChartsCtx; side?: ChartSide; quiet?: boolean }) {
   const { t } = useTranslation();
@@ -68,7 +69,7 @@ export default function EditableMouth({ widgets, specialtyId, ctx, side: only, q
   // the story of a tooth prints the steps in the language in use (the dictionary is of the lead's real case, not of the session's copy of the charts)
   const { say } = useCaseWords(ctx.body);
   const prog = useMemo(() => mouthProgress({ widgets: shown, specialty: ctx.body.specialty }, view.journey, tree, say), [shown, ctx.body.specialty, view.journey, tree, say]);
-  const planCtx = useMemo(() => planChartContext(shown, vP, 'FDI', 'permanent', tree), [shown, vP, tree]);
+  const planCtx = useMemo(() => planChartContext(shown, vP, defaultSystem(), 'permanent', tree), [shown, vP, tree]);
   const progress = useMemo(() => {
     const out = new Map<string, 'done' | 'now'>();
     for (const [fdi, e] of prog.byFdi) if (e.state === 'done' || e.state === 'now') out.set(fdi, e.state);

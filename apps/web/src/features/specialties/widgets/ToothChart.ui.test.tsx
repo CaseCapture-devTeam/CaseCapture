@@ -106,7 +106,7 @@ describe('tooth chart', () => {
   it('opens the pop-up at once for one tapped tooth, sets findings in it, and names them on the tooth', () => {
     mount(<Harness />);
     click(tooth('16'));
-    expect(heading()).toBe('Tooth 16 · upper right first molar');
+    expect(heading()).toBe('Tooth 16');
     expect(popup()!.getAttribute('aria-labelledby')).toBe($('h2', popup()!)!.id);
     expect(panel().getAttribute('role')).toBe('region');
     expect(pressed()).toEqual(['16']);
@@ -168,21 +168,21 @@ describe('tooth chart', () => {
     click(tooth('16'));
     click(tooth('26'));
     expect(pressed()).toEqual(['26']);
-    expect(heading()).toBe('Tooth 26 · upper left first molar');
+    expect(heading()).toBe('Tooth 26');
     ctrl('16');
     ctrl('36');
     expect(pressed()).toEqual(['16', '26', '36']);
-    expect(heading()).toBe('3 teeth: 16, 26, 36');
+    expect(heading()).toBe('16, 26, 36');
     expect(popup()).not.toBeNull();
     // Cmd (meta) does the same as Ctrl
     mouse(tooth('46'), { metaKey: true });
-    expect(heading()).toBe('4 teeth: 16, 26, 46, 36'); // in the order of the numbers around the mouth
+    expect(heading()).toBe('16, 26, 46, 36'); // in the order of the numbers around the mouth
     // a second Ctrl + click takes a tooth out again
     ctrl('26');
     ctrl('46');
-    expect(heading()).toBe('2 teeth: 16, 36');
+    expect(heading()).toBe('16, 36');
     ctrl('16');
-    expect(heading()).toBe('Tooth 36 · lower left first molar');
+    expect(heading()).toBe('Tooth 36');
     ctrl('36');
     expect(pressed()).toEqual([]);
     expect(popup()).toBeNull(); // nothing left to talk about
@@ -196,7 +196,7 @@ describe('tooth chart', () => {
     click(tooth('26'));
     expect(popup()).toBe(open);
     expect(pressed()).toEqual(['26']);
-    expect(heading()).toBe('Tooth 26 · upper left first molar');
+    expect(heading()).toBe('Tooth 26');
     choose('Crown');
     expect(latest!.teeth['16'].status).toEqual(['caries']);
     expect(latest!.teeth['26'].status).toEqual(['crown']);
@@ -262,7 +262,7 @@ describe('tooth chart', () => {
     expect(pressed()).toEqual(['16']);
     expect(latest!.teeth['16'].status).toEqual(['caries']);
     click(tooth('16'));
-    expect(heading()).toBe('Tooth 16 · upper right first molar');
+    expect(heading()).toBe('Tooth 16');
   });
 
   it('Shift + click selects a range along the row from the last tapped tooth', () => {
@@ -363,9 +363,9 @@ describe('tooth chart', () => {
       mount(<Harness initial={{ dentition: 'mixed' }} />);
       click(tooth('55'));
       ctrl('16');
-      expect(heading()).toBe('2 teeth: 16, 55');
+      expect(heading()).toBe('16, 55');
       click(button('Permanent'));
-      expect(heading()).toBe('Tooth 16 · upper right first molar');
+      expect(heading()).toBe('Tooth 16');
     });
 
     it('names a long selection by its first eight teeth and how many more', () => {
@@ -380,7 +380,7 @@ describe('tooth chart', () => {
     mount(<Harness initial={{ system: 'Universal' }} />);
     click(tooth('16'));
     ctrl('26');
-    expect(heading()).toBe('2 teeth: 3, 14');
+    expect(heading()).toBe('3, 14');
   });
 
   it('moves between teeth with the arrow keys and Home / End', () => {
@@ -433,11 +433,16 @@ describe('tooth chart', () => {
     mount(<Harness />);
     await flush();
     expect(tooth('18').getAttribute('aria-label')).toBe('Tooth UR8 (FDI 18)');
-    // and a chart that already has a system keeps its own
+    // a chart someone set to another system keeps its own
+    unmount();
+    mount(<Harness initial={{ system: 'Universal', teeth: { 16: { status: ['caries'] } } }} />);
+    await flush();
+    expect(tooth('18').getAttribute('aria-label')).toBe('Tooth 1 (FDI 18)');
+    // an old chart that wrote "FDI" by itself is not a choice: it follows the dentist
     unmount();
     mount(<Harness initial={{ system: 'FDI', teeth: { 16: { status: ['caries'] } } }} />);
     await flush();
-    expect(tooth('18').getAttribute('aria-label')).toBe('Tooth 18');
+    expect(tooth('18').getAttribute('aria-label')).toBe('Tooth UR8 (FDI 18)');
   });
 
   it('switches dentition: primary teeth appear, and a switch that would hide findings is refused', () => {
@@ -476,7 +481,7 @@ describe('tooth chart', () => {
     expect($$('button', $('[data-quick-select]')!).map((b) => b.textContent)).toEqual(['الفم كامل', 'العلوية', 'السفلية', 'مسح']);
     expect($('.sr-only', $('[data-tooth-chart]')!)!.textContent).toBe('يمين المريض على يسارك.');
     click(tooth('16'));
-    expect(heading()).toBe('السن 16 · الرحى الأولى — أعلى اليمين');
+    expect(heading()).toBe('السن 16');
     // the pop-up follows the page direction; the map does not mirror
     expect(popup()!.getAttribute('dir')).toBe('rtl');
     expect($('[data-mouth-chart]')!.getAttribute('dir')).toBe('ltr');
@@ -485,14 +490,14 @@ describe('tooth chart', () => {
     expect(button('إضافة أسنان أخرى', popup()!)).toBeTruthy();
     expect(button('تم', popup()!) ?? button('تم', popup()!) ?? button(/^(تم|تم|انتهى)$/, popup()!)).toBeTruthy();
     ctrl('26');
-    expect(heading()).toBe('سنان: 16, 26');
+    expect(heading()).toBe('16, 26');
     click(quick('الفم كامل'));
     expect(heading()).toBe('الفم كامل');
     click(quick('الفم كامل'));
     click(tooth('18'));
     ctrl('17');
     ctrl('13');
-    expect(heading()).toBe('3 أسنان: 18, 17, 13');
+    expect(heading()).toBe('18, 17, 13');
     expect($('[data-tooth-popup]')!.textContent).not.toMatch(/{{|widgets.teeth/);
     const text = document.body.textContent!;
     expect(text).not.toMatch(/\{\{|widgets\.teeth|toothPlan|undefined/);
@@ -547,7 +552,7 @@ describe('tooth chart', () => {
     const sheet = $('[role="dialog"]')!;
     expect(popup()).toBeNull(); // no popover
     expect(sheet).toBeTruthy();
-    expect(heading()).toBe('Tooth 36 · lower left first molar');
+    expect(heading()).toBe('Tooth 36');
     expect($('[data-chart-panel]', sheet)).toBeTruthy();
     choose('Implant');
     expect(latest!.teeth['36'].status).toEqual(['implant']);
@@ -600,7 +605,7 @@ describe('tooth chart', () => {
       escape();
       act(() => void tooth('17').focus());
       key(tooth('17'), ' ');
-      expect(heading()).toBe('Tooth 17 · upper right second molar');
+      expect(heading()).toBe('Tooth 17');
       escape();
       // a tap (no key) does not pull the focus away from the map
       act(() => void tooth('26').focus());
@@ -916,7 +921,7 @@ describe('tooth chart: branches of an option', () => {
     // select 26 and 16 only, then replace the kind
     click(tooth('26'));
     ctrl('16');
-    expect(heading()).toBe('2 teeth: 16, 26');
+    expect(heading()).toBe('16, 26');
     browseTo(region, 'findings', 'extraction'); // another selection: the picker starts again from its first screen
     click(opt('extraction', region));
     click(button('Just Extraction planned', region));

@@ -75,7 +75,7 @@ describe('the tooth pop-up on a mouse screen', () => {
     expect(pop.getAttribute('data-align')).toBe('start');
     expect(pop.className).toContain('w-[min(92vw,400px)]');
     expect(pop.className).toContain('max-h-[var(--radix-popover-content-available-height)]');
-    expect($('h2', pop)!.textContent).toBe('Tooth 16 · upper right first molar');
+    expect($('h2', pop)!.textContent).toBe('Tooth 16');
     expect(button('Previous tooth, 17', pop)).toBeTruthy();
     expect(button('Next tooth, 15', pop)).toBeTruthy();
     expect(button('Add more teeth', pop)).toBeTruthy();
@@ -111,16 +111,16 @@ describe('the tooth pop-up on a mouse screen', () => {
     mount(<Harness />);
     click(tooth('16'));
     click(button('Next tooth, 15')!);
-    expect(heading()).toBe('Tooth 15 · upper right second premolar');
+    expect(heading()).toBe('Tooth 15');
     expect(pressed()).toEqual(['15']);
     click(button('Previous tooth, 16')!);
     click(button('Previous tooth, 17')!);
     click(button('Previous tooth, 18')!);
-    expect(heading()).toBe('Tooth 18 · upper right third molar');
+    expect(heading()).toBe('Tooth 18');
     // the end of the arch wraps to the other end of the SAME arch
     expect(button('Previous tooth, 28')).toBeTruthy();
     click(button('Previous tooth, 28')!);
-    expect(heading()).toBe('Tooth 28 · upper left third molar');
+    expect(heading()).toBe('Tooth 28');
     click(button('Next tooth, 18')!);
     expect(pressed()).toEqual(['18']);
     // the lower arch is its own row
@@ -137,7 +137,7 @@ describe('the tooth pop-up on a mouse screen', () => {
     expect(latest!.teeth['16'].status).toEqual(['caries']);
     expect(latest!.teeth['15']).toBeUndefined();
     ctrl('16');
-    expect(heading()).toBe('2 teeth: 16, 15');
+    expect(heading()).toBe('16, 15');
     expect($('[data-tooth-walk]')).toBeNull();
   });
 
@@ -192,7 +192,7 @@ describe('the tooth pop-up on a mouse screen', () => {
     click(tooth('26'));
     click(tooth('36'));
     expect(pressed()).toEqual(['16', '26', '36']);
-    expect(heading()).toBe('3 teeth: 16, 26, 36');
+    expect(heading()).toBe('16, 26, 36');
     click(tooth('26')); // taking out
     expect(pressed()).toEqual(['16', '36']);
     click(button('Done', hint)!);
@@ -212,7 +212,7 @@ describe('the tooth pop-up on a mouse screen', () => {
     expect(pressed()).toEqual([]);
     expect(popup()).toBeNull();
     click(tooth('26')); // and a plain tap works as usual again
-    expect(heading()).toBe('Tooth 26 · upper left first molar');
+    expect(heading()).toBe('Tooth 26');
     expect($('[data-add-hint]')).toBeNull();
   });
 
@@ -278,11 +278,11 @@ describe('the tooth pop-up on a tablet', () => {
     expect(dlg.className).toContain('mx-auto');
     expect(dlg.className).toContain('sm:max-w-[640px]');
     expect(dlg.className).not.toContain('sm:top-1/2');
-    expect($('h2', dlg)!.textContent).toBe('Tooth 16 · upper right first molar');
+    expect($('h2', dlg)!.textContent).toBe('Tooth 16');
     choose('Crown', dlg);
     expect(latest!.teeth['16'].status).toEqual(['crown']);
     click(button('Next tooth, 15', dlg)!);
-    expect($('h2', dlg)!.textContent).toBe('Tooth 15 · upper right second premolar');
+    expect($('h2', dlg)!.textContent).toBe('Tooth 15');
     click(button('Add more teeth', dlg)!);
     await flush(600);
     expect(sheet()).toBeNull();
@@ -290,7 +290,7 @@ describe('the tooth pop-up on a tablet', () => {
     click(tooth('14'));
     click($('[data-add-done]'));
     await flush(600);
-    expect($('h2', sheet()!)!.textContent).toContain('2 teeth');
+    expect($('h2', sheet()!)!.textContent).toBe('15, 14');
     escape();
     await flush(600);
     expect(sheet()).toBeNull();
@@ -315,7 +315,7 @@ describe('the tooth pop-up on a phone', () => {
     const dlg = sheet()!;
     expect(dlg.className).toContain('max-h-[75dvh]');
     expect(dlg.className).toContain('rounded-t-2xl');
-    expect($('h2', dlg)!.textContent).toBe('Tooth 16 · upper right first molar');
+    expect($('h2', dlg)!.textContent).toBe('Tooth 16');
     expect(dlg.getAttribute('aria-labelledby')).toBe($('h2', dlg)!.id);
     expect(dlg.getAttribute('aria-describedby')).toBeTruthy();
     expect(document.getElementById(dlg.getAttribute('aria-describedby')!)!.textContent).toBe('Choose options for the selected teeth. The chart behind updates as you choose.');
@@ -326,7 +326,7 @@ describe('the tooth pop-up on a phone', () => {
     expect(latest!.teeth['16'].status).toEqual(['crown']);
     expect(sheet()).toBe(dlg); // the sheet stays open
     click(button('Next tooth, 15', dlg)!);
-    expect($('h2', dlg)!.textContent).toBe('Tooth 15 · upper right second premolar');
+    expect($('h2', dlg)!.textContent).toBe('Tooth 15');
     click(button('Done', dlg)!);
     await flush(600);
     expect(sheet()).toBeNull();
@@ -369,7 +369,7 @@ describe('the tooth pop-up on a phone', () => {
     await flush();
     expect($('[data-add-bar]')).toBeNull();
     expect(sheet()).not.toBeNull();
-    expect(heading()).toBe('2 teeth: 16, 36');
+    expect(heading()).toBe('16, 36');
     choose('Missing', sheet()!);
     expect(Object.keys(latest!.teeth).sort()).toEqual(['16', '36']);
   });

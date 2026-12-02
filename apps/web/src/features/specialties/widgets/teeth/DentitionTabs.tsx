@@ -6,7 +6,7 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Segmented } from '@/ui/primitives';
+import { cx } from '@/ui/primitives';
 import { isPrimary, type Dentition } from './numbering';
 
 export type DentitionTab = 'adult' | 'baby';
@@ -45,10 +45,27 @@ export function useDentitionTabs(specialty: string | undefined, recorded: readon
 
 export function DentitionTabs({ tab, counts, onChange }: { tab: DentitionTab; counts: Record<DentitionTab, number>; onChange: (t: DentitionTab) => void }) {
   const { t } = useTranslation();
-  const label = (k: DentitionTab) => (counts[k] > 0 ? `${t(`widgets.teeth.tabs.${k}`)} · ${counts[k]}` : t(`widgets.teeth.tabs.${k}`));
+  // A small chip in the corner of the chart, where the arch leaves room: it takes no row of its own. Each side has a full-height touch area.
   return (
-    <div role="group" aria-label={t('widgets.teeth.tabs.group')} className="mb-2 flex justify-center" data-dentition-tabs>
-      <Segmented size="lg" value={tab} onChange={onChange} options={(['adult', 'baby'] as const).map((k) => ({ value: k, label: label(k) }))} />
+    <div role="group" aria-label={t('widgets.teeth.tabs.group')} className="relative z-[1] flex" data-dentition-tabs>
+      <div className="inline-flex rounded-full border border-line bg-surface p-0.5">
+        {(['adult', 'baby'] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={tab === k}
+            data-dentition={k}
+            onClick={() => onChange(k)}
+            className={cx(
+              'relative inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] font-semibold leading-5 outline-none transition-colors after:absolute after:inset-x-0 after:-inset-y-3 focus-visible:ring-[3px] focus-visible:ring-accent/50',
+              tab === k ? 'bg-accent text-on-accent' : 'text-ink-3 hover:text-ink',
+            )}
+          >
+            {t(`widgets.teeth.tabs.${k}`)}
+            {counts[k] > 0 && <span className={cx('tnum text-[11px]', tab === k ? 'opacity-85' : 'text-ink-3')}>{counts[k]}</span>}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

@@ -14,6 +14,7 @@ import { carryPlanRename } from './stepRename';
 import { chartTeeth, isClosed, remember, renamedTo, stepTeethWording, stepWording, tagsOf, withJourney, withPlan, withTags, withoutStep } from './planSteps';
 import { lineOfGroup } from './planTreatments';
 import type { StepWay } from './stepWay';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 /**
  * Split and join, by the dentist only. A step the plan made holds a GROUP of teeth; the group is what the dentist chose, so he can change it later: split a step into one step
@@ -82,7 +83,7 @@ export function joinChoices(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: T
 
 /** The context the plan lines are made with, for a case that is not the editor's draft (the same words the chart writes). */
 function lineContext(c: CaseRecord, tree: ToothOptionTree, plan: ToothPlanData, opts: DecideOptions): PlanSyncContext {
-  const how = chartTeeth(c, plan, tree, storedSystem(c.widgets?.teeth) ?? opts.system ?? 'FDI');
+  const how = chartTeeth(c, plan, tree, storedSystem(c.widgets?.teeth) ?? opts.system ?? defaultSystem());
   return { lang: c.output?.lang === 'ar' ? 'ar' : 'en', system: how.system, dentition: how.dentition, tree, auto: { lang: opts.lang } };
 }
 
@@ -135,7 +136,7 @@ export function splitStep(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, r
   if (parts.length < 2) return c;
 
   const lang: Lang = isArabic(f.step.text) ? 'ar' : 'en';
-  const chart = chartTeeth(c, f.plan, tree, storedSystem(c.widgets?.teeth) ?? opts.system ?? 'FDI');
+  const chart = chartTeeth(c, f.plan, tree, storedSystem(c.widgets?.teeth) ?? opts.system ?? defaultSystem());
   const words = (part: readonly string[]) => stepWording(pick(f.s.path, lang), stepTeethWording(f.plan, f.s.item, part, { ...chart, lang }));
   // the step's words are the plan's own (not reworded by the dentist): then each part is worded like the plan words it
   const own = renamedTo(f.plan, f.s, f.rec.teeth, f.rec.teeth, f.step.text, [], chart) !== null;
@@ -178,7 +179,7 @@ export function joinSteps(c: CaseRecord, sp: Specialty, tree: ToothOptionTree, i
   if (!a || !b || a.key === b.key || a.s.item !== b.s.item) return c;
   const teeth = sorted([...a.step.teeth, ...b.step.teeth]);
   const lang: Lang = isArabic(a.step.text) ? 'ar' : 'en';
-  const chart = chartTeeth(c, a.plan, tree, storedSystem(c.widgets?.teeth) ?? opts.system ?? 'FDI');
+  const chart = chartTeeth(c, a.plan, tree, storedSystem(c.widgets?.teeth) ?? opts.system ?? defaultSystem());
   const own = renamedTo(a.plan, a.s, a.rec.teeth, a.rec.teeth, a.step.text, [], chart) !== null;
   const tags = tagsOf(c, a.stage.id);
   const taken = tags.filter((x) => chipKey(x.text) !== a.step.key).map((x) => x.text);

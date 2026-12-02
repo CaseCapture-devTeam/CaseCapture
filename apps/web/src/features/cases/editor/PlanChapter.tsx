@@ -404,7 +404,7 @@ function GuidedPlan() {
     const next = todo[(i + 1) % Math.max(1, todo.length)];
     if (next) setFocusId(next.id);
   };
-  const where = (r: CoverageRow) => (r.status ? `${pt('Teeth', 'الأسنان')} ${words.badge(r.teeth).full ?? words.badge(r.teeth).text}` : r.column ? `${r.column} · ${pt('not on a tooth', 'ليست على سن')}` : pt('Not on a tooth', 'ليست على سن'));
+  const where = (r: CoverageRow) => (r.status ? (words.badge(r.teeth).full ?? words.badge(r.teeth).text) : r.column ? `${r.column} · ${pt('not on a tooth', 'ليست على سن')}` : pt('Not on a tooth', 'ليست على سن'));
   const position = focus ? all.findIndex((r) => r.id === focus.id) + 1 : 0;
   // the main-treatment choices: treatments the rules (and his habits) suggest for SEVERAL of the open problems, the ones that answer the most first
   const sp = getSpecialty(c.specialty);

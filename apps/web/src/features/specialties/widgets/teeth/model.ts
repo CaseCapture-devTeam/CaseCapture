@@ -10,6 +10,7 @@ import { DEFAULT_FIRST_FINDINGS, FIRST_FINDINGS_BY_SPECIALTY, TOOTH_STATUSES, TO
 import { addLabels, groupByOption, namesOf, pruneLabels, readIds, readLabels, snapshotFor, withId } from './optionIds';
 import { DENTITIONS, NUMBERING_SYSTEMS, compareFdi, dentitionNeeded, isValidFdi, toothText, type Dentition, type NumberingSystem } from './numbering';
 import { toothGroupOf } from './toothGroups';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 // The 13 roots keep living under their old names (they are stored in saved cases and read all over the app).
 export { TOOTH_STATUSES, TOOTH_STATUS_IDS };
@@ -54,9 +55,14 @@ const GROUPS_PER_OPTION_MAX = 60;
 
 const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 
-/** System stored in `raw`, if it has one (a new chart has none and takes the dentist's saved preference). */
+/**
+ * System stored in `raw`, if someone chose one for this chart (a new chart has none and takes the dentist's own choice, else Palmer).
+ * A stored "FDI" is not a choice: every chart made before Palmer became the default wrote it by itself. The dentist who really wants FDI has it
+ * as their own preference, which is what the callers fall back to.
+ */
 export function storedSystem(raw: unknown): NumberingSystem | undefined {
-  return isRecord(raw) && NUMBERING_SYSTEMS.includes(raw.system as NumberingSystem) ? (raw.system as NumberingSystem) : undefined;
+  const s = isRecord(raw) && NUMBERING_SYSTEMS.includes(raw.system as NumberingSystem) ? (raw.system as NumberingSystem) : undefined;
+  return s === 'FDI' ? undefined : s;
 }
 
 /**
@@ -83,7 +89,7 @@ export function parseToothChart(raw: unknown, tree: ToothOptionTree = BUILTIN_TR
   const { system: _s, dentition: _d, teeth: _t, formatVersion: _f, labels: rawLabels, _groups: rawGroups, ...unknown } = rec;
   const labels = readLabels('findings', rawLabels, Object.values(teeth).flatMap((t) => t.status));
   const groups = readGroups(rawGroups, teeth);
-  return { ...unknown, formatVersion: 1, system: storedSystem(rec) ?? 'FDI', dentition, teeth, ...(labels ? { labels } : {}), ...(groups ? { _groups: groups } : {}) };
+  return { ...unknown, formatVersion: 1, system: storedSystem(rec) ?? defaultSystem(), dentition, teeth, ...(labels ? { labels } : {}), ...(groups ? { _groups: groups } : {}) };
 }
 
 /**

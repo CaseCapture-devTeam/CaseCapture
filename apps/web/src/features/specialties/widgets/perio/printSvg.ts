@@ -12,6 +12,7 @@ import type { PrintedChart } from '../teeth/printSvg';
 import { palmerBracket } from '../teeth/printSvg';
 import { ARCH_ORDER, quadrantOf, toothGlyph, type NumberingSystem } from '../teeth/numbering';
 import { canHaveFurcation, displaySites, type PerioChartData, type PerioTooth } from './model';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 const SLOT = 56;
 const CELL = 17;
@@ -49,7 +50,7 @@ const ROMAN = ['', 'I', 'II', 'III'];
 const sideRows = (arch: 'upper' | 'lower'): ['buccal' | 'lingual', 'buccal' | 'lingual'] => (arch === 'upper' ? ['buccal', 'lingual'] : ['lingual', 'buccal']);
 
 /** The picture of one arch. `present` lists the teeth with a column that is charted; the others are drawn as "missing". */
-export function perioArchSvg(data: PerioChartData, present: readonly string[], arch: 'upper' | 'lower', lang: Lang, system: NumberingSystem = 'FDI'): PrintedChart {
+export function perioArchSvg(data: PerioChartData, present: readonly string[], arch: 'upper' | 'lower', lang: Lang, system: NumberingSystem = defaultSystem()): PrintedChart {
   const order = ARCH_ORDER.permanent[arch].filter((t) => !/^[1-4]8$/.test(t) || present.includes(t) || !!data.teeth[t]);
   const n = order.length;
   const w = SIDE * 2 + n * SLOT + MID_GAP;

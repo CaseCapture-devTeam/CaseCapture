@@ -119,7 +119,7 @@ describe('"Choose a treatment" opens the planning chart\'s pop-up on the problem
     startWith({ '36': ['missing'], '46': ['missing'] });
     await mount(<PlanChapter />);
     await click(planIt('Missing'));
-    expect(heading()).toBe('2 teeth: 46, 36');
+    expect(heading()).toBe('46, 36');
     expect(sorted(selected())).toEqual(['36', '46']);
     expect($('[data-block="suggested"]')?.textContent ?? '').toMatch(/Implant/);
   });
@@ -158,7 +158,7 @@ describe('"Choose a treatment" opens the planning chart\'s pop-up on the problem
     expect(rowOf('Caries').getAttribute('data-status')).toBe('partly');
     await click(planIt('Caries'));
     expect(sorted(selected())).toEqual(['26', '36']);
-    expect(heading()).toBe('2 teeth: 26, 36');
+    expect(heading()).toBe('26, 36');
   });
 
   it('a group problem that is only partly planned selects ALL its teeth (the heading says Full mouth)', async () => {
@@ -218,7 +218,7 @@ describe('the tooth badge of every row', () => {
     expect(rowOf('Caries').getAttribute('data-status')).toBe('planned');
     await click(b);
     expect(sorted(selected())).toEqual(['16', '26']);
-    expect(heading()).toBe('2 teeth: 16, 26');
+    expect(heading()).toBe('16, 26');
     // what is planned shows as held in the pop-up, so it can be changed in one tap
     expect($('[data-tooth-popup]')!.textContent).toContain('Root canal');
   });

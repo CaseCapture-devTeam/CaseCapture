@@ -9,6 +9,7 @@ import { parseToothChart, storedSystem, type ToothChartData } from './model';
 import { DENTITIONS, type Dentition, type NumberingSystem } from './numbering';
 import { dentitionFor } from './planSvg';
 import type { ToothPlanData } from './planModel';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 export interface PlanChartContext {
   /** The findings chart of the case, or undefined when the case has none (or it holds no tooth and no setting). */
@@ -22,7 +23,7 @@ export interface PlanChartContext {
  * Read the findings chart out of a case's `widgets`. `fallbackSystem` / `fallbackDentition` are used when the case has no findings
  * chart that states them (the editor passes the saved preference and its own choice; the exports pass nothing).
  */
-export function planChartContext(widgets: Record<string, unknown> | undefined, plan: ToothPlanData, fallbackSystem: NumberingSystem = 'FDI', fallbackDentition: Dentition = 'permanent', tree: ToothOptionTree = BUILTIN_TREE): PlanChartContext {
+export function planChartContext(widgets: Record<string, unknown> | undefined, plan: ToothPlanData, fallbackSystem: NumberingSystem = defaultSystem(), fallbackDentition: Dentition = 'permanent', tree: ToothOptionTree = BUILTIN_TREE): PlanChartContext {
   const raw = widgets?.teeth;
   const hasRaw = !!raw && typeof raw === 'object' && !Array.isArray(raw);
   const parsed = hasRaw ? parseToothChart(raw, tree) : undefined;
