@@ -88,14 +88,14 @@ export function readPlansLook(): 'a' | 'b' {
   }
 }
 
-/** PROTOTYPE (owner 2026-11-28): the open rewards card with fewer words, two looks to choose from: `?rewards=a` today's card trimmed (default), `?rewards=b` four rings in a row. */
+/** PROTOTYPE (owner 2026-11-28): the open rewards card with fewer words, two looks to choose from: `?rewards=a` today's card trimmed, `?rewards=b` the four prize rings in a row (default, owner 2026-11-29). */
 export function readRewardsLook(): 'trim' | 'rings' {
   try {
     const q = new URLSearchParams(window.location.search).get('rewards');
     if (q === 'a' || q === 'b') window.sessionStorage.setItem('protoRewards', q);
-    return window.sessionStorage.getItem('protoRewards') === 'b' ? 'rings' : 'trim';
+    return window.sessionStorage.getItem('protoRewards') === 'a' ? 'trim' : 'rings';
   } catch {
-    return 'trim';
+    return 'rings';
   }
 }
 
