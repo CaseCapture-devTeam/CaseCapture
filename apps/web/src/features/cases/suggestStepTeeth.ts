@@ -184,14 +184,64 @@ export function teethWrittenIn(text: string, system: NumberingSystem): string[] 
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Does `text` contain `phrase` as whole words (Latin: an optional plural; Arabic: an optional "ال" / "لل" / "ب" / "و" in front)? */
-function hasPhrase(text: string, phrase: string): boolean {
+/** The whole-word pattern of a phrase, made once per phrase (the plan's labels are few; issue #17: building them for every step of every tap was the cost). */
+const phraseRe = new Map<string, RegExp | null>();
+function phrasePattern(phrase: string): RegExp | null {
+  let re = phraseRe.get(phrase);
+  if (re !== undefined) return re;
   const p = phrase.trim().toLowerCase();
-  if (!p) return false;
-  const body = p.split(/\s+/).map(escapeRe).join('\\s+');
-  const arabic = /\p{Script=Arabic}/u.test(p);
-  const re = arabic ? new RegExp(`(?<![\\p{L}\\p{N}])(?:بال|وال|لل|ال|ب|ل|و)?${body}(?![\\p{L}\\p{N}])`, 'u') : new RegExp(`(?<![\\p{L}\\p{N}])${body}(?:s|es)?(?![\\p{L}\\p{N}])`, 'u');
-  return re.test(text.toLowerCase());
+  if (!p) re = null;
+  else {
+    const body = p.split(/\s+/).map(escapeRe).join('\\s+');
+    const arabic = /\p{Script=Arabic}/u.test(p);
+    re = arabic ? new RegExp(`(?<![\\p{L}\\p{N}])(?:بال|وال|لل|ال|ب|ل|و)?${body}(?![\\p{L}\\p{N}])`, 'u') : new RegExp(`(?<![\\p{L}\\p{N}])${body}(?:s|es)?(?![\\p{L}\\p{N}])`, 'u');
+  }
+  if (phraseRe.size > 2000) phraseRe.clear();
+  phraseRe.set(phrase, re);
+  return re;
+}
+
+/** Does `lower` (text already lower-cased) contain `phrase` as whole words (Latin: an optional plural; Arabic: an optional "ال" / "لل" / "ب" / "و" in front)? */
+function hasPhrase(lower: string, phrase: string): boolean {
+  const re = phrasePattern(phrase);
+  return !!re && re.test(lower);
+}
+
+/**
+ * The plan-chart options (their full ids) a step text names, as a function made ONCE per plan: the plan's options and their names (English and Arabic) are
+ * read once, then each step text is only matched against them. `namedSteps` asks it for every step of the case on every edit (issue #17).
+ */
+export function planNamer(plan: ToothPlanData, tree: ToothOptionTree): (text: string) => string[] {
+  const items = summarizePlan(plan, tree).filter((s) => s.root !== 'other');
+  if (!items.length) return () => [];
+  const segCache = new Map<string, string[][]>();
+  const segs = (id: string): string[][] => {
+    let v = segCache.get(id);
+    if (!v) {
+      const parts = id.split('.');
+      v = parts.map((_, i) => {
+        const at = parts.slice(0, i + 1).join('.');
+        return [segmentLabel(tree.plan, plan.labels, at, 'en'), segmentLabel(tree.plan, plan.labels, at, 'ar')];
+      });
+      segCache.set(id, v);
+    }
+    return v;
+  };
+  const byRoot = new Map<string, typeof items>();
+  for (const s of items) byRoot.set(s.root, [...(byRoot.get(s.root) ?? []), s]);
+  const groups = [...byRoot].map(([root, list]) => ({ rootPair: segs(root)[0]!, list: list.map((s) => ({ item: s.item, path: s.item !== root ? segs(s.item) : null })) }));
+  return (text: string) => {
+    const lower = toWestern(text).toLowerCase();
+    const named = (pair: string[]): boolean => pair.some((w) => hasPhrase(lower, w));
+    const out: string[] = [];
+    for (const g of groups) {
+      // A branch is named when the text names every word of its path ("Surgical extraction" names "Extraction · surgical").
+      const exact = g.list.filter((s) => !!s.path && s.path.every(named));
+      const chosen = exact.length ? exact : named(g.rootPair) ? g.list : [];
+      for (const s of chosen) out.push(s.item);
+    }
+    return out;
+  };
 }
 
 /**
@@ -199,28 +249,7 @@ function hasPhrase(text: string, phrase: string): boolean {
  * branch under it. "Other" never matches. The "From your plan" strip asks it to see whether a step already covers a planned option.
  */
 export function planOptionsNamed(text: string, plan: ToothPlanData, tree: ToothOptionTree): string[] {
-  text = toWestern(text);
-  const items = summarizePlan(plan, tree).filter((s) => s.root !== 'other');
-  if (!items.length) return [];
-  const segs = (id: string): string[][] => {
-    const parts = id.split('.');
-    return parts.map((_, i) => {
-      const at = parts.slice(0, i + 1).join('.');
-      return [segmentLabel(tree.plan, plan.labels, at, 'en'), segmentLabel(tree.plan, plan.labels, at, 'ar')];
-    });
-  };
-  const named = (pair: string[]): boolean => pair.some((w) => hasPhrase(text, w));
-  const byRoot = new Map<string, typeof items>();
-  for (const s of items) byRoot.set(s.root, [...(byRoot.get(s.root) ?? []), s]);
-  const out: string[] = [];
-  for (const [root, list] of byRoot) {
-    const rootNamed = named(segs(root)[0]!);
-    // A branch is named when the text names every word of its path ("Surgical extraction" names "Extraction · surgical").
-    const exact = list.filter((s) => s.item !== root && segs(s.item).every(named));
-    const chosen = exact.length ? exact : rootNamed ? list : [];
-    for (const s of chosen) out.push(s.item);
-  }
-  return out;
+  return planNamer(plan, tree)(text);
 }
 
 /** The teeth of the plan-chart options the step text names. */

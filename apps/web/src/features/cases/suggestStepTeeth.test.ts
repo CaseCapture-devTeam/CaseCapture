@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { CaseRecord } from '@/domain/types';
-import { suggestStepTeeth, teethWrittenIn } from './suggestStepTeeth';
+import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
+import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
+import { planNamer, planOptionsNamed, suggestStepTeeth, teethWrittenIn } from './suggestStepTeeth';
 
 const chart = (system: 'FDI' | 'Universal' | 'Palmer') => ({ teeth: { formatVersion: 1, system, dentition: 'permanent', teeth: {} } });
 const caseOf = (system: 'FDI' | 'Universal' | 'Palmer' = 'FDI', widgets: Record<string, unknown> = {}): Pick<CaseRecord, 'widgets' | 'specialty'> => ({ specialty: 'general', widgets: { ...chart(system), ...widgets } });
@@ -122,6 +124,29 @@ describe('suggestStepTeeth: the plan chart options the step names', () => {
     expect(suggestStepTeeth('Other treatment', caseOf('FDI', widgets))).toEqual([]);
     expect(suggestStepTeeth('Crowning', caseOf('FDI', widgets))).toEqual([]);
     expect(suggestStepTeeth('Extractions', caseOf('FDI'))).toEqual([]);
+  });
+});
+
+describe('planNamer: the plan read once, then many step texts (issue #17)', () => {
+  const c = caseOf('FDI', plan({ '18': ['extraction.surgical'], '28': ['extraction.surgical'], '14': ['extraction.simple'], '16': ['crown'], '26': ['crown.zirconia'], '36': ['rct'], '11': ['other'] }));
+  const tree = treeFor(c);
+  const p = parseToothPlan(c.widgets?.teethPlan, tree);
+  const texts = ['Extractions', 'Simple extraction', 'Surgical extraction 18', 'Place crown', 'Crown · zirconia', 'Root canal', 'خلع الأسنان', 'تركيب التاج', 'Other treatment', 'Implant', 'Crowning', '', 'Review in 3 months'];
+
+  it('one reader answers many step texts the same way the single call does', () => {
+    const name = planNamer(p, tree);
+    expect(name('Extractions')).toEqual(['extraction.simple', 'extraction.surgical']);
+    expect(name('Simple extraction')).toEqual(['extraction.simple']);
+    expect(name('Place crown')).toEqual(['crown', 'crown.zirconia']);
+    expect(name('Root canal')).toEqual(['rct']);
+    expect(name('تركيب التاج')).toEqual(['crown', 'crown.zirconia']);
+    for (const none of ['Other treatment', 'Implant', 'Crowning', '', 'Review in 3 months']) expect(name(none)).toEqual([]);
+    for (const t of texts) expect(name(t)).toEqual(planOptionsNamed(t, p, tree));
+  });
+
+  it('a plan with nothing in it names nothing', () => {
+    const empty = parseToothPlan(undefined, tree);
+    expect(planNamer(empty, tree)('Extractions')).toEqual([]);
   });
 });
 
