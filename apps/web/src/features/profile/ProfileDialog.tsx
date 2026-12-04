@@ -63,7 +63,9 @@ export function ProfileDialog() {
         if (!deferred || !alive) return;
         await metaStore.kvSet(notifyDeferredKey(userId), false).catch(() => undefined);
         if (alive) setNotifyNext(true);
-      } catch {}
+      } catch {
+        // the device's storage is not reachable: the notification question simply waits for a later visit
+      }
     })();
     return () => {
       alive = false;
