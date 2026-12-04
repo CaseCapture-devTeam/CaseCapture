@@ -120,7 +120,7 @@ test.describe('the link for another app, framed by another site (real browser)',
     const view = inner(page);
     await expect(view.locator('body')).toContainText('Zainab E2E Patient', { timeout: 40_000 });
     await expect(view.locator('html')).toHaveAttribute('dir', 'rtl');
-    await expect(view.locator('[data-ed="tick"]').first()).toHaveAttribute('aria-label', /^علّم كمنجز: /);
+    await expect(view.locator('[data-ed="tick"]').first()).toHaveAttribute('aria-label', /^علم كمنجز: /);
   });
 
   test('a phone whose app needs longer than 12 seconds to start is NOT thrown back to the start: the frame loads once and the case appears', async ({ page, context, baseURL }) => {
