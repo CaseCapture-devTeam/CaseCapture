@@ -6,6 +6,7 @@ import { BrandLogo } from '@/ui/BrandLogo';
 import { PhoneStatus } from '@/app/PhoneStatus';
 import { PHONE_QUERY, useMediaQuery } from '@/lib/hooks';
 import { useSettings } from '@/app/stores';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
 import { useBilling } from '@/features/billing/store';
 import { openAddCases } from '@/features/billing/checkoutStore';
 import { useNewCase } from '@/features/cases/newCase';
@@ -172,7 +173,10 @@ export function CasesHero({
   const rechargeGlows = !!model && isLowBalance(model);
   const rewards = showRewards && !!model && hasRewards(model, gifts);
   // The queued next plan ("Next: Monthly starts 30 October") is not a line of the box: the "Your case balance" pop-up says it.
-  const notices = model ? model.notices.filter((n): n is BoxNotice => n.kind !== 'nextPlan') : [];
+  // New design (owner 2026-12-01, "Recharge twice"): an empty balance already shows the gold "None left" badge beside the gold Recharge button,
+  // so the "Nothing covers your next export" line (with a second Recharge) is not drawn; the negative-balance warning stays.
+  const proto = readDiagnoseProto() !== null;
+  const notices = model ? model.notices.filter((n): n is BoxNotice => n.kind !== 'nextPlan' && !(proto && n.kind === 'nothingNext')) : [];
 
   // The dentist's name is the page's h1; with no name the greeting itself is, so the box is never headless.
   const title = (
