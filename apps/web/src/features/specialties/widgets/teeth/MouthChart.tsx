@@ -67,6 +67,8 @@ export interface MouthChartProps {
   onExtend?: (from: string, to: string) => void;
   /** Teeth were selected by dragging (mouse) or sliding (touch) over two or more of them, in the order they were passed. */
   onRange?: (fdis: string[]) => void;
+  /** Touch: a tooth was held and let go without sliding (the caller starts ticking several teeth, like choosing photos on a phone). */
+  onHold?: (fdi: string) => void;
   /** Shows the four quadrant buttons over the corners of the map; `onSelect([])` clears when the pressed one is tapped again. */
   quadrants?: { onSelect: (teeth: string[]) => void };
   /** Names the arches for screen readers ("Upper teeth", "Lower teeth"). */
@@ -403,6 +405,7 @@ export function MouthChart({
   onPick,
   onExtend,
   onRange,
+  onHold,
   quadrants,
   groupLabels,
   readOnly = false,
@@ -427,8 +430,8 @@ export function MouthChart({
   const anyButton = readOnly && buttons.length > 0;
 
   // The latest props, so the handlers handed to the teeth never change and a tooth only redraws when its own data does.
-  const latest = useRef({ onPick, onExtend, onRange, rows, lay, isButton });
-  latest.current = { onPick, onExtend, onRange, rows, lay, isButton };
+  const latest = useRef({ onPick, onExtend, onRange, onHold, rows, lay, isButton });
+  latest.current = { onPick, onExtend, onRange, onHold, rows, lay, isButton };
 
   const setRef = useCallback((fdi: string, el: SVGGElement | null) => {
     if (el) refs.current.set(fdi, el);
@@ -524,6 +527,11 @@ export function MouthChart({
       suppressClick.current = true;
       setTimeout(() => (suppressClick.current = false), 0);
       latest.current.onRange?.(d.list);
+    } else if (finish && d.slide && d.list.length === 1 && latest.current.onHold) {
+      // held and let go on the same tooth: not a tap
+      suppressClick.current = true;
+      setTimeout(() => (suppressClick.current = false), 0);
+      latest.current.onHold(d.list[0]!);
     }
   }, []);
 

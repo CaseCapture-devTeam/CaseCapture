@@ -75,8 +75,22 @@ export function teethRange(fdis: readonly string[], system: NumberingSystem): st
   return parts.join(' · ');
 }
 
-/** PROTOTYPE (calm Track): the step's name without the tooth numbers at its end ("Tooth movement · space closure: 13, 12, 11" reads "Tooth movement · space closure"); the badge says the teeth. */
-export const nameWithoutTeeth = (name: string): string => name.replace(/:\s*[0-9A-Za-z]{1,3}(?:\s*,\s*[0-9A-Za-z]{1,3})+\s*$|:\s*\d{2}\s*$/, '').trim() || name;
+/**
+ * Track: the step's name without the teeth at its end, because the badge beside it already says them (owner 2026-12-02: "keep the chip, remove the written one").
+ * "Tooth movement · space closure: 13, 12, 11" reads "Tooth movement · space closure"; so do "Exposure · bonding and traction: UR3", "Aligners: 16–26" and
+ * "Crown: full mouth". Only what is shown changes: the stored name keeps its teeth for slides, the patient page and the PDF. A name whose end is not teeth stays whole.
+ */
+export const nameWithoutTeeth = (name: string, fdis: readonly string[] = []): string => {
+  const at = name.lastIndexOf(':');
+  if (at <= 0) return name;
+  const head = name.slice(0, at).trim();
+  const tail = name.slice(at + 1).trim().toLowerCase();
+  if (!head || !tail) return name;
+  // tooth codes in any numbering (16, UR3, ULA, 8, A), joined by commas, a run dash or a middle dot
+  const codes = /^[0-9A-Za-z]{1,3}(?:\s*[,–·-]\s*[0-9A-Za-z]{1,3})*$/.test(tail);
+  const group = fdis.length > 0 && groupWordingsOf(fdis).some((w) => w.toLowerCase() === tail);
+  return codes || group ? head : name;
+};
 
 /**
  * Does the step's name already say its teeth (a step made from the plan is called "Extraction: 16", or "Crown: full mouth" when the teeth are a group)? Then they need not

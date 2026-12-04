@@ -9,6 +9,7 @@ import './styles/index.css';
 import './i18n';
 import { Loading } from './ui/Loading';
 import { startKeyboardSafe } from './app/keyboardSafe';
+import { startNumberingChoice } from './features/prefs/numberingChoice';
 import { initMotion } from './features/motion/motion';
 import { bindFramerMotion } from './features/motion/framer';
 import { RadixDirection } from './app/RadixDirection';
@@ -319,6 +320,7 @@ if (!movingAway) {
   initMotion();
   // Read the saved sign-in (offline-safe), then keep it fresh in the background.
   startKeyboardSafe();
+  startNumberingChoice();
   startGlobalErrors();
   startSession();
   startSignOutReset();

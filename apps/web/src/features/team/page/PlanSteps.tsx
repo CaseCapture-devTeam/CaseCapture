@@ -10,6 +10,7 @@ import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { Button } from '@/ui/primitives';
 import { FoldSection } from '../view/clinical';
 import type { PageData } from './ctx';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 /** The numbering and the dentition of the case: what its planning chart draws, else the viewer's saved numbering (the editor reads them the same way). */
 export interface CaseTeeth {
@@ -19,7 +20,7 @@ export interface CaseTeeth {
 export function useCaseTeeth(data: PageData): CaseTeeth {
   const [pref] = useAccountPref('toothNumbering');
   const { chainBody } = data;
-  const ctx = planChartContext(chainBody.widgets, parseToothPlan(chainBody.widgets?.teethPlan), pref && NUMBERING_SYSTEMS.includes(pref) ? pref : 'FDI', chainBody.specialty === 'pedo' ? 'mixed' : 'permanent');
+  const ctx = planChartContext(chainBody.widgets, parseToothPlan(chainBody.widgets?.teethPlan), pref && NUMBERING_SYSTEMS.includes(pref) ? pref : defaultSystem(), chainBody.specialty === 'pedo' ? 'mixed' : 'permanent');
   return { system: ctx.system, dentition: ctx.dentition };
 }
 

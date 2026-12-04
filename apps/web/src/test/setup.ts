@@ -46,3 +46,13 @@ if (typeof document !== 'undefined') {
     vi.useRealTimers();
   });
 }
+
+// Most tests were written when FDI was what every dentist saw: they stand for the dentist who CHOSE FDI. What someone who never chose sees (Palmer)
+// has its own tests (teeth/palmerDefault.test.ts), which clear this choice.
+{
+  const { setChosenSystem } = await import('@/features/specialties/widgets/teeth/numbering');
+  const { beforeEach } = await import('vitest');
+  setChosenSystem('FDI');
+  // a test that switches the numbering must not leave its choice to the next test
+  beforeEach(() => setChosenSystem('FDI'));
+}

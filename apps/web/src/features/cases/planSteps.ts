@@ -12,6 +12,7 @@ import { chipKey } from '@/lib/chipAlias';
 import { carryRename, deriveJourney, markKey, pruneMarks, setAddedSteps, setStepTeeth, stagePresets, stepTeethOf, writeJourney, type JourneyView, type StageView, type StepView } from './journey';
 import { carryPlanRename } from './stepRename';
 import { planNamer } from './suggestStepTeeth';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 /**
  * "From your plan": the treatment steps the planned-treatment chart suggests. The plan says WHAT is going to be done to which teeth; each planned
@@ -127,7 +128,7 @@ export const stepWording = (name: string, teethText: string): string => `${name}
 
 /** The numbering and the dentition the planning chart shows for the case (the dentition decides which sets of teeth are a group). */
 export function chartTeeth(c: Pick<CaseRecord, 'widgets' | 'specialty'>, plan: ToothPlanData, tree: ToothOptionTree, system?: NumberingSystem): { system: NumberingSystem; dentition: Dentition } {
-  const ctx = planChartContext(c.widgets, plan, system ?? 'FDI', c.specialty === 'pedo' ? 'mixed' : 'permanent', tree);
+  const ctx = planChartContext(c.widgets, plan, system ?? defaultSystem(), c.specialty === 'pedo' ? 'mixed' : 'permanent', tree);
   return { system: ctx.system, dentition: ctx.dentition };
 }
 
@@ -332,7 +333,7 @@ export function planStepItems(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
   const plan = parseToothPlan(c.widgets?.[PLAN_KEY], tree);
   const planned = summarizePlan(plan, tree).filter((s) => s.root !== 'other');
   if (!planned.length) return [];
-  const system: NumberingSystem = storedSystem(c.widgets?.teeth) ?? opts.system ?? 'FDI';
+  const system: NumberingSystem = storedSystem(c.widgets?.teeth) ?? opts.system ?? defaultSystem();
   const how = { ...chartTeeth(c, plan, tree, system), lang };
   const view = deriveJourney(c, sp, opts.untitled ? { untitled: opts.untitled } : {});
   const dismissed = new Set(plan._stepsDismissed ?? []);

@@ -113,10 +113,12 @@ function DiagnoseProtoView({ version, chart, others }: { version: 'a' | 'b'; cha
   // B: no strip of steps and no "Next" button here (the bottom bar already has Next): the chart, then the findings once there is one, then the optional records
   return (
     <div data-proto="b" className="mx-auto flex max-w-5xl flex-col gap-5">
-      {/* one plain line that says what to do (a first-time user otherwise sees a chart and no instruction) */}
-      <p data-diagnose-hint className="text-[14.5px] font-semibold text-ink-2">
-        {found > 0 ? pt('Tap another tooth to add more, or tap Next when you are done.', 'اضغط على سن آخر لإضافة المزيد، أو اضغط التالي عند الانتهاء.') : pt('Tap a tooth on the chart, then choose what you see.', 'اضغط على سن في المخطط، ثم اختر ما تراه.')}
-      </p>
+      {/* one short line while nothing is recorded yet (a first-time user otherwise sees a chart and no instruction); after the first finding it is gone */}
+      {found === 0 && (
+        <p data-diagnose-hint className="text-[14.5px] font-semibold text-ink-2">
+          {pt('Tap a tooth, then choose what you see.', 'اضغط على سن ثم اختر ما تراه.')}
+        </p>
+      )}
       <div className={cx('grid gap-5', found > 0 && 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start')}>
         {chartCard}
         {found > 0 && <DiagnosisCard title={pt('What you found', 'ما وجدته')} />}
@@ -146,7 +148,7 @@ function DiagnosisCard({ title }: { title?: string } = {}) {
         </h3>
         {waiting && <p className="mt-0.5 text-[13px] text-ink-3">{t('cycle.writeFromRecordsHint')}</p>}
         {/* PROTOTYPE (simple screens): says what the two small buttons on each row do */}
-        {readDiagnoseProto() && !waiting && !empty && <p className="mt-0.5 text-[12.5px] leading-snug text-ink-3">Tap ★ on the most important ones: they go on your cover slide. Tap the camera to add a photo.</p>}
+        {readDiagnoseProto() && !waiting && !empty && <p className="mt-0.5 text-[12.5px] leading-snug text-ink-3">{pt('Tap ★ on the most important ones: they go on your cover slide. Tap the camera to add a photo.', 'اضغط ★ على أهمها لتظهر في شريحة الغلاف. اضغط الكاميرا لإضافة صورة.')}</p>}
       </div>
       {waiting && (
         <div data-first-write className="flex flex-col items-start gap-2 rounded-xl border border-accent/30 bg-accent-soft/40 p-3">

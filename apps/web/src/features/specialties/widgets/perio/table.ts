@@ -13,6 +13,7 @@ import { absentTeeth, chartTeeth, hasPerioData, isChartable, parsePerioChart, si
 import { perioArchSvg } from './printSvg';
 import { assessPerio } from './staging';
 import { deepestText, pct, summarizePerio, type PerioSummary } from './summary';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 export interface SummaryRow {
   key: string;
@@ -28,7 +29,7 @@ const whole = (n: number | null) => String(Math.round(n ?? 0));
 function perioSystem(data: PerioChartData, c?: Pick<CaseRecord, 'widgets'>): NumberingSystem {
   const own = data.system;
   if (NUMBERING_SYSTEMS.includes(own as NumberingSystem)) return own as NumberingSystem;
-  return storedSystem((c?.widgets ?? {}).teeth) ?? 'FDI';
+  return storedSystem((c?.widgets ?? {}).teeth) ?? defaultSystem();
 }
 
 /** Everything the chart needs from a case: its data, which teeth are charted and the numbering. */

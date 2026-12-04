@@ -13,6 +13,8 @@ import { DECISION_NOTE_MAX } from '../journal';
 import { drName } from '../names';
 import { BatchLines } from '../view/BatchLines';
 import type { PageData } from './ctx';
+import { useAccountPref } from '@/features/prefs/accountPref';
+import { NUMBERING_SYSTEMS, defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 /** `data-testid` of the box, and how long an answered card stays in its place (saying so) before it leaves, so the cards under it never jump under a finger. */
 const CHARTS_WAITING_ID = 'team-charts-waiting';
@@ -104,7 +106,8 @@ export const ChartsWaiting = forwardRef<HTMLElement, { data: PageData }>(functio
   const { t } = useTranslation();
   const { view, isLead, lang } = data;
   const tree = useToothTree(data.c.body.specialty);
-  const system = useMemo(() => planChartContext(data.c.body.widgets, { formatVersion: 1, teeth: {} }, 'FDI', 'permanent', tree).system, [data.c.body.widgets, tree]);
+  const [pref] = useAccountPref('toothNumbering');
+  const system = useMemo(() => planChartContext(data.c.body.widgets, { formatVersion: 1, teeth: {} }, pref && NUMBERING_SYSTEMS.includes(pref) ? pref : defaultSystem(), 'permanent', tree).system, [data.c.body.widgets, tree, pref]);
   const stageTitle = useMemo(() => new Map(view.journey.stages.map((s) => [s.id, s.title])), [view.journey.stages]);
   const [answers, setAnswers] = useState<ReadonlyMap<string, Answer | 'busy'>>(new Map());
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());

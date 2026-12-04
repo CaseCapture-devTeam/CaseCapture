@@ -10,6 +10,7 @@ import type { CaseRecord } from '@/domain/types';
 import type { Specialty } from '@/features/specialties/catalog';
 import { compareFdi, toothText, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { parseToothPlan, summarizePlan } from '@/features/specialties/widgets/teeth/planModel';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 export interface CaseTypeHint {
   /** The case type to suggest, exactly as the specialty spells it. */
@@ -23,7 +24,7 @@ export interface CaseTypeHint {
 const NON_EXTRACTION = /non[-\s]?extraction/i;
 const EXTRACTION = /extraction/i;
 
-export function caseTypeHint(sp: Pick<Specialty, 'caseTypes'>, c: Pick<CaseRecord, 'casetype' | 'widgets'>, system: NumberingSystem = 'FDI'): CaseTypeHint | null {
+export function caseTypeHint(sp: Pick<Specialty, 'caseTypes'>, c: Pick<CaseRecord, 'casetype' | 'widgets'>, system: NumberingSystem = defaultSystem()): CaseTypeHint | null {
   const raw = c.widgets?.teethPlan;
   if (!raw) return null;
   const summary = summarizePlan(parseToothPlan(raw));

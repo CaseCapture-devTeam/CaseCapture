@@ -21,7 +21,7 @@ import { toast } from '@/ui/overlays';
 import { Button, cx } from '@/ui/primitives';
 import type { Lang } from '../schema';
 import { OptionPicker, type OptionPickerProps, type PickerSuggestion } from './OptionPicker';
-import { toothName, toothText, type NumberingSystem } from './numbering';
+import { defaultSystem, toothText, toothTitle, type NumberingSystem } from './numbering';
 import { parseToothPlan, toothOverride } from './planModel';
 import type { ChartHost } from './host';
 import type { ToothChartData } from './model';
@@ -100,18 +100,21 @@ function ToothStory({ fdi, tree, lang, kind, host, oneLineSteps, compact }: { fd
 /** The heading of the pop-up: one tooth by number and name, a group (Full mouth, an arch, a quarter) by its name, or the numbers of several teeth. */
 export function usePanelHeading(teeth: readonly string[], group: ToothGroup | null, system: NumberingSystem, lang: Lang): ReactNode {
   const { t } = useTranslation();
-  if (teeth.length === 1) return t('widgets.teeth.panel.one', { n: toothText(teeth[0]!, system), name: toothName(teeth[0]!, lang).toLocaleLowerCase(lang) });
+  // one tooth is said once and short: "Upper right 3" (Palmer), or "Tooth 16" in the systems that have no words
+  if (teeth.length === 1) return toothTitle(teeth[0]!, system, lang) ?? t('widgets.teeth.toothAria', { n: toothText(teeth[0]!, system) });
   if (group) return groupWords(group, lang);
   const named = teeth.slice(0, LIST_MAX).map((f) => toothText(f, system)).join(', ');
   const more = teeth.length > LIST_MAX ? ` ${t('widgets.teeth.panel.more', { count: teeth.length - LIST_MAX })}` : '';
+  // several teeth: their short names say it all ("UR3, UL3"); the count is only for a list too long to show
   return (
     <>
-      {t('widgets.teeth.panel.many', { count: teeth.length })} <bdi dir="ltr" className="tabular-nums">{named}{more}</bdi>
+      {teeth.length > LIST_MAX && <>{t('widgets.teeth.panel.many', { count: teeth.length })} </>}
+      <bdi dir="ltr" className="tabular-nums">{named}{more}</bdi>
     </>
   );
 }
 
-export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last, held, onToggle, note, canClear, onClear, system = 'FDI', host, decide, chart, labelledBy }: ChartPanelProps & { labelledBy?: string }) {
+export function ChartPanel({ kind, teeth, lang, tree, picker, suggestions, last, held, onToggle, note, canClear, onClear, system = defaultSystem(), host, decide, chart, labelledBy }: ChartPanelProps & { labelledBy?: string }) {
   const { t } = useTranslation();
   const ns = kind === 'plan' ? 'toothPlan' : 'widgets.teeth';
   const one = teeth.length === 1 ? teeth[0]! : null;

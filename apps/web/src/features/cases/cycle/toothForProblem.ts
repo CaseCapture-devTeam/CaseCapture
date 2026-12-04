@@ -11,6 +11,7 @@ import { addStepFor, writeJourney } from '../journey';
 import { planTreatments } from '../planTreatments';
 import { itemsOf, parseProblemPlans, setProblemItems, writeProblemPlans } from '../problemPlans';
 import type { OtherTarget } from './otherPlanActions';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 /**
  * A TOOTH treatment chosen for a problem that is not on a tooth ("Generalised calculus" + Scaling, "Missing teeth" + Crown): the pop-up asks "Which teeth?", then the treatment is written
@@ -40,7 +41,7 @@ const ctxOf = (d: CaseRecord, how: ChartHow, tree: ReturnType<typeof treeFor>) =
 /** The chart's numbering and dentition for a case that has not been asked yet (no hook available): its own charts say, else FDI and permanent teeth. */
 export function chartHowOf(c: CaseRecord, lang: Lang): ChartHow {
   const tree = treeFor(c);
-  const ctx = planChartContext(c.widgets, parseToothPlan(c.widgets?.teethPlan, tree), 'FDI', 'permanent', tree);
+  const ctx = planChartContext(c.widgets, parseToothPlan(c.widgets?.teethPlan, tree), defaultSystem(), 'permanent', tree);
   return { system: ctx.system, dentition: ctx.dentition, lang };
 }
 

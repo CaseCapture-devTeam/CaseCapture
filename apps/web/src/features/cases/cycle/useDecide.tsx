@@ -7,6 +7,7 @@ import { planTeeth } from './askPlan';
 import { nextProblem } from './nextProblem';
 import { problemWords } from './problemWords';
 import { useCycleView } from './useCycleView';
+import { useEditorWords } from '../editor/useEditorWords';
 import { loadWayTaught } from './wayTaught';
 
 export interface DecideArgs {
@@ -58,12 +59,14 @@ export function useDecide({ enabled, teeth, open, lang, system, dentition, askin
   );
 
   const words = useMemo(() => problemWords({ t, lang, system, dentition }), [t, lang, system, dentition]);
+  // the problem's name in the language of the screen (the case may be written in the other one)
+  const { sayDerived } = useEditorWords();
   const rows = view?.coverage.rows;
   const nextRow = rows ? nextProblem(rows, { rowId: asking, teeth }) : undefined;
   const next = nextRow
     ? {
         // the problem as the list says it: its tooth badge, then its words without the teeth ("48 Impacted")
-        label: t('cycle.decide.nextProblem', { problem: `${words.badge(nextRow.teeth).text} ${nextRow.text.replace(/:\s[^:]*$/, '')}`.replace(/[⁦⁩]/g, '') }),
+        label: t('cycle.decide.nextProblem', { problem: `${words.badge(nextRow.teeth).text} ${sayDerived(nextRow.text).replace(/:\s[^:]*$/, '')}`.replace(/[⁦⁩]/g, '') }),
         onGo: (keyboard: boolean) => goTo(planTeeth(nextRow, dentition), nextRow.id, keyboard),
       }
     : undefined;

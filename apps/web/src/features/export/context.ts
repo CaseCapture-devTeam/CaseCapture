@@ -25,6 +25,7 @@ import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { teethListText } from '@/features/specialties/widgets/teeth/toothGroups';
 import { toothText } from '@/features/specialties/widgets/teeth/numbering';
 import { stepForTexts } from './stepFor';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 /** The case as the export engines get it: without the patient's phone number (it is only for the chat with the patient, never for a file). */
 const forFiles = (c: CaseRecord): CaseRecord => {
@@ -312,7 +313,7 @@ function findingsFor(c: CaseRecord, sp: Specialty, photos: readonly Pick<DeckPho
   const lang = c.output.lang === 'ar' ? 'ar' : 'en';
   const tree = treeFor(c);
   const photoIds = new Set(photos.filter((p) => p.category !== 'unused').map((p) => p.id));
-  const { system, dentition } = planChartContext(c.widgets, parseToothPlan(c.widgets?.teethPlan, tree), 'FDI', c.specialty === 'pedo' ? 'mixed' : 'permanent', tree);
+  const { system, dentition } = planChartContext(c.widgets, parseToothPlan(c.widgets?.teethPlan, tree), defaultSystem(), c.specialty === 'pedo' ? 'mixed' : 'permanent', tree);
   const points = diagnosisPoints(c, sp, tree, lang, { photoIds }).filter((p) => p.photos.length > 0);
   const view = points.map((p): FindingView => {
     const line = p.teeth.length ? teethListText(p.teeth, { system, dentition, lang }) : '';

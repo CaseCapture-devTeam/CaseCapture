@@ -13,6 +13,7 @@ import { chipDentition, legacyIds, planSuggestions, pruneDismissed, syncAppliedC
 import { applyToFindings, applyToPlan } from './apply';
 import { answerOf, recordAnswer, removePending } from './layer';
 import { CHART_WIDGET, type ChartEditCore, type ChartSide } from './types';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 /**
  * The lead's answer to a colleague's batch, applied to the lead's REAL case. Pure: a new case record comes back (the input is never changed), and the same
@@ -64,7 +65,7 @@ export function approveChartBatch(c: CaseRecord, batch: AnsweredBatch, ctx: Char
   } else {
     const was = parseToothPlan(d.widgets?.[CHART_WIDGET.plan], tree);
     const plan = applyToPlan(was, batch, tree);
-    const system = planChartContext(d.widgets, plan, ctx.system ?? 'FDI', 'permanent', tree).system;
+    const system = planChartContext(d.widgets, plan, ctx.system ?? defaultSystem(), 'permanent', tree).system;
     const grouped = ctx.cycle ?? currentGlobalFeatures().cycle;
     const sync = { lang: caseLang(d), system, tree, ...(grouped ? { auto: { lang: caseLang(d) } } : {}) };
     // with the connected flow the lines follow the steps' groups, once the steps are final (below); otherwise they follow their option here

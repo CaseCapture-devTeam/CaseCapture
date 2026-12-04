@@ -12,6 +12,7 @@ import { matchPlanRow } from '@/features/templates/identity';
 import { ensureSteps, stepsOfOption, type DecideOptions, type TreatmentStep } from './planDecide';
 import { chartTeeth, stepTeethWording } from './planSteps';
 import { joinReasons, splitReasons } from './justifyText';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 /**
  * What each planned treatment has become, read from the case: its groups of teeth (the ones the dentist chose; each has its own plan line, step and reason), the stage each
@@ -91,12 +92,12 @@ export function lineOfGroup(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: T
   if (!s) return null;
   const groups = lineGroups(c, sp, tree, s);
   const g = groups.find((x) => x.key === key);
-  return g ? lineOfLineGroup(c, tree, plan, item, g, groups, chartTeeth(c, plan, tree, system ?? storedSystem(c.widgets?.teeth) ?? 'FDI')) : null;
+  return g ? lineOfLineGroup(c, tree, plan, item, g, groups, chartTeeth(c, plan, tree, system ?? storedSystem(c.widgets?.teeth) ?? defaultSystem())) : null;
 }
 
 export function planTreatments(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree: ToothOptionTree, opts: DecideOptions): Treatment[] {
   const plan = parseToothPlan(c.widgets?.[PLAN_KEY], tree);
-  const system = storedSystem(c.widgets?.teeth) ?? opts.system ?? 'FDI';
+  const system = storedSystem(c.widgets?.teeth) ?? opts.system ?? defaultSystem();
   const chart = chartTeeth(c, plan, tree, system);
   const how = { ...chart, lang: opts.lang };
   return summarizePlan(plan, tree).map((s) => {

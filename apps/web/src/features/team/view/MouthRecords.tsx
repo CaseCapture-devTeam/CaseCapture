@@ -20,6 +20,8 @@ import { Calm } from './Calm';
 import { CHART_LIMITS, type ChartSide } from '../charts/types';
 import { WaitingList } from './BatchLines';
 import { useTeamCharts, type ChartsCtx } from './teamCharts';
+import { useAccountPref } from '@/features/prefs/accountPref';
+import { NUMBERING_SYSTEMS, defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 // The editable charts (a colleague the lead allowed) bring the editor's pop-up with them: they load only for that colleague.
 const EditableMouth = lazy(() => import('./EditableMouth'));
@@ -67,13 +69,14 @@ function ReadMouth({ widgets, specialtyId, team, side, quiet }: MouthRecordsProp
   const lang = toLang(i18n.language);
   const tc = useTeamCharts(widgets, specialtyId, team);
   const { tree } = tc;
+  const [pref] = useAccountPref('toothNumbering');
   const sep = lang === 'ar' ? '، ' : ', ';
 
   // Nothing waiting: these are the lead's charts themselves, so the drawing is exactly what it was without a team view.
   const findings = tc.ovF.chart;
   const plan = tc.ovP.chart;
   const shown = useMemo(() => (tc.batches.length ? { ...(widgets ?? {}), teeth: findings, teethPlan: plan } : widgets), [widgets, tc.batches.length, findings, plan]);
-  const ctx = useMemo(() => planChartContext(shown, plan, 'FDI', 'permanent', tree), [shown, plan, tree]);
+  const ctx = useMemo(() => planChartContext(shown, plan, pref && NUMBERING_SYSTEMS.includes(pref) ? pref : defaultSystem(), 'permanent', tree), [shown, plan, tree, pref]);
   const hostFor = (waiting: ChartHost['waiting']): ChartHost => ({ system: ctx.system, dentition: ctx.dentition, lang, waiting, words: tc.words });
   const hostF = useMemo(() => hostFor(tc.hostF), [tc.hostF, ctx.system, ctx.dentition, lang, tc.words]); // eslint-disable-line react-hooks/exhaustive-deps -- `hostFor` is made from these
   const hostP = useMemo(() => hostFor(tc.hostP), [tc.hostP, ctx.system, ctx.dentition, lang, tc.words]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -49,6 +49,8 @@ export interface ToothPopupProps {
   onDoneAdding: () => void;
   /** The pop-up closed: put the keyboard back on the tooth that opened it (without scrolling the page). */
   returnFocus: () => void;
+  /** The teeth are given (Plan → "Choose another treatment": the problem's teeth): no arrows to other teeth and no "Add teeth". */
+  fixedTeeth?: boolean;
 }
 
 /**
@@ -64,7 +66,7 @@ const pickerIsDeep = (inside: HTMLElement | null): boolean => {
 /** Teeth named in the slim bar before "+n". */
 const LIST_MAX = 4;
 
-export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet, anchor, onClose, onGo, onAddMore, onDoneAdding, returnFocus }: ToothPopupProps) {
+export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet, anchor, onClose, onGo, onAddMore, onDoneAdding, returnFocus, fixedTeeth = false }: ToothPopupProps) {
   const { t, i18n } = useTranslation();
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -85,7 +87,7 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
   }, [sheetOpen, returnFocus]);
 
   // The arrows: the neighbour along the arch, wrapping round within the row (the map is never mirrored, so left is left in Arabic too).
-  const nav: ReactNode = one && (
+  const nav: ReactNode = one && !fixedTeeth && (
     <div dir="ltr" className="flex shrink-0 items-center" role="group" aria-label={t('widgets.teeth.popup.walk')} data-tooth-walk>
       {([-1, 1] as const).map((step) => {
         const to = neighbourInRow(rows, one, step);
@@ -105,6 +107,21 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
   );
 
   const body = <ChartPanel {...panel} system={system} labelledBy={headingId} />;
+  // New design: ONE small chip right after the tooth name adds teeth to this pop-up (the next taps on the chart add or take out teeth until Done).
+  // It sits on the title's own line, so it costs no height; where the line is short (a phone, beside the arrows) it says "+ Tooth", else "+ Add teeth".
+  const addChip: ReactNode = readDiagnoseProto() && !panel.host && !adding && !fixedTeeth && (
+    <button
+      type="button"
+      onClick={onAddMore}
+      data-add-more
+      aria-label={t('widgets.teeth.popup.addMore')}
+      className="relative -my-0.5 ms-1 inline-flex h-6 items-center gap-0.5 whitespace-nowrap rounded-full bg-accent-soft pe-2 ps-1.5 align-middle text-[12px] font-semibold leading-none rtl:text-[13px] tracking-normal text-accent-text outline-none transition-colors after:absolute after:-inset-x-1 after:-inset-y-2.5 hover:bg-accent hover:text-on-accent focus-visible:ring-[3px] focus-visible:ring-accent/50"
+    >
+      <Plus className="size-3" strokeWidth={2.5} aria-hidden />
+      <span className="@[232px]:hidden">{t('widgets.teeth.popup.addTiny')}</span>
+      <span className="hidden @[232px]:inline">{t('widgets.teeth.popup.addShort')}</span>
+    </button>
+  );
   // A host (the team page) can add one quiet line above the buttons; it never depends on what is tapped, so nothing moves.
   const footnote = panel.host?.footnote;
   const next = panel.nextProblem;
@@ -116,7 +133,7 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
         </p>
       )}
       {/* PROTOTYPE (branch proto/diagnose-simple): the findings pop-up has one button, Done (tap another tooth on the chart, or use the arrows, to go on) */}
-      {!(readDiagnoseProto() && !panel.host) && (
+      {!(readDiagnoseProto() && !panel.host) && !fixedTeeth && (
         <Button variant="secondary" icon={<Plus className="size-4" aria-hidden />} onClick={onAddMore} data-add-more className="pointer-coarse:min-h-11">
           {t('widgets.teeth.popup.addMore')}
         </Button>
@@ -149,17 +166,30 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
   // ---- phone and tablet: the bottom sheet, and the slim bar while adding
   if (sheet) {
     const named = teeth.slice(0, LIST_MAX).map((f) => toothText(f, system)).join(', ') + (teeth.length > LIST_MAX ? ` +${teeth.length - LIST_MAX}` : '');
+    // A chart inside a dialog (Plan -> "Choose another treatment"): the bar goes INSIDE that dialog, over its footer. On the page behind the dialog it would
+    // be dimmed and could not be pressed, so "Done" would never be reachable.
+    const barHost = anchor.current?.closest<HTMLElement>('[role="dialog"]') ?? null;
     return (
       <>
         <Dialog
           open={sheetOpen}
           onOpenChange={(o) => !o && onClose()}
-          title={<span id={headingId}>{title}</span>}
+          title={
+            addChip ? (
+              <span className="block @container">
+                <span id={headingId}>{title}</span>
+                {addChip}
+              </span>
+            ) : (
+              <span id={headingId}>{title}</span>
+            )
+          }
           description={<span className="sr-only">{t('widgets.teeth.popup.describe')}</span>}
           size="sm"
           sheet
           maxHeight="max-h-[75dvh]"
-          actions={nav}
+          // with the chip on the title line, the arrows give it the 12 px of their own inner margin (a phone 360 px wide still fits "Upper right 5 + Tooth")
+          actions={nav && addChip ? <div className="-ms-3">{nav}</div> : nav}
           footer={footer}
           onEscapeKeyDown={(e) => {
             if (pickerIsDeep(sheetBody.current)) e.preventDefault();
@@ -177,7 +207,11 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
               role="region"
               aria-label={t('widgets.teeth.popup.barLabel')}
               data-add-bar
-              className="safe-bottom fixed inset-x-0 bottom-0 z-[var(--z-popover)] flex items-center gap-3 border-t border-line bg-surface px-4 py-2 shadow-lg"
+              data-in-dialog={barHost ? true : undefined}
+              className={cx(
+                barHost ? 'absolute rounded-b-[inherit]' : 'fixed',
+                'safe-bottom inset-x-0 bottom-0 z-[var(--z-popover)] flex items-center gap-3 border-t border-line bg-surface px-4 py-2 shadow-lg',
+              )}
             >
               <p className="min-w-0 flex-1 text-[14px] text-ink-2">
                 <bdi dir="ltr" className="font-bold tabular-nums text-ink">
@@ -189,13 +223,16 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
                 {t('common.done')}
               </Button>
             </div>,
-            document.body,
+            barHost ?? document.body,
           )}
       </>
     );
   }
 
   // ---- two columns: the popover
+  // A chart inside a dialog (Plan → "Choose another treatment"): the popover goes to the page's top layer, so it must sit ABOVE that dialog and its dark
+  // overlay, or its choices are hidden behind them.
+  const inDialog = !!anchor.current?.closest('[role="dialog"]');
   return (
     <Popover.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Popover.Anchor virtualRef={anchor as unknown as RefObject<{ getBoundingClientRect(): DOMRect }>} />
@@ -230,12 +267,19 @@ export function ToothPopup({ panel, system, rows, open, adding, keyboard, sheet,
           onEscapeKeyDown={(e) => {
             if (pickerIsDeep(content.current)) e.preventDefault();
           }}
-          className="z-[var(--z-popover)] flex max-h-[var(--radix-popover-content-available-height)] w-[min(92vw,400px)] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-lg outline-none"
+          className={cx(
+            inDialog ? 'z-[calc(var(--z-modal)+1)]' : 'z-[var(--z-popover)]',
+            'flex max-h-[var(--radix-popover-content-available-height)] w-[min(92vw,400px)] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-lg outline-none',
+          )}
+          data-in-dialog={inDialog || undefined}
         >
           <div className="flex items-start gap-2 px-4 pb-1 pt-2">
-            <h2 id={headingId} ref={heading} tabIndex={-1} aria-live="polite" className="min-w-0 flex-1 py-2.5 text-[14.5px] font-bold leading-snug text-ink outline-none">
-              {title}
-            </h2>
+            <div className="min-w-0 flex-1 py-2.5 text-[14.5px] leading-snug @container">
+              <h2 id={headingId} ref={heading} tabIndex={-1} aria-live="polite" className="inline text-[14.5px] font-bold leading-snug text-ink outline-none">
+                {title}
+              </h2>
+              {addChip}
+            </div>
             {nav}
           </div>
           {adding && (

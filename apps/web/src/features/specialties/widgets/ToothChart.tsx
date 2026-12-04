@@ -8,9 +8,10 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAccountPref } from '@/features/prefs/accountPref';
-import { Segmented } from '@/ui/primitives';
+import { cx, Segmented } from '@/ui/primitives';
 import { readDiagnoseProto } from '@/app/diagnoseProto';
-import { pt } from '@/lib/protoText';
+import { DentitionTabs, useDentitionTabs, type DentitionTab } from './teeth/DentitionTabs';
+import { SelectTeethBar } from './teeth/SelectTeethBar';
 import { confirmDialog, toast } from '@/ui/overlays';
 import type { WidgetEditorProps } from './editors';
 import { pick, type Lang } from './schema';
@@ -40,12 +41,19 @@ import {
 } from './teeth/model';
 import { useToothTree } from './teeth/options.store';
 import { recordUse } from './teeth/usage';
-import { NUMBERING_SYSTEMS, isPrimary, toothText, type Dentition, type NumberingSystem } from './teeth/numbering';
+import { NUMBERING_SYSTEMS, defaultSystem, isPrimary, setChosenSystem, toothText, type Dentition, type NumberingSystem } from './teeth/numbering';
 
 /** The dentist's preferred numbering system: an account preference (kept on this device, the same on their other devices), read when a new chart starts. */
 export function useNumberingPreference(): [NumberingSystem, (s: NumberingSystem) => void] {
   const [pref, setPref] = useAccountPref('toothNumbering');
-  return [pref && NUMBERING_SYSTEMS.includes(pref) ? pref : 'FDI', setPref];
+  const choose = useCallback(
+    (s: NumberingSystem) => {
+      setChosenSystem(s); // at once, for the words written outside this screen
+      setPref(s);
+    },
+    [setPref],
+  );
+  return [pref && NUMBERING_SYSTEMS.includes(pref) ? pref : defaultSystem(), choose];
 }
 
 const toLang = (l: string): Lang => (l.startsWith('ar') ? 'ar' : 'en');
@@ -61,10 +69,22 @@ export function ToothChart({ value, onChange, specialty, host }: WidgetEditorPro
   // A new chart has no system of its own yet: it shows the dentist's saved preference.
   const data: ToothChartData = useMemo(() => (host ? { ...parsed, system: host.system, dentition: host.dentition } : { ...parsed, system: stored ?? pref }), [parsed, stored, pref, host?.system, host?.dentition]); // eslint-disable-line react-hooks/exhaustive-deps -- `host` is read by its two fields
 
-  const rows = useMemo(() => mouthRows(data.dentition), [data.dentition]);
+  // New design (not on the team page): Adult teeth | Baby teeth, each a full-size chart; the tab is a view only (see teeth/DentitionTabs.tsx).
+  const tabbed = !host && readDiagnoseProto() !== null;
+  const recordedList = useMemo(() => recordedTeeth(data), [data]);
+  const tabs = useDentitionTabs(specialty, recordedList);
+  const drawn = tabbed ? tabs.drawn : data.dentition;
+  const rows = useMemo(() => mouthRows(drawn), [drawn]);
   const root = useRef<HTMLDivElement>(null);
   const mapBox = useRef<HTMLDivElement>(null);
   const ui = useChartPopup(rows, root);
+  const switchTab = (next: DentitionTab) => {
+    if (next === tabs.tab) return;
+    // the ticked teeth belong to the tab that was shown; "Select teeth" stays on for the other tab
+    if (ui.picking) ui.startPicking();
+    else ui.clear();
+    tabs.setTab(next);
+  };
   useHostPopup(host, ui.open);
   // In the editor: the teeth that a colleague's edit waits on carry a clock (the chart itself is the lead's real one).
   const editorWaiting = useEditorWaiting('findings', data, tree);
@@ -165,16 +185,19 @@ export function ToothChart({ value, onChange, specialty, host }: WidgetEditorPro
     <>
       {!host && <ChartsWaitingBar side="findings" />}
       <div ref={root} className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,484px)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-8 lg:gap-y-4">
-        {/* controls (the end column from `lg` on) */}
-        <div className="flex flex-wrap items-end gap-x-5 gap-y-3 lg:col-start-2 lg:row-start-1">
+        {/* controls (the end column from `lg` on). New design inside a host: nothing to show here (the quick picks are in the chart's corner). */}
+        <div className={cx('flex flex-wrap items-end gap-x-5 gap-y-3 lg:col-start-2 lg:row-start-1', tabbed && 'empty:hidden')}>
           {/* the numbering and the dentition are the case's own outside the editor (a host): nothing to change here */}
           {!host && (() => {
+            const numbering = (
+              <div className="flex flex-col gap-1">
+                <span className="text-[12.5px] font-semibold text-ink-3">{t('widgets.teeth.numbering')}</span>
+                <Segmented size="sm" value={data.system} onChange={setSystem} options={NUMBERING_SYSTEMS.map((s) => ({ value: s, label: systemLabel(s) }))} />
+              </div>
+            );
             const numberingAndDentition = (
               <>
-                <div className="flex flex-col gap-1">
-                  <span className="text-[12.5px] font-semibold text-ink-3">{t('widgets.teeth.numbering')}</span>
-                  <Segmented size="sm" value={data.system} onChange={setSystem} options={NUMBERING_SYSTEMS.map((s) => ({ value: s, label: systemLabel(s) }))} />
-                </div>
+                {numbering}
                 <div className="flex flex-col gap-1">
                   <span className="text-[12.5px] font-semibold text-ink-3">{t('widgets.teeth.dentition')}</span>
                   <Segmented
@@ -186,23 +209,31 @@ export function ToothChart({ value, onChange, specialty, host }: WidgetEditorPro
                 </div>
               </>
             );
-            // PROTOTYPE (branch proto/diagnose-simple): the two options sit under one quiet "Options" line
-            return readDiagnoseProto() ? (
+            // New design: the adult / baby teeth are the tabs above the chart; only the numbering sits under one quiet fold
+            return tabbed ? (
               <details className="w-full text-[13px] text-ink-2">
-                <summary className="cursor-pointer select-none py-1 font-semibold text-ink-3">{pt('Change tooth numbers or child teeth', 'تغيير ترقيم الأسنان أو الأسنان اللبنية')}</summary>
-                <div className="mt-2 flex flex-wrap items-end gap-x-5 gap-y-3">{numberingAndDentition}</div>
+                <summary className="cursor-pointer select-none py-1 font-semibold text-ink-3">{t('widgets.teeth.numberingFold')}</summary>
+                <div className="mt-2 flex flex-wrap items-end gap-x-5 gap-y-3">{numbering}</div>
               </details>
             ) : (
               numberingAndDentition
             );
           })()}
-          <QuickSelect rows={rows} selected={sel.selected} onSelect={ui.select} onClear={ui.clear} />
+          {!tabbed && <QuickSelect rows={rows} selected={sel.selected} onSelect={ui.select} onClear={ui.clear} />}
         </div>
 
         {/* the map: the mouth seen from above (the pop-up opens next to it) */}
         <div ref={mapBox} className="mx-auto w-full max-w-[508px] rounded-xl border border-line bg-surface-2 p-2 sm:p-3 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mx-0" data-tooth-chart>
+          {/* New design: one slim line in the chart's own corner: Permanent | Primary at the start, the three quick picks at the end */}
+          {tabbed && (
+            <div className="relative z-[1] flex flex-wrap items-center gap-x-1.5 gap-y-1 @container" data-chart-head>
+              <DentitionTabs tab={tabs.tab} counts={tabs.counts} onChange={switchTab} />
+              <QuickSelect icons rows={rows} selected={sel.selected} onSelect={ui.select} onClear={ui.clear} />
+            </div>
+          )}
+          {tabbed && <SelectTeethBar picking={ui.picking} count={sel.selected.size} onChoose={ui.choosePicked} onCancel={ui.cancelPicking} />}
           <MouthChart
-            dentition={data.dentition}
+            dentition={drawn}
             system={data.system}
             statusOf={(f) => data.teeth[f]?.status ?? []}
             marks={marks}
@@ -212,6 +243,7 @@ export function ToothChart({ value, onChange, specialty, host }: WidgetEditorPro
             onPick={ui.onPick}
             onExtend={sel.extend}
             onRange={ui.onRange}
+            {...(tabbed ? { onHold: ui.onHold } : {})}
             quadrants={{ onSelect: ui.select }}
             groupLabels={{ upper: t('widgets.teeth.upperTeeth'), lower: t('widgets.teeth.lowerTeeth') }}
           />
@@ -260,7 +292,10 @@ export function ToothChart({ value, onChange, specialty, host }: WidgetEditorPro
               rowAttr="data-status"
               clearLabel={t('widgets.teeth.clearChart')}
               onClear={host ? undefined : clearAll}
-              onSelect={ui.select}
+              onSelect={(teeth) => {
+                if (tabbed) tabs.follow(teeth);
+                ui.select(teeth);
+              }}
             />
           </div>
         )}

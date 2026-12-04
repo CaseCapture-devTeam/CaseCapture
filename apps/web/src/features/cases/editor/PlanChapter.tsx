@@ -8,10 +8,11 @@ import { Button, Card, EmptyState, cx } from '@/ui/primitives';
 import { readProtoCalm, readTry } from '@/app/diagnoseProto';
 import { pt } from '@/lib/protoText';
 import { StepFold, StepList, type FoldState } from '@/ui/fold';
-import { Dialog, toast } from '@/ui/overlays';
+import { toast } from '@/ui/overlays';
 import { PatientPageUpdateBar } from '@/features/patientPage/ui';
 import { ShareUpdateBar } from '@/features/share/ShareUpdateBar';
 import { askPlanChart, dropOwnEditorAsk } from '@/features/specialties/widgets/teeth/planChartAsk';
+import { PopupOnlyContext } from '@/features/specialties/widgets/teeth/popupOnly';
 import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
 import { findingIdOfRow, linkAnswer } from '../cycle/answers';
 import { locate } from '@/features/specialties/widgets/teeth/planSuggest';
@@ -326,6 +327,7 @@ function GuidedPlan() {
   const { i18n } = useTranslation();
   const tree = useToothTree(c.specialty);
   const [chartFor, setChartFor] = useState<string | null>(null);
+  const popupOnly = useMemo(() => ({ onClosed: () => setChartFor(null) }), []);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [later, setLater] = useState<string[]>([]);
   const learning = useLearning();
@@ -404,7 +406,7 @@ function GuidedPlan() {
     const next = todo[(i + 1) % Math.max(1, todo.length)];
     if (next) setFocusId(next.id);
   };
-  const where = (r: CoverageRow) => (r.status ? `${pt('Teeth', 'الأسنان')} ${words.badge(r.teeth).full ?? words.badge(r.teeth).text}` : r.column ? `${r.column} · ${pt('not on a tooth', 'ليست على سن')}` : pt('Not on a tooth', 'ليست على سن'));
+  const where = (r: CoverageRow) => (r.status ? (words.badge(r.teeth).full ?? words.badge(r.teeth).text) : r.column ? `${r.column} · ${pt('not on a tooth', 'ليست على سن')}` : pt('Not on a tooth', 'ليست على سن'));
   const position = focus ? all.findIndex((r) => r.id === focus.id) + 1 : 0;
   // the main-treatment choices: treatments the rules (and his habits) suggest for SEVERAL of the open problems, the ones that answer the most first
   const sp = getSpecialty(c.specialty);
@@ -443,7 +445,7 @@ function GuidedPlan() {
   return (
     <div data-guided-plan className="flex flex-col gap-4">
       {/* progress, with the small Next chip beside it */}
-      <div className="flex items-center gap-3">
+      {all.length > 0 && <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-[13.5px] font-semibold text-ink-2 tnum">
             {pt(`${done.length} of ${all.length} problems planned`, `${done.length} من ${all.length} مشكلة لها خطة`)}
@@ -462,7 +464,7 @@ function GuidedPlan() {
             {pt('Next', 'التالي')} <ChevronRight className="size-4 rtl:rotate-180" aria-hidden />
           </button>
         )}
-      </div>
+      </div>}
 
       {/* the one problem in focus, told in full */}
       {mainFirst ? (
@@ -537,6 +539,15 @@ function GuidedPlan() {
             </>
           )}
         </section>
+      ) : all.length === 0 ? (
+        // nothing recorded yet: never "every problem has its treatment" for a plan with no problems
+        <p data-plan-no-problems className="rounded-xl bg-surface-2 px-3 py-2.5 text-[14px] font-semibold text-ink-2">
+          {pt('No problems yet. Record them in ', 'لا توجد مشكلات بعد. سجلها أولا في ')}
+          <Link to={`/cases/${c.id}/diagnose`} className="text-accent-text underline underline-offset-2">
+            {pt('Diagnosis', 'التشخيص')}
+          </Link>
+          {pt(' first.', '.')}
+        </p>
       ) : (
         <p className="rounded-xl bg-ok-soft px-3 py-2.5 text-[14px] font-semibold text-ok">{pt('Every problem has its treatment. The steps are in Track.', 'كل مشكلة لها علاجها. الخطوات في صفحة المتابعة.')}</p>
       )}
@@ -545,7 +556,7 @@ function GuidedPlan() {
       {!mainFirst && <MainTreatment sp={sp} all={all} open={open} together={together} learned={learned} growth={growth} savedIds={savedIds} nameOf={nameOf} inPlan={inPlan} onIds={(ids) => saveMain({ ids })} />}
 
       {/* every problem, to jump to any of them */}
-      <details data-guided-all className="rounded-xl border border-line bg-surface px-3">
+      {all.length > 0 && <details data-guided-all className="rounded-xl border border-line bg-surface px-3">
         <summary className="min-h-11 cursor-pointer py-3 text-[14px] font-semibold text-ink-2">{pt('All problems', 'كل المشكلات')} · {all.length}</summary>
         <ul className="pb-2">
           {[...todo, ...done].map((r) => (
@@ -563,14 +574,17 @@ function GuidedPlan() {
             </li>
           ))}
         </ul>
-      </details>
+      </details>}
 
-      {/* "Choose" on a problem on teeth: the teeth chart opens in a sheet, already on that problem's teeth, with its own pop-up (the same one the page chart has) */}
-      <Dialog open={chartFor !== null} onOpenChange={(o) => !o && setChartFor(null)} title={chartFor ? `${pt('Choose a treatment', 'اختر العلاج')} · ${chartFor}` : pt('Choose a treatment', 'اختر العلاج')} size="lg" sheet footer={<Button variant="primary" onClick={() => setChartFor(null)}>{pt('Done', 'تم')}</Button>}>
-        <div className="chart-stacked" data-guided-chart>
-          <PlanChartCard level={4} />
-        </div>
-      </Dialog>
+      {/* "Choose" on a problem on teeth: ONLY the treatment pop-up opens, on that problem's teeth (they were chosen in Diagnose). The chart that owns the
+          pop-up is kept out of sight; when the pop-up closes, it goes away. */}
+      {chartFor !== null && (
+        <PopupOnlyContext.Provider value={popupOnly}>
+          <div hidden data-guided-chart>
+            <PlanChartCard level={4} />
+          </div>
+        </PopupOnlyContext.Provider>
+      )}
       <OtherPlanDialog />
     </div>
   );
@@ -591,6 +605,7 @@ function OneAtATime({ rows, planned, total, badge, say, onPlan, onAccept, onSkip
   const open = [...waiting.filter((r) => r.status), ...waiting.filter((r) => !r.status)]; // problems on a tooth first
   const row = open.find((r) => !later.includes(r.id)) ?? open[0];
   if (!row) {
+    if (total === 0) return null;
     return (
       <div data-one-done className="rounded-2xl border border-ok/30 bg-ok-soft p-4 text-[15px] font-semibold text-ok">
         {pt('Every problem has its treatment. The steps are in Track.', 'كل مشكلة لها علاجها. الخطوات في صفحة المتابعة.')}

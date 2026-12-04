@@ -247,6 +247,12 @@
   --z-toast: 60;
 }
 
+/* While "Add your own" is open in a tooth pop-up, its "Save and use" is the only button: the pop-up's Done (which would close without saving) steps aside. */
+[data-tooth-popup]:has([data-own-form]) [data-popup-done],
+[role='dialog']:has([data-tooth-sheet] [data-own-form]) [data-popup-done] {
+  display: none;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;

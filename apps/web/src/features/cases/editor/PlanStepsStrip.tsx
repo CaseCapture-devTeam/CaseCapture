@@ -18,6 +18,7 @@ import type { StageView } from '../journey';
 import { planStepItems, type PlanStepItem } from '../planSteps';
 import { addAllPlanSteps, addPlanStep, dismissPlanStepSuggestion, restorePlanStepSuggestion, undoPlanStep, type PlanStepsContext } from './journeyActions';
 import { FoldToggle } from '@/ui/fold';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 /** Add all is offered from this many open suggestions on. */
 const ADD_ALL_FROM = 3;
@@ -35,7 +36,7 @@ export function PlanStepsStrip({ stages, onGo }: { stages: readonly StageView[];
   const tree = useToothTree(c?.specialty);
   const lang = i18n.language === 'ar' ? 'ar' : 'en';
   const ctx = useMemo<PlanStepsContext>(
-    () => ({ lang, system: pref && NUMBERING_SYSTEMS.includes(pref) ? pref : 'FDI', untitled: (n) => t('journey.untitled', { n }), specialtyOf: getSpecialty }),
+    () => ({ lang, system: pref && NUMBERING_SYSTEMS.includes(pref) ? pref : defaultSystem(), untitled: (n) => t('journey.untitled', { n }), specialtyOf: getSpecialty }),
     [lang, pref, t],
   );
   const items = useMemo(() => (c ? planStepItems(c, getSpecialty(c.specialty), tree, lang, ctx) : []), [c, tree, lang, ctx]);

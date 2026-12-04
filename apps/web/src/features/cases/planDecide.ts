@@ -24,6 +24,7 @@ import {
   type PlanStepOptions,
   type PlanStepSuggestion,
 } from './planSteps';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 /**
  * Deciding at the tooth: the step of a treatment is made WHEN the treatment is chosen, never left as a suggestion to pick up. Everything here is pure (a case in, the next
@@ -57,7 +58,7 @@ export function suggestionFor(c: CaseRecord, sp: Pick<Specialty, 'steps'>, tree:
   const plan = parseToothPlan(c.widgets?.[PLAN_KEY], tree);
   const s = summarizePlan(plan, tree).find((x) => x.item === item);
   if (!s || !teeth.length) return undefined;
-  const system: NumberingSystem = storedSystem(c.widgets?.teeth) ?? opts.system ?? 'FDI';
+  const system: NumberingSystem = storedSystem(c.widgets?.teeth) ?? opts.system ?? defaultSystem();
   const how = { ...chartTeeth(c, plan, tree, system), lang: opts.lang };
   const view = deriveJourney(c, sp, opts.untitled ? { untitled: opts.untitled } : {});
   const specialtyOf = opts.specialtyOf ?? ((id: string) => BUILT_IN_SPECIALTIES[id] ?? sp);
