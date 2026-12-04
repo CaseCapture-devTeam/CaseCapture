@@ -74,6 +74,8 @@ const type = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) =
 
 /** The editor holds the case, as in the app; the dialog reads it from there. */
 async function render(open = true) {
+  if (root) await act(async () => root!.unmount());
+  host?.remove();
   // A dialog opened again later finds the case as the editor holds it now (with the page that was made).
   if (!useEditor.getState().c) useEditor.setState({ c, photos, past: [], future: [], save: 'saved', loading: false, missing: false });
   host = document.createElement('div');

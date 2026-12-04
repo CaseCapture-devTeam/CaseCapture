@@ -156,17 +156,24 @@ export interface JourneyOutline {
   progress: string;
   owner: string;
   chips: JourneyChip[];
+  /** Only for the one list of a never-grouped case: each chip's own stage and its place there (see `PhaseView.origin`), in the order of `chips`. */
+  origin?: Array<{ stage: string; index: number }>;
 }
 
 export function journeyOutline(ctx: DeckContext): JourneyOutline[] {
   const lang = ctx.c.output.lang === 'ar' ? 'ar' : 'en';
   const patient = !!ctx.look?.patient;
-  return journeyStages(ctx).map((p) => ({
-    id: p.id,
-    title: p.label,
-    ...stageWords(ctx.L, p),
-    chips: (patient ? p.steps.filter((s) => s.status !== 'skipped') : p.steps).map((s) => chipFor(s, ctx.L, lang, p.forText?.[s.key])),
-  }));
+  return journeyStages(ctx).map((p) => {
+    const shown = p.steps.flatMap((s, i) => (patient && s.status === 'skipped' ? [] : [{ s, i }]));
+    const origin = p.origin;
+    return {
+      id: p.id,
+      title: p.label,
+      ...stageWords(ctx.L, p),
+      chips: shown.map(({ s }) => chipFor(s, ctx.L, lang, p.forText?.[s.key])),
+      ...(origin ? { origin: shown.map(({ i }) => origin[i] ?? { stage: p.id, index: i }) } : {}),
+    };
+  });
 }
 
 function planRow(ctx: DeckContext, p: PhaseView, rowH: number): JourneyRow {

@@ -29,6 +29,34 @@ function fixture() {
 
 const count = (html: string, part: string): number => html.split(part).length - 1;
 
+describe('the editable page, new design: a never-grouped case prints its steps as ONE list', () => {
+  it('every step of that one list keeps a tick and a camera button that name its OWN stage (a step of a later stage was left without buttons)', async () => {
+    window.sessionStorage.setItem('diagnoseProto', 'b');
+    try {
+      const f = journeyCase('ortho', { stages: 2 });
+      // a case the dentist never grouped: no owner, no note, no renamed or added stage
+      if (f.c.journey) f.c.journey = { ...f.c.journey, stages: {} };
+      const ctx = buildPreviewContext(f.c, f.sp, f.photos);
+      ctx.journey = { ...ctx.journey, started: true };
+      const merged = ctx.phases.filter((p) => p.steps.length);
+      expect(merged).toHaveLength(1); // the one list, made of the steps of both stages
+      const stepKeys: Record<string, string[]> = {};
+      for (const s of ctx.journey.stages) stepKeys[s.id] = s.steps.map((x) => x.key);
+      const stages = Object.keys(stepKeys).filter((id) => stepKeys[id]!.length);
+      expect(stages.length).toBeGreaterThan(1);
+      const html = await buildInteractiveHtml(ctx, { compact: true, editable: { stepKeys, planIds: [], dxLines: [], words: WORDS } });
+      const steps = Object.values(stepKeys).flat().length;
+      expect(count(html, 'data-ed="tick"')).toBe(steps);
+      expect(count(html, 'data-ed="stepPhoto"')).toBe(steps);
+      // the last stage's first step is ticked under ITS stage, not the first one's
+      const last = stages[stages.length - 1]!;
+      expect(html).toContain(`data-ed="tick" data-stage="${last}" data-step="${stepKeys[last]![0]!}" data-to=`);
+    } finally {
+      window.sessionStorage.removeItem('diagnoseProto');
+    }
+  });
+});
+
 describe('the editable page', () => {
   it('a page built without the option has nothing of it: no buttons, no style, no script, no message', async () => {
     const { ctx } = fixture();

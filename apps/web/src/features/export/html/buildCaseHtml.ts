@@ -221,7 +221,7 @@ export function buildCaseHTML(data: any): string {
     <section class="sec steps journey" data-name="${esc(data.journeyTitle||'Treatment journey')}">
       <h2 class="stitle reveal">${ttl('',data.journeyTitle||'Treatment journey')}</h2>
       <div class="timeline reveal" data-d="1">
-        ${journey.map((r,i)=>`<div class="tstep jr jr-${esc(r.mark)}" style="--i:${i}">${jrMark(r.mark)}<div class="tbody"><h3>${esc(r.title)}</h3><p class="jr-meta"><b>${esc(r.word)}</b><span>${esc(r.progress)}</span>${r.owner?`<span class="jr-owner">${esc(r.owner)}</span>`:''}</p><div class="tchips">${r.chips.map(c=>jrChip(c,r.id)).join('')}</div>${spBlock(r.photos)}</div></div>`).join('')}
+        ${journey.map((r,i)=>`<div class="tstep jr jr-${esc(r.mark)}" style="--i:${i}">${jrMark(r.mark)}<div class="tbody"><h3>${esc(r.title)}</h3><p class="jr-meta"><b>${esc(r.word)}</b><span>${esc(r.progress)}</span>${r.owner?`<span class="jr-owner">${esc(r.owner)}</span>`:''}</p><div class="tchips">${r.chips.map(c=>jrChip(c,c.sid||r.id)).join('')}</div>${spBlock(r.photos)}</div></div>`).join('')}
       </div>
     </section>`);
   } else if(stepsList.length){
