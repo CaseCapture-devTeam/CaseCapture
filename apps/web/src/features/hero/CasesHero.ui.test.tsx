@@ -393,6 +393,21 @@ describe('CasesHero on Home', () => {
     expect($('[data-testid="hero-total"]')!.textContent).toBe('No credits left');
   });
 
+  it('new design, nothing left: no "Nothing covers" line and only ONE Recharge button in the box (owner 2026-12-01)', async () => {
+    window.sessionStorage.setItem('diagnoseProto', 'b');
+    try {
+      setup({ plan: { limit: 5, used: 5 }, balance: 0 });
+      await render();
+      expect($('[data-testid="hero-notices"]')).toBeNull();
+      expect(text()).not.toContain('Recharge to keep exporting.');
+      expect($('[data-testid="notice-add"]')).toBeNull();
+      expect($('[data-testid="balance-add"]')).not.toBeNull();
+      expect($('[data-testid="hero-total"]')!.textContent).toBe('No credits left');
+    } finally {
+      window.sessionStorage.removeItem('diagnoseProto');
+    }
+  });
+
   it('an unlimited plan reads "Unlimited"', async () => {
     setup({ plan: { limit: null, used: 30 }, balance: 0 });
     await render();

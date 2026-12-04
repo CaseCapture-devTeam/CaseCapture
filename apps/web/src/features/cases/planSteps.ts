@@ -11,7 +11,7 @@ import { PLAN_STEPS_MAX, parseToothPlan, planStepKey, planStepOptionOf, planTeet
 import { chipKey } from '@/lib/chipAlias';
 import { carryRename, deriveJourney, markKey, pruneMarks, setAddedSteps, setStepTeeth, stagePresets, stepTeethOf, writeJourney, type JourneyView, type StageView, type StepView } from './journey';
 import { carryPlanRename } from './stepRename';
-import { planOptionsNamed } from './suggestStepTeeth';
+import { planNamer } from './suggestStepTeeth';
 import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 /**
@@ -116,8 +116,11 @@ const sameList = (a: readonly string[], b: readonly string[]): boolean => a.leng
 export const isClosed = (step: Pick<StepView, 'status'>): boolean => step.status !== 'planned';
 
 /** Every step of the journey with the plan options its words name (computed once; see `planOptionsNamed`). */
-export const namedSteps = (view: Pick<JourneyView, 'stages'>, plan: ToothPlanData, tree: ToothOptionTree) =>
-  view.stages.flatMap((stage) => stage.steps.map((step) => ({ stage, step, named: new Set(planOptionsNamed(step.text, plan, tree)) })));
+export const namedSteps = (view: Pick<JourneyView, 'stages'>, plan: ToothPlanData, tree: ToothOptionTree) => {
+  // the plan's names are read once for all the steps, not once per step (issue #17: a big case spent ~150 ms here on every tap)
+  const name = planNamer(plan, tree);
+  return view.stages.flatMap((stage) => stage.steps.map((step) => ({ stage, step, named: new Set(name(step.text)) })));
+};
 type NamedStep = ReturnType<typeof namedSteps>[number];
 
 /** The wording of a step made from the plan: "Extraction: 16", "Extraction: 44, 45", "Crown: full mouth". */
