@@ -102,8 +102,11 @@ async function openExportStep(page: Page): Promise<void> {
   await page.waitForURL(/\/cases\/[^/]+\/photos/);
   // Navigate to the export step through the UI instead of a direct URL rewrite:
   // Firefox can abort a goto while the page is still settling from the new-case flow.
-  await page.getByRole('button', { name: 'Export', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Review & export', level: 2 })).toBeVisible();
+  // (The new design has no top-bar Export button: the step list's "Review & export" is the way there.)
+  await page.getByRole('navigation', { name: 'Steps' }).getByRole('button', { name: /Review & export/ }).first().click();
+  // (the new design shows no repeated page title, and its button names what it makes, "Generate: PowerPoint": the address and that button say we are on the export step)
+  await page.waitForURL(/\/cases\/[^/]+\/export/);
+  await expect(page.getByRole('button', { name: /^Generate/ })).toBeVisible();
 }
 
 test.describe('the real export step', () => {
@@ -115,7 +118,7 @@ test.describe('the real export step', () => {
       await expect(guard).toBeVisible();
       await expect(guard).toContainText('This is the browser inside Facebook');
       await expect(guard.getByRole('button', { name: 'Copy link' })).toBeVisible();
-      const generate = app.getByRole('button', { name: 'Generate', exact: true });
+      const generate = app.getByRole('button', { name: /^Generate/ });
       await expect(generate).toBeDisabled();
       await guard.getByRole('button', { name: /anyway/i }).click();
       await expect(generate).toBeEnabled();
@@ -127,7 +130,7 @@ test.describe('the real export step', () => {
     test('shows no warning and Generate is ready', async ({ app }) => {
       await openExportStep(app);
       await expect(app.getByTestId('in-app-guard')).toHaveCount(0);
-      await expect(app.getByRole('button', { name: 'Generate', exact: true })).toBeEnabled();
+      await expect(app.getByRole('button', { name: /^Generate/ })).toBeEnabled();
     });
   });
 });

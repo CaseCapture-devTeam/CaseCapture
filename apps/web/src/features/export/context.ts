@@ -79,6 +79,11 @@ export interface PhaseView {
   skipped: number;
   steps: StepView[];
   /**
+   * Only on the ONE list a never-grouped case prints (the new design's flat steps): for each step of `steps`, the stage it really belongs to and its place in that stage,
+   * so a page with edit buttons ticks the right step of the right stage (`id` is only the first stage's).
+   */
+  origin?: Array<{ stage: string; index: number }>;
+  /**
    * Only when the dentist switched "Show what each step is for" on: what to print after each step that is for a problem, by the step's key ("for Upper crowding", "for the whole treatment").
    * A step with no entry is for nothing known. Missing = print nothing (every case without the switch has exactly the phases it always had).
    */
@@ -387,6 +392,7 @@ export function phasesFor(c: CaseRecord, sp: Specialty, journey: JourneyView, fo
           total: merged.reduce((n, p) => n + p.total, 0),
           skipped: merged.reduce((n, p) => n + p.skipped, 0),
           steps,
+          origin: own.flatMap((s) => s.steps.map((_, index) => ({ stage: s.id, index }))),
           ...(merged.some((p) => p.forText) ? { forText: Object.assign({}, ...merged.map((p) => p.forText ?? {})) } : {}),
         },
       ];

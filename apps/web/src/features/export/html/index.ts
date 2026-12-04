@@ -199,8 +199,21 @@ export async function caseHtmlData(ctx: DeckContext, opts: HtmlOptions = {}) {
   }));
   const photosOf = (id: string) => stepPhotos.find((g) => g.stageId === id)?.steps ?? [];
   const stepKeys = opts.editable?.stepKeys;
-  const journeyRows = journey.map((r) => ({ ...r, ...(stepKeys ? { chips: r.chips.map((ch, i) => ({ ...ch, k: stepKeys[r.id]?.[i] })) } : {}), photos: photosOf(r.id) }));
-  const inJourney = new Set(journeyRows.filter((r) => r.chips.length).map((r) => r.id));
+  // The one list of a never-grouped case holds the steps of several stages: each step keeps its own stage (for its edit buttons) and the list shows every stage's step photos.
+  const stagesOf = (r: (typeof journey)[number]): string[] => (r.origin ? [...new Set(r.origin.map((o) => o.stage))] : [r.id]);
+  const journeyRows = journey.map((r) => ({
+    ...r,
+    ...(stepKeys
+      ? {
+          chips: r.chips.map((ch, i) => {
+            const o = r.origin?.[i];
+            return { ...ch, k: stepKeys[o?.stage ?? r.id]?.[o?.index ?? i], ...(o ? { sid: o.stage } : {}) };
+          }),
+        }
+      : {}),
+    photos: stagesOf(r).flatMap(photosOf),
+  }));
+  const inJourney = new Set(journeyRows.filter((r) => r.chips.length).flatMap(stagesOf));
   // The findings that have photos: one card each, key findings first. Not in the patient-friendly page and not in the shared highlights (nothing clinical there); hidden like any slide.
   const findingPhotos = findingPhotosRaw.map((f) => ({ ...f, photos: f.photos.map((p) => ({ ...p, ...at(p.src) })) }));
   const stepGallery = stepGalleryRaw.map((g) => ({ ...g, ...at(g.src) }));
