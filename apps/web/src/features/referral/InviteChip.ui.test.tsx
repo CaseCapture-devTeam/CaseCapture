@@ -202,7 +202,7 @@ describe('InviteChip opens the invite pop-up', () => {
     expect(decodeURIComponent(wa.href)).toContain('ACDEF34');
   });
 
-  it('shows a neutral note when the monthly limit of rewarded invites is reached, and not before', async () => {
+  it('shows a neutral note when the monthly limit of rewarded colleagues (invites and shared cases) is reached, and not before', async () => {
     const note = async (over: Partial<ReferralDto>) => {
       await show({ data: { ...BASE, ...over }, state: 'ready' });
       const text = (await openDialog()).textContent ?? '';
@@ -210,8 +210,8 @@ describe('InviteChip opens the invite pop-up', () => {
       host?.remove();
       return text;
     };
-    expect(await note({ monthlyCap: 3, rewardedThisMonth: 3 })).toContain('You reached this month’s limit of 3 rewarded invites. It starts again next month.');
-    expect(await note({ monthlyCap: 1, rewardedThisMonth: 1 })).toContain('limit of 1 rewarded invite. It starts');
+    expect(await note({ monthlyCap: 3, rewardedThisMonth: 3 })).toContain('You reached this month’s limit of 3 rewarded colleagues (invites and shared cases). It starts again next month.');
+    expect(await note({ monthlyCap: 1, rewardedThisMonth: 1 })).toContain('limit of 1 rewarded colleague (invite or shared case). It starts');
     expect(await note({ monthlyCap: 3, rewardedThisMonth: 2 })).not.toContain('reached this month');
     // 0 = no limit, so never reached.
     expect(await note({ monthlyCap: 0, rewardedThisMonth: 50 })).not.toContain('reached this month');
@@ -224,7 +224,7 @@ describe('InviteChip opens the invite pop-up', () => {
     expect(text).toContain('ادع زميلا واحصل على رصيد مجاني واحد');
     expect(text).toContain('يحصل زميلك على 2 رصيد مجاني إضافي');
     expect(text).toContain('تمت دعوة 3 · صدر أول حالة: 2');
-    expect(text).toContain('وصلت إلى حد هذا الشهر: دعوتان بمكافأة');
+    expect(text).toContain('وصلت إلى حد هذا الشهر: زميلان بمكافأة');
   });
 });
 
