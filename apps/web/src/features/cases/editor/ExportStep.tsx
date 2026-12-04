@@ -695,7 +695,7 @@ export function ExportStep() {
           role="tab"
           aria-selected={lookTab === id}
           onClick={() => setLookTab(id)}
-          className={cx('min-h-10 rounded-full px-3.5 text-[13.5px] font-semibold transition-colors', lookTab === id ? 'bg-surface text-ink shadow-sm' : 'text-ink-3 hover:text-ink-2')}
+          className={cx('min-h-11 rounded-full px-3.5 text-[13.5px] font-semibold transition-colors', lookTab === id ? 'bg-surface text-ink shadow-sm' : 'text-ink-3 hover:text-ink-2')}
         >
           {label}
         </button>
@@ -758,7 +758,7 @@ export function ExportStep() {
                     <button
                       type="button"
                       onClick={() => nav(`/cases/${c.id}/${w.step}`)}
-                      className="flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-start text-[13.5px] font-medium text-ink-2 transition-colors duration-150 hover:bg-surface/70"
+                      className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1 text-start text-[13.5px] font-medium text-ink-2 transition-colors duration-150 hover:bg-surface/70"
                     >
                       <span>{w.label}</span>
                       <ArrowRight className="size-4 shrink-0 rtl:rotate-180" />

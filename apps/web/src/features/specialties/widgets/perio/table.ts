@@ -25,10 +25,10 @@ export interface SummaryRow {
 const ROMAN = ['0', 'I', 'II', 'III'];
 const whole = (n: number | null) => String(Math.round(n ?? 0));
 
-/** The numbering the chart is shown in: its own, else the tooth chart's, else FDI. */
+/** The numbering the chart is shown in: its own, else the tooth chart's, else the dentist's default. A stored "FDI" is not a choice — same rule as the tooth chart (`storedSystem`). */
 function perioSystem(data: PerioChartData, c?: Pick<CaseRecord, 'widgets'>): NumberingSystem {
   const own = data.system;
-  if (NUMBERING_SYSTEMS.includes(own as NumberingSystem)) return own as NumberingSystem;
+  if (own && own !== 'FDI' && NUMBERING_SYSTEMS.includes(own as NumberingSystem)) return own as NumberingSystem;
   return storedSystem((c?.widgets ?? {}).teeth) ?? defaultSystem();
 }
 

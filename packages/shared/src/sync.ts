@@ -157,6 +157,7 @@ export function createSyncEngine<E extends OutboxItem>(options: SyncEngineOption
         total.removed += toRemove.length;
         if (result.licence !== undefined) total.licence = result.licence;
         if (result.notifications?.length) total.notifications!.push(...result.notifications);
+        if (result.announcements?.length) (total.announcements ??= []).push(...result.announcements);
         try {
           await onResult?.({ ...result, accepted, rejected });
         } catch {

@@ -2348,4 +2348,4 @@ export const maintenanceJobs = sqliteTable('maintenance_jobs', {
   finishedAt: integer('finished_at'),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
-});
+}, (t) => [index('maintenance_jobs_kind_status_idx').on(t.kind, t.status)]);

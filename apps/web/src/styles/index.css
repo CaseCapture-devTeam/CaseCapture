@@ -40,6 +40,7 @@
   /* --ok is text-safe green (5.48:1 on white); --ok-fill is the bright brand green for dots and bars. */
   --ok: #047857;
   --ok-fill: #10b981;
+  --on-ok-fill: #ffffff;
   --ok-soft: #e7f8f1;
   /* Reward amber: credits, bonus, celebrations. --reward is a fill (dark text on it); --reward-text is for text. */
   --reward: #f59e0b;
@@ -133,6 +134,7 @@
   --warn-soft: #33250f;
   --ok: #34d399;
   --ok-fill: #10b981;
+  --on-ok-fill: #06251c;
   --ok-soft: #0f2f25;
   --reward: #fbbf24;
   --reward-soft: #2b1f0a;

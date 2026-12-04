@@ -21,7 +21,7 @@ const tags = (...texts: string[]): Tag[] => texts.map((text) => ({ text, hl: fal
 /** `smp` + 9 digits: 12 characters, like a real entry id. */
 const sid = (n: number): string => `smp${String(n).padStart(9, '0')}`;
 
-function body(id: string, specialtyId: string, now: number, steps: Record<string, Tag[]>, plan: Record<string, string[]>, added: NonNullable<CaseRecord['journey']>['added']): CaseRecord {
+function body(id: string, specialtyId: string, now: number, steps: Record<string, Tag[]>, plan: Record<number, string[]>, added: NonNullable<CaseRecord['journey']>['added']): CaseRecord {
   const c = blankCase(getSpecialty(specialtyId));
   return {
     ...c,
@@ -29,7 +29,7 @@ function body(id: string, specialtyId: string, now: number, steps: Record<string
     syncId: `${id}-sync`,
     status: 'active',
     steps,
-    plan: c.plan.map((r, i) => ({ ...r, id: `${id}-row${i}`, values: plan[r.label] ?? [] })),
+    plan: c.plan.map((r, i) => ({ ...r, id: `${id}-row${i}`, values: plan[i] ?? [] })),
     journey: added ? { v: 1, added } : undefined,
     createdAt: now - 14 * DAY,
     updatedAt: now - DAY,
@@ -51,7 +51,7 @@ export function sampleCases(viewer: Author, now: number): SharedCaseSeed[] {
       '1': tags('Establish glide path', 'Rotary NiTi shaping', 'NaOCl irrigation'),
       '2': tags('Master cone fit', 'Warm vertical / lateral obturation', 'Core build-up'),
     },
-    { Diagnosis: ['Irreversible pulpitis'], Technique: ['Rotary NiTi'] },
+    { 0: ['Irreversible pulpitis'], 1: ['Rotary NiTi'] },
     [{ id: perio1, specialty: 'perio', title: 'Periodontics', steps: tags('Scaling & root planing', 'Re-probe pockets') }],
   );
   const sara1: JournalEntry[] = [
@@ -94,7 +94,7 @@ export function sampleCases(viewer: Author, now: number): SharedCaseSeed[] {
       '1': tags('Re-probe pockets', 'Assess bleeding on probing', 'Plaque score'),
       '2': tags('Open-flap debridement', 'Osseous surgery'),
     },
-    { Diagnosis: ['Generalised periodontitis'], 'Non-surgical therapy': ['Scaling & root planing'] },
+    { 0: ['Generalised periodontitis'], 2: ['Scaling & root planing'] },
     [{ id: endo2, specialty: 'endo', title: 'Endodontics', steps: tags('Access cavity', 'Locate canals', 'Rotary NiTi shaping') }],
   );
   const sara2: JournalEntry[] = [

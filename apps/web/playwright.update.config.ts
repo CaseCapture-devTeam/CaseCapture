@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * The update test (e2e/update, see e2e/README.md): two real builds of the app (A then B) served on one address that is switched from A to B while
  * the browser keeps A open under A's offline worker. Proves the page ends on B by itself, without any key press.
- *   npx playwright test -c playwright.update.config.ts [--project=chromium|webkit] [-g open]
+ *   npx playwright test -c playwright.update.config.ts [-g open] (chromium only)
  * The two builds are made first by e2e/update/build.mjs (UPDATE_E2E_REUSE=1 keeps builds that are already there).
  */
 export default defineConfig({

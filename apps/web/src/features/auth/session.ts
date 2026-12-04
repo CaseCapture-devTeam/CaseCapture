@@ -293,7 +293,12 @@ export function createSessionStore(deps: SessionDeps) {
       async login(identifier, password, remember = true) {
         const result = await deps.api.login(identifier, password, remember);
         if (isMfaRequired(result)) return { kind: 'mfa', mfaToken: result.mfaToken, remember };
-        await enter(result, true, remember);
+        try {
+          await enter(result, true, remember);
+        } catch (e) {
+          setAccessToken(null);
+          throw e;
+        }
         handOver(password, result.user);
         return { kind: 'done' };
       },
@@ -314,7 +319,12 @@ export function createSessionStore(deps: SessionDeps) {
 
       async register(body) {
         const payload = await deps.api.register(body);
-        await enter(payload, true);
+        try {
+          await enter(payload, true);
+        } catch (e) {
+          setAccessToken(null);
+          throw e;
+        }
         handOver(body.password, payload.user);
       },
 

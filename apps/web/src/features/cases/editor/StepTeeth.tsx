@@ -9,7 +9,7 @@ import { useNumberingPreference } from '@/features/specialties/widgets/ToothChar
 import { QuickSelect } from '@/features/specialties/widgets/teeth/QuickSelect';
 import { MouthChart } from '@/features/specialties/widgets/teeth/MouthChart';
 import { mouthRows } from '@/features/specialties/widgets/teeth/mouthMap';
-import { compareFdi, dentitionNeeded, toothName, toothText, type Dentition, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
+import { compareFdi, dentitionNeeded, parseToothText, toothName, toothText, type Dentition, type NumberingSystem } from '@/features/specialties/widgets/teeth/numbering';
 import { groupTextOf, groupWordingsOf } from '@/features/specialties/widgets/teeth/toothGroups';
 import type { Lang } from '@/features/specialties/widgets/schema';
 import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
@@ -86,10 +86,17 @@ export const nameWithoutTeeth = (name: string, fdis: readonly string[] = []): st
   const head = name.slice(0, at).trim();
   const tail = name.slice(at + 1).trim().toLowerCase();
   if (!head || !tail) return name;
-  // tooth codes in any numbering (16, UR3, ULA, 8, A), joined by commas, a run dash or a middle dot
-  const codes = /^[0-9A-Za-z]{1,3}(?:\s*[,–·-]\s*[0-9A-Za-z]{1,3})*$/.test(tail);
   const group = fdis.length > 0 && groupWordingsOf(fdis).some((w) => w.toLowerCase() === tail);
-  return codes || group ? head : name;
+  if (group) return head;
+  // tooth codes in any numbering (16, UR3, ULA, 8, A), joined by commas, a run dash or a middle dot
+  const run = /^[0-9A-Za-z]{1,3}(?:\s*[,–·-]\s*[0-9A-Za-z]{1,3})*$/.test(tail);
+  if (!run || fdis.length === 0) return name;
+  const wanted = new Set(fdis);
+  const codes = tail.split(/[,–·-]/).map((c) => c.trim()).filter(Boolean);
+  if (!codes.length) return name;
+  // only a tail that is exactly these step's teeth goes: "Recall: 3" keeps its 3 when the step's teeth are not 3 in any numbering
+  const theirs = codes.every((c) => [parseToothText(c, 'FDI'), parseToothText(c, 'Universal'), parseToothText(c, 'Palmer')].some((f) => f && wanted.has(f)));
+  return theirs ? head : name;
 };
 
 /**

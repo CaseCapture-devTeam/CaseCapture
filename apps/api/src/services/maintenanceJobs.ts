@@ -33,19 +33,20 @@ export interface MaintenanceJobDeps {
   fetch?: typeof fetch;
 }
 
-async function enqueueMaintenanceJob(db: Db, kind: MaintenanceJobKind, dedupeKey: string, scheduledAt: number, now: number): Promise<string> {
+async function enqueueMaintenanceJob(db: Db, kind: MaintenanceJobKind, dedupeKey: string, scheduledAt: number, now: number): Promise<{ id: string; status: string }> {
   const id = randomUUID();
   await db
     .insert(maintenanceJobs)
     .values({ id, kind, dedupeKey, status: 'queued', scheduledAt, createdAt: now, updatedAt: now })
     .onConflictDoNothing({ target: maintenanceJobs.dedupeKey });
-  const rows = await db.select({ id: maintenanceJobs.id }).from(maintenanceJobs).where(eq(maintenanceJobs.dedupeKey, dedupeKey)).limit(1);
-  return String(rows[0]?.id ?? id);
+  const rows = await db.select({ id: maintenanceJobs.id, status: maintenanceJobs.status }).from(maintenanceJobs).where(eq(maintenanceJobs.dedupeKey, dedupeKey)).limit(1);
+  return { id: String(rows[0]?.id ?? id), status: String(rows[0]?.status ?? 'queued') };
 }
 
 export async function claimMaintenanceJob(db: Db, id: string, now: number): Promise<boolean> {
-  const result = await db.update(maintenanceJobs).set({ status: 'running', startedAt: now, attempts: sql`${maintenanceJobs.attempts} + 1`, updatedAt: now }).where(eq(maintenanceJobs.id, id)).run();
-  return Number((result as { changes?: number }).changes ?? 0) > 0;
+  const result = await db.update(maintenanceJobs).set({ status: 'running', startedAt: now, attempts: sql`${maintenanceJobs.attempts} + 1`, updatedAt: now }).where(sql`${maintenanceJobs.id} = ${id} and ${maintenanceJobs.status} in ('queued', 'failed')`).run();
+  const r = result as { rowsAffected?: number; meta?: { changes?: number }; changes?: number };
+  return Number(r.rowsAffected ?? r.meta?.changes ?? r.changes ?? 0) > 0;
 }
 
 export async function completeMaintenanceJob(db: Db, id: string, result: unknown, now: number): Promise<void> {
@@ -70,8 +71,9 @@ export async function enqueueMaintenanceJobs(
   const week = Math.floor(now / (7 * 24 * 60 * 60 * 1000));
   for (const kind of kinds) {
     const dedupeKey = kind === 'weekly_digest' ? 'weekly-digest:' + week : kind + ':' + day;
-    const id = await enqueueMaintenanceJob(db, kind, dedupeKey, now, now);
-    await queue.send({ jobId: id, kind, dedupeKey, scheduledAt: now });
+    const job = await enqueueMaintenanceJob(db, kind, dedupeKey, now, now);
+    if (job.status !== 'queued') continue;
+    await queue.send({ jobId: job.id, kind, dedupeKey, scheduledAt: now });
   }
 }
 
@@ -108,14 +110,9 @@ export async function runMaintenanceJob(db: Db, kind: MaintenanceJobKind, now: n
   }
 }
 
-async function runWalletReconciliation(db: Db, now: number): Promise<{ mismatches: number }> {
-  const rows = await db.all(sql`select id, wallet_balance from users`);
-  let mismatches = 0;
-  for (const row of rows as Array<{ id: string; wallet_balance: number }>) {
-    const ledger = await db.all(sql`select coalesce(sum(amount), 0) as balance from wallet_ledger where user_id = ${row.id}`);
-    const actual = Number((ledger as Array<{ balance: number }>)[0]?.balance ?? 0);
-    if (actual !== Number(row.wallet_balance)) mismatches += 1;
-  }
+export async function runWalletReconciliation(db: Db, now: number): Promise<{ mismatches: number }> {
+  const rows = await db.all(sql`select u.id from users u left join (select user_id, sum(amount) as s from wallet_ledger group by user_id) l on l.user_id = u.id where coalesce(l.s, 0) <> u.wallet_balance`);
+  const mismatches = (rows as Array<{ id: string }>).length;
   if (mismatches > 0) console.error('[wallet-reconcile] mismatches=' + mismatches + ' at ' + now);
   return { mismatches };
 }

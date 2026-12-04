@@ -148,7 +148,7 @@ function DiagnosisCard({ title }: { title?: string } = {}) {
         </h3>
         {waiting && <p className="mt-0.5 text-[13px] text-ink-3">{t('cycle.writeFromRecordsHint')}</p>}
         {/* PROTOTYPE (simple screens): says what the two small buttons on each row do */}
-        {readDiagnoseProto() && !waiting && !empty && <p className="mt-0.5 text-[12.5px] leading-snug text-ink-3">{pt('Tap ★ on the most important ones: they go on your cover slide. Tap the camera to add a photo.', 'اضغط ★ على أهمها لتظهر في شريحة الغلاف. اضغط الكاميرا لإضافة صورة.')}</p>}
+        {readDiagnoseProto() && !waiting && !empty && <p className="mt-0.5 text-[12.5px] leading-snug text-ink-3">{pt('Tap the star on the most important ones: they go on your cover slide. Tap the camera to add a photo.', 'اضغط النجمة على أهمها لتظهر في شريحة الغلاف. اضغط الكاميرا لإضافة صورة.')}</p>}
       </div>
       {waiting && (
         <div data-first-write className="flex flex-col items-start gap-2 rounded-xl border border-accent/30 bg-accent-soft/40 p-3">

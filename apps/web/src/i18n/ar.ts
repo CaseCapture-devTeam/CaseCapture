@@ -462,7 +462,7 @@ const ar = {
       quick: { group: 'تحديد الأسنان', whole: 'الفم كامل', upper: 'العلوية', lower: 'السفلية', clear: 'مسح' },
       tabs: { group: 'أي أسنان', adult: 'دائمة', baby: 'لبنية' },
       numberingFold: 'نظام ترقيم الأسنان',
-      select: { start: 'تحديد عدة أسنان', chosen: 'الأسنان المختارة: {{count}}', none: 'اضغط على الأسنان لاختيارها', choose: 'اختيار', cancel: 'إلغاء' },
+      select: { chosen: 'الأسنان المختارة: {{count}}', none: 'اضغط على الأسنان لاختيارها', choose: 'اختيار', cancel: 'إلغاء' },
       panel: { one: 'السن {{n}} · {{name}}', many_one: 'سن واحد:', many_two: 'سنان:', many_few: '{{count}} أسنان:', many_many: '{{count}} سنا:', many_other: '{{count}} سن:', more: '… +{{count}}' },
       popup: {
         walk: 'الانتقال إلى سن آخر', prev: 'السن السابق، {{n}}', next: 'السن التالي، {{n}}', sameAsLast: 'مثل الأخير: {{name}}',

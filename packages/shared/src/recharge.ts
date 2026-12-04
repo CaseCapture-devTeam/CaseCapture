@@ -103,8 +103,8 @@ export const aiReadSchema = z.object({
   extra: z.object({
     status: z.enum(['success', 'pending', 'failed', 'not_a_receipt']).optional(),
     /** Piasters. */
-    fee: z.number().optional(),
-    total: z.number().optional(),
+    fee: z.number().int().optional(),
+    total: z.number().int().optional(),
     sender: z.string().max(100).optional(),
     receiverName: z.string().max(100).optional(),
     currency: z.string().max(10).optional(),

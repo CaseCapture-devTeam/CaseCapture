@@ -28,7 +28,7 @@ import { emitNudge } from './live.js';
  * - A sign-up with a valid code of ANOTHER active dentist stores `users.referred_by`. An unknown or unusable code is ignored.
  * - The owner chooses WHEN the reward is paid (`engagement.referrals.trigger`): when the invited dentist registers, exports their
  *   first case (default), or makes their first approved payment. The inviter gets `inviterCredits`, the new dentist `inviteeCredits`.
- *   The inviter earns again for every colleague, up to `monthlyCap` rewarded invites per calendar month (UTC, 0 = no limit); over
+ *   The inviter earns again for every colleague, up to `monthlyCap` rewarded invites per owner's calendar month (Africa/Cairo, 0 = no limit); over
  *   the cap, or when the owner stopped this dentist from inviting (`users.referral_blocked`), the new dentist still gets theirs
  *   and the inviter gets nothing for that one. See "THE INVITE REWARD" below.
  * - The legacy offline `case_counted` sync path does NOT pay rewards. Nothing is paid when the owner switched referrals off.
@@ -118,7 +118,7 @@ export async function getReferral(db: Db, user: { id: string; role: string; refe
  *     exists (a repeat or a 402 writes none) / this is the invitee's first approved payment request.
  * The inviter's amount in that row is 0 (and `inviter_hold` says why) when the owner stopped the inviter from inviting
  * (`users.referral_blocked`, hold 'blocked') or the inviter already has `monthlyCap` rewards with an amount above 0 since the
- * start of the current UTC month (cap 0 = no limit, hold 'cap'). That is evaluated ONCE, inside the reward row. Everything after
+ * start of the current owner's calendar month, Africa/Cairo (`reportMonthStart`, hold 'cap'). That is evaluated ONCE, inside the reward row. Everything after
  * it (wallet bonus rows, notices) looks at THAT row by its id, so it cannot disagree with it: the invitee always gets their credit,
  * the inviter's bonus and notice exist only when the row says inviter_amount > 0.
  * Guards on the engagement and credits settings abort the batch if the owner saves them in between; the caller then starts again

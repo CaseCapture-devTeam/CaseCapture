@@ -161,7 +161,9 @@ export class ServerTeamStore implements TeamStore {
         out.push(summarize(c, this.viewer.userId, since));
       } catch (e) {
         if (e instanceof TeamNotFound) continue;
+        // Something else went wrong reading the case: keep the last summary this device had, or show the locked card (the case stays visible, it does not silently vanish).
         if (cachedSummary) out.push(cachedSummary);
+        else out.push(this.lockedSummary(dto));
       }
     }
     // Other screens (the case page that said "almost ready", the team button) learn about a case that has just opened by itself.
@@ -628,7 +630,7 @@ export class ServerTeamStore implements TeamStore {
         break;
       }
     }
-    if (!made) throw new Error('team_photo_unreadable');
+    if (!made) throw new Error('team_photo_too_large');
     let blobId: string;
     try {
       blobId = (await this.api.addBlob(id, made.sealed)).id;

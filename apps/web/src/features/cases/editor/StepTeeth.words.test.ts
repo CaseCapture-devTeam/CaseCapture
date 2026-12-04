@@ -42,5 +42,7 @@ describe('Track: the badge says the teeth, so the name does not say them again',
     expect(nameWithoutTeeth('Review: oral hygiene', ['11'])).toBe('Review: oral hygiene');
     expect(nameWithoutTeeth('Crown: full mouth', ['16', '26'])).toBe('Crown: full mouth');
     expect(nameWithoutTeeth(': 16', ['16'])).toBe(': 16');
+    expect(nameWithoutTeeth('Recall: 3', ['17'])).toBe('Recall: 3');
+    expect(nameWithoutTeeth('Recall: 3', ['16'])).toBe('Recall');
   });
 });

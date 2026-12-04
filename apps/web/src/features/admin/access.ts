@@ -156,4 +156,3 @@ export const useAdmin = create<AdminState>((set, get) => ({
 
 /** A 403 answer that means "you may not do this" (as opposed to "set up two-step login first"). */
 export const isPermissionError = (e: unknown): boolean => isApiError(e) && e.status === 403 && e.code !== 'mfa_setup_required';
-const isMfaSetupRequired = (e: unknown): boolean => isApiError(e) && e.status === 403 && e.code === 'mfa_setup_required';

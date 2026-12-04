@@ -31,7 +31,7 @@ function tabOfTeeth(teeth: readonly string[]): DentitionTab | null {
   return teeth.some(isPrimary) ? null : 'adult';
 }
 
-export const drawnOf =(tab: DentitionTab): Dentition => (tab === 'baby' ? 'primary' : 'permanent');
+export const drawnOf = (tab: DentitionTab): Dentition => (tab === 'baby' ? 'primary' : 'permanent');
 
 export function useDentitionTabs(specialty: string | undefined, recorded: readonly string[]) {
   const [tab, setTab] = useState<DentitionTab>(() => firstTab(specialty, recorded));

@@ -39,7 +39,8 @@ export function FirstRun() {
       .then((caseId) => {
         if (live) nav(`/cases/${caseId}/photos`, { replace: true });
       })
-      .catch(() => {
+      .catch((e: unknown) => {
+        console.error('The sample case could not be built', e);
         if (live) nav('/', { replace: true });
       });
     return () => {

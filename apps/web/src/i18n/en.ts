@@ -427,7 +427,7 @@ const en = {
       quick: { group: 'Select teeth', whole: 'Full mouth', upper: 'Upper', lower: 'Lower', clear: 'Clear' },
       tabs: { group: 'Which teeth', adult: 'Permanent', baby: 'Primary' },
       numberingFold: 'Tooth numbering',
-      select: { start: 'Select teeth', chosen: 'Teeth chosen: {{count}}', none: 'Tap the teeth to choose them', choose: 'Choose', cancel: 'Cancel' },
+      select: { chosen: 'Teeth chosen: {{count}}', none: 'Tap the teeth to choose them', choose: 'Choose', cancel: 'Cancel' },
       // The panel under the chart: its heading says what is selected; the story block tells where one tooth stands.
       panel: { one: 'Tooth {{n}} · {{name}}', many_one: '{{count}} tooth:', many_other: '{{count}} teeth:', more: '… +{{count}}' },
       // The pop-up that opens when a tooth is tapped (a popover where the page has two columns, a bottom sheet on phones and tablets).

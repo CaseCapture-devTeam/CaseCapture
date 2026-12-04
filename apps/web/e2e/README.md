@@ -60,8 +60,7 @@ Proves that a publish reaches an open or reopened app **by itself** (no key pres
 own config and is not part of `npm run test:e2e` (it is slow: about 12 to 18 minutes).
 
 ```
-npx playwright test -c playwright.update.config.ts                     # both engines (chromium, webkit), all 9 cases each
-npx playwright test -c playwright.update.config.ts --project=webkit -g "open"
+npx playwright test -c playwright.update.config.ts                     # chromium only, all 9 cases
 UPDATE_E2E_REUSE=1 npx playwright test -c playwright.update.config.ts  # keep the two builds that are already there
 UPDATE_E2E_WORKERS=2 ...                                              # fewer browsers at once on a busy machine
 ```

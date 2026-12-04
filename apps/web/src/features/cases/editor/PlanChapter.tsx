@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { ChevronLeft, ChevronRight, ClipboardList } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, ClipboardList } from 'lucide-react';
 import { getSpecialty, useEditor } from '@/app/stores';
 import { Button, Card, EmptyState, cx } from '@/ui/primitives';
 import { readProtoCalm, readTry } from '@/app/diagnoseProto';
@@ -501,8 +501,8 @@ function GuidedPlan() {
                 <div className="flex flex-col gap-2">
                   <p className="text-[13px] text-ink-2">{pt('Already planned on these teeth. Does it treat this too?', 'يوجد علاج مخطط على هذه الأسنان. هل يعالج هذه المشكلة أيضا؟')}</p>
                   {focus.offers.map((o) => (
-                    <Button key={o.id} variant="primary" className="h-auto min-h-11 w-full whitespace-normal py-2.5" onClick={() => alsoTreats(focus, o.id)}>
-                      ✓ {pt(`Yes, ${o.label} treats it`, `نعم، ${o.label} يعالجها`)}
+                    <Button key={o.id} variant="primary" className="h-auto min-h-11 w-full whitespace-normal py-2.5" icon={<Check className="size-4" />} onClick={() => alsoTreats(focus, o.id)}>
+                      {pt(`Yes, ${o.label} treats it`, `نعم، ${o.label} يعالجها`)}
                     </Button>
                   ))}
                 </div>
@@ -510,8 +510,8 @@ function GuidedPlan() {
               {focus.status && focus.suggested && (
                 <div className="flex flex-col gap-2">
                   <p className="text-[13px] text-ink-2">{pt('Usual treatment', 'العلاج المعتاد')}</p>
-                  <Button variant={focus.offers.length ? 'secondary' : 'primary'} size="lg" className="h-auto min-h-12 w-full whitespace-normal py-2.5" onClick={() => accept(focus)}>
-                    ✓ {focus.suggested.label}
+                  <Button variant={focus.offers.length ? 'secondary' : 'primary'} size="lg" className="h-auto min-h-12 w-full whitespace-normal py-2.5" icon={<Check className="size-4" />} onClick={() => accept(focus)}>
+                    {focus.suggested.label}
                   </Button>
                 </div>
               )}
@@ -628,8 +628,8 @@ function OneAtATime({ rows, planned, total, badge, say, onPlan, onAccept, onSkip
       {row.status && row.suggested ? (
         <>
           <p className="text-[13px] text-ink-2">{pt('Usual treatment for this problem', 'العلاج المعتاد لهذه المشكلة')}</p>
-          <Button variant="primary" size="lg" className="h-auto min-h-12 w-full whitespace-normal py-2.5 text-center leading-tight" onClick={() => onAccept(row)}>
-            ✓ {row.suggested.label}
+          <Button variant="primary" size="lg" className="h-auto min-h-12 w-full whitespace-normal py-2.5 text-center leading-tight" icon={<Check className="size-4" />} onClick={() => onAccept(row)}>
+            {row.suggested.label}
           </Button>
           <Button variant="secondary" className="min-h-11 w-full" onClick={() => onPlan(row)}>
             {pt('Choose another', 'اختر علاجا آخر')}

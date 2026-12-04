@@ -17,7 +17,7 @@ Read `docs/discovery/README.md` first. It links to the current source-of-truth d
 
 - `apps/web` — React 18 + TypeScript + Vite PWA, Tailwind v4 (`src/styles/index.css`), Radix UI, Dexie (IndexedDB), i18next (en/ar).
 - `apps/api` — Node + TypeScript, Hono, Cloudflare Workers, D1 (SQLite) via Drizzle, Zod validation. No interactive transactions: every multi-step write goes through one guarded batch (`apps/api/src/db/atomic.ts`).
-- `packages/shared` — Zod schemas, types, licence/quota logic, API client, sync engine core.
+- `packages/shared` - Zod schemas, types, licence/quota logic, sync engine core.
 - `legacy/` — v1 single-file prototype. Reference only; do not edit.
 
 ## Discovery docs (source of truth)
@@ -104,7 +104,7 @@ Local hooks:
 
 CI runs all five checks (Gitleaks, Knip, jscpd, OSV-Scanner, dependency-cruiser) on every pull request. OSV-Scanner also runs weekly and on pushes to `main`.
 
-> Current status: Gitleaks, Knip, jscpd, and dependency-cruiser report existing findings in the branch that are intentionally left for the repo review/cleanup phase. jscpd threshold is set to 0% so every clone fails the check.
+> Current status: Gitleaks, Knip, jscpd, and dependency-cruiser report existing findings in the branch that are intentionally left for the repo review/cleanup phase. jscpd threshold is 4.5, so clones with more duplicate code fail the check.
 
 ## Coding conventions
 
@@ -122,7 +122,7 @@ CI runs all five checks (Gitleaks, Knip, jscpd, OSV-Scanner, dependency-cruiser)
 - The app is offline-first. The device keeps its own IndexedDB per dentist and syncs events to the server.
 - Quota is decided on the server (`apps/api/src/services/quota.ts`) and mirrored on the device (`packages/shared/src/wallet.ts`).
 - The licence card controls offline access; clock rollback is detected.
-- There are 7 staff roles in the admin console; default permissions are in `packages/shared/src/admin.ts`.
+- There are 8 staff roles in the admin console; default permissions are in `packages/shared/src/admin.ts`.
 
 ## Knowledge graph (.ua/)
 

@@ -1,6 +1,6 @@
 import type { Config } from './config.js';
 import { runExpiryNotices } from './services/expiryNotices.js';
-import { enqueueMaintenanceJobs } from './services/maintenanceJobs.js';
+import { enqueueMaintenanceJobs, runWalletReconciliation } from './services/maintenanceJobs.js';
 import { runWeeklyDigest, type DigestDeps } from './services/insightsDigest.js';
 import type { FileStorage } from './services/files.js';
 import { TEAM_TRASH_DRAIN_CRON, drainTeamTrash, purgeExpiredTeamCases } from './services/teamCases.js';
@@ -128,6 +128,13 @@ async function runDaily(getDeps: () => ScheduledDeps, now: number, d1Calls?: () 
     console.log(`[finance] server cost month=${result.month} written=${result.written}${d1Calls ? ` d1calls=${d1Calls()}` : ''}`);
   } catch (error) {
     console.error('[finance] the server cost line failed:', error instanceof Error ? error.name : 'unknown error');
+  }
+  // The wallet check: every dentist's balance must equal their ledger sum. ONE database call, in its OWN try/catch; mismatches are logged only (the balance stays the source of truth until a human looks).
+  try {
+    const result = await runWalletReconciliation(getDeps().db, now);
+    console.log(`[wallet-reconcile] mismatches=${result.mismatches}${d1Calls ? ` d1calls=${d1Calls()}` : ''}`);
+  } catch (error) {
+    console.error('[wallet-reconcile] the check failed:', error instanceof Error ? error.name : 'unknown error');
   }
   try {
     const deps = getDeps();

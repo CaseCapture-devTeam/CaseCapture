@@ -1,3 +1,6 @@
+[extend]
+useDefault = true
+
 [allowlist]
 description = "Known high-entropy constants in existing test fixtures"
 paths = [

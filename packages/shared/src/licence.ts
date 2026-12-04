@@ -2,7 +2,7 @@ import { importJWK, jwtVerify, type JWK } from 'jose';
 import { z } from 'zod';
 import type { QuotaPeriod } from './billing.js';
 import { licenceRewardsSchema, type LicenceRewards } from './rewards.js';
-import { globalFeaturesSchema, type GlobalFeatures } from './settings.js';
+import { globalFeaturesSchema, LEVEL_IDS, type GlobalFeatures } from './settings.js';
 import type { LevelInfo } from './levels.js';
 import type { LicenceFormat } from './formats.js';
 
@@ -106,12 +106,19 @@ const licenceClaimsSchema = z.object({
   globalFeatures: globalFeaturesSchema.optional(),
   wallet: z
     .object({
-      balance: z.number(),
-      pricePerCase: z.number(),
+      balance: z.number().int(),
+      pricePerCase: z.number().int(),
       enabled: z.boolean(),
     })
     .optional(),
-  level: z.any().optional(),
+  level: z
+    .object({
+      id: z.enum(LEVEL_IDS),
+      name: z.object({ en: z.string(), ar: z.string() }),
+      cases: z.number().int(),
+      next: z.object({ id: z.enum(LEVEL_IDS), name: z.object({ en: z.string(), ar: z.string() }), minCases: z.number().int(), giftCredits: z.number().int() }).nullable(),
+    })
+    .optional(),
   rewards: licenceRewardsSchema.optional(),
   credits: z
     .object({

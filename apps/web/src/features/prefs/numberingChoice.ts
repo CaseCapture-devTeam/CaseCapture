@@ -11,10 +11,10 @@ let started = false;
 export function startNumberingChoice(): void {
   if (started) return;
   started = true;
-  const read = () =>
+  const read = (retry = true) =>
     void readKvPref('toothNumbering')
       .then((v) => setChosenSystem(v ?? null))
-      .catch(() => undefined);
+      .catch(() => { if (retry) setTimeout(() => read(false), 2000); });
   read();
   subscribeKvPref((k) => (k === 'toothNumbering' || k === '*') && read());
 }

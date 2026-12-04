@@ -161,7 +161,6 @@ export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, 
   const engagement = await getEngagementSettings(db);
   const { levels, referrals } = engagement;
   const countOnCreate = settings.countRule === 'create';
-  const touched = new Date();
   const time = retryClock(clock);
 
   const stored = await optimistic<{ jobs: ChargeJob[]; exhausted: boolean; now: number }>(async () => {
@@ -170,6 +169,7 @@ export async function ingestSyncBatch(db: Db, userId: string, req: SyncRequest, 
     const already = await existingEventIds(db, userId, [...new Set(req.events.map((e) => e.id))]);
     // A paid renewal could start when this plan's cases run out: charges then hold back while the plan is used up with a renewal waiting.
     const startQueued = !!current && canStartQueuedRenewal(ent);
+    const touched = new Date(now);
     const items: BatchItem<'sqlite'>[] = [];
     const jobs: ChargeJob[] = [];
     for (const event of req.events) {

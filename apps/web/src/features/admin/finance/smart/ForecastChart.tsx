@@ -112,7 +112,7 @@ export function ForecastChart({
             <g>
               <line x1={x(turnIdx)} x2={x(turnIdx)} y1={PAD.top - 6} y2={y(0)} stroke="var(--ok-fill)" strokeWidth="1.5" strokeDasharray="3 3" />
               <rect x={Math.min(W - 232, Math.max(PAD.left, x(turnIdx) - 110))} y={2} width="220" height="24" rx="12" fill="var(--ok-fill)" />
-              <text x={Math.min(W - 122, Math.max(PAD.left + 110, x(turnIdx)))} y="18" textAnchor="middle" fontSize="12.5" fontWeight="700" fill="#fff">
+              <text x={Math.min(W - 122, Math.max(PAD.left + 110, x(turnIdx)))} y="18" textAnchor="middle" fontSize="12.5" fontWeight="700" fill="var(--on-ok-fill)">
                 {badge}
               </text>
             </g>

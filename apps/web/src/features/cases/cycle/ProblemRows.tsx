@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Clock, Link2, Plus, TriangleAlert } from 'lucide-react';
+import { ArrowRight, Check, Clock, Link2, Plus, TriangleAlert } from 'lucide-react';
 import { Button, cx } from '@/ui/primitives';
 import { readTry } from '@/app/diagnoseProto';
 import { pt } from '@/lib/protoText';
@@ -171,8 +171,8 @@ function ProblemRow({ row, words, onPlan, onAccept, onAlso, onOpenTeeth, waiting
             <div data-accept-usual className="flex w-full flex-col gap-2 rounded-xl border-2 border-dashed border-accent/50 bg-accent-soft/40 p-2.5">
               {!readTry(7) && <p className="text-[13px] text-ink-2">{pt('Usual treatment for this problem', 'العلاج المعتاد لهذه المشكلة')}</p>}
               <div className="flex flex-wrap gap-2">
-                <Button variant="primary" size="sm" className="min-h-11 whitespace-normal" onClick={() => onAccept(row)}>
-                  ✓ {row.suggested.label}
+                <Button variant="primary" size="sm" className="min-h-11 whitespace-normal" icon={<Check className="size-4" />} onClick={() => onAccept(row)}>
+                  {row.suggested.label}
                 </Button>
                 {onPlan && (
                   <Button variant="secondary" size="sm" className="min-h-11" data-plan-it onClick={(e) => onPlan(row, e.detail === 0)}>

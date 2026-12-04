@@ -3,6 +3,8 @@ name: OSV-Scanner
 on:
   schedule:
     - cron: "30 12 * * 1"
+  push:
+    branches: [main]
 
 permissions:
   contents: read
