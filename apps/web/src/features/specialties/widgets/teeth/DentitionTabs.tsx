@@ -1,8 +1,8 @@
 /**
  * Adult teeth | Baby teeth: two full-size charts of one mouth (new design). The tab is a VIEW only and is never stored: the chart's data keeps every
  * recorded tooth of both sets (its dentition becomes 'mixed' by itself once both are recorded, see model.ts), and the problems of both tabs feed the
- * same list, plan and steps. A children's case opens on the baby teeth, every other case on the adult teeth; a chart that holds only baby teeth
- * opens on them too.
+ * same list, plan and steps. A chart opens on the set it already holds; with nothing recorded, a children's case opens on the baby teeth and
+ * every other case on the adult teeth.
  */
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,8 +13,9 @@ export type DentitionTab = 'adult' | 'baby';
 
 /** The tab a chart opens on. */
 export function firstTab(specialty: string | undefined, recorded: readonly string[]): DentitionTab {
-  if (specialty === 'pedo') return 'baby';
-  return recorded.length > 0 && recorded.every(isPrimary) ? 'baby' : 'adult';
+  const tab = tabOfTeeth(recorded);
+  if (tab) return tab;
+  return specialty === 'pedo' ? 'baby' : 'adult';
 }
 
 /** How many recorded teeth each tab holds. */

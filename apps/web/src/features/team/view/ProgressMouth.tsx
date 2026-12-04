@@ -19,7 +19,8 @@ import { useCaseWords } from '@/features/cases/useCaseWords';
 import { Dialog } from '@/ui/overlays';
 import { cx } from '@/ui/primitives';
 import { mouthProgress, progressChips } from './progress';
-import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
+import { useAccountPref } from '@/features/prefs/accountPref';
+import { NUMBERING_SYSTEMS, defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
 const CHIP = 'rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-ink-2';
 
@@ -42,9 +43,10 @@ export default function ProgressMouth({ body, journey, bare = false }: { body: C
   const lang: 'en' | 'ar' = i18n.language.startsWith('ar') ? 'ar' : 'en';
   const sep = lang === 'ar' ? '، ' : ', ';
   const tree = useToothTree(body.specialty);
+  const [pref] = useAccountPref('toothNumbering');
   const widgets = body.widgets as Record<string, unknown> | undefined;
   const plan = useMemo(() => parseToothPlan(widgets?.teethPlan, tree), [widgets, tree]);
-  const ctx = useMemo(() => planChartContext(widgets, plan, defaultSystem(), 'permanent', tree), [widgets, plan, tree]);
+  const ctx = useMemo(() => planChartContext(widgets, plan, pref && NUMBERING_SYSTEMS.includes(pref) ? pref : defaultSystem(), 'permanent', tree), [widgets, plan, tree, pref]);
   const { say } = useCaseWords(body);
   const prog = useMemo(() => mouthProgress(body, journey, tree, say), [body, journey, tree, say]);
   const system = ctx.system;

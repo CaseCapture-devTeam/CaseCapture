@@ -80,8 +80,8 @@ export interface PlanSuggestion {
 
 /** The plan options one finding leads to: the most specific rule that knows it. */
 function rulesFor(findingId: string, tree: ToothOptionTree, fdi?: string): string[] {
-  const own = toothRule(findingId, fdi);
-  if (own) return own;
+  const own = toothRule(findingId, fdi)?.filter((id) => planOffers(tree, id));
+  if (own?.length) return own;
   for (const a of [...ancestorsOf(findingId)].reverse()) {
     if (a === 'extraction') {
       const id = planIdForFinding(findingId, tree);

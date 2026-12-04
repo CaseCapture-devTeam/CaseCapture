@@ -11,6 +11,7 @@ describe('Adult | Baby tabs', () => {
     expect(firstTab('pedo', [])).toBe('baby');
     expect(firstTab('ortho', [])).toBe('adult');
     expect(firstTab(undefined, ['13', '53'])).toBe('adult');
+    expect(firstTab('pedo', ['13', '23'])).toBe('adult');
   });
   it('a chart that holds only baby teeth opens on them', () => {
     expect(firstTab('ortho', ['53', '63'])).toBe('baby');
