@@ -69,8 +69,7 @@ export async function requestEmailChange(
   // 403, not 401: a 401 makes the app think its session ended, refresh it and send the request again, which would use up two of the three tries.
   if (!me || !valid) throw new ApiError(403, 'invalid_credentials', 'Incorrect password.');
   if (me.email.toLowerCase() === newEmail) throw new ApiError(422, 'email_unchanged', 'This is already your e-mail.');
-  const adminEmails = (config.ADMIN_EMAIL ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-  if (adminEmails.includes(me.email.toLowerCase())) throw new ApiError(422, 'reserved_email', 'A configured owner e-mail cannot be changed.');
+  if (config.ADMIN_EMAIL && me.email.toLowerCase() === config.ADMIN_EMAIL.toLowerCase()) throw new ApiError(422, 'reserved_email', 'The configured owner e-mail cannot be changed.');
   if ((takenRows?.length ?? 0) > 0) return;
 
   const { token, hash } = generateOpaqueToken();

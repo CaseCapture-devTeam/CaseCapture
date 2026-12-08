@@ -114,8 +114,7 @@ export function createAuthRoutes(deps: AppDeps): Hono {
     if (c.req.header(AUTH_CALL_HEADER) !== '1') throw new ApiError(403, 'forbidden_call', 'This call must come from the CaseCapture app.');
     const input = await parseJsonBody(c, registerSchema);
 
-    const adminEmails = (config.ADMIN_EMAIL ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-    const isOwnerEmail = adminEmails.includes(input.email);
+    const isOwnerEmail = !!config.ADMIN_EMAIL && input.email === config.ADMIN_EMAIL.toLowerCase();
     // Reserve the owner address: once an owner exists, nobody else may claim it.
     if (isOwnerEmail) {
       const [existingOwner] = await db.all(sql`select id from users where role = 'owner' limit 1`) as { id: string }[];
