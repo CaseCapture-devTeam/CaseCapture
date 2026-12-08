@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowRight, Check, CheckCircle2, MoreHorizontal, PencilLine, Plus, RotateCcw, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useEditor, getSpecialty, allSpecialties } from '@/app/stores';
+import type { CaseRecord } from '@/domain/types';
 import { caseValues } from '@/features/learning/engine';
 import { Button, Card, Field, IconButton, Input, SectionTitle, Segmented, cx, inputCls } from '@/ui/primitives';
 import { readProtoCalm } from '@/app/diagnoseProto';
@@ -155,7 +156,7 @@ function JourneyScreen({ mode, zones }: { mode?: JourneyMode; zones: StepZones }
         </Card>
       )}
 
-      {mode === 'track' && <TrackHead view={view} />}
+      {mode === 'track' && <TrackHead view={view} c={c} />}
       {mode === 'track' && stepFor && readProtoCalm() && <LinkReviewBar view={view} ctx={stepFor} />}
       {mode === 'track' && stepFor && !flat && <DotsNote show={stepFor.order.size > 0} />}
       {mode === 'track' && hasProblems && !flat && !(readProtoCalm() && view.stepsTotal === 0) && (
@@ -268,9 +269,9 @@ function JourneyScreen({ mode, zones }: { mode?: JourneyMode; zones: StepZones }
  * The head of the Track chapter: "Next: <step> · tooth 16" with one button that ticks it (the next one then takes its place), and the bar of all the steps. The strip keeps its
  * place and its size whatever it says, and the button stays where it is: after a tap it rests for a moment, so a second quick tap cannot tick the step after it.
  */
-function TrackHead({ view }: { view: JourneyView }) {
+function TrackHead({ view, c }: { view: JourneyView; c: CaseRecord }) {
   const { t, i18n } = useTranslation();
-  const { system, dentition } = useCaseTeeth(useEditor((s) => s.c));
+  const { system, dentition } = useCaseTeeth(c);
   const { say } = useEditorWords();
   const [resting, setResting] = useState(false);
   useEffect(() => {
@@ -292,17 +293,16 @@ function TrackHead({ view }: { view: JourneyView }) {
       ? t('cycle.allDone')
       : t('cycle.noStepsYet');
   const pct = view.stepsTotal ? view.stepsDone / view.stepsTotal : 0;
-  const caseId = useEditor((s) => s.c?.id);
+  const caseId = c?.id;
   const quiet = readProtoCalm() && !next && !view.complete;
   const calmTop = readProtoCalm();
-  const wholeCase = useEditor((s) => s.c);
   return (
     <div className="flex flex-col gap-3" data-track-head>
       {/* PROTOTYPE (simple Track): the dentist knows where he is, so the big "Next · Mark done" box is gone (each step has its own tick); the patient page and the team page sit in its place */}
-      {calmTop && wholeCase && (
+      {calmTop && (
         <div className="grid grid-cols-2 gap-2" data-track-links>
           <PatientPageButton className="w-full" />
-          <TeamPageButton c={wholeCase} className="w-full" />
+          <TeamPageButton c={c} className="w-full" />
         </div>
       )}
       {(!calmTop || quiet) && (
