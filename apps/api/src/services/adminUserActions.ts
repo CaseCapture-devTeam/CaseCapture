@@ -158,7 +158,8 @@ export async function correctUserEmail(db: Db, ctx: AuditCtx, actor: Actor, user
     const target = await loadTarget(db, userId);
     assertMayTouchAccess(actor, target);
     if (target.email.toLowerCase() === email) throw new ApiError(409, 'email_unchanged', 'This is already the e-mail of the account.');
-    if (config?.ADMIN_EMAIL && target.email.toLowerCase() === config.ADMIN_EMAIL.toLowerCase()) throw new ApiError(422, 'reserved_email', 'The configured owner e-mail cannot be changed.');
+    const adminEmails2 = (config?.ADMIN_EMAIL ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+    if (adminEmails2.includes(target.email.toLowerCase())) throw new ApiError(422, 'reserved_email', 'A configured owner e-mail cannot be changed.');
     const [taken] = await db
       .select({ id: users.id })
       .from(users)
@@ -417,7 +418,8 @@ export async function deleteUserAccount(deps: Pick<AppDeps, 'db' | 'storage' | '
       throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path: 'confirmEmail', code: 'confirm_mismatch' }]);
     }
     const isOwner = target.role === 'owner';
-    if (config.ADMIN_EMAIL && target.email.toLowerCase() === config.ADMIN_EMAIL.toLowerCase()) throw new ApiError(422, 'reserved_email', 'The configured owner e-mail account cannot be deleted.');
+    const adminEmails = (config.ADMIN_EMAIL ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+    if (adminEmails.includes(target.email.toLowerCase())) throw new ApiError(422, 'reserved_email', 'A configured owner e-mail account cannot be deleted.');
     if (isOwner && (await otherActiveOwners(db, target.id)) === 0) throw new ApiError(409, 'last_owner', 'The last owner cannot be deleted.');
     const stored = await db.select({ key: files.storageKey }).from(files).where(eq(files.ownerUserId, userId));
     const done = await runAtomic(db, [
