@@ -15,6 +15,7 @@
     try {
       var u = new URL(raw, origin);
       if (u.origin !== origin) return '/';
+      if (u.pathname.charAt(0) === '/' && u.pathname.charAt(1) === '/') return '/';
       if (/^\/reset(?:\.html)?$/.test(u.pathname)) return '/';
       return u.pathname + u.search + u.hash;
     } catch (e) {

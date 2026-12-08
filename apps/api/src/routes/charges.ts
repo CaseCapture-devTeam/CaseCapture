@@ -22,7 +22,7 @@ export function createChargesRoutes(deps: AppDeps): Hono {
   const { db, config, now } = deps;
   const limiter = createRateLimiter({ windowMs: 60 * 1000, max: CHARGES_RATE_LIMIT_PER_MINUTE });
 
-  app.use('/charges', requireAuth(config));
+  app.use('/charges', requireAuth(config, db));
   app.use('/charges', rateLimitMiddleware(limiter, now, (c) => `charges:${getAuth(c).userId}`));
 
   app.post('/charges', async (c) => {

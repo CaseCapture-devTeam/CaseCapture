@@ -26,7 +26,7 @@ export function createPatientAnswerRoutes(deps: AppDeps): Hono {
       c.header('Cache-Control', 'private, no-store');
       await next();
     });
-    app.use(path, requireAuth(config));
+    app.use(path, requireAuth(config, db));
   }
 
   app.get('/patient-answers', rateLimitMiddleware(listLimiter, now, byUser('patient-answers-list')), async (c) => {

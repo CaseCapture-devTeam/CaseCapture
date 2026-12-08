@@ -24,7 +24,7 @@ export function createSyncRoutes(deps: AppDeps): Hono {
   const cache: JsonCache = deps.cache ?? new MemoryCache(now);
   const limiter = createRateLimiter({ windowMs: 60 * 1000, max: SYNC_RATE_LIMIT_PER_MINUTE });
 
-  app.use('/sync', requireAuth(config));
+  app.use('/sync', requireAuth(config, db));
   app.use('/sync', rateLimitMiddleware(limiter, now, (c) => `sync:${getAuth(c).userId}`));
 
   app.post('/sync', async (c) => {

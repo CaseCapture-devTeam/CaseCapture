@@ -41,7 +41,7 @@ const pollQuerySchema = z.object({
 export function createSupportRoutes(deps: AppDeps): Hono {
   const app = new Hono();
   const { db, now, config, storage } = deps;
-  const auth = requireAuth(config);
+  const auth = requireAuth(config, db);
   const pollLimiter = createRateLimiter({ windowMs: 60_000, max: 120 });
   const sendLimiter = createRateLimiter({ windowMs: 60_000, max: 20 });
   const quickLimiter = createRateLimiter({ windowMs: 60_000, max: 30 });

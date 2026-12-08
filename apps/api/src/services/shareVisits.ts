@@ -61,7 +61,7 @@ export async function recordBeacon(db: Db, shareId: string, body: ShareBeaconBod
   const update = sql`update share_visits set seconds = max(seconds, ${body.seconds}), scroll_pct = max(scroll_pct, ${body.scroll}), cta = ${cta},
       asked = max(asked, ${body.cta === 'ask' ? 1 : 0}), downloaded = max(downloaded, ${body.cta === 'download' ? 1 : 0}), device = coalesce(device, ${body.device ?? null}), last_seen_at = ${now}
     where share_id = ${shareId} and visitor = ${body.visitor}`;
-  const labels = [...new Set(body.zoomed ?? [])];
+  const labels = [...new Set((body.zoomed ?? []).map((l) => String(l).trim().slice(0, 40)).filter((l) => l.length > 0))];
   if (labels.length === 0) {
     await db.run(update);
     return;

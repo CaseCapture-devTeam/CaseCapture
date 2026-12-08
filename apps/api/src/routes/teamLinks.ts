@@ -58,7 +58,7 @@ export function createTeamLinkRoutes(deps: AppDeps): Hono {
     return id;
   };
   app.use('/team-cases/:id/app-link', noStore);
-  app.use('/team-cases/:id/app-link', requireAuth(config));
+  app.use('/team-cases/:id/app-link', requireAuth(config, db));
 
   async function parseJson<T>(c: Context, schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false; error: { issues: Array<{ path: PropertyKey[]; code: string; message: string }> } } }): Promise<T> {
     let raw: unknown;
@@ -99,7 +99,7 @@ export function createTeamLinkRoutes(deps: AppDeps): Hono {
   // ---------------------------------------------------------------- the link's own side
 
   app.use('/team-link/*', noStore);
-  app.use('/team-link/*', requireAuth(config));
+  app.use('/team-link/*', requireAuth(config, db));
   app.use('/team-link/*', rateLimitMiddleware(readLimiter, now, byUser('team-link-read')));
 
   const sessionOf = (c: Context): Promise<LinkSession> => authenticateLink(db, getAuth(c).userId, c.req.param('linkId') ?? '', now());

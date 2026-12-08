@@ -76,7 +76,7 @@ export function createPushRoutes(deps: AppDeps): Hono {
       c.header('Cache-Control', 'private, no-store');
       await next();
     });
-    app.use(path, requireAuth(config));
+    app.use(path, requireAuth(config, db));
   }
 
   app.get('/push/key', rateLimitMiddleware(keyLimiter, now, byUser('push-key')), async (c) => {
