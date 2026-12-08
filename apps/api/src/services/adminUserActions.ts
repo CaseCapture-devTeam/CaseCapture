@@ -2,6 +2,7 @@ import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import { isStaff, yearlyPoolCases, type AdminNoteDto, type BillingCycle } from '@casecapture/shared';
 import type { AppDeps } from '../ports.js';
 import type { Db } from '../db/client.js';
+import type { Config } from '../config.js';
 import { guard, guardExists, isUniqueViolation, optimistic, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
 import { adminNotes, bonusCredits, files, plans, subscriptions, users } from '../db/schema.js';
 import { endAfterDays, movedEnd } from '../lib/billingMath.js';
@@ -152,11 +153,12 @@ export async function sendResetLink(deps: Pick<AppDeps, 'db' | 'mailer' | 'confi
  * dentist can ask for a verification mail from the app. Every link that was sent to the old address stops working in the same batch (a typo address belongs to a stranger).
  * Same rule as the other actions that change who can sign in: a staff account needs an owner, and nobody does it to their own account.
  */
-export async function correctUserEmail(db: Db, ctx: AuditCtx, actor: Actor, userId: string, email: string): Promise<{ email: string; emailVerified: false }> {
+export async function correctUserEmail(db: Db, ctx: AuditCtx, actor: Actor, userId: string, email: string, config?: Config): Promise<{ email: string; emailVerified: false }> {
   return optimistic(async () => {
     const target = await loadTarget(db, userId);
     assertMayTouchAccess(actor, target);
     if (target.email.toLowerCase() === email) throw new ApiError(409, 'email_unchanged', 'This is already the e-mail of the account.');
+    if (config?.ADMIN_EMAIL && target.email.toLowerCase() === config.ADMIN_EMAIL.toLowerCase()) throw new ApiError(422, 'reserved_email', 'The configured owner e-mail cannot be changed.');
     const [taken] = await db
       .select({ id: users.id })
       .from(users)
@@ -406,8 +408,8 @@ export async function extendSubscription(db: Db, ctx: AuditCtx, userId: string, 
  * Permanently delete a dentist's account and everything attached to it (owner only, the owner must type the email).
  * The audit trail keeps who did it and a hash of the email, not the email itself.
  */
-export async function deleteUserAccount(deps: Pick<AppDeps, 'db' | 'storage'>, ctx: AuditCtx, actor: Actor, userId: string, confirmEmail: string): Promise<void> {
-  const { db, storage } = deps;
+export async function deleteUserAccount(deps: Pick<AppDeps, 'db' | 'storage' | 'config'>, ctx: AuditCtx, actor: Actor, userId: string, confirmEmail: string): Promise<void> {
+  const { db, storage, config } = deps;
   const keys = await optimistic(async () => {
     const target = await loadTarget(db, userId);
     assertMayTouchAccess(actor, target);
@@ -415,6 +417,7 @@ export async function deleteUserAccount(deps: Pick<AppDeps, 'db' | 'storage'>, c
       throw new ApiError(422, 'validation_failed', 'Some fields are invalid.', [{ path: 'confirmEmail', code: 'confirm_mismatch' }]);
     }
     const isOwner = target.role === 'owner';
+    if (config.ADMIN_EMAIL && target.email.toLowerCase() === config.ADMIN_EMAIL.toLowerCase()) throw new ApiError(422, 'reserved_email', 'The configured owner e-mail account cannot be deleted.');
     if (isOwner && (await otherActiveOwners(db, target.id)) === 0) throw new ApiError(409, 'last_owner', 'The last owner cannot be deleted.');
     const stored = await db.select({ key: files.storageKey }).from(files).where(eq(files.ownerUserId, userId));
     const done = await runAtomic(db, [

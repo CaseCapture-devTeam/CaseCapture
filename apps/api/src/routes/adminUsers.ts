@@ -179,7 +179,7 @@ export function createAdminUserRoutes(deps: AppDeps): Hono {
   app.post('/admin/users/:id/email', perm('users.edit'), async (c) => {
     const id = uuidParam(c, 'id', 'User');
     const { email } = await parseJsonBody(c, correctEmailSchema);
-    return c.json(await correctUserEmail(db, ctxOf(c), actorOf(c), id, email));
+    return c.json(await correctUserEmail(db, ctxOf(c), actorOf(c), id, email, deps.config));
   });
 
   app.post('/admin/users/:id/trial-limit', perm('users.edit'), async (c) => {
