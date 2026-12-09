@@ -1,3 +1,4 @@
+import { timeText } from '@/lib/dates';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertCircle, Bot, ChevronDown, RotateCw } from 'lucide-react';
@@ -29,7 +30,7 @@ export function Avatar({ kind, name }: { kind: 'bot' | 'person'; name?: string }
   );
 }
 
-export function TypingBubble({ label }: { label: string }) {
+function TypingBubble({ label }: { label: string }) {
   return (
     <div className="msg-in flex items-end gap-2" role="status" aria-label={label}>
       <Avatar kind="bot" />
@@ -73,7 +74,7 @@ export function QuickChips({ options, onPick, disabled }: { options: QuickOption
   );
 }
 
-const timeOf = (iso: string, lang: string) => new Date(iso).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' });
+const timeOf = (iso: string, lang: string) => timeText(iso, lang);
 
 function Bubble({
   m,
@@ -156,7 +157,10 @@ function ClusterView({
     cluster.sender === 'bot'
       ? t('support.assistant')
       : cluster.sender === 'staff'
-        ? `${cluster.authorName ?? ''}${cluster.authorName ? ' · ' : ''}${t('support.team')}`
+        ? // a dentist talks to CaseCapture, never to a named person; the person's name is for the staff who share the inbox
+          viewer === 'staff' && cluster.authorName
+          ? `${cluster.authorName} · ${t('support.team')}`
+          : t('support.team')
         : viewer === 'user'
           ? t('support.you')
           : name;
@@ -177,7 +181,7 @@ function ClusterView({
  * Keeps a chat scrolled to the newest message unless the reader scrolled up to read; then a "New messages" pill appears instead.
  * `changeKey` changes whenever something was added.
  */
-export function useStickyScroll(changeKey: unknown): { ref: RefObject<HTMLDivElement>; newBelow: boolean; toBottom: () => void; onScroll: () => void } {
+function useStickyScroll(changeKey: unknown): { ref: RefObject<HTMLDivElement>; newBelow: boolean; toBottom: () => void; onScroll: () => void } {
   const ref = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   const first = useRef(true);

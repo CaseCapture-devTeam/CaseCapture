@@ -63,6 +63,55 @@ describe('export access by plan', () => {
   });
 });
 
+describe('export styles per plan', () => {
+  const d = doc((x) => {
+    x.exportAccess.exportStyles.social = ['pro'];
+    x.exportAccess.exportStyles.journal = ['basic', 'pro'];
+    x.exportAccess.exportStyles.brand = [];
+  });
+
+  it('locks the styles the plan does not include and opens the rest (default: everything open)', () => {
+    expect(isDesignAllowed(d, 'style', 'social', 'pro')).toBe(true);
+    expect(isDesignAllowed(d, 'style', 'social', 'trial')).toBe(false);
+    expect(isDesignAllowed(d, 'style', 'journal', 'basic')).toBe(true);
+    expect(isDesignAllowed(d, 'style', 'journal', 'trial')).toBe(false);
+    expect(isDesignAllowed(d, 'style', 'brand', 'pro')).toBe(false);
+    expect(isDesignAllowed(d, 'style', 'dark', 'trial')).toBe(true);
+    expect(isDesignAllowed(doc(), 'style', 'social', 'trial')).toBe(true);
+    expect(isDesignAllowed(null, 'style', 'social', 'trial')).toBe(true);
+    expect(isDesignAllowed(d, 'style', 'social', null)).toBe(true); // an old licence card locks nothing
+  });
+
+  it('no style (the own look of the case, every older case) is never locked', () => {
+    expect(isDesignAllowed(d, 'style', undefined, 'trial')).toBe(true);
+    const r = resolveOutput({ ...DEFAULT_OUTPUT }, d, 'trial');
+    expect(r.changed).toEqual([]);
+    expect(r.output.style).toBeUndefined();
+  });
+
+  it('a style the plan may not use is dropped (back to the own look of the case), never swapped for another style', () => {
+    const r = resolveOutput({ ...DEFAULT_OUTPUT, theme: 'ocean', style: 'social' }, d, 'trial');
+    expect(r.changed).toEqual(['style']);
+    expect('style' in r.output).toBe(false);
+    expect(r.output.theme).toBe('ocean'); // the fine-tune choice underneath is untouched
+    expect(resolveOutput({ ...DEFAULT_OUTPUT, style: 'social' }, d, 'pro')).toEqual({ output: { ...DEFAULT_OUTPUT, style: 'social' }, changed: [] });
+    expect(resolveOutput({ ...DEFAULT_OUTPUT, style: 'brand' }, d, 'pro').changed).toEqual(['style']);
+  });
+
+  it('a new case starts with no style', () => {
+    expect(newCaseOutput(d, 'trial').style).toBeUndefined();
+    expect('style' in newCaseOutput(d, 'pro')).toBe(false);
+  });
+
+  it('a published document from before the styles existed (no exportStyles key) keeps every style open', () => {
+    const old = doc((x) => {
+      delete (x.exportAccess as Partial<typeof x.exportAccess>).exportStyles;
+    });
+    expect(isDesignAllowed(old, 'style', 'social', 'trial')).toBe(true);
+    expect(resolveOutput({ ...DEFAULT_OUTPUT, style: 'dark' }, old, 'trial').changed).toEqual([]);
+  });
+});
+
 describe('export defaults for a new case', () => {
   it("uses the owner's defaults", () => {
     const d = doc((x) => {

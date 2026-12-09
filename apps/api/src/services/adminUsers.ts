@@ -17,9 +17,9 @@ import type {
 import type { Db } from '../db/client.js';
 import { queryRows } from '../db/atomic.js';
 import { isoOrNull, likeCi, likePattern, num } from '../db/sql.js';
-import { adminNotes, caseFingerprints, users } from '../db/schema.js';
+import { adminNotes, caseFingerprints, staffRoleMarks, users } from '../db/schema.js';
 import { decodeOffsetCursor, encodeOffsetCursor } from '../lib/cursor.js';
-import { monthlyPeriod } from '../lib/period.js';
+import { allowanceWindow } from '../lib/period.js';
 import { getEntitlement } from './entitlement.js';
 import { getAdminReferralInfo } from './referrals.js';
 import { getUsage } from './usage.js';
@@ -29,6 +29,7 @@ import { listRequestsForUserAdmin } from './billing.js';
 import { listActiveSessions } from './sessions.js';
 import { getTimeline } from './adminTimeline.js';
 import { reuseFlagCount } from './wallet.js';
+import { realRole, realRoleSql } from './staffRoles.js';
 
 export interface UserListFilter {
   q?: string;
@@ -46,6 +47,8 @@ export interface UserListFilter {
   dir?: 'asc' | 'desc';
   cursor?: string;
   limit?: number;
+  /** The search looks at names only (a role that may not see e-mail addresses and phone numbers must not be able to find them by guessing). */
+  nameOnly?: boolean;
 }
 
 interface ListRow {
@@ -62,6 +65,9 @@ interface ListRow {
   billing: string | null;
   sub_starts_at: number | null;
   sub_ends_at: number | null;
+  /** The pool of the subscription in force (null = no pool: monthly resets) and the plan's cases per month (null = unlimited). */
+  sub_pool_cases: number | null;
+  plan_cases_per_month: number | null;
   trial_used: unknown;
   trial_limit: unknown;
   cases_total: unknown;
@@ -74,8 +80,8 @@ const ORDER_COLUMNS = { createdAt: 'created_at', lastActive: 'last_active_at', n
 function baseQuery(now: number, trialCases: number): SQL {
   return sql`
     with cur as (
-      select user_id, plan_code, billing, starts_at, ends_at from (
-        select s.user_id, p.code as plan_code, s.billing, s.starts_at, s.ends_at,
+      select user_id, plan_code, billing, starts_at, ends_at, pool_cases, cases_per_month from (
+        select s.user_id, p.code as plan_code, s.billing, s.starts_at, s.ends_at, s.pool_cases, p.cases_per_month,
                row_number() over (partition by s.user_id order by s.starts_at desc) as rn
         from subscriptions s join plans p on p.id = s.plan_id
         where s.status in ('active', 'scheduled') and s.starts_at <= ${now} and s.ends_at > ${now}
@@ -83,13 +89,15 @@ function baseQuery(now: number, trialCases: number): SQL {
     ),
     base as (
       select
-        u.id, u.name, u.email, u.phone, u.role, u.status, u.created_at, u.governorate, u.main_specialty,
+        u.id, u.name, u.email, u.phone, ${realRoleSql('u')} as role, u.status, u.created_at, u.governorate, u.main_specialty,
         cur.plan_code, cur.billing,
         cur.starts_at as sub_starts_at,
         cur.ends_at as sub_ends_at,
+        cur.pool_cases as sub_pool_cases,
+        cur.cases_per_month as plan_cases_per_month,
         (select count(*) from quota_ledger q where q.user_id = u.id and q.source = 'trial') as trial_used,
         coalesce(u.trial_limit_override, ${trialCases}) as trial_limit,
-        (select count(*) from quota_ledger q where q.user_id = u.id) as cases_total,
+        (select count(*) from quota_ledger q where q.user_id = u.id and q.kind = 'export') as cases_total,
         (select max(t) from (select u.last_login_at as t union all select max(e.occurred_at) from usage_events e where e.user_id = u.id)) as last_active_at
       from users u left join cur on cur.user_id = u.id
     )`;
@@ -99,7 +107,7 @@ function whereClause(f: UserListFilter, now: number): SQL {
   const parts: SQL[] = [];
   if (f.q && f.q.trim()) {
     const like = likePattern(f.q);
-    parts.push(sql`(${likeCi(sql.raw('name'), like)} or ${likeCi(sql.raw('email'), like)} or ${likeCi(sql.raw('phone'), like)})`);
+    parts.push(f.nameOnly ? likeCi(sql.raw('name'), like) : sql`(${likeCi(sql.raw('name'), like)} or ${likeCi(sql.raw('email'), like)} or ${likeCi(sql.raw('phone'), like)})`);
   }
   if (f.role === 'staff') parts.push(sql`role <> 'user'`);
   else if (f.role) parts.push(sql`role = ${f.role}`);
@@ -117,13 +125,22 @@ function whereClause(f: UserListFilter, now: number): SQL {
 /** Dentists per query: three bound values each, and D1 allows at most 100 bound values in one statement. */
 const PERIOD_CHUNK = 30;
 
-/** Cases counted against each dentist's plan in their CURRENT monthly window, for one page of rows (a few queries at most). */
+/** Cases counted against each dentist's plan in their CURRENT allowance window (the month, or the whole year of a yearly pool: `allowanceWindow`), for one page of rows (a few queries at most). */
 async function casesThisPeriod(db: Db, rows: ListRow[], now: number): Promise<Map<string, number>> {
-  const withPlan = rows.filter((r) => r.plan_code && r.sub_starts_at !== null);
+  const withPlan = rows.filter((r) => r.plan_code && r.sub_starts_at !== null && r.sub_ends_at !== null);
   const out = new Map<string, number>();
   for (let i = 0; i < withPlan.length; i += PERIOD_CHUNK) {
     const tuples = withPlan.slice(i, i + PERIOD_CHUNK).map((r) => {
-      const period = monthlyPeriod(Number(r.sub_starts_at), now);
+      const period = allowanceWindow(
+        {
+          startsAt: Number(r.sub_starts_at),
+          endsAt: Number(r.sub_ends_at),
+          billing: r.billing === 'yearly' ? 'yearly' : 'monthly',
+          poolCases: r.sub_pool_cases === null ? null : Number(r.sub_pool_cases),
+        },
+        r.plan_cases_per_month === null ? null : Number(r.plan_cases_per_month),
+        now,
+      );
       return sql`(${r.id}, ${period.start}, ${period.end})`;
     });
     const counts = await queryRows<{ uid: string; n: unknown }>(
@@ -179,13 +196,13 @@ export async function listUsers(db: Db, filter: UserListFilter, now: number, max
 
 // ---------------------------------------------------------------- one user
 
-function toProfile(u: typeof users.$inferSelect): AdminUserProfileDto {
+function toProfile(u: typeof users.$inferSelect, role: string): AdminUserProfileDto {
   return {
     id: u.id,
     name: u.name,
     email: u.email,
     phone: u.phone,
-    role: u.role as Role,
+    role: role as Role,
     status: u.status as 'active' | 'suspended',
     suspendedReason: u.suspendedReason,
     emailVerified: u.emailVerifiedAt !== null,
@@ -197,6 +214,7 @@ function toProfile(u: typeof users.$inferSelect): AdminUserProfileDto {
     mainSpecialty: u.mainSpecialty,
     clinicType: u.clinicType as ClinicType | null,
     marketingOptIn: u.marketingOptIn,
+    whatsappBlocked: u.noWhatsapp,
   };
 }
 
@@ -204,8 +222,9 @@ const toAdminSub = (row: SubscriptionWithPlan): AdminSubscriptionDto => ({ ...to
 
 /** Everything the dentist's page in the console shows. Never contains patient data (there is none on the server). */
 export async function getUserDetail(db: Db, userId: string, now: number, timeline: { cursor?: string; limit?: number } = {}): Promise<AdminUserDetailResponse | undefined> {
-  const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-  if (!user) return undefined;
+  const [found] = await db.select({ user: users, mark: staffRoleMarks.role }).from(users).leftJoin(staffRoleMarks, eq(staffRoleMarks.userId, users.id)).where(eq(users.id, userId)).limit(1);
+  if (!found) return undefined;
+  const user = found.user;
 
   const settings = await getAppSettings(db);
   const ent = await getEntitlement(db, userId, now, settings);
@@ -214,7 +233,7 @@ export async function getUserDetail(db: Db, userId: string, now: number, timelin
 
   const [current, queued, history] = await Promise.all([getCurrentSubscription(db, userId, now), getQueuedSubscriptions(db, userId, now), getSubscriptionHistory(db, userId)]);
   const [requests, caseRows, sessionRows, noteRows, timelinePage] = await Promise.all([
-    listRequestsForUserAdmin(db, userId),
+    listRequestsForUserAdmin(db, userId, 100, now),
     db.select().from(caseFingerprints).where(eq(caseFingerprints.userId, userId)).orderBy(desc(caseFingerprints.createdAt)).limit(200),
     listActiveSessions(db, userId, now),
     db
@@ -257,13 +276,14 @@ export async function getUserDetail(db: Db, userId: string, now: number, timelin
   }));
 
   return {
-    profile: toProfile(user),
+    profile: toProfile(user, realRole(user.role, found.mark)),
     quota: {
       trial: { limit: ent.trialLimit, used: usage.trialUsed, remaining: Math.max(0, ent.trialLimit - usage.trialUsed), override: user.trialLimitOverride },
       monthlyLimit: ent.monthlyLimit,
       usedThisPeriod: usage.usedThisPeriod,
       periodStart: ent.isTrial ? null : new Date(ent.periodStart).toISOString(),
       periodEnd: ent.isTrial ? null : new Date(ent.periodEnd).toISOString(),
+      period: ent.period,
       bonusRemaining: usage.bonusRemaining,
       bonusGranted: num(granted?.n),
     },

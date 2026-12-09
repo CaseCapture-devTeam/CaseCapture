@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Copy, Download, Loader2, ShieldCheck } from 'lucide-react';
+import { Copy, Download, Loader2, LogOut, ShieldCheck } from 'lucide-react';
 import type { MfaSetupResponse } from '@casecapture/shared';
 import { Button, Checkbox, cx } from '@/ui/primitives';
 import { toast } from '@/ui/overlays';
@@ -9,6 +8,7 @@ import { AuthHeading, AuthLayout } from '@/features/auth/AuthLayout';
 import { FormAlert, TextField } from '@/features/auth/fields';
 import { api } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
+import { useLogout } from '@/features/auth/useLogout';
 import { copyText } from '@/features/billing/parts';
 import { CODE_LENGTH, isCompleteCode, nextEnrolStep, normaliseCode, recoveryFileText, type EnrolStep } from '@/features/auth/mfaLogic';
 import { errorText } from './errors';
@@ -47,6 +47,7 @@ const groupSecret = (s: string) => s.replace(/\s/g, '').replace(/(.{4})/g, '$1 '
 export function MfaEnrol() {
   const { t, i18n } = useTranslation();
   const user = useSession((s) => s.user);
+  const logout = useLogout();
   const [step, setStep] = useState<EnrolStep>('scan');
   const [setup, setSetup] = useState<MfaSetupResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -162,9 +163,10 @@ export function MfaEnrol() {
           <Button type="submit" variant="primary" size="lg" loading={busy} disabled={!setup} className="w-full" icon={<ShieldCheck className="size-5" aria-hidden />}>
             {t('console.mfa.confirm')}
           </Button>
-          <Link to="/" className="inline-flex h-11 items-center justify-center text-[14px] font-semibold text-ink-3 hover:text-ink">
-            {t('console.mfa.notNow')}
-          </Link>
+          {/* Only on this first step: on the recovery-codes step a log-out would lose the codes, which are shown once. */}
+          <Button variant="ghost" icon={<LogOut className="size-4 rtl:-scale-x-100" aria-hidden />} onClick={logout} className="self-center">
+            {t('account.logout')}
+          </Button>
         </form>
       )}
 

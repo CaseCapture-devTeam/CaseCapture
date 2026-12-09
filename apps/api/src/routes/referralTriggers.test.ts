@@ -6,7 +6,7 @@ import { createTestContext, type TestContext } from '../test/helpers.js';
 import { BOTH_SIDES_PAID, api, json, makeUser, submitPlanRequest, submitTopupRequest } from '../test/adminHelpers.js';
 import { adminAuditLog, appSettings, notifications, referralRewards, users, walletLedger } from '../db/schema.js';
 import { runAtomic } from '../db/atomic.js';
-import { DAY_MS, utcMonthStart } from '../lib/billingMath.js';
+import { DAY_MS, ownerMonthStart } from '../lib/billingMath.js';
 import { ensureReferralCode, referralRewardOnRegisterStmts } from '../services/referrals.js';
 import { createUser } from '../services/users.js';
 
@@ -20,7 +20,7 @@ import { createUser } from '../services/users.js';
 const approve = (ctx: TestContext, token: string, id: string) => api(ctx, token, `/v1/admin/payment-requests/${id}/approve`, { method: 'POST' });
 const registerBody = (ref: string | undefined, n: number) => ({ name: `Dr Trigger ${n}`, phone: `0101234568${n}`, email: `trigger${n}@example.com`, password: 'goodpass1', ...(ref === undefined ? {} : { ref }) });
 const register = (ctx: TestContext, body: unknown) =>
-  ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const exportCase = (ctx: TestContext, token: string, caseRef: string = randomUUID()) => api(ctx, token, '/v1/charges', { body: { caseRef, cycle: 1, reason: 'first' } });
 
 async function setReferrals(ctx: TestContext, token: string, patch: Record<string, unknown>) {
@@ -318,7 +318,7 @@ describe('the selected trigger at that moment decides, and a dentist is rewarded
     const old = { ...DEFAULT_ENGAGEMENT_SETTINGS, referrals: { enabled: true, inviterCredits: 3, inviteeCredits: 3, monthlyCap: 5 } };
     await ctx.db.insert(appSettings).values({ key: 'engagement', value: old }).onConflictDoUpdate({ target: appSettings.key, set: { value: old } });
     expect(await json(await api(ctx, dentist.token, '/v1/referral'))).toMatchObject({ trigger: 'first_export', inviterCredits: 3, monthlyCap: 5 });
-    expect((await json(await ctx.app.request('/v1/app-config'))).engagement.referrals).toEqual({ enabled: true, inviterCredits: 3, inviteeCredits: 3, monthlyCap: 5, trigger: 'first_export' });
+    expect((await json(await ctx.app.request('/v1/app-config'))).engagement.referrals).toEqual({ enabled: true, inviterCredits: 3, inviteeCredits: 3, monthlyCap: 5, trigger: 'first_export', shareCredits: 1 });
     await ctx.close();
   });
 });
@@ -503,7 +503,7 @@ describe('GET /v1/admin/referrals (the invites log)', () => {
 
   it('keeps the statuses when the month changes (a capped invite stays capped)', async () => {
     const { ctx, owner, a1 } = await scenario();
-    ctx.setNow(utcMonthStart(ctx.now(), 2) + DAY_MS);
+    ctx.setNow(ownerMonthStart(ctx.now(), 2) + DAY_MS);
     const body = await json(await api(ctx, owner.token, '/v1/admin/referrals?status=rewarded'));
     expect(body.items.map((r: AdminReferralRow) => r.inviteeId)).toEqual([a1.id]);
     await ctx.close();

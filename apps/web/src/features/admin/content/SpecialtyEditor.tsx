@@ -1,15 +1,15 @@
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, Camera, Eye, FileText, ListChecks, ListTree, Pencil, Puzzle, Stethoscope, Tags, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { Badge, Card, EmptyState, cx } from '@/ui/primitives';
 import { useSetCrumb } from '../crumb';
-import { isLastEnabled } from './docOps';
 import { useEditor } from './editorStore';
-import { CONTENT_BASE, SPECIALTY_TABS, isSpecialtyTab, issueMap, issuesByTab, specialtyRoute, type SpecialtyTab } from './paths';
+import { useAdminDraftAdapter } from './adminAdapter';
+import { CONTENT_BASE, SPECIALTY_TABS, isSpecialtyTab, issuesByTab, specialtyRoute, type SpecialtyTab } from './paths';
 import { PhotosTab } from './PhotosTab';
 import { PreviewTab } from './PreviewTab';
-import { BasicsTab, CaseTypesTab, FindingsTab, PlanTab, ProblemTab, StepsTab, WidgetsTab, type TabProps } from './SpecialtyTabs';
+import { BasicsTab, CaseTypesTab, FindingsTab, PlanTab, ProblemTab, StepsTab, WidgetsTab } from './SpecialtyTabs';
 import { IconTile, LinkButton, useFocusFromLink } from './ui';
 
 const TAB_ICONS: Record<SpecialtyTab, LucideIcon> = {
@@ -32,20 +32,18 @@ export default function SpecialtyEditor() {
   const raw = params.get('tab');
   const tab: SpecialtyTab = isSpecialtyTab(raw) ? raw : 'basics';
 
-  const doc = useEditor((s) => s.doc);
   const issues = useEditor((s) => s.issues);
-  const editSpecialty = useEditor((s) => s.editSpecialty);
-  const sp = doc?.specialties.items[id];
+  // The tabs read and change the draft only through this adapter (the console keeps the draft in its editor store).
+  const props = useAdminDraftAdapter(id);
+  const sp = props?.sp;
 
-  const map = useMemo(() => issueMap(issues), [issues]);
   const byTab = useMemo(() => issuesByTab(issues, id), [issues, id]);
-  const update = useCallback((fn: Parameters<typeof editSpecialty>[1]) => editSpecialty(id, fn), [editSpecialty, id]);
 
   const name = sp ? (i18n.language === 'ar' ? sp.name.ar : sp.name.en) || sp.name.en : null;
   useSetCrumb(name);
   useFocusFromLink(tab);
 
-  if (!sp || !doc) {
+  if (!sp || !props) {
     return (
       <Card>
         <EmptyState
@@ -61,8 +59,6 @@ export default function SpecialtyEditor() {
       </Card>
     );
   }
-
-  const props: TabProps = { sp, base: `specialties.items.${id}`, issues: map, update, lastEnabled: isLastEnabled(doc, id) };
 
   return (
     <div className="flex flex-col gap-5">

@@ -1,32 +1,27 @@
+import { FormFields } from '@/ui/formField';
 import { useRef, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TriangleAlert } from 'lucide-react';
 import { CONTENT_ICONS, CONTENT_LIMITS, KNOWN_WIDGET_IDS, type ContentIcon, type SpecialtyContent } from '@casecapture/shared';
 import { Badge, Checkbox, Switch, cx } from '@/ui/primitives';
 import { CONTENT_ICON_COMPONENTS } from '@/features/content/icons';
+import { builtInNeutral } from '@/features/content/merge';
 import { Section } from '../ui/Section';
 import { Callout } from '../ui/States';
 import { ChipEditor } from './ChipEditor';
 import { ColumnListEditor } from './ColumnListEditor';
 import { IssueLine, TextField } from './ui';
-import { isKnownWidget, toggleWidget, unknownWidgets } from './photoOps';
+import type { SpecialtyDraftAdapter } from './adapter';
+import { isKnownWidget, toggleWidget, unknownWidgets, widgetHelp, widgetName } from './photoOps';
 
-/** Everything the tabs of the specialty editor share. */
-export interface TabProps {
-  sp: SpecialtyContent;
-  /** `specialties.items.<id>`: the start of every field's path. */
-  base: string;
-  issues: Record<string, string>;
-  update: (fn: (sp: SpecialtyContent) => SpecialtyContent) => void;
-  /** The only enabled specialty: it cannot be switched off. */
-  lastEnabled: boolean;
-}
+/** Everything the tabs of the specialty editor share: the adapter of whichever screen hosts them (see adapter.ts). */
+export type TabProps = SpecialtyDraftAdapter;
 
 const T = CONTENT_LIMITS.text;
 
 /* ------------------------------ Basics ------------------------------ */
 
-function IconPicker({ value, onChange, path, code }: { value: ContentIcon; onChange: (v: ContentIcon) => void; path: string; code?: string }) {
+export function IconPicker({ value, onChange, path, code }: { value: ContentIcon; onChange: (v: ContentIcon) => void; path: string; code?: string }) {
   const { t } = useTranslation();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const rtl = typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
@@ -85,7 +80,7 @@ function IconPicker({ value, onChange, path, code }: { value: ContentIcon; onCha
   );
 }
 
-export function BasicsTab({ sp, base, issues, update, lastEnabled }: TabProps) {
+export function BasicsTab({ sp, base, issues, update, lastEnabled = false }: TabProps) {
   const { t } = useTranslation();
   const set = (patch: Partial<SpecialtyContent>) => update((s) => ({ ...s, ...patch }));
   const id = (k: string) => `${base}-${k}`;
@@ -105,12 +100,12 @@ export function BasicsTab({ sp, base, issues, update, lastEnabled }: TabProps) {
       </Section>
 
       <Section title={t('console.content.basics.names')} description={t('console.content.basics.namesHint')}>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <FormFields max={2}>
           <TextField id={id('name-en')} label={t('console.content.basics.nameEn')} value={sp.name.en} onChange={(v) => set({ name: { ...sp.name, en: v } })} path={`${base}.name.en`} issues={issues} maxLen={T} dir="ltr" />
           <TextField id={id('name-ar')} label={t('console.content.basics.nameAr')} value={sp.name.ar} onChange={(v) => set({ name: { ...sp.name, ar: v } })} path={`${base}.name.ar`} issues={issues} maxLen={T} dir="rtl" />
           <TextField id={id('desc-en')} label={t('console.content.basics.descEn')} value={sp.desc.en} onChange={(v) => set({ desc: { ...sp.desc, en: v } })} path={`${base}.desc.en`} issues={issues} maxLen={T} dir="ltr" />
           <TextField id={id('desc-ar')} label={t('console.content.basics.descAr')} value={sp.desc.ar} onChange={(v) => set({ desc: { ...sp.desc, ar: v } })} path={`${base}.desc.ar`} issues={issues} maxLen={T} dir="rtl" />
-        </div>
+        </FormFields>
       </Section>
 
       <Section title={t('console.content.basics.iconTitle')}>
@@ -142,6 +137,7 @@ export function ProblemTab({ sp, base, issues, update }: TabProps) {
         nameLabel={t('console.content.problem.columnName')}
         rowTitle={(n) => t('console.content.problem.column', { n })}
         chipFields={[{ key: 'presets', label: t('console.content.problem.chips'), hint: t('console.content.problem.chipsHint') }]}
+        neutral={{ key: 'neutral', label: t('console.content.problem.neutral'), hint: t('console.content.problem.neutralHint'), effective: (col) => col.neutral ?? builtInNeutral(sp.id, col.label) }}
         newRow={() => ({ label: '', presets: [] })}
         min={CONTENT_LIMITS.problemColumns.min}
         max={CONTENT_LIMITS.problemColumns.max}
@@ -244,7 +240,7 @@ export function CaseTypesTab({ sp, base, issues, update }: TabProps) {
 /* ------------------------------ Widgets ------------------------------ */
 
 export function WidgetsTab({ sp, base, issues, update }: TabProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const unknown = unknownWidgets(sp.widgets);
   return (
     <Section title={t('console.content.widgets.title')} description={t('console.content.widgets.hint')}>
@@ -254,8 +250,8 @@ export function WidgetsTab({ sp, base, issues, update }: TabProps) {
             <li key={w} className="rounded-xl border border-line px-3 py-2.5 hover:bg-surface-2/60" data-path={sp.widgets.includes(w) ? `${base}.widgets.${sp.widgets.indexOf(w)}` : undefined}>
               <Checkbox checked={sp.widgets.includes(w)} onChange={(on) => update((s) => ({ ...s, widgets: toggleWidget(s.widgets, w, on) }))}>
                 <span className="min-w-0">
-                  <span className="block">{t(`console.content.widgetNames.${w}`)}</span>
-                  <span className="block text-[12.5px] font-normal text-ink-3">{t(`console.content.widgetHelp.${w}`)}</span>
+                  <span className="block">{widgetName(w, i18n.language)}</span>
+                  <span className="block text-[12.5px] font-normal text-ink-3">{widgetHelp(w, i18n.language)}</span>
                 </span>
               </Checkbox>
             </li>

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { verifyLicence, type Role } from '@casecapture/shared';
 import { hashPassword } from '../lib/password.js';
 import { signAccessToken } from '../lib/tokens.js';
-import { users } from '../db/schema.js';
+import { staffRoleMarks, users } from '../db/schema.js';
 import type { TestContext } from './helpers.js';
 
 export const PASSWORD = 'Correct-horse-1';
@@ -20,6 +20,7 @@ let counter = 0;
 
 export interface TestUser {
   id: string;
+  name: string;
   email: string;
   phone: string;
   token: string;
@@ -30,17 +31,21 @@ export async function makeUser(ctx: TestContext, role: Role = 'user', overrides:
   counter += 1;
   const email = overrides.email ?? `${role}${counter}@example.com`;
   const phone = overrides.phone ?? `+2010${String(10_000_000 + counter).slice(-8)}`;
+  // A developer is a viewer account plus a mark (the users role CHECK cannot hold it; see services/staffRoles.ts).
+  const name = overrides.name ?? `${role} ${counter}`;
   const [row] = await ctx.db
     .insert(users)
-    .values({ name: `${role} ${counter}`, email, phone, passwordHash: await passwordHash(), role, emailVerifiedAt: new Date(ctx.now()), ...overrides })
+    .values({ name, email, phone, passwordHash: await passwordHash(), role: role === 'developer' ? 'viewer' : role, emailVerifiedAt: new Date(ctx.now()), ...overrides })
     .returning();
-  return { id: row!.id, email, phone, token: await signAccessToken(ctx.config, { sub: row!.id, role: row!.role as Role }, ctx.now()) };
+  if (role === 'developer') await ctx.db.insert(staffRoleMarks).values({ userId: row!.id, role: 'developer' });
+  // The token is checked against the REAL clock (see createTestContext), so it is signed at the real time even when a test has moved the fake one to a fixed date.
+  return { id: row!.id, name, email, phone, token: await signAccessToken(ctx.config, { sub: row!.id, role: row!.role as Role, name }, Date.now()) };
 }
 
 export function api(ctx: TestContext, token: string | null, path: string, init: { method?: string; body?: unknown } = {}) {
   return ctx.app.request(path, {
     method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
-    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { 'X-CC-Auth': '1', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),  },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
 }
@@ -65,7 +70,7 @@ export async function submitPlanRequest(ctx: TestContext, token: string, planCod
   const fields: Record<string, string> = { kind: 'plan', planCode, billing, method, senderPhone: '01011112222', transactionRef: `TX-${randomUUID().slice(0, 8)}`, clientRequestId: randomUUID() };
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
   form.append('receipt', new File([PNG_BYTES as Uint8Array<ArrayBuffer>], 'receipt.png'));
-  const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+  const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${token}` }, body: form });
   if (res.status !== 201) throw new Error(`submit failed: ${res.status} ${await res.text()}`);
   return (await json(res)).request as { id: string; referenceCode: string };
 }
@@ -88,7 +93,7 @@ export async function submitTopupRequest(ctx: TestContext, token: string, topupA
   const fields: Record<string, string> = { kind: 'topup', topupAmount: String(topupAmount), method, senderPhone: '01011112222', transactionRef: `TX-${randomUUID().slice(0, 8)}`, clientRequestId: randomUUID(), ...extra };
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
   form.append('receipt', new File([PNG_BYTES as Uint8Array<ArrayBuffer>], 'receipt.png'));
-  const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+  const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${token}` }, body: form });
   if (res.status !== 201) throw new Error(`top-up submit failed: ${res.status} ${await res.text()}`);
   return (await json(res)).request as { id: string; referenceCode: string; topupAmount: number; topupBonus: number | null; status: string };
 }

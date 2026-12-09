@@ -10,7 +10,9 @@ import {
   type ReuseFlagDto,
   type WalletAdjustInput,
   type WalletAdjustResponse,
+  type WalletGiftsResponse,
   type WalletLedgerEntryDto,
+  type WalletPageEntryDto,
   type WalletResponse,
 } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
@@ -23,6 +25,7 @@ import { auditStmt, type AuditCtx } from './audit.js';
 import { getCreditsSettings } from './consoleSettings.js';
 import { syncBalanceStmt } from './quota.js';
 import { getLevelInfo } from './levels.js';
+import { GIFT_REASON_SQL, giftEntryOf } from './rewards.js';
 
 type LedgerRow = typeof walletLedger.$inferSelect;
 
@@ -43,19 +46,67 @@ export async function getWalletBalance(db: Db, userId: string): Promise<number> 
   return row?.balance ?? 0;
 }
 
+/**
+ * The gift part of the wallet, in piasters: the 'bonus' rows that were gifts (a loyalty level, an invite, a campaign), not the
+ * bonus that comes with a recharge (those rows have a payment request). One indexed SELECT on the dentist's own ledger rows.
+ */
+async function giftPiasters(db: Db, userId: string): Promise<number> {
+  const [row] = await queryRows<{ n: unknown }>(
+    db,
+    sql`select coalesce(sum(amount), 0) as n from wallet_ledger
+      where user_id = ${userId} and kind = 'bonus' and payment_request_id is null
+        and ${GIFT_REASON_SQL}`,
+  );
+  return num(row?.n);
+}
+
+/**
+ * Gift CASES earned so far. The ledger keeps piasters and prices can change, so this is the gifts divided by TODAY's price per
+ * case, rounded down: honest enough for "4 gift cases earned so far". 0 when the price is not above zero.
+ */
+const giftCases = (piasters: number, pricePerCase: number): number => (pricePerCase > 0 && piasters > 0 ? Math.floor(piasters / pricePerCase) : 0);
+
+/**
+ * GET /v1/wallet/gifts: the newest 100 gifts (bonus rows that are not part of a recharge and have a KNOWN gift reason), each as what it was for, its size in
+ * cases and when. At most two database calls (the price per case, then one select). The raw reason text is never returned: an admin adjustment's note can
+ * never reach this list (adjustments are not 'bonus' rows, and a row whose reason is not a known gift kind is left out).
+ */
+export async function getWalletGifts(db: Db, userId: string): Promise<WalletGiftsResponse> {
+  const { pricePerCase } = await getCreditsSettings(db);
+  const rows = await queryRows<{ id: unknown; amount: unknown; reason: unknown; created_at: unknown }>(
+    db,
+    sql`select id, amount, reason, created_at from wallet_ledger
+      where user_id = ${userId} and kind = 'bonus' and payment_request_id is null and ${GIFT_REASON_SQL}
+      order by created_at desc, id desc limit 100`,
+  );
+  return {
+    gifts: rows.flatMap((r) => {
+      const gift = giftEntryOf(r, pricePerCase);
+      return gift ? [gift] : [];
+    }),
+  };
+}
+
 /** What GET /v1/wallet returns: the balance, what it buys, the bonus tiers and the newest ledger rows (no admin ids or admin-written text). */
 export async function getWallet(db: Db, userId: string): Promise<WalletResponse> {
-  const [credits, balance, rows, level] = await Promise.all([
+  const [credits, balance, rows, level, gifts, pageRows] = await Promise.all([
     getCreditsSettings(db),
     getWalletBalance(db, userId),
     db.select().from(walletLedger).where(eq(walletLedger.userId, userId)).orderBy(desc(walletLedger.createdAt), desc(walletLedger.id)).limit(WALLET_LEDGER_LIMIT),
     getLevelInfo(db, userId),
+    giftPiasters(db, userId),
+    // The patient pages, shared team cases and case videos that cost no credits (a free first one, or a case of the plan, the trial or a pack): the wallet rows above list the ones it paid.
+    queryRows<{ id: unknown; kind: unknown; source: unknown; counted_at: unknown }>(
+      db,
+      sql`select id, kind, source, counted_at from quota_ledger where user_id = ${userId} and kind in ('patient_page', 'team_case', 'video', 'video_clean', 'share_extra', 'share_download') and source in ('free_page', 'free_team', 'free_video', 'trial', 'plan', 'bonus') order by counted_at desc, id desc limit 20`,
+    ),
   ]);
   return {
     balance,
     negative: balance < 0,
     pricePerCase: credits.pricePerCase,
     casesLeft: casesLeft(balance, credits.pricePerCase),
+    giftsEarned: giftCases(gifts, credits.pricePerCase),
     enabled: credits.enabled,
     minTopup: credits.minTopup,
     topupAmounts: credits.topupAmounts,
@@ -63,6 +114,7 @@ export async function getWallet(db: Db, userId: string): Promise<WalletResponse>
     level,
     currency: 'EGP',
     ledger: rows.map(toEntry),
+    pages: pageRows.map((r) => ({ id: String(r.id), kind: (r.kind === 'team_case' ? 'team_case' : r.kind === 'video' ? 'video' : r.kind === 'video_clean' ? 'video_clean' : r.kind === 'share_extra' ? 'share_extra' : r.kind === 'share_download' ? 'share_download' : 'patient_page') as 'patient_page' | 'team_case' | 'video' | 'video_clean' | 'share_extra' | 'share_download', source: String(r.source) as WalletPageEntryDto['source'], at: num(r.counted_at) })),
   };
 }
 

@@ -1,0 +1,531 @@
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+import { AUTO_CHECKS, DEFAULT_TIME_ZONE, addCalendarDays, receiptReadSchema } from '@casecapture/shared';
+import { api, json, makeUser } from '../test/adminHelpers.js';
+import { DAY_MS, LIVE, PNG, goodRead, rawOf, row, submit, submitRead, world, type World } from '../test/receiptHelpers.js';
+import { adminAuditLog, bonusCredits, notifications, paymentRequests, quotaLedger, receiptReads, subscriptions, users, walletLedger } from '../db/schema.js';
+import { UNDO_REVERSED_NOTE, UNDO_USED_NOTE } from '../services/rechargeUndo.js';
+import { fakeOk } from '../services/receiptReader/fake.js';
+import { syncBalanceStmt } from '../services/quota.js';
+import type { TestContext } from '../test/helpers.js';
+
+const balanceOf = async (ctx: TestContext, userId: string) => (await ctx.db.select({ b: users.walletBalance }).from(users).where(eq(users.id, userId)))[0]!.b;
+const auditOf = async (ctx: TestContext, action: string) => ctx.db.select().from(adminAuditLog).where(eq(adminAuditLog.action, action));
+const noticesOf = async (ctx: TestContext, userId: string, type: string) => (await ctx.db.select().from(notifications).where(eq(notifications.userId, userId))).filter((n) => n.type === type);
+
+describe('GET/PUT /v1/admin/settings/payments-auto', () => {
+  it('shows the shipped defaults to the owner (nothing automatic, dry run)', async () => {
+    const w = await world(null);
+    const res = await api(w.ctx, w.owner.token, '/v1/admin/settings/payments-auto');
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({ read: true, auto: { instapay: false, vodafone_cash: false }, dryRun: true, holdFirst: true, holdAbove: 50000, dailyCap: 100000, undoDays: 3, recentHours: 24, reader: 'workers_ai', readsPerHour: 10, aiDailyCapCents: 100 });
+    await w.ctx.close();
+  });
+
+  it('saves what the owner sends, answers with it, and writes before -> after to the audit log', async () => {
+    const w = await world(null);
+    const body = { ...LIVE, undoDays: 7, holdAbove: null, auto: { instapay: true, vodafone_cash: false }, reader: 'anthropic', readsPerHour: 4, aiDailyCapCents: 250 };
+    const res = await api(w.ctx, w.owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body });
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual(body);
+    expect(await json(await api(w.ctx, w.owner.token, '/v1/admin/settings/payments-auto'))).toEqual(body);
+    const [log] = await auditOf(w.ctx, 'settings.update');
+    expect(log).toMatchObject({ targetType: 'settings', targetId: 'payments_auto', actorId: w.owner.id });
+    expect((log!.before as any).undoDays).toBe(3);
+    expect((log!.after as any).undoDays).toBe(7);
+    await w.ctx.close();
+  });
+
+  it('refuses odd values and unknown keys with a 422, and saves nothing', async () => {
+    const w = await world(null);
+    for (const bad of [{ ...LIVE, undoDays: 2 }, { ...LIVE, holdAbove: 0 }, { ...LIVE, dailyCap: -1 }, { ...LIVE, recentHours: 500 }, { ...LIVE, secret: true }, { ...LIVE, auto: { instapay: 'yes' } }, { ...LIVE, reader: 'gpt' }, { ...LIVE, readsPerHour: 0 }, { ...LIVE, aiDailyCapCents: -5 }]) {
+      expect((await api(w.ctx, w.owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: bad })).status).toBe(422);
+    }
+    expect((await json(await api(w.ctx, w.owner.token, '/v1/admin/settings/payments-auto'))).dryRun).toBe(true);
+    expect(await auditOf(w.ctx, 'settings.update')).toHaveLength(0);
+    await w.ctx.close();
+  });
+
+  it('is for the owner only: another staff role, a dentist and a visitor are all turned away', async () => {
+    const w = await world(null);
+    const payments = await makeUser(w.ctx, 'payments');
+    const manager = await makeUser(w.ctx, 'manager');
+    for (const token of [payments.token, manager.token, w.dentist.token, null]) {
+      const read = await api(w.ctx, token, '/v1/admin/settings/payments-auto');
+      const write = await api(w.ctx, token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: LIVE });
+      expect([read.status, write.status]).toEqual(token === null ? [401, 401] : [403, 403]);
+    }
+    expect(await auditOf(w.ctx, 'settings.update')).toHaveLength(0);
+    await w.ctx.close();
+  });
+});
+
+describe('POST /v1/payment-requests with the reading switch off (typing is the classic flow)', () => {
+  it('saves a typed request exactly as before: no read, no decision, the id as typed, and the AI is never asked', async () => {
+    const w = await world({ ...LIVE, read: false });
+    const req = await json(await submit(w, w.dentist, { fields: { transactionRef: 'TX-1001' } }));
+    expect(req.request).toMatchObject({ status: 'pending', transactionRef: 'TX-1001' });
+    expect('read' in req.request).toBe(false);
+    expect('auto' in req.request).toBe(false);
+    const stored = await row(w.ctx, req.request.id);
+    expect(stored.readJson).toBeNull();
+    expect(stored.autoJson).toBeNull();
+    expect(stored.autoApprovedAt).toBeNull();
+    expect(stored.aiJson).toBeNull();
+    expect(w.reader.calls).toHaveLength(0);
+    // the server fingerprints the picture it received, so a later read of the same picture is caught
+    expect(stored.imageHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(await balanceOf(w.ctx, w.dentist.id)).toBe(0);
+    await w.ctx.close();
+  });
+
+  it('with reading off the id MUST be typed: none is a 422 and saves nothing', async () => {
+    const w = await world({ ...LIVE, read: false });
+    const none = await submit(w, w.dentist, {});
+    expect(none.status).toBe(422);
+    expect((await json(none)).error.fields).toContainEqual({ path: 'transactionRef', code: 'transaction_ref_invalid' });
+    expect((await w.ctx.db.select().from(paymentRequests)).length).toBe(0);
+    expect(w.reader.calls).toHaveLength(0);
+    await w.ctx.close();
+  });
+
+  it('still needs the picture', async () => {
+    const w = await world();
+    const form = new FormData();
+    for (const [k, v] of Object.entries({ kind: 'topup', topupAmount: '10000', method: 'instapay', senderPhone: '01012345678', clientRequestId: randomUUID() })) form.append(k, v);
+    const res = await w.ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${w.dentist.token}` }, body: form });
+    expect(res.status).toBe(422);
+    expect((await json(res)).error.fields).toContainEqual({ path: 'receipt', code: 'receipt_required' });
+    await w.ctx.close();
+  });
+});
+
+describe('POST /v1/payment-requests: the AI reads the screenshot on the server', () => {
+  it('takes the transaction id from the picture when none is typed, and a typed one wins', async () => {
+    const w = await world({ ...LIVE, auto: { instapay: false, vodafone_cash: false } });
+    const read = goodRead(w.ctx);
+    const readOnly = await submitRead(w, w.dentist, read);
+    expect(readOnly.transactionRef).toBe(read.ref);
+    const typed = await submitRead(w, w.dentist, goodRead(w.ctx, {}, 'pic-2'), { transactionRef: 'MY-OWN-ID' });
+    expect(typed.transactionRef).toBe('MY-OWN-ID');
+    await w.ctx.close();
+  });
+
+  it('stores only the contract fields of the read (privacy: nothing else ever reaches an answer or the log of reads)', async () => {
+    const w = await world();
+    w.reader.push({ ok: true, provider: 'fake', model: 'fake-model', ms: 12, raw: { ...rawOf(goodRead(w.ctx)), patient_name: 'Sara', rawText: 'Dr Ahmed 01099998888 paid 100' }, usage: { inputTokens: 100, outputTokens: 20 } });
+    const res = await submit(w, w.dentist, {});
+    const req = (await json(res)).request;
+    const stored = await row(w.ctx, req.id);
+    expect(Object.keys(stored.readJson as object).sort()).toEqual(['amount', 'app', 'by', 'confidence', 'imageHash', 'paidAt', 'receiver', 'ref', 'status'].sort());
+    expect(receiptReadSchema.strict().safeParse(stored.readJson).success).toBe(true);
+    // the read is for the console only; the dentist's answer carries neither the read nor the names in it
+    expect(req.read).toBeUndefined();
+    expect(JSON.stringify(req)).not.toContain('Sara');
+    expect(JSON.stringify(stored.readJson)).not.toContain('Sara');
+    expect(JSON.stringify(await auditOf(w.ctx, 'payment.auto_approved'))).not.toContain('Ahmed');
+    const listed = JSON.stringify(await json(await api(w.ctx, w.dentist.token, '/v1/payment-requests')));
+    expect(listed).not.toContain('rawText');
+    expect(listed).not.toContain('Sara');
+    // the account of reads holds numbers and a reason only
+    const logged = await w.ctx.db.select().from(receiptReads);
+    expect(logged).toHaveLength(1);
+    expect(JSON.stringify(logged)).not.toMatch(/Sara|Ahmed|casecapture@instapay|REF/);
+    expect(logged[0]).toMatchObject({ source: 'submit', provider: 'fake', ok: true, reason: null, inputTokens: 100, outputTokens: 20, requestId: req.id });
+    await w.ctx.close();
+  });
+
+  it('DRY RUN: the request waits for a person, and the answer says what the system WOULD have done', async () => {
+    const w = await world({ ...LIVE, dryRun: true });
+    const req = await submitRead(w, w.dentist, goodRead(w.ctx));
+    expect(req.status).toBe('pending');
+    expect(req.auto).toMatchObject({ mode: 'dry_run', outcome: 'approve' });
+    expect(req.auto.checks.map((c: any) => c.id)).toEqual([...AUTO_CHECKS]);
+    expect(req.read).toMatchObject({ amount: 10000, app: 'instapay', status: 'success', by: 'server' });
+    expect(req.autoApprovedAt).toBeUndefined();
+    expect(await balanceOf(w.ctx, w.dentist.id)).toBe(0);
+    expect((await row(w.ctx, req.id)).autoJson).toMatchObject({ mode: 'dry_run', outcome: 'approve' });
+    expect(await auditOf(w.ctx, 'payment.auto_approved')).toHaveLength(0);
+    // the owner is told, like for any request waiting for him
+    expect(await noticesOf(w.ctx, w.owner.id, 'payment_request_submitted')).toHaveLength(1);
+    // and a dry-run "would hold" is labelled too
+    const held = await submitRead(w, w.dentist, goodRead(w.ctx, { amount: 5 }, 'pic-2'));
+    expect(held.auto).toMatchObject({ mode: 'dry_run', outcome: 'hold' });
+    expect(held.auto.checks.find((c: any) => c.id === 'amount').ok).toBe(false);
+    await w.ctx.close();
+  });
+
+  it('LIVE: every check passes, so it is approved at once - credits, audit row, notice, undo window', async () => {
+    const w = await world();
+    const before = w.ctx.now();
+    const req = await submitRead(w, w.dentist, goodRead(w.ctx));
+    expect(req.status).toBe('approved');
+    expect(req.auto).toMatchObject({ mode: 'live', outcome: 'approve' });
+    expect(req.auto.checks.every((c: any) => c.ok)).toBe(true);
+    expect(Date.parse(req.autoApprovedAt) - before).toBeLessThan(50);
+    // 100 EGP paid + the 10 EGP tier bonus
+    expect(await balanceOf(w.ctx, w.dentist.id)).toBe(11000);
+    expect(req.topupBonus).toBe(1000);
+
+    const stored = await row(w.ctx, req.id);
+    expect(stored.status).toBe('approved');
+    expect(stored.decidedBy).toBeNull();
+    expect(stored.undoUntil!.getTime()).toBe(addCalendarDays(stored.autoApprovedAt!.getTime(), 3, DEFAULT_TIME_ZONE));
+
+    const [log] = await auditOf(w.ctx, 'payment.auto_approved');
+    expect(log).toMatchObject({ actorId: null, targetType: 'payment_request', targetId: req.id });
+    expect(log!.data).toMatchObject({ auto: true, mode: 'live', userId: w.dentist.id, amount: 10000 });
+    expect(await auditOf(w.ctx, 'payment_request.approve')).toHaveLength(0);
+
+    expect(await noticesOf(w.ctx, w.dentist.id, 'payment_approved')).toHaveLength(1);
+    // nobody is asked to decide something that is already decided
+    expect(await noticesOf(w.ctx, w.owner.id, 'payment_request_submitted')).toHaveLength(0);
+    // the dentist is told by e-mail, like for a person's approval
+    expect(w.ctx.mailer.lastTo(w.dentist.email)).toBeDefined();
+    // the dentist's own list shows it, without the undo window (that is for the console)
+    const mine = (await json(await api(w.ctx, w.dentist.token, '/v1/payment-requests'))).requests[0];
+    expect(mine).toMatchObject({ status: 'approved', autoApprovedAt: req.autoApprovedAt });
+    expect(mine.undoUntil).toBeUndefined();
+    await w.ctx.close();
+  });
+
+  it('LIVE: the owner\'s undo window is as long as he set it', async () => {
+    const w = await world({ ...LIVE, undoDays: 1 });
+    const req = await submitRead(w, w.dentist, goodRead(w.ctx));
+    const stored = await row(w.ctx, req.id);
+    expect(stored.undoUntil!.getTime()).toBe(addCalendarDays(stored.autoApprovedAt!.getTime(), 1, DEFAULT_TIME_ZONE));
+    await w.ctx.close();
+  });
+
+  it('LIVE: a check that fails holds the request for a person, with the reasons', async () => {
+    const w = await world();
+    const req = await submitRead(w, w.dentist, goodRead(w.ctx, { amount: 9000 }));
+    expect(req.status).toBe('pending');
+    expect(req.auto).toMatchObject({ mode: 'live', outcome: 'hold' });
+    expect(req.auto.checks.filter((c: any) => !c.ok).map((c: any) => c.id)).toEqual(['amount']);
+    expect(req.auto.checks.find((c: any) => c.id === 'amount').note).toBe('picture 90 EGP, request 100 EGP');
+    expect(await balanceOf(w.ctx, w.dentist.id)).toBe(0);
+    expect(await auditOf(w.ctx, 'payment.auto_approved')).toHaveLength(0);
+    expect(await noticesOf(w.ctx, w.owner.id, 'payment_request_submitted')).toHaveLength(1);
+    // a person can still approve it the usual way
+    expect((await api(w.ctx, w.owner.token, `/v1/admin/payment-requests/${req.id}/approve`, { method: 'POST' })).status).toBe(200);
+    expect(await balanceOf(w.ctx, w.dentist.id)).toBe(11000);
+    await w.ctx.close();
+  });
+
+  it('a method that is switched off is never approved by the system, even live and all green', async () => {
+    const w = await world({ ...LIVE, auto: { instapay: false, vodafone_cash: true } });
+    const req = await submitRead(w, w.dentist, goodRead(w.ctx));
+    expect(req.status).toBe('pending');
+    expect(req.auto).toMatchObject({ mode: 'off', outcome: 'hold' });
+    expect(req.auto.checks.every((c: any) => c.ok)).toBe(true);
+    // the other method, with its own number
+    const vf = await submitRead(w, w.dentist, goodRead(w.ctx, { app: 'vodafone_cash', receiver: '01000000000' }, 'pic-vf'), { method: 'vodafone_cash' });
+    expect(vf.status).toBe('approved');
+    await w.ctx.close();
+  });
+
+  it('the first payment of a new dentist is held; after one approved payment the next one goes through', async () => {
+    const w = await world({ ...LIVE, holdFirst: true });
+    const first = await submitRead(w, w.dentist, goodRead(w.ctx, {}, 'first'));
+    expect(first.status).toBe('pending');
+    expect(first.auto.checks.find((c: any) => c.id === 'history')).toMatchObject({ ok: false, note: 'first payment of this dentist' });
+    expect((await api(w.ctx, w.owner.token, `/v1/admin/payment-requests/${first.id}/approve`, { method: 'POST' })).status).toBe(200);
+    const second = await submitRead(w, w.dentist, goodRead(w.ctx, {}, 'second'));
+    expect(second.status).toBe('approved');
+    await w.ctx.close();
+  });
+
+  it('holds an amount above the owner\'s limit and stops at the daily total', async () => {
+    const w = await world({ ...LIVE, holdAbove: 30000, dailyCap: 50000 });
+    const big = await submitRead(w, w.dentist, goodRead(w.ctx, { amount: 40000 }, 'big'), { topupAmount: '40000' });
+    expect(big.status).toBe('pending');
+    expect(big.auto.checks.find((c: any) => c.id === 'cap').note).toBe('above 300 EGP');
+    const a = await submitRead(w, w.dentist, goodRead(w.ctx, { amount: 25000 }, 'a'), { topupAmount: '25000' });
+    expect(a.status).toBe('approved');
+    const b = await submitRead(w, w.dentist, goodRead(w.ctx, { amount: 25000 }, 'b'), { topupAmount: '25000' });
+    expect(b.status).toBe('approved');
+    const c = await submitRead(w, w.dentist, goodRead(w.ctx, { amount: 10000 }, 'c'));
+    expect(c.status).toBe('pending');
+    expect(c.auto.checks.find((x: any) => x.id === 'cap').note).toBe('daily limit of 500 EGP reached');
+    // another dentist has their own total
+    const other = await makeUser(w.ctx, 'user', { phone: '+201055550000' });
+    const o = await submitRead(w, other, goodRead(w.ctx, { amount: 25000 }, 'o'), { topupAmount: '25000', senderPhone: '01055550000' });
+    expect(o.status).toBe('approved');
+    // and tomorrow the day starts again
+    w.ctx.advance(DAY_MS);
+    const d = await submitRead(w, w.dentist, goodRead(w.ctx, {}, 'd'));
+    expect(d.status).toBe('approved');
+    await w.ctx.close();
+  });
+
+  it('holds a payment sent from a phone that is not the account\'s', async () => {
+    const w = await world();
+    const req = await submitRead(w, w.dentist, goodRead(w.ctx), { senderPhone: '01055550000' });
+    expect(req.status).toBe('pending');
+    expect(req.auto.checks.filter((c: any) => !c.ok).map((c: any) => c.id)).toEqual(['sender']);
+    await w.ctx.close();
+  });
+
+  it('holds a receipt that is old or paid to somebody else', async () => {
+    const w = await world();
+    const old = await submitRead(w, w.dentist, goodRead(w.ctx, { paidAt: w.ctx.now() - 3 * DAY_MS }, 'old'));
+    expect(old.auto.checks.filter((c: any) => !c.ok).map((c: any) => c.id)).toEqual(['recent']);
+    const other = await submitRead(w, w.dentist, goodRead(w.ctx, { receiver: 'someone@instapay' }, 'other'));
+    expect(other.auto.checks.filter((c: any) => !c.ok).map((c: any) => c.id)).toEqual(['receiver']);
+    await w.ctx.close();
+  });
+
+  it('a read with fields missing holds the request and says "missing" on exactly those checks', async () => {
+    const w = await world();
+    const req = await submitRead(w, w.dentist, { ref: 'ONLYTHEID1', status: 'success', app: 'instapay' });
+    expect(req.status).toBe('pending');
+    const missing = req.auto.checks.filter((c: any) => c.note === 'missing').map((c: any) => c.id);
+    expect(missing).toEqual(['amount', 'receiver', 'recent']);
+    expect(req.auto.checks.every((c: any) => (missing.includes(c.id) ? c.ok === false : true))).toBe(true);
+    await w.ctx.close();
+  });
+
+  it('a transaction id used before (by anybody, pending or approved) holds the new request - across dentists', async () => {
+    const w = await world();
+    const other = await makeUser(w.ctx, 'user', { phone: '+201055550000' });
+    // the first dentist's request is held (amount wrong) but pending: its id is taken
+    const read = goodRead(w.ctx, { amount: 1 }, 'p1');
+    const first = await submitRead(w, w.dentist, read);
+    expect(first.status).toBe('pending');
+    const second = await submitRead(w, other, goodRead(w.ctx, { ref: read.ref }, 'p2'), { senderPhone: '01055550000' });
+    expect(second.status).toBe('pending');
+    expect(second.auto.checks.filter((c: any) => !c.ok).map((c: any) => c.id)).toEqual(['ref_unused']);
+    // typing the id by hand finds the same duplicate
+    const typed = await submitRead(w, other, goodRead(w.ctx, { ref: 'BRANDNEW99' }, 'p3'), { senderPhone: '01055550000', transactionRef: read.ref });
+    expect(typed.auto.checks.filter((c: any) => !c.ok).map((c: any) => c.id)).toEqual(['ref_unused']);
+    // a REJECTED request frees its id
+    for (const id of [first.id, second.id, typed.id]) await api(w.ctx, w.owner.token, `/v1/admin/payment-requests/${id}/reject`, { body: { note: 'wrong amount' } });
+    const again = await submitRead(w, other, goodRead(w.ctx, { ref: read.ref }, 'p4'), { senderPhone: '01055550000' });
+    expect(again.status).toBe('approved');
+    await w.ctx.close();
+  });
+
+  it('the same picture sent twice (by anybody) holds the second request, whatever the picture is read to say', async () => {
+    const w = await world();
+    const other = await makeUser(w.ctx, 'user', { phone: '+201055550000' });
+    const pic1 = Uint8Array.from([...PNG, 1, 1, 1]);
+    const pic2 = Uint8Array.from([...PNG, 2, 2, 2]);
+    const a = await submitRead(w, w.dentist, goodRead(w.ctx, {}, 'first'), {}, pic1);
+    expect(a.status).toBe('approved');
+    // the very same bytes again (even read as a different transaction): the fingerprint WE work out from the bytes gives it away
+    const again = await submitRead(w, other, goodRead(w.ctx, {}, 'lied'), { senderPhone: '01055550000' }, pic1);
+    expect(again.status).toBe('pending');
+    expect(again.auto.checks.filter((c: any) => !c.ok).map((c: any) => c.id)).toEqual(['image_unique']);
+    // a picture nobody sent before goes through
+    const fresh = await submitRead(w, other, goodRead(w.ctx, {}, 'fresh'), { senderPhone: '01055550000' }, pic2);
+    expect(fresh.status).toBe('approved');
+    await w.ctx.close();
+  });
+
+  it('two dentists sending the same receipt at the same moment: only one is approved, the other waits (no error)', async () => {
+    const w = await world();
+    const other = await makeUser(w.ctx, 'user', { phone: '+201055550000' });
+    const read = goodRead(w.ctx, {}, 'race');
+    w.reader.push(fakeOk(rawOf(read))).push(fakeOk(rawOf(read)));
+    const [a, b] = await Promise.all([submit(w, w.dentist), submit(w, other, { fields: { senderPhone: '01055550000' } })]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    const statuses = [(await json(a)).request.status, (await json(b)).request.status].sort();
+    expect(statuses).toEqual(['approved', 'pending']);
+    expect((await w.ctx.db.select().from(walletLedger)).filter((r) => r.kind === 'topup')).toHaveLength(1);
+    await w.ctx.close();
+  });
+
+  it('a repeated submission (same clientRequestId) returns the first answer and approves nothing twice', async () => {
+    const w = await world();
+    const clientRequestId = randomUUID();
+    w.reader.push(fakeOk(rawOf(goodRead(w.ctx)))).push(fakeOk(rawOf(goodRead(w.ctx))));
+    const first = await submit(w, w.dentist, { fields: { clientRequestId } });
+    const second = await submit(w, w.dentist, { fields: { clientRequestId } });
+    expect([first.status, second.status]).toEqual([201, 200]);
+    // the retry is answered from the saved row: the AI was asked ONCE
+    expect(w.reader.calls).toHaveLength(1);
+    expect(await balanceOf(w.ctx, w.dentist.id)).toBe(11000);
+    expect(await auditOf(w.ctx, 'payment.auto_approved')).toHaveLength(1);
+    await w.ctx.close();
+  });
+
+  it('switching reading off: the AI is not asked, nothing is stored or judged, and the request waits as a typed one', async () => {
+    const w = await world({ ...LIVE, read: false });
+    const req = await json(await submit(w, w.dentist, { fields: { transactionRef: 'TYPED-ID-1' } }));
+    expect(req.request.status).toBe('pending');
+    expect(req.request.auto).toBeUndefined();
+    expect(req.request.transactionRef).toBe('TYPED-ID-1');
+    const stored = await row(w.ctx, req.request.id);
+    expect([stored.readJson, stored.autoJson, stored.aiJson]).toEqual([null, null, null]);
+    expect(w.reader.calls).toHaveLength(0);
+    await w.ctx.close();
+  });
+
+  it('with the owner\'s defaults (nothing switched on) a read is stored and labelled as a dry run, never approved', async () => {
+    const w = await world(null);
+    const req = await submitRead(w, w.dentist, goodRead(w.ctx));
+    expect(req.status).toBe('pending');
+    expect(req.auto).toMatchObject({ mode: 'dry_run' });
+    await w.ctx.close();
+  });
+
+  it('approves a PLAN payment at once too (the same money rules as a person\'s approval)', async () => {
+    const w = await world();
+    const read = goodRead(w.ctx, { amount: 30000 }, 'plan');
+    const req = await submitRead(w, w.dentist, read, { kind: 'plan', planCode: 'basic', billing: 'monthly', topupAmount: undefined });
+    expect(req.status).toBe('approved');
+    const subs = await w.ctx.db.select().from(subscriptions).where(eq(subscriptions.userId, w.dentist.id));
+    expect(subs).toHaveLength(1);
+    expect(subs[0]).toMatchObject({ status: 'active', sourceRequestId: req.id, pricePaid: 30000 });
+    await w.ctx.close();
+  });
+});
+
+describe('GET /v1/admin/payment-requests?auto=', () => {
+  it('lists what the system approved, what it held live, and what a dry run labelled - with the undo window for the owner', async () => {
+    const w = await world();
+    const approved = await submitRead(w, w.dentist, goodRead(w.ctx, {}, 'x1'));
+    const held = await submitRead(w, w.dentist, goodRead(w.ctx, { amount: 1 }, 'x2'));
+    await api(w.ctx, w.owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: { ...LIVE, read: false } });
+    const manual = (await json(await submit(w, w.dentist, { fields: { transactionRef: 'MANUAL-1' } }))).request;
+    await api(w.ctx, w.owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: { ...LIVE, dryRun: true } });
+    const dry = await submitRead(w, w.dentist, goodRead(w.ctx, {}, 'x3'));
+
+    const list = async (q: string) => (await json(await api(w.ctx, w.owner.token, `/v1/admin/payment-requests?${q}`))).items as any[];
+    const a = await list('auto=approved');
+    expect(a.map((r) => r.id)).toEqual([approved.id]);
+    expect(a[0].status).toBe('approved');
+    expect(a[0].auto.outcome).toBe('approve');
+    expect(a[0].ai).toMatchObject({ v: 1, provider: 'fake', ok: true });
+    expect(a[0].autoApprovedAt).toBe(approved.autoApprovedAt);
+    expect(new Date(a[0].undoUntil).getTime()).toBe(addCalendarDays(new Date(a[0].autoApprovedAt).getTime(), 3, DEFAULT_TIME_ZONE));
+    expect((await list('auto=held')).map((r) => r.id)).toEqual([held.id]);
+    expect((await list('auto=dry')).map((r) => r.id)).toEqual([dry.id]);
+    // the plain list (pending) still has the dry-run and the held one and the typed one, with their labels
+    const pending = await list('');
+    expect(pending.map((r) => r.id).sort()).toEqual([held.id, manual.id, dry.id].sort());
+    expect(pending.find((r) => r.id === dry.id).auto.mode).toBe('dry_run');
+    expect((await api(w.ctx, w.owner.token, '/v1/admin/payment-requests?auto=nope')).status).toBe(422);
+    await w.ctx.close();
+  });
+});
+
+describe('POST /v1/admin/requests/:id/undo-auto', () => {
+  const undo = (w: World, token: string | null, id: string) => api(w.ctx, token, `/v1/admin/requests/${id}/undo-auto`, { method: 'POST' });
+
+  it('takes the credits back when they are still unused: balance, status, note, audit row, notice', async () => {
+    const w = await world();
+    const req = await submitRead(w, w.dentist, goodRead(w.ctx));
+    expect(await balanceOf(w.ctx, w.dentist.id)).toBe(11000);
+    w.ctx.advance(60 * 60 * 1000);
+    const res = await undo(w, w.owner.token, req.id);
+    expect(res.status).toBe(200);
+    const body = (await json(res)).request;
+    expect(body).toMatchObject({ id: req.id, status: 'rejected', adminNote: UNDO_REVERSED_NOTE });
+    expect(body.undoUntil).toBeUndefined();
+    expect(await balanceOf(w.ctx, w.dentist.id)).toBe(0);
+    const ledger = await w.ctx.db.select().from(walletLedger).where(eq(walletLedger.userId, w.dentist.id));
+    expect(ledger.reduce((s, r) => s + r.amount, 0)).toBe(0);
+    expect(ledger.find((r) => r.kind === 'adjustment')).toMatchObject({ amount: -11000, paymentRequestId: req.id });
+    const [log] = await auditOf(w.ctx, 'payment.auto_undone');
+    expect(log).toMatchObject({ actorId: w.owner.id, targetId: req.id, before: { status: 'approved' }, after: { status: 'rejected' } });
+    expect(log!.data).toMatchObject({ reversed: true, userId: w.dentist.id });
+    expect((await noticesOf(w.ctx, w.dentist.id, 'payment_rejected'))[0]!.data).toMatchObject({ note: UNDO_REVERSED_NOTE });
+    // it is not in the automatic list as approved any more, and a second undo is refused
+    expect((await undo(w, w.owner.token, req.id)).status).toBe(409);
+    await w.ctx.close();
+  });
+
+  it('leaves the credits and marks the request when they were already used', async () => {
+    const w = await world();
+    const req = await submitRead(w, w.dentist, goodRead(w.ctx));
+    w.ctx.advance(60 * 60 * 1000);
+    // the dentist spent some of it
+    await w.ctx.db.insert(walletLedger).values({ userId: w.dentist.id, kind: 'charge', amount: -500, caseRef: 'case-1', cycle: 1, createdAt: new Date(w.ctx.now()) });
+    await syncBalanceStmt(w.ctx.db, w.dentist.id);
+    const res = await undo(w, w.owner.token, req.id);
+    expect(res.status).toBe(200);
+    expect((await json(res)).request).toMatchObject({ status: 'rejected', adminNote: UNDO_USED_NOTE });
+    expect(await balanceOf(w.ctx, w.dentist.id)).toBe(10500);
+    expect((await w.ctx.db.select().from(walletLedger)).some((r) => r.kind === 'adjustment')).toBe(false);
+    const [log] = await auditOf(w.ctx, 'payment.auto_undone');
+    expect(log!.data).toMatchObject({ reversed: false, note: UNDO_USED_NOTE });
+    await w.ctx.close();
+  });
+
+  it('is refused after the window, for a person\'s approval, for a pending request and for strangers', async () => {
+    const w = await world();
+    const req = await submitRead(w, w.dentist, goodRead(w.ctx));
+    const held = await submitRead(w, w.dentist, goodRead(w.ctx, { amount: 1 }, 'h'));
+    await api(w.ctx, w.owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: { ...LIVE, read: false } });
+    const manual = await submit(w, w.dentist, { fields: { transactionRef: 'M-1' } });
+    const manualId = (await json(manual)).request.id as string;
+    await api(w.ctx, w.owner.token, `/v1/admin/payment-requests/${manualId}/approve`, { method: 'POST' });
+
+    const notOwner = await makeUser(w.ctx, 'support');
+    expect((await undo(w, notOwner.token, req.id)).status).toBe(403);
+    expect((await undo(w, w.dentist.token, req.id)).status).toBe(403);
+    expect((await undo(w, null, req.id)).status).toBe(401);
+    expect((await undo(w, w.owner.token, manualId)).status).toBe(409);
+    expect((await undo(w, w.owner.token, held.id)).status).toBe(409);
+    expect((await undo(w, w.owner.token, randomUUID())).status).toBe(404);
+    expect((await undo(w, w.owner.token, 'not-an-id')).status).toBe(404);
+
+    const storedReq = await row(w.ctx, req.id);
+    const windowMs = storedReq.undoUntil!.getTime() - storedReq.autoApprovedAt!.getTime();
+    w.ctx.advance(windowMs + 1000);
+    const late = await undo(w, w.owner.token, req.id);
+    expect(late.status).toBe(409);
+    expect((await json(late)).error.code).toBe('undo_window_over');
+    expect(await balanceOf(w.ctx, w.dentist.id)).toBe(11000 + 11000);
+    expect(await auditOf(w.ctx, 'payment.auto_undone')).toHaveLength(0);
+    await w.ctx.close();
+  });
+
+  it('a role with the approve permission (payments) may undo; the same handler answers under the payment-requests path', async () => {
+    const w = await world();
+    const payments = await makeUser(w.ctx, 'payments');
+    const req = await submitRead(w, w.dentist, goodRead(w.ctx));
+    const res = await api(w.ctx, payments.token, `/v1/admin/payment-requests/${req.id}/undo-auto`, { method: 'POST' });
+    expect(res.status).toBe(200);
+    expect((await auditOf(w.ctx, 'payment.auto_undone'))[0]!.actorId).toBe(payments.id);
+    await w.ctx.close();
+  });
+
+  it('takes a pack back when no bonus case was used, and keeps it when one was', async () => {
+    const w = await world();
+    const pack = await submitRead(w, w.dentist, goodRead(w.ctx, { amount: 10000 }, 'pack-1'), { kind: 'pack', packCode: 'plus5', method: 'instapay', topupAmount: undefined });
+    expect(pack.status).toBe('approved');
+    expect(await w.ctx.db.select().from(bonusCredits).where(eq(bonusCredits.userId, w.dentist.id))).toHaveLength(1);
+    expect((await json(await undo(w, w.owner.token, pack.id))).request.adminNote).toBe(UNDO_REVERSED_NOTE);
+    expect(await w.ctx.db.select().from(bonusCredits).where(eq(bonusCredits.userId, w.dentist.id))).toHaveLength(0);
+
+    const used = await submitRead(w, w.dentist, goodRead(w.ctx, { amount: 10000 }, 'pack-2'), { kind: 'pack', packCode: 'plus5', topupAmount: undefined });
+    expect(used.status).toBe('approved');
+    w.ctx.advance(1000);
+    await w.ctx.db.insert(quotaLedger).values({ userId: w.dentist.id, caseUuid: randomUUID(), eventId: randomUUID(), source: 'bonus', countedAt: new Date(w.ctx.now()) });
+    expect((await json(await undo(w, w.owner.token, used.id))).request.adminNote).toBe(UNDO_USED_NOTE);
+    expect(await w.ctx.db.select().from(bonusCredits).where(eq(bonusCredits.userId, w.dentist.id))).toHaveLength(1);
+    await w.ctx.close();
+  });
+
+  it('ends a plan nobody has used yet, and keeps one whose cases are being used', async () => {
+    const w = await world();
+    const plan = await submitRead(w, w.dentist, goodRead(w.ctx, { amount: 30000 }, 'plan-1'), { kind: 'plan', planCode: 'basic', billing: 'monthly', topupAmount: undefined });
+    expect(plan.status).toBe('approved');
+    w.ctx.advance(1000);
+    expect((await json(await undo(w, w.owner.token, plan.id))).request.adminNote).toBe(UNDO_REVERSED_NOTE);
+    expect((await w.ctx.db.select().from(subscriptions).where(eq(subscriptions.userId, w.dentist.id)))[0]).toMatchObject({ status: 'cancelled', endedReason: 'admin_cancelled' });
+
+    const again = await submitRead(w, w.dentist, goodRead(w.ctx, { amount: 30000 }, 'plan-2'), { kind: 'plan', planCode: 'basic', billing: 'monthly', topupAmount: undefined });
+    expect(again.status).toBe('approved');
+    w.ctx.advance(1000);
+    await w.ctx.db.insert(quotaLedger).values({ userId: w.dentist.id, caseUuid: randomUUID(), eventId: randomUUID(), source: 'plan', countedAt: new Date(w.ctx.now()) });
+    expect((await json(await undo(w, w.owner.token, again.id))).request.adminNote).toBe(UNDO_USED_NOTE);
+    const live = (await w.ctx.db.select().from(subscriptions).where(eq(subscriptions.sourceRequestId, again.id)))[0]!;
+    expect(live.status).toBe('active');
+    await w.ctx.close();
+  });
+});

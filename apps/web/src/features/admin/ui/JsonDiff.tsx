@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cx } from '@/ui/primitives';
+import { FoldToggle } from '@/ui/fold';
 
 export interface DiffLine {
   path: string;
@@ -43,6 +44,7 @@ const show = (v: unknown): string => {
 export function JsonDiff({ before, after, data }: { before: unknown; after: unknown; data?: unknown }) {
   const { t } = useTranslation();
   const [raw, setRaw] = useState(false);
+  const rawId = useId();
   const lines = diffJson(before, after);
   const hasData = data !== null && data !== undefined && !(isObject(data) && Object.keys(data).length === 0);
   const nothing = lines.length === 0 && !hasData;
@@ -89,11 +91,9 @@ export function JsonDiff({ before, after, data }: { before: unknown; after: unkn
       {nothing && <p className="text-ink-3">{t('console.audit.noChanges')}</p>}
       {(before !== null && before !== undefined) || (after !== null && after !== undefined) ? (
         <div>
-          <button type="button" aria-expanded={raw} onClick={() => setRaw((r) => !r)} className="min-h-9 text-[13px] font-semibold text-accent-text hover:underline">
-            {raw ? t('console.audit.hideRaw') : t('console.audit.showRaw')}
-          </button>
+          <FoldToggle open={raw} controls={rawId} onClick={() => setRaw((r) => !r)} word={raw ? t('console.audit.hideRaw') : t('console.audit.showRaw')} className="border-transparent bg-transparent px-0 text-accent-text hover:bg-transparent hover:underline" />
           {raw && (
-            <div className="mt-2 grid gap-3 md:grid-cols-2">
+            <div id={rawId} className="mt-2 grid gap-3 md:grid-cols-2">
               {[
                 { label: t('console.audit.before'), v: before },
                 { label: t('console.audit.after'), v: after },

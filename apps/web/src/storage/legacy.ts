@@ -3,7 +3,7 @@ import { CaseCaptureDB, LEGACY_DB_NAME } from './db';
 import type { MetaStore } from './metaDb';
 
 const CLAIM_KEY = 'legacyClaimedBy';
-const TABLES = ['cases', 'photos', 'snapshots', 'learned', 'pairs', 'corrections', 'kv', 'syncQueue', 'templates'] as const;
+const TABLES = ['cases', 'photos', 'snapshots', 'learned', 'pairs', 'corrections', 'kv', 'templates'] as const;
 /** Photos hold big binary blobs, so copy in small pages instead of loading the whole table at once. */
 const PAGE = 40;
 

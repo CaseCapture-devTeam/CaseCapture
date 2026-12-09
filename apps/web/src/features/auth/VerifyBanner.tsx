@@ -1,26 +1,61 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MailWarning } from 'lucide-react';
-import { Button } from '@/ui/primitives';
+import { MailWarning, X } from 'lucide-react';
+import { Button, IconButton } from '@/ui/primitives';
 import { useEmailGate } from '@/features/sync/emailGate';
+import { useAppConfig } from '@/features/appconfig/store';
 import { useSession } from './session';
 import { useResendVerification } from './useResendVerification';
 
-/** Gentle reminder at the top of the dashboard until the email is verified. It never blocks anything. */
+/** How long a closed reminder stays away on this device before it gently comes back. */
+export const VERIFY_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
+const snoozeKey = (userId: string) => `cc.verifySnooze.${userId}`;
+
+/** True while the dentist's "close" on the reminder is still in force (per account, on this device). */
+export function isVerifySnoozed(userId: string, now: number): boolean {
+  try {
+    const at = Number(localStorage.getItem(snoozeKey(userId)));
+    return Number.isFinite(at) && at > 0 && now - at < VERIFY_SNOOZE_MS;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Gentle reminder at the top of the dashboard until the email is verified. It never blocks anything, and the dentist can
+ * close it: it then stays away for a week on this device (Settings still shows the email as not verified).
+ */
 export function VerifyBanner() {
   const { t } = useTranslation();
   const verified = useSession((s) => s.user?.emailVerified);
+  const userId = useSession((s) => s.user?.id);
   const online = useSession((s) => s.online);
+  const required = useAppConfig((s) => s.config?.emailVerificationRequired);
   const { resend, busy } = useResendVerification();
-  if (verified !== false) return null;
+  const [closed, setClosed] = useState(false);
+  if (verified !== false || !userId || !required || closed || isVerifySnoozed(userId, Date.now())) return null;
+  const close = () => {
+    try {
+      localStorage.setItem(snoozeKey(userId), String(Date.now()));
+    } catch {
+      /* private mode: it is closed for this visit only */
+    }
+    setClosed(true);
+  };
   return (
     <div role="status" className="mb-5 flex flex-col gap-3 rounded-[var(--radius)] border border-line bg-warn-soft p-4 sm:flex-row sm:items-center sm:justify-between">
       <p className="flex items-start gap-2.5 text-[14px] font-medium leading-snug text-ink">
         <MailWarning className="mt-px size-5 shrink-0 text-warn" aria-hidden />
         {t('account.banner')}
       </p>
-      <Button variant="secondary" loading={busy} disabled={!online} onClick={() => void resend()} className="w-full sm:w-auto">
-        {t('account.bannerResend')}
-      </Button>
+      <div className="flex items-center gap-2">
+        <Button variant="secondary" loading={busy} disabled={!online} onClick={() => void resend()} className="flex-1 sm:flex-none">
+          {t('account.bannerResend')}
+        </Button>
+        <IconButton label={t('account.bannerClose')} onClick={close}>
+          <X className="size-[18px]" />
+        </IconButton>
+      </div>
     </div>
   );
 }

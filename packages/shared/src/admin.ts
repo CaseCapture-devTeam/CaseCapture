@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isEmail, normalizePhone } from './phone.js';
-import { BILLING_CYCLES, planFeaturesSchema } from './billing.js';
-import type { AdminPaymentRequestDto, BillingCycle, LocalizedText, PlanFeatures, SubscriptionDto } from './billing.js';
+import { BILLING_CYCLES, planFeaturesSchema, YEARLY_BONUS_MAX } from './billing.js';
+import type { AdminPaymentRequestDto, BillingCycle, LocalizedText, PlanFeatures, QuotaPeriod, SubscriptionDto } from './billing.js';
 import type { ProfileFields } from './profile.js';
 import type { AdminOverviewWallet, AdminUserWalletSummary } from './wallet.js';
 import type { AdminReferralInfo, AdminReferralKpi } from './referral.js';
@@ -13,10 +13,22 @@ import type { AdminReferralInfo, AdminReferralKpi } from './referral.js';
 
 // ---------------------------------------------------------------- roles
 
-export const STAFF_ROLES = ['owner', 'manager', 'payments', 'support', 'content', 'marketing', 'viewer'] as const;
+export const STAFF_ROLES = ['owner', 'manager', 'payments', 'support', 'content', 'marketing', 'developer', 'viewer'] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 export const ROLES = ['user', ...STAFF_ROLES] as const;
 export type Role = (typeof ROLES)[number];
+
+/**
+ * Roles the `users.role` column (and its CHECK) can hold. `developer` is NOT one of them: a developer is stored as a `viewer` account with a mark in
+ * `staff_role_marks` (rebuilding the `users` table to widen its CHECK would have to drop the table every other table points at). The mark wins: see
+ * `services/staffRoles.ts`. Everything that needs the real role reads it through that service, never from `users.role` alone.
+ */
+export const BASE_ROLES = ROLES.filter((r) => r !== 'developer');
+/** Staff roles that are kept as a mark on top of a `viewer` account. */
+export const MARKED_ROLES = ['developer'] as const;
+export type MarkedRole = (typeof MARKED_ROLES)[number];
+/** The role stored in `users.role` for a staff role (a marked role sits on a viewer account). */
+export const baseRoleOf = (role: StaffRole | 'user'): Exclude<Role, MarkedRole> => (role === 'developer' ? 'viewer' : role);
 
 /** Anyone who is not a plain dentist account is staff. */
 export function isStaffRole(role: string): role is StaffRole {
@@ -46,23 +58,41 @@ export const PERMISSIONS = [
   'insights.view',
   'messaging.send',
   'support.reply',
+  // Added with the Developer role. Everybody who could see dentists before keeps both of these (see DEFAULT_ROLE_PERMISSIONS and migration 0054).
+  'users.contact',
+  'users.billing',
+  'usage.view',
+  'issues.view',
+  'issues.manage',
+  'settings.features',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 /** Permissions that only the owner role can ever hold (the roles editor refuses to give them to anyone else). */
 export const OWNER_ONLY_PERMISSIONS: readonly Permission[] = ['team.manage', 'users.delete'];
 
+/** The manager has everything except the owner-only ones and the hosting figures (Usage & hosting stays with the owner and the developer). */
+const MANAGER_EXCLUDED: readonly Permission[] = [...OWNER_ONLY_PERMISSIONS, 'usage.view'];
+
 const viewPermissions = PERMISSIONS.filter((p) => p.endsWith('.view'));
 
 /** What each role may do out of the box. The owner can override every role except `owner` (which always has everything). */
 export const DEFAULT_ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
   owner: PERMISSIONS,
-  manager: PERMISSIONS.filter((p) => !OWNER_ONLY_PERMISSIONS.includes(p)),
-  payments: ['overview.view', 'requests.view', 'requests.decide', 'subscriptions.view', 'users.view', 'users.grant_plan'],
-  support: ['overview.view', 'users.view', 'users.edit', 'requests.view', 'support.reply'],
+  manager: PERMISSIONS.filter((p) => !MANAGER_EXCLUDED.includes(p)),
+  payments: ['overview.view', 'requests.view', 'requests.decide', 'subscriptions.view', 'users.view', 'users.contact', 'users.billing', 'users.grant_plan'],
+  support: ['overview.view', 'users.view', 'users.contact', 'users.billing', 'users.edit', 'requests.view', 'support.reply'],
   content: ['content.edit', 'overview.view'],
-  marketing: ['insights.view', 'messaging.send', 'users.view', 'overview.view'],
-  viewer: viewPermissions,
+  marketing: ['insights.view', 'messaging.send', 'users.view', 'users.contact', 'users.billing', 'overview.view'],
+  /**
+   * Developer: the people who fix problems. Support inbox (read and reply), Usage & hosting (view only; the price list is edited by the owner), Issues (view and
+   * mark status / fixed build / note), the audit log, the feature switches in Settings (view only) and a TECHNICAL view of a dentist: name, devices, app build,
+   * problem reports, sync details. No phone numbers or e-mail addresses (`users.contact`), no plans, payments or wallet (`users.billing`), no money pages, no
+   * grants, no deleting, no team, no messaging.
+   */
+  developer: ['users.view', 'support.reply', 'usage.view', 'issues.view', 'issues.manage', 'audit.view', 'settings.features'],
+  // The viewer looks at what it could look at before: Usage & hosting and Issues stay with the owner, the manager (Issues) and the developer; the owner can tick them for a viewer in the roles editor.
+  viewer: [...viewPermissions.filter((p) => p !== 'usage.view' && p !== 'issues.view'), 'users.contact', 'users.billing', 'settings.features'],
 };
 
 export function isPermission(value: string): value is Permission {
@@ -86,11 +116,21 @@ const days = z.number('days_invalid').int('days_invalid').min(1, 'days_invalid')
 
 export const noteSchema = z.strictObject({ text: z.string('text_invalid').trim().min(1, 'text_invalid').max(2000, 'text_invalid') });
 export const suspendSchema = z.strictObject({ reason });
+/** Staff corrects a dentist's e-mail (a typo at sign-up). */
+export const correctEmailSchema = z.strictObject({
+  email: z
+    .string('email_invalid')
+    .trim()
+    .toLowerCase()
+    .pipe(z.string().refine((value) => isEmail(value), { message: 'email_invalid' })),
+});
 export const trialLimitSchema = z.strictObject({
   limit: z.number('limit_invalid').int('limit_invalid').min(1, 'limit_invalid').max(1000, 'limit_invalid').nullable(),
 });
 /** Stop (or allow again) one dentist from inviting colleagues. */
 export const referralBlockSchema = z.strictObject({ blocked: z.boolean('flag_invalid') });
+/** Never list this dentist on a WhatsApp outreach list (they asked not to be contacted there), or allow it again. */
+export const whatsappBlockSchema = z.strictObject({ blocked: z.boolean('flag_invalid') });
 export const bonusSchema = z.strictObject({
   cases: z.number('cases_invalid').int('cases_invalid').min(1, 'cases_invalid').max(1000, 'cases_invalid'),
   reason,
@@ -117,6 +157,9 @@ const piasters = z.number('price_invalid').int('price_invalid').min(0, 'price_in
 /** The optional yearly price: null = the plan has no yearly option. */
 const optionalYearly = z.number('price_invalid').int('price_invalid').min(1, 'price_invalid').max(100_000_000, 'price_invalid').nullable();
 
+/** Extra cases a yearly subscription adds to its pool (0 = none). Same "whole number of cases" message as the monthly cases. */
+const yearlyBonus = z.number('cases_invalid').int('cases_invalid').min(0, 'cases_invalid').max(YEARLY_BONUS_MAX, 'cases_invalid');
+
 export const planCreateSchema = z.strictObject({
   code: planCode,
   nameEn: nameField,
@@ -127,6 +170,8 @@ export const planCreateSchema = z.strictObject({
   priceYearly: optionalYearly.default(null),
   /** null = unlimited. */
   casesPerMonth: z.number('cases_invalid').int('cases_invalid').min(1, 'cases_invalid').max(100_000, 'cases_invalid').nullable(),
+  /** Optional: a missing value is 0 (the server fills it in). */
+  yearlyBonusCases: yearlyBonus.optional(),
   features: planFeaturesSchema,
   badge: z.enum(['popular'], 'badge_invalid').nullable().default(null),
 });
@@ -141,6 +186,7 @@ export const planPatchSchema = z
     priceMonthly: piasters,
     priceYearly: optionalYearly,
     casesPerMonth: z.number('cases_invalid').int('cases_invalid').min(1, 'cases_invalid').max(100_000, 'cases_invalid').nullable(),
+    yearlyBonusCases: yearlyBonus,
     features: planFeaturesSchema,
     badge: z.enum(['popular'], 'badge_invalid').nullable(),
   })
@@ -183,6 +229,9 @@ export const inviteSchema = z.strictObject({
   name: z.string('name_invalid').trim().min(2, 'name_invalid').max(80, 'name_invalid'),
 });
 export const roleChangeSchema = z.strictObject({ role: staffRole });
+/** Give an existing dentist account a console role at once (no invitation). */
+export const promoteSchema = z.strictObject({ userId: z.uuid('id_invalid'), role: staffRole });
+export type PromoteInput = z.infer<typeof promoteSchema>;
 export const rolesPutSchema = z.strictObject({
   roles: z
     .strictObject({
@@ -191,6 +240,7 @@ export const rolesPutSchema = z.strictObject({
       support: z.array(z.enum(PERMISSIONS, 'permission_invalid')),
       content: z.array(z.enum(PERMISSIONS, 'permission_invalid')),
       marketing: z.array(z.enum(PERMISSIONS, 'permission_invalid')),
+      developer: z.array(z.enum(PERMISSIONS, 'permission_invalid')),
       viewer: z.array(z.enum(PERMISSIONS, 'permission_invalid')),
     })
     .partial()
@@ -257,7 +307,7 @@ export interface RolesResponse {
   permissions: Permission[];
 }
 
-export interface TeamMemberDto {
+export interface StaffMemberDto {
   id: string;
   name: string;
   email: string;
@@ -279,15 +329,28 @@ export interface StaffInviteDto {
   createdAt: string;
 }
 export interface TeamResponse {
-  members: TeamMemberDto[];
+  members: StaffMemberDto[];
   invites: StaffInviteDto[];
+}
+
+export interface SignupSourceCounts {
+  share: number;
+  file: number;
 }
 
 export interface AdminOverviewResponse {
   users: { total: number; new7: number; new30: number; active7: number; active30: number; paying: number };
   /** Piasters, approved payment requests grouped by the month they were approved (UTC). */
   revenue: { thisMonth: number; lastMonth: number };
-  conversion: { registered30: number; converted30: number; trialToPaid30d: number | null };
+  conversion: {
+    registered30: number;
+    converted30: number;
+    trialToPaid30d: number | null;
+    /** Dentists (role user) who registered in the last 30 days, by where they first met us ('share' = a shared case link, 'file' = an exported file). */
+    sources30: SignupSourceCounts;
+    /** The same, all time. */
+    sourcesTotal: SignupSourceCounts;
+  };
   pending: { requests: number };
   expiring7: { count: number };
   sync: { events24h: number };
@@ -357,6 +420,8 @@ export interface AdminUserProfileDto extends ProfileFields {
   trialLimitOverride: number | null;
   lastLoginAt: string | null;
   createdAt: string;
+  /** Staff set: this dentist never appears on a WhatsApp outreach list. */
+  whatsappBlocked: boolean;
 }
 export interface AdminSubscriptionDto extends SubscriptionDto {
   source: 'payment' | 'admin';
@@ -404,10 +469,13 @@ export interface AdminUserDetailResponse {
   profile: AdminUserProfileDto;
   quota: {
     trial: { limit: number; used: number; remaining: number; override: number | null };
+    /** Cases for the period; for `period: 'year'` this is the yearly pool. */
     monthlyLimit: number | null;
     usedThisPeriod: number;
     periodStart: string | null;
     periodEnd: string | null;
+    /** 'year' = a yearly pool: the period is the whole subscription (extending it adds days, never cases). Missing / 'month' = resets every month. */
+    period?: QuotaPeriod;
     bonusRemaining: number;
     bonusGranted: number;
   };
@@ -460,6 +528,8 @@ export interface AdminPlanDto {
   /** null = no yearly option. */
   priceYearly: number | null;
   casesPerMonth: number | null;
+  /** Extra cases a yearly subscription adds to its pool: pool = `casesPerMonth x 12 + yearlyBonusCases`. 0 = none. Only used when the plan is limited and has a yearly price. */
+  yearlyBonusCases: number;
   features: PlanFeatures;
   badge: 'popular' | null;
   sort: number;
@@ -475,4 +545,28 @@ export interface AdminPackDto {
   price: number;
   sort: number;
   active: boolean;
+}
+
+/**
+ * The TECHNICAL view of one dentist (`GET /v1/admin/users/:id/technical`, for the Developer and anyone with `usage.view`): which devices were seen and which app build each last
+ * reported, the latest problem reports, and what the sync did over the last 7 days. Never a patient field, never a phone or e-mail.
+ */
+export interface AdminUserTechnicalDto {
+  /** The devices the dentist's app ran on (a random id made on the device, shortened), newest first, at most 10. */
+  devices: {
+    deviceId: string;
+    lastSeenAt: string;
+    /** How many sync events the device sent (all time). */
+    events: number;
+    /** From the device's latest problem report; null when it never reported one. */
+    build: string | null;
+    formFactor: string | null;
+    os: string | null;
+    browser: string | null;
+    installed: boolean | null;
+  }[];
+  /** The latest problem reports of this dentist (needs `issues.view`; empty without it), newest first, at most 20. */
+  reports: { id: string; createdAt: string; kind: string; signature: string; build: string | null; formFactor: string; os: string | null; browser: string | null; note: string | null }[];
+  /** Last 7 days of the meter for this dentist (all features together). */
+  sync: { days: number; requests: number; rowsRead: number; rowsWritten: number; cpuMs: number; lastDay: string | null; lastLoginAt: string | null; activeSessions: number };
 }

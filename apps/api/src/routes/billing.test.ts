@@ -4,15 +4,18 @@ import { describe, expect, it } from 'vitest';
 import { verifyLicence } from '@casecapture/shared';
 import { ADMIN_EMAIL, createTestContext, type TestContext } from '../test/helpers.js';
 import { adminAuditLog, bonusCredits, notifications, paymentRequests, plans, quotaLedger, subscriptions } from '../db/schema.js';
-import { DAY_MS } from '../lib/billingMath.js';
+import { DAY_MS, endAfterDays } from '../lib/billingMath.js';
 import { REFERENCE_CODE_RE } from '../lib/referenceCode.js';
+
+type Marked = { marked: number };
+type Listed = { notifications: unknown[]; unreadCount: number };
 
 const DOCTOR = { name: 'Dr Mona Ali', phone: '01012345678', email: 'mona@example.com', password: 'goodpass1' };
 
 async function register(ctx: TestContext, overrides: Partial<typeof DOCTOR> = {}) {
   const res = await ctx.app.request('/v1/auth/register', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...DOCTOR, ...overrides }),
   });
   const body = (await res.json()) as any;
@@ -20,7 +23,16 @@ async function register(ctx: TestContext, overrides: Partial<typeof DOCTOR> = {}
 }
 
 async function registerAdmin(ctx: TestContext) {
-  return register(ctx, { name: 'Owner', phone: '01099999999', email: ADMIN_EMAIL });
+  const res = await ctx.app.request('/v1/auth/register', {
+    method: 'POST',
+    headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Owner', phone: '01099999999', email: ADMIN_EMAIL, password: 'goodpass1' }),
+  });
+  const body = (await res.json()) as any;
+  const verifyMail = ctx.mailer.lastTo(ADMIN_EMAIL)!;
+  const verifyToken = new URL(verifyMail.text.match(/https?:\/\/\S+/)![0]).searchParams.get('token')!;
+  await ctx.app.request('/v1/auth/verify-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: verifyToken }) });
+  return { token: body.accessToken as string, userId: body.user.id as string };
 }
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4];
@@ -54,7 +66,7 @@ function submit(ctx: TestContext, token: string | null, fields: Record<string, s
 function api(ctx: TestContext, token: string, path: string, init: { method?: string; body?: unknown } = {}) {
   return ctx.app.request(path, {
     method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
-    headers: { Authorization: `Bearer ${token}`, ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${token}`, ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),  },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
 }
@@ -105,7 +117,7 @@ describe('GET /v1/plans', () => {
       features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true, maxDevices: 2, prioritySupport: false },
     });
     expect(body.plans[1]).toMatchObject({ code: 'pro', casesPerMonth: null, badge: 'popular', priceMonthly: 60000, priceYearly: 600000 });
-    expect(body.packs).toEqual([{ code: 'plus5', name: { en: '+5 cases', ar: '+٥ حالات' }, cases: 5, price: 10000 }]);
+    expect(body.packs).toEqual([{ code: 'plus5', name: { en: '+5 cases', ar: '+5 حالات' }, cases: 5, price: 10000 }]);
     expect(body.payment.instapay.ipa).toBe('casecapture@instapay');
     expect(body.payment.vodafone_cash.number).toBe('+201000000000');
     await ctx.close();
@@ -378,9 +390,16 @@ describe('POST /v1/payment-requests/preview', () => {
       isUpgrade: false,
       extraDays: 0,
       startsAt: new Date(ctx.now()).toISOString(),
-      endsAt: new Date(ctx.now() + 365 * DAY_MS).toISOString(),
+      endsAt: new Date(endAfterDays(ctx.now(), 365)).toISOString(),
       scheduled: false,
+      renewsNow: false,
+      casesLeft: null,
+      // A yearly Basic (20 cases a month in this catalogue) is one pool of the whole year's cases, fixed at request time.
+      poolCases: 240,
     });
+    // The same plan paid monthly has no pool.
+    const monthly = ((await (await api(ctx, token, '/v1/payment-requests/preview', { body: { kind: 'plan', planCode: 'basic', billing: 'monthly' } })).json()) as any).preview;
+    expect(monthly.poolCases).toBeNull();
     await ctx.close();
   });
 
@@ -398,7 +417,7 @@ describe('POST /v1/payment-requests/preview', () => {
     ctx.advance(10 * DAY_MS);
     const { preview } = (await (await api(ctx, doc.token, '/v1/payment-requests/preview', { body: { kind: 'plan', planCode: 'pro', billing: 'monthly' } })).json()) as any;
     expect(preview).toMatchObject({ amount: 60_000, isUpgrade: true, extraDays: 10, scheduled: false });
-    expect(preview.endsAt).toBe(new Date(ctx.now() + 40 * DAY_MS).toISOString());
+    expect(preview.endsAt).toBe(new Date(endAfterDays(ctx.now(), 40)).toISOString());
     await ctx.close();
   });
 
@@ -493,7 +512,7 @@ describe('approval: plans', () => {
     expect(licence.plan).toEqual({ id: 'basic', name: 'Basic', billing: 'monthly' });
     expect(licence.quota).toMatchObject({ isTrial: false, monthlyLimit: 20, usedThisPeriod: 0, bonusRemaining: 0, trialLimit: 3 });
     expect(licence.quota.periodStart).toBe(ctx.now());
-    expect(licence.subscriptionEnd).toBe(ctx.now() + 30 * DAY_MS);
+    expect(licence.subscriptionEnd).toBe(endAfterDays(ctx.now(), 30));
     expect(licence.features).toEqual({ formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true });
 
     const sub = await overview(ctx, doc.token);
@@ -520,7 +539,7 @@ describe('approval: plans', () => {
     expect(licence.features.driveBackup).toBe(true);
     expect(licence.quota.periodStart).toBe(ctx.now());
     // 30 days for the month paid + 10 extra days converted from the unused 20 days of Basic (200 EGP / 20 EGP a day).
-    expect(licence.subscriptionEnd).toBe(ctx.now() + 40 * DAY_MS);
+    expect(licence.subscriptionEnd).toBe(endAfterDays(ctx.now(), 40));
 
     const sub = await overview(ctx, doc.token);
     expect(sub.current).toMatchObject({ planCode: 'pro', status: 'active', extraDays: 10, pricePaid: 60_000, startsAt: new Date(ctx.now()).toISOString() });
@@ -550,14 +569,14 @@ describe('approval: plans', () => {
     await approve(ctx, admin.token, request.id);
     const licence = await licenceOf(ctx, doc.token);
     expect(licence.plan).toEqual({ id: 'pro', name: 'Pro', billing: 'yearly' });
-    expect(licence.subscriptionEnd).toBe(ctx.now() + (365 + 12) * DAY_MS);
+    expect(licence.subscriptionEnd).toBe(endAfterDays(ctx.now(), 365 + 12));
     await ctx.close();
   });
 
   it('renewal approved before expiry is queued, then becomes active when the clock passes the end', async () => {
     const ctx = await createTestContext();
     const { doc, admin } = await withBasicMonthly(ctx);
-    const firstEnd = ctx.now() + 30 * DAY_MS;
+    const firstEnd = endAfterDays(ctx.now(), 30);
     ctx.advance(20 * DAY_MS);
 
     const renewal = await submitOk(ctx, doc.token, planFields('basic', 'monthly'));
@@ -568,7 +587,7 @@ describe('approval: plans', () => {
     let sub = await overview(ctx, doc.token);
     expect(sub.current).toMatchObject({ status: 'active', endsAt: new Date(firstEnd).toISOString() });
     expect(sub.scheduled).toHaveLength(1);
-    expect(sub.scheduled[0]).toMatchObject({ status: 'scheduled', startsAt: new Date(firstEnd).toISOString(), endsAt: new Date(firstEnd + 30 * DAY_MS).toISOString() });
+    expect(sub.scheduled[0]).toMatchObject({ status: 'scheduled', startsAt: new Date(firstEnd).toISOString(), endsAt: new Date(endAfterDays(firstEnd, 30)).toISOString() });
     let licence = await licenceOf(ctx, doc.token);
     expect(licence.subscriptionEnd).toBe(firstEnd);
 
@@ -576,7 +595,7 @@ describe('approval: plans', () => {
     ctx.setNow(firstEnd + DAY_MS);
     licence = await licenceOf(ctx, doc.token);
     expect(licence.plan.id).toBe('basic');
-    expect(licence.subscriptionEnd).toBe(firstEnd + 30 * DAY_MS);
+    expect(licence.subscriptionEnd).toBe(endAfterDays(firstEnd, 30));
     expect(licence.quota.periodStart).toBe(firstEnd); // the monthly window restarts on the renewal
     sub = await overview(ctx, doc.token);
     expect(sub.current).toMatchObject({ status: 'active', startsAt: new Date(firstEnd).toISOString() });
@@ -595,7 +614,7 @@ describe('approval: plans', () => {
     const admin = await registerAdmin(ctx);
     const pro = await submitOk(ctx, doc.token, planFields('pro', 'monthly'));
     await approve(ctx, admin.token, pro.id);
-    const proEnd = ctx.now() + 30 * DAY_MS;
+    const proEnd = endAfterDays(ctx.now(), 30);
     ctx.advance(5 * DAY_MS);
     const basic = await submitOk(ctx, doc.token, planFields('basic', 'yearly'));
     expect(basic.preview).toMatchObject({ isUpgrade: false, scheduled: true, startsAt: new Date(proEnd).toISOString() });
@@ -604,7 +623,7 @@ describe('approval: plans', () => {
     ctx.setNow(proEnd + 1000);
     const licence = await licenceOf(ctx, doc.token);
     expect(licence.plan).toEqual({ id: 'basic', name: 'Basic', billing: 'yearly' });
-    expect(licence.subscriptionEnd).toBe(proEnd + 365 * DAY_MS);
+    expect(licence.subscriptionEnd).toBe(endAfterDays(proEnd, 365));
     await ctx.close();
   });
 
@@ -619,10 +638,10 @@ describe('approval: plans', () => {
     await approve(ctx, admin.token, upgrade.id); // Pro: day 10 -> day 50
 
     const sub = await overview(ctx, doc.token);
-    const proEnd = ctx.now() + 40 * DAY_MS;
+    const proEnd = endAfterDays(ctx.now(), 40);
     expect(sub.current).toMatchObject({ planCode: 'pro', endsAt: new Date(proEnd).toISOString() });
     expect(sub.scheduled).toHaveLength(1);
-    expect(sub.scheduled[0]).toMatchObject({ planCode: 'basic', startsAt: new Date(proEnd).toISOString(), endsAt: new Date(proEnd + 30 * DAY_MS).toISOString() });
+    expect(sub.scheduled[0]).toMatchObject({ planCode: 'basic', startsAt: new Date(proEnd).toISOString(), endsAt: new Date(endAfterDays(proEnd, 30)).toISOString() });
     await ctx.close();
   });
 
@@ -843,6 +862,57 @@ describe('notifications', () => {
     await ctx.close();
   });
 
+  it('{ all: true } marks every unread notice of the user, even those beyond the list of 50, and only theirs', async () => {
+    const ctx = await createTestContext();
+    const doc = await register(ctx);
+    const other = await register(ctx, { email: 'sara@example.com', phone: '01022222222' });
+    const base = ctx.now();
+    await ctx.db.insert(notifications).values(
+      Array.from({ length: 60 }, (_, i) => ({ userId: doc.userId, type: 'subscription_expiring', data: {}, createdAt: new Date(base - 100_000 + i) })),
+    );
+    await ctx.db.insert(notifications).values([{ userId: other.userId, type: 'subscription_expiring', data: {}, createdAt: new Date(base - 50_000) }]);
+    const before = (await (await api(ctx, doc.token, '/v1/notifications')).json()) as Listed;
+    expect(before.notifications).toHaveLength(50);
+    expect(before.unreadCount).toBe(60);
+
+    const res = await api(ctx, doc.token, '/v1/notifications/read', { body: { all: true } });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Marked).marked).toBe(60);
+    const after = (await (await api(ctx, doc.token, '/v1/notifications')).json()) as Listed;
+    expect(after.unreadCount).toBe(0);
+    const theirs = (await (await api(ctx, other.token, '/v1/notifications')).json()) as Listed;
+    expect(theirs.unreadCount).toBe(1);
+    // Nothing left: a second call changes nothing.
+    expect(((await (await api(ctx, doc.token, '/v1/notifications/read', { body: { all: true } })).json()) as Marked).marked).toBe(0);
+    await ctx.close();
+  });
+
+  it('{ all: true, upTo } leaves newer notices unread', async () => {
+    const ctx = await createTestContext();
+    const doc = await register(ctx);
+    const base = ctx.now();
+    await ctx.db.insert(notifications).values([
+      { userId: doc.userId, type: 'subscription_expiring', data: {}, createdAt: new Date(base - 3000) },
+      { userId: doc.userId, type: 'subscription_expiring', data: {}, createdAt: new Date(base - 2000) },
+      { userId: doc.userId, type: 'subscription_expiring', data: {}, createdAt: new Date(base - 500) },
+      { userId: doc.userId, type: 'subscription_expiring', data: {}, createdAt: new Date(base + 5000) },
+    ]);
+    const res = await api(ctx, doc.token, '/v1/notifications/read', { body: { all: true, upTo: new Date(base - 1000).toISOString() } });
+    expect(((await res.json()) as Marked).marked).toBe(2);
+    const list = (await (await api(ctx, doc.token, '/v1/notifications')).json()) as Listed;
+    expect(list.unreadCount).toBe(2);
+    await ctx.close();
+  });
+
+  it('mark-read rejects bodies that are neither ids nor { all: true }', async () => {
+    const ctx = await createTestContext();
+    const doc = await register(ctx);
+    for (const body of [{}, { all: false }, { all: true, upTo: 'soon' }, { all: true, ids: [randomUUID()] }, { upTo: new Date().toISOString() }]) {
+      expect((await api(ctx, doc.token, '/v1/notifications/read', { body })).status).toBe(422);
+    }
+    await ctx.close();
+  });
+
   it('the sync response returns at most 20 unread notices', async () => {
     const ctx = await createTestContext();
     const doc = await register(ctx);
@@ -937,7 +1007,7 @@ describe('GET /v1/payment-requests and /v1/subscription', () => {
       scheduled: [],
       history: [],
       trial: { limit: 3, used: 0, remaining: 3 },
-      usage: { monthlyLimit: null, usedThisPeriod: 0, periodStart: null, periodEnd: null, bonusRemaining: 0 },
+      usage: { monthlyLimit: null, usedThisPeriod: 0, periodStart: null, periodEnd: null, period: 'month', bonusRemaining: 0 },
     });
     expect((await ctx.app.request('/v1/subscription')).status).toBe(401);
     await ctx.close();

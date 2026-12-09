@@ -8,9 +8,15 @@ import { AuthHeading, AuthLayout } from './AuthLayout';
 import { FormAlert, PasswordField, TextField, focusFirstInvalid } from './fields';
 import { errorText, fieldErrorsFor, messageFor, zodFieldErrors } from './errors';
 import { useSession } from './session';
+import { EmailSuggestion } from './EmailSuggestion';
+import { suggestEmailDomain } from './emailHint';
 import { useAppConfig } from '@/features/appconfig/store';
 import { whatsappLink } from '@/features/admin/format';
 import { captureReferralCode, clearStoredReferralCode } from '@/features/referral/refCode';
+import { captureShareFrom, captureSignupSource, clearStoredSignupSource } from './signupSource';
+import { captureSignupSpecialty } from './signupSpecialty';
+import { BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
+import { readVisitorId } from '@/features/share/visit';
 
 /** Live password rules — the same two rules the server enforces (8+ characters, not only digits). */
 function PasswordRules({ password }: { password: string }) {
@@ -36,7 +42,7 @@ function PasswordRules({ password }: { password: string }) {
 }
 
 export default function RegisterPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const register = useSession((s) => s.register);
   const formRef = useRef<HTMLFormElement>(null);
   const [form, setForm] = useState({ name: '', phone: '', email: '', password: '' });
@@ -49,9 +55,18 @@ export default function RegisterPage() {
   const loc = useLocation();
   // An invite link (/register?ref=CODE) is remembered for this tab until the account is created.
   const ref = useMemo(() => captureReferralCode(loc.search), [loc.search]);
+  // A sign-up that started from the line at the end of a shared page or an exported file (/register?src=share|file) is remembered the same way.
+  const src = useMemo(() => captureSignupSource(loc.search), [loc.search]);
+  // ... and which shared link the tapped button belonged to (a public id; with the visit id below it lets us thank the dentist who shared that case with a count).
+  const shareFrom = useMemo(() => captureShareFrom(loc.search), [loc.search]);
+  // ... and the specialty picked under the home page film (`sp=`): it only decides which sample case Home offers first, so the page just says so.
+  const pickedSpecialty = useMemo(() => captureSignupSpecialty(loc.search), [loc.search]);
+  const pickedName = pickedSpecialty ? (i18n.language === 'ar' ? BUILT_IN_SPECIALTIES[pickedSpecialty]?.nameAr : BUILT_IN_SPECIALTIES[pickedSpecialty]?.name) : null;
   const referrals = config?.engagement?.referrals;
   const showInvite = !!ref && referrals?.enabled !== false && (referrals?.inviteeCredits ?? 0) > 0;
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  // A gentle "Did you mean gmail.com?" for a slip in the domain. It only offers; the form is never held back by it.
+  const emailSuggestion = suggestEmailDomain(form.email);
   const err = (key: string) => (errors[key] ? errorText(t, errors[key]) : undefined);
 
   const submit = async (e: FormEvent) => {
@@ -70,8 +85,11 @@ export default function RegisterPage() {
     setFormError(null);
     setBusy(true);
     try {
-      await register(ref ? { ...parsed.data, ref } : parsed.data);
+      // The anonymous visit id a shared-case page left in this browser (if any) lets the owner count sign-ups that began on a shared page. Sent here and nowhere else.
+      const visitor = readVisitorId();
+      await register({ ...parsed.data, ...(ref ? { ref } : {}), ...(src ? { src } : {}), ...(visitor ? { visitor } : {}), ...(visitor && shareFrom ? { shareFrom } : {}) });
       clearStoredReferralCode();
+      clearStoredSignupSource();
     } catch (e2) {
       const fields = fieldErrorsFor(e2);
       setErrors(fields);
@@ -117,13 +135,18 @@ export default function RegisterPage() {
   }
 
   return (
-    <AuthLayout>
+    <AuthLayout story>
       <AuthHeading title={t('auth.register.title')} subtitle={t('auth.register.subtitle')} />
       {showInvite && (
         <div role="note" className="mb-5 flex items-start gap-3 rounded-xl bg-reward-soft p-3.5 text-[14px] leading-snug text-ink">
           <Gift className="mt-0.5 size-5 shrink-0 text-reward-text" aria-hidden />
           <p>{t('invite.registerLine', { count: referrals?.inviteeCredits ?? 0, after: t(`invite.after_${referrals?.trigger ?? 'first_export'}`) })}</p>
         </div>
+      )}
+      {pickedName && (
+        <p role="note" data-testid="register-specialty" className="mb-5 rounded-xl bg-accent-soft p-3.5 text-[14px] leading-snug text-accent-text">
+          {t('auth.register.pickedSpecialty', { name: pickedName })}
+        </p>
       )}
       <form ref={formRef} onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
         <FormAlert message={formError} />
@@ -155,6 +178,7 @@ export default function RegisterPage() {
           value={form.email}
           onChange={set('email')}
           error={err('email')}
+          hint={emailSuggestion ? <EmailSuggestion suggestion={emailSuggestion} onApply={(email) => setForm((f) => ({ ...f, email }))} /> : undefined}
           type="email"
           name="email"
           autoComplete="email"

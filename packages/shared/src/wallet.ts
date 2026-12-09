@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import type { LicenceClaims } from './licence.js';
+import type { ChargeSource } from './chargeOrder.js';
+import { selectCharge } from './chargeOrder.js';
 import type { CreditsTier, LevelId } from './settings.js';
+import type { LevelInfo } from './levels.js';
+import type { RewardKind } from './rewards.js';
 
 /**
  * Pay-as-you-go wallet (branch 7). Money is always an integer number of piasters (100 piasters = 1 EGP); the balance can
@@ -9,6 +13,9 @@ import type { CreditsTier, LevelId } from './settings.js';
 
 export const LEDGER_KINDS = ['topup', 'bonus', 'charge', 'adjustment', 'refund'] as const;
 export type LedgerKind = (typeof LEDGER_KINDS)[number];
+
+export const QUOTA_LEDGER_KINDS = ['export', 'patient_page', 'team_case', 'video', 'video_clean', 'share_extra', 'share_download'] as const;
+export type QuotaLedgerKind = (typeof QUOTA_LEDGER_KINDS)[number];
 
 /** Largest single top-up or manual adjustment (piasters) - a sanity limit, not a business rule. */
 export const WALLET_AMOUNT_MAX = 10_000_000;
@@ -39,7 +46,7 @@ export interface WalletLedgerEntryDto {
   amount: number;
   /** The case that was charged (its random id), for charges. */
   caseRef: string | null;
-  /** Charge cycle of that case (1 = first paid export). */
+  /** Charge cycle of that case (1 = first paid export; 0 = the case's patient page, see PATIENT_PAGE_WALLET_CYCLE; -1 = the case shared with colleagues, see TEAM_CASE_WALLET_CYCLE; -2 = the case's video, see CASE_VIDEO_WALLET_CYCLE; -3 = the removal of the CaseCapture line from the case's video, see CASE_VIDEO_CLEAN_WALLET_CYCLE). */
   cycle: number | null;
   /** The top-up request this credit came from. */
   paymentRequestId: string | null;
@@ -48,15 +55,7 @@ export interface WalletLedgerEntryDto {
   createdAt: string;
 }
 
-/** The dentist's loyalty level (only present when the owner switched levels on). */
-export interface LevelInfo {
-  id: LevelId;
-  name: { en: string; ar: string };
-  /** Charged cases so far (all sources). */
-  cases: number;
-  /** The next level, or null at the top. */
-  next: { id: LevelId; name: { en: string; ar: string }; minCases: number; giftCredits: number } | null;
-}
+export type { LevelInfo } from './levels.js';
 
 export interface WalletTierDto {
   pay: number;
@@ -71,6 +70,11 @@ export interface WalletResponse {
   pricePerCase: number;
   /** Whole cases the positive balance still pays for (0 when negative). */
   casesLeft: number;
+  /**
+   * Gift cases earned so far (loyalty levels, invites, campaigns; not the bonus on a recharge): the sum of those gifts in piasters
+   * divided by today's price per case, rounded down. Missing from older servers.
+   */
+  giftsEarned?: number;
   /** false = the owner switched pay-as-you-go off: no new top-ups (an existing balance can still be spent). */
   enabled: boolean;
   minTopup: number;
@@ -82,6 +86,42 @@ export interface WalletResponse {
   currency: 'EGP';
   /** Newest first, at most 50. Admin ids and admin-written reasons are never included. */
   ledger: WalletLedgerEntryDto[];
+  /**
+   * The patient page and shared team case charges that did NOT touch the wallet (a free first one, or a case of the plan, the trial or an extra pack),
+   * newest first, at most 20: the ledger above lists the ones the wallet paid (a 'charge' row with cycle 0 = a page, -1 = a shared case). Each entry says
+   * which of the two it is in `kind` (an entry without `kind`, from an older server, is a patient page). Missing from older servers.
+   */
+  pages?: WalletPageEntryDto[];
+}
+
+/**
+ * One patient page or shared team case that cost no credits: what it was, when, and what paid for it ('free_page' = a free first page, 'free_team' = a free
+ * first shared case, 'free_video' = a free first case video).
+ */
+export interface WalletPageEntryDto {
+  id: string;
+  /** Which charge this is. Missing (an older server) = 'patient_page'. */
+  kind?: 'patient_page' | 'team_case' | 'video' | 'video_clean' | 'share_extra' | 'share_download';
+  source: 'free_page' | 'free_team' | 'free_video' | 'trial' | 'plan' | 'bonus';
+  /** ms since 1970, UTC. */
+  at: number;
+}
+
+/**
+ * One gift in the dentist's gift history (GET /v1/wallet/gifts). The raw ledger reason is NEVER sent (an admin adjustment carries staff text): only what
+ * the gift was for (`kind`), its size in whole cases (today's price per case), the level for a level gift, and when (ms since 1970, UTC).
+ */
+export interface WalletGiftDto {
+  id: string;
+  kind: RewardKind;
+  cases: number;
+  levelId?: string;
+  at: number;
+}
+
+/** Response of GET /v1/wallet/gifts: the newest 100 gifts, newest first. */
+export interface WalletGiftsResponse {
+  gifts: WalletGiftDto[];
 }
 
 export interface AdminWalletLedgerEntryDto extends WalletLedgerEntryDto {
@@ -185,8 +225,6 @@ export function ledgerBalance(entries: readonly { amount: number }[]): number {
 
 // ---------------------------------------------------------------- charge order (device side)
 
-export type ChargeSource = 'trial' | 'plan' | 'bonus' | 'wallet';
-
 export interface NextCharge {
   /** Where the next case would be paid from, or null when nothing covers it (the app must block or ask for a top-up). */
   source: ChargeSource | null;
@@ -204,35 +242,21 @@ export interface NextCharge {
  */
 export function nextChargeSource(claims: Pick<LicenceClaims, 'quota' | 'wallet'>, pendingLocal: number, now: number): NextCharge {
   const q = claims.quota;
-  const price = claims.wallet?.pricePerCase ?? 0;
-  let wallet = claims.wallet?.balance ?? 0;
-  let trial = q.isTrial ? Math.max(0, q.trialLimit - q.trialUsed) : 0;
-  let plan = q.isTrial ? 0 : q.monthlyLimit === null ? Number.POSITIVE_INFINITY : Math.max(0, q.monthlyLimit - (now > q.periodEnd ? 0 : q.usedThisPeriod));
-  let bonus = q.isTrial ? 0 : q.bonusRemaining;
-
-  const step = (): ChargeSource | null => {
-    if (trial > 0) {
-      trial -= 1;
-      return 'trial';
-    }
-    if (plan > 0) {
-      plan -= 1;
-      return 'plan';
-    }
-    if (bonus > 0) {
-      bonus -= 1;
-      return 'bonus';
-    }
-    if (price > 0 && wallet >= price) {
-      wallet -= price;
-      return 'wallet';
-    }
-    return null;
-  };
-
-  // Legacy charges queued by an old app version. A pending case nothing covers is only flagged by the server (the wallet never goes below zero).
-  for (let i = 0; i < Math.max(0, pendingLocal); i++) step();
-  const source = step();
-  if (source) return { source, price: source === 'wallet' ? price : 0 };
-  return { source: null, price: 0, reason: q.isTrial ? 'trial_exhausted' : 'limit_reached' };
+  const result = selectCharge({
+    isTrial: q.isTrial,
+    trialLimit: q.trialLimit,
+    trialUsed: q.trialUsed,
+    monthlyLimit: q.monthlyLimit,
+    usedThisPeriod: q.usedThisPeriod,
+    periodEnd: q.periodEnd,
+    bonusRemaining: q.bonusRemaining,
+    walletBalance: claims.wallet?.balance ?? 0,
+    pricePerCase: claims.wallet?.pricePerCase ?? 0,
+    pendingLocal,
+    now,
+  });
+  if (result.source) {
+    return { source: result.source, price: result.source === 'wallet' ? (claims.wallet?.pricePerCase ?? 0) : 0 };
+  }
+  return { source: null, price: 0, reason: result.reason ?? (q.isTrial ? 'trial_exhausted' : 'limit_reached') };
 }

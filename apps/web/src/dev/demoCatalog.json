@@ -1,0 +1,21 @@
+{
+  "_about": "DEV ONLY. The made-up demo cases of the local demo filler (apps/web/src/dev/demoData.ts on the device, apps/api/src/scripts/demoSeed.ts on the local server). Days are counted back from the day the filler runs. No real patient.",
+  "idPrefix": "demo",
+  "syncPrefix": "de000000-0000-4000-8000-",
+  "cases": [
+    { "n": 1, "specialty": "ortho", "name": "Youssef Hassan", "age": "14", "gender": "Male", "status": "completed", "created": 88, "visits": [86, 62, 45, 30, 12], "exported": 10, "page": true, "share": true },
+    { "n": 2, "specialty": "implant", "name": "Mahmoud El-Sayed", "age": "52", "gender": "Male", "status": "completed", "created": 84, "visits": [80, 50, 21], "exported": 20, "page": true, "share": true },
+    { "n": 3, "specialty": "endo", "name": "Nour Abdelrahman", "age": "31", "gender": "Female", "status": "completed", "created": 57, "visits": [56, 49], "exported": 48, "page": true },
+    { "n": 4, "specialty": "perio", "name": "هدى منصور", "age": "46", "gender": "Female", "status": "completed", "created": 70, "visits": [68, 54, 40], "exported": 39, "page": true },
+    { "n": 5, "specialty": "prostho", "name": "Adel Ibrahim", "age": "63", "gender": "Male", "status": "completed", "created": 64, "visits": [60, 46, 33], "exported": 32, "page": true, "team": true },
+    { "n": 6, "specialty": "cosmetic", "name": "Salma Fawzy", "age": "27", "gender": "Female", "status": "completed", "created": 58, "visits": [55, 41, 27], "exported": 26, "page": true, "share": true },
+    { "n": 7, "specialty": "pedo", "name": "ملك طارق", "age": "8", "gender": "Female", "status": "completed", "created": 50, "visits": [49, 35], "exported": 34 },
+    { "n": 8, "specialty": "resto", "name": "Karim Abdallah", "age": "38", "gender": "Male", "status": "completed", "created": 44, "visits": [43, 29], "exported": 28 },
+    { "n": 9, "specialty": "aligner", "name": "Farida Sherif", "age": "24", "gender": "Female", "status": "completed", "created": 40, "visits": [39, 25, 1], "exported": 0, "page": true },
+    { "n": 10, "specialty": "surgery", "name": "Ahmed Zaki", "age": "22", "gender": "Male", "status": "completed", "created": 35, "visits": [34, 20], "exported": 19 },
+    { "n": 11, "specialty": "fullrehab", "name": "Samia Fouad", "age": "58", "gender": "Female", "status": "active", "created": 30, "visits": [28, 14], "exported": 13, "page": true, "nextVisitIn": 3 },
+    { "n": 12, "specialty": "general", "name": "عمر جلال", "age": "35", "gender": "Male", "status": "active", "created": 12, "visits": [9], "exported": 0, "page": true, "nextVisitIn": 1 },
+    { "n": 13, "specialty": "oralmed", "name": "Mariam Lotfy", "age": "41", "gender": "Female", "status": "draft", "created": 3, "visits": [] },
+    { "n": 14, "specialty": "tmd", "name": "Rehab Kamel", "age": "33", "gender": "Female", "status": "archived", "created": 86, "visits": [85], "exported": 84 }
+  ]
+}

@@ -37,7 +37,7 @@ function form(fields: Record<string, Field>): FormData {
 }
 const blob = (bytes: Uint8Array, type = 'image/jpeg') => new Blob([bytes as unknown as ArrayBuffer], { type });
 const upload = (ctx: TestContext, u: TestUser, fields: Record<string, Field>) =>
-  ctx.app.request('/v1/support/messages', { method: 'POST', headers: { Authorization: `Bearer ${u.token}` }, body: form(fields) });
+  ctx.app.request('/v1/support/messages', { method: 'POST', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` }, body: form(fields) });
 const okFields = (over: Record<string, Field> = {}): Record<string, Field> => ({ body: 'Look at this', clientId: cid(), lang: 'en', meta: JSON.stringify(CONTEXT), image: blob(jpeg()), ...over });
 
 async function setup() {

@@ -10,16 +10,20 @@
     "typecheck": "tsc -b --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/scripts/migrate.ts",
+    "digest:print": "tsx src/scripts/digest.ts",
     "keys:generate": "tsx src/scripts/keysGenerate.ts",
-    "deploy:preview": "npm run build -w @casecapture/web -- --mode preview && wrangler deploy --env preview",
-    "deploy:prod": "npm run build -w @casecapture/web -- --mode production && wrangler deploy",
-    "db:migrate:preview": "wrangler d1 migrations apply casecapture-db-preview --remote --env preview",
+    "deploy:preview": "node ../../scripts/deploy.mjs preview --worker-only",
+    "deploy:prod": "node ../../scripts/deploy.mjs prod --worker-only",
+    "db:migrate:preview": "wrangler d1 migrations apply casecapture-db-staging --remote --env preview",
     "db:migrate:prod": "wrangler d1 migrations apply casecapture-db --remote",
     "db:seed:sql": "tsx src/scripts/seedSql.ts",
     "catalog:simplify": "tsx src/scripts/simplifyCatalog.ts",
-    "worker:dev": "wrangler dev --env preview --local"
+    "worker:dev": "wrangler dev --env preview --local",
+    "demo:seed": "tsx src/scripts/demoSeed.ts",
+    "demo:clear": "tsx src/scripts/demoSeed.ts clear"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.133.0",
     "@casecapture/shared": "*",
     "@hono/node-server": "^2.1.3",
     "@libsql/client": "^0.18.0",
@@ -28,13 +32,13 @@
     "drizzle-orm": "^0.45.3",
     "hono": "^4.13.11",
     "jose": "^6.1.0",
-    "zod": "^4.6.5"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "vitest": "^5.0.2",
-    "wrangler": "^4.144.0"
+    "wrangler": "^4.158.0"
   }
 }

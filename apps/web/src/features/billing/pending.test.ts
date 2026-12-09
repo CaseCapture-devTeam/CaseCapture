@@ -31,7 +31,7 @@ describe('offline payment requests are sent when the internet is back', () => {
     const store = memoryStore([row('a', 1), row('b', 2)]);
     const submit = vi.fn(async () => request);
     const flusher = createPendingFlusher({ store, submit, isOnline: () => false });
-    expect(await flusher.flush()).toEqual({ sent: 0, failed: 0, waiting: 2 });
+    expect(await flusher.flush()).toEqual({ sent: 0, failed: 0, waiting: 2, flushFailed: false });
     expect(submit).not.toHaveBeenCalled();
     expect(store.rows).toHaveLength(2);
   });
@@ -46,7 +46,7 @@ describe('offline payment requests are sent when the internet is back', () => {
     });
     const onSent = vi.fn();
     const res = await createPendingFlusher({ store, submit, isOnline: () => true, onSent }).flush();
-    expect(res).toEqual({ sent: 2, failed: 0, waiting: 0 });
+    expect(res).toEqual({ sent: 2, failed: 0, waiting: 0, flushFailed: false });
     expect(sent).toEqual(['a.png', 'b.png']);
     expect(store.rows).toHaveLength(0);
     expect(onSent).toHaveBeenCalledTimes(2);
@@ -58,7 +58,7 @@ describe('offline payment requests are sent when the internet is back', () => {
       throw new ApiError(0, 'offline', 'Network unavailable');
     });
     const res = await createPendingFlusher({ store, submit, isOnline: () => true }).flush();
-    expect(res).toEqual({ sent: 0, failed: 0, waiting: 2 });
+    expect(res).toEqual({ sent: 0, failed: 0, waiting: 2, flushFailed: false });
     expect(submit).toHaveBeenCalledTimes(1);
     expect(store.rows.map((r) => r.id)).toEqual(['a', 'b']);
     expect(store.rows[0].attempts).toBe(1);
@@ -73,7 +73,7 @@ describe('offline payment requests are sent when the internet is back', () => {
       .mockResolvedValueOnce(request);
     const onFailed = vi.fn();
     const res = await createPendingFlusher({ store, submit, isOnline: () => true, onFailed }).flush();
-    expect(res).toEqual({ sent: 1, failed: 1, waiting: 0 });
+    expect(res).toEqual({ sent: 1, failed: 1, waiting: 0, flushFailed: false });
     expect(store.rows).toHaveLength(1);
     expect(store.rows[0]).toMatchObject({ id: 'a', failed: true, error: 'receipt_type_invalid' });
     expect(onFailed).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }), 'receipt_type_invalid');
@@ -150,6 +150,20 @@ describe('offline payment requests are sent when the internet is back', () => {
     expect(isPermanentFailure(new ApiError(413, 'receipt_too_large'))).toBe(true);
     expect(isPermanentFailure(new ApiError(403, 'account_suspended'))).toBe(true);
     expect(isPermanentFailure(new Error('boom'))).toBe(false);
+  });
+
+  it('surfaces a catastrophic flush failure instead of pretending nothing was sent', async () => {
+    const store = memoryStore([row('a', 1)]);
+    store.list = async () => {
+      throw new Error('indexeddb crashed');
+    };
+    const submit = vi.fn();
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const res = await createPendingFlusher({ store, submit, isOnline: () => true }).flush();
+    expect(res).toEqual({ sent: 0, failed: 0, waiting: 0, flushFailed: true });
+    expect(submit).not.toHaveBeenCalled();
+    expect(consoleSpy).toHaveBeenCalledWith('pending flush failed', expect.any(Error));
+    consoleSpy.mockRestore();
   });
 
   it('newPendingRow keeps the receipt file and its name', () => {

@@ -1,11 +1,12 @@
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lte } from 'drizzle-orm';
 import type { NotificationDto, NotificationType } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { notifications } from '../db/schema.js';
+import { emitNudge } from './live.js';
 
-export type NotificationRow = typeof notifications.$inferSelect;
+type NotificationRow = typeof notifications.$inferSelect;
 
-export function toNotificationDto(row: NotificationRow): NotificationDto {
+function toNotificationDto(row: NotificationRow): NotificationDto {
   return {
     id: row.id,
     type: row.type as NotificationType,
@@ -17,6 +18,8 @@ export function toNotificationDto(row: NotificationRow): NotificationDto {
 
 /** The statement that adds an in-app notice. `data` must hold ids, names and amounts only (no free text except an admin's rejection note). */
 export function notificationStmt(conn: Db, userId: string, type: NotificationType, data: Record<string, unknown>, now: number) {
+  // Live line: the recipient's devices learn of it once the request has answered (a nudge for a statement that does not run is only an extra look).
+  emitNudge(userId, 'bell');
   return conn.insert(notifications).values({ userId, type, data, createdAt: new Date(now) });
 }
 
@@ -59,5 +62,17 @@ export async function markNotificationsRead(conn: Db, userId: string, ids: strin
     .set({ readAt: new Date(now) })
     .where(and(eq(notifications.userId, userId), inArray(notifications.id, ids), isNull(notifications.readAt)))
     .returning({ id: notifications.id });
+  if (updated.length > 0) emitNudge(userId, 'bell');
+  return updated.length;
+}
+
+/** Mark every unread notice of the user created at or before `upTo` (ms) as read, in one statement. Returns how many changed. */
+export async function markAllNotificationsRead(conn: Db, userId: string, upTo: number, now: number): Promise<number> {
+  const updated = await conn
+    .update(notifications)
+    .set({ readAt: new Date(now) })
+    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt), lte(notifications.createdAt, new Date(upTo))))
+    .returning({ id: notifications.id });
+  if (updated.length > 0) emitNudge(userId, 'bell');
   return updated.length;
 }

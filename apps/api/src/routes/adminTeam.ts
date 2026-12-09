@@ -4,19 +4,20 @@ import {
   OWNER_ONLY_PERMISSIONS,
   PERMISSIONS,
   inviteSchema,
+  promoteSchema,
   roleChangeSchema,
   rolesPutSchema,
   type Permission,
   type RolesResponse,
   type StaffRole,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
 import { ApiError } from '../lib/errors.js';
 import { parseJsonBody } from '../lib/validate.js';
 import { auditCtx, auditStmt } from '../services/audit.js';
 import { getAllRolePermissions, setRolePermissionsStmt } from '../services/permissions.js';
-import { changeStaffRole, inviteStaff, listTeam, resetStaffMfa, revokeInvite } from '../services/team.js';
+import { changeStaffRole, inviteStaff, listTeam, promoteToStaff, resetStaffMfa, revokeInvite } from '../services/team.js';
 import { uuidParam } from './adminHelpers.js';
 
 /** Team: staff, invitations, roles and what each role may do. */
@@ -25,13 +26,19 @@ export function createAdminTeamRoutes(deps: AppDeps): Hono {
   const { db, now } = deps;
   const perm = (p: Parameters<typeof requirePermission>[2]) => requirePermission(deps.config, db, p);
   const ctxOf = (c: Parameters<typeof getStaff>[0]) => auditCtx(c, getStaff(c).userId, now());
-  const actorOf = (c: Parameters<typeof getStaff>[0]) => ({ id: getStaff(c).userId, role: getStaff(c).role });
+  const actorOf = (c: Parameters<typeof getStaff>[0]) => ({ id: getStaff(c).userId, name: getStaff(c).userName, role: getStaff(c).role });
 
   app.get('/admin/team', perm('team.manage'), async (c) => c.json(await listTeam(db, now())));
 
   app.post('/admin/team/invite', perm('team.manage'), async (c) => {
     const input = await parseJsonBody(c, inviteSchema);
     return c.json({ invite: await inviteStaff(deps, ctxOf(c), actorOf(c), input) }, 201);
+  });
+
+  // Give an existing dentist account a console role at once (the owner found them with the dentist search).
+  app.post('/admin/team/promote', perm('team.manage'), async (c) => {
+    const input = await parseJsonBody(c, promoteSchema);
+    return c.json({ member: await promoteToStaff(deps, ctxOf(c), actorOf(c), input) });
   });
 
   // "invites/:id" has two segments after /team, so it can never be mistaken for a user id below.

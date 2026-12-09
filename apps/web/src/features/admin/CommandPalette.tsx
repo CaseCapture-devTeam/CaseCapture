@@ -6,7 +6,7 @@ import { CornerDownLeft, Loader2, Search, User } from 'lucide-react';
 import type { AdminUserRowDto } from '@casecapture/shared';
 import { cx, Kbd } from '@/ui/primitives';
 import { adminApi } from './api';
-import { can, visibleNav } from './access';
+import { can, useAdmin, visibleNav } from './access';
 import { errorText } from './errors';
 import { useDebounced } from './ui/hooks';
 
@@ -24,6 +24,7 @@ export function CommandPalette({ open, onOpenChange, permissions }: { open: bool
   const [error, setError] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
   const seq = useRef(0);
+  const role = useAdmin((s) => s.me?.role);
   const canSearch = can(permissions, 'users.view');
 
   useEffect(() => {
@@ -52,7 +53,7 @@ export function CommandPalette({ open, onOpenChange, permissions }: { open: bool
   }, [debounced, open, canSearch, t]);
 
   const entries: Entry[] = useMemo(() => {
-    const pages: Entry[] = visibleNav(permissions)
+    const pages: Entry[] = visibleNav(permissions, role)
       .flatMap((g) => g.items)
       .filter((i) => !i.soon)
       .map((i) => ({ id: `p-${i.id}`, kind: 'page' as const, label: t(`console.nav.${i.labelKey}`), to: i.to }));
@@ -62,7 +63,7 @@ export function CommandPalette({ open, onOpenChange, permissions }: { open: bool
       return [...userEntries, ...pages.filter((p) => p.label.toLowerCase().includes(q))];
     }
     return pages;
-  }, [users, debounced, permissions, t]);
+  }, [users, debounced, permissions, role, t]);
 
   useEffect(() => setIndex(0), [entries.length]);
 

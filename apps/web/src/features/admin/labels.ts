@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { ContentDoc, LocalizedText } from '@casecapture/shared';
+import { AUDIT_ACTION_IDS, type ContentDoc, type LocalizedText } from '@casecapture/shared';
 import { BUILT_IN_ORDER, BUILT_IN_SPECIALTIES } from '@/features/specialties/catalog';
 
 /** Names for codes the server sends (specialty ids, governorates, audit actions, timeline kinds). Unknown codes show as they are. */
@@ -44,52 +44,9 @@ export const actionKey = (action: string): string => action.replace(/[.:]/g, '_'
 /** The plain-language name of an audit action ("Suspended an account"). */
 export const auditActionLabel = (t: TFunction, action: string): string => t(`console.auditActions.${actionKey(action)}`, { defaultValue: action });
 
-export const AUDIT_ACTIONS: readonly string[] = [
-  'user.viewed',
-  'user.suspend',
-  'user.reactivate',
-  'user.logout_all',
-  'user.reset_link_sent',
-  'user.trial_limit',
-  'user.referral_block',
-  'user.bonus_cases',
-  'wallet.adjust',
-  'user.grant_plan',
-  'user.extend_subscription',
-  'user.delete',
-  'user.note_added',
-  'user.note_deleted',
-  'payment_request.approve',
-  'payment_request.reject',
-  'subscription.cancel',
-  'plan.create',
-  'plan.update',
-  'plan.archive',
-  'plan.restore',
-  'plan.reorder',
-  'plan.removed',
-  'pack.create',
-  'pack.update',
-  'pack.archive',
-  'pack.restore',
-  'pack.reorder',
-  'pack.removed',
-  'support.resolved',
-  'support.reopened',
-  'settings.update',
-  'content.draft_saved',
-  'content.draft_discarded',
-  'content.published',
-  'content.rolled_back',
-  'content.exported',
-  'content.imported',
-  'team.invite',
-  'team.invite_revoked',
-  'team.change_role',
-  'team.remove',
-  'team.reset_mfa',
-  'roles.update',
-  'export.users',
-  'export.subscriptions',
-  'export.audit',
-];
+/** Why a subscription ended (the server's `endedReason` codes), so the console never shows a raw code. Unknown codes show as they are. */
+export const ENDED_REASONS: readonly string[] = ['renewed_early', 'admin_cancelled', 'replaced_by_admin'];
+export const endedReasonLabel = (t: TFunction, reason: string | null | undefined): string => (reason ? t(`console.subs.endedReason.${reason}`, { defaultValue: reason }) : '—');
+
+/** Every audit action the server can write (one list in the shared package; the server's audit helper only accepts these). */
+export const AUDIT_ACTIONS: readonly string[] = AUDIT_ACTION_IDS;

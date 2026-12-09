@@ -1,27 +1,29 @@
 import { useAppConfig } from '@/features/appconfig/store';
+import { getMotionMode } from '@/features/motion/motion';
 
 /**
- * Light celebrations (confetti) for happy moments: credits arrived, a first export, 10 / 50 / 100 exports, a new level.
+ * Light celebrations (confetti) for happy moments: credits arrived, a first export, 10 / 25 / 50 / 100 / 250 / 500 / 1000 exports, a new level.
  * The confetti library loads only when a celebration actually runs (its own chunk). Nothing runs when the owner switched
- * celebrations off, or when the device asks for reduced motion.
+ * celebrations off, or when Motion is set to Off. In gentle motion (the default on a phone that asks for less motion) a smaller, slower, floating burst plays.
  */
 
 export type CelebrationKind = 'credits' | 'firstExport' | 'milestone' | 'level';
 
-export const EXPORT_MILESTONES = [10, 50, 100] as const;
+export const EXPORT_MILESTONES = [10, 25, 50, 100, 250, 500, 1000] as const;
 
 /** Is the owner's celebrations switch on? On until the app learns otherwise (offline first start). */
 export function celebrationsEnabled(): boolean {
   return useAppConfig.getState().config?.engagement?.celebrations ?? true;
 }
 
-export function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+/** True when Motion is set to Off (the only case in which a celebration, a vibration or a sweep stays away). Gentle motion still celebrates. */
+export function motionIsOff(): boolean {
+  return getMotionMode() === 'off';
 }
 
 /**
- * What an export deserves: 'first' (the dentist's very first exported case), a milestone number (10 / 50 / 100 exported
- * cases), or null. Only a case exported for the first time counts (re-exporting an old case adds nothing).
+ * What an export deserves: 'first' (the dentist's very first exported case), a milestone number (10 / 25 / 50 / 100 / 250 / 500 / 1000
+ * exported cases), or null. Only a case exported for the first time counts (re-exporting an old case adds nothing).
  */
 export function exportMoment(newlyExported: boolean, totalExported: number): 'first' | (typeof EXPORT_MILESTONES)[number] | null {
   if (!newlyExported) return null;
@@ -56,13 +58,20 @@ export function burstPlan(kind: CelebrationKind): BurstPlan {
   }
 }
 
+/** Gentle motion: fewer pieces, a narrower and slower throw, a lazy fall, so it reads as a soft shower rather than a pop (pure, so it can be tested). */
+export function gentleBurst(plan: BurstPlan): BurstPlan {
+  return { ...plan, particleCount: Math.round(plan.particleCount * 0.5), spread: Math.round(plan.spread * 0.7), startVelocity: Math.round(plan.startVelocity * 0.55), ticks: Math.round(plan.ticks * 1.5) };
+}
+
 /** Fire the confetti for a happy moment. Never throws and never blocks the screen. Returns true when confetti was shown. */
 export async function celebrate(kind: CelebrationKind): Promise<boolean> {
-  if (!celebrationsEnabled() || prefersReducedMotion()) return false;
+  if (!celebrationsEnabled() || motionIsOff()) return false;
   try {
     const { default: confetti } = await import('canvas-confetti');
-    const plan = burstPlan(kind);
-    await confetti({ ...plan, disableForReducedMotion: true, zIndex: 1000, gravity: 1.1, scalar: 0.95 });
+    const gentle = getMotionMode() === 'gentle';
+    const plan = gentle ? gentleBurst(burstPlan(kind)) : burstPlan(kind);
+    // The library's own "disableForReducedMotion" stays off: the app decides (the phone's answer only picks the default of Auto, see features/motion).
+    await confetti({ ...plan, disableForReducedMotion: false, zIndex: 1000, gravity: gentle ? 0.6 : 1.1, scalar: gentle ? 0.85 : 0.95 });
     return true;
   } catch {
     return false;

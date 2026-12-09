@@ -2,14 +2,16 @@ import { sql } from 'drizzle-orm';
 import type { AdminOverviewResponse } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { queryRows } from '../db/atomic.js';
-import { dayOf, num } from '../db/sql.js';
-import { DAY_MS, utcMonthStart } from '../lib/billingMath.js';
+import { num } from '../db/sql.js';
+import { addCalendarDays, addDaysToDateOnly, startOfLocalDay } from '@casecapture/shared';
+import { localDaySql, reportDay, reportMonthStart } from '../lib/localTime.js';
+import { DAY_MS } from '../lib/billingMath.js';
 import { getReferralKpi } from './referrals.js';
 
 /** Every time column is integer milliseconds (UTC), so a timestamp is just a number. */
 const ts = (ms: number) => sql`${ms}`;
 
-/** Today's numbers at a glance. "Dentists" = accounts with role 'user'; times are UTC. */
+/** Today's numbers at a glance. "Dentists" = accounts with role 'user'; "Today" and months are on Egypt's calendar (summer time included). */
 export async function getOverview(db: Db, now: number): Promise<AdminOverviewResponse> {
   const d7 = now - 7 * DAY_MS;
   const d30 = now - 30 * DAY_MS;
@@ -23,7 +25,12 @@ export async function getOverview(db: Db, now: number): Promise<AdminOverviewRes
         coalesce(sum(case when u.created_at >= ${ts(d7)} then 1 else 0 end), 0) as new7,
         coalesce(sum(case when u.created_at >= ${ts(d30)} then 1 else 0 end), 0) as new30,
         coalesce(sum(case when u.last_login_at >= ${ts(d7)} or exists (select 1 from usage_events e where e.user_id = u.id and e.occurred_at >= ${ts(d7)}) then 1 else 0 end), 0) as active7,
-        coalesce(sum(case when u.last_login_at >= ${ts(d30)} or exists (select 1 from usage_events e where e.user_id = u.id and e.occurred_at >= ${ts(d30)}) then 1 else 0 end), 0) as active30
+        coalesce(sum(case when u.last_login_at >= ${ts(d30)} or exists (select 1 from usage_events e where e.user_id = u.id and e.occurred_at >= ${ts(d30)}) then 1 else 0 end), 0) as active30,
+        -- where dentists first met us (sign-up source), all time and last 30 days; part of this same read, so no extra database call
+        coalesce(sum(case when u.signup_source = 'share' then 1 else 0 end), 0) as src_share_total,
+        coalesce(sum(case when u.signup_source = 'file' then 1 else 0 end), 0) as src_file_total,
+        coalesce(sum(case when u.signup_source = 'share' and u.created_at >= ${ts(d30)} then 1 else 0 end), 0) as src_share30,
+        coalesce(sum(case when u.signup_source = 'file' and u.created_at >= ${ts(d30)} then 1 else 0 end), 0) as src_file30
       from users u
       where u.role = 'user'`,
   );
@@ -36,8 +43,8 @@ export async function getOverview(db: Db, now: number): Promise<AdminOverviewRes
       where s.status in ('active', 'scheduled') and s.starts_at <= ${ts(now)} and s.ends_at > ${ts(now)} and s.price_paid > 0`,
   );
 
-  const thisMonth = utcMonthStart(now);
-  const lastMonth = utcMonthStart(now, -1);
+  const thisMonth = reportMonthStart(now);
+  const lastMonth = reportMonthStart(now, -1);
   const [revenue] = await queryRows<Record<string, unknown>>(
     db,
     sql`
@@ -75,27 +82,28 @@ export async function getOverview(db: Db, now: number): Promise<AdminOverviewRes
 
   const [events] = await queryRows<Record<string, unknown>>(db, sql`select count(*) as n from usage_events where received_at >= ${ts(h24)}`);
 
-  // Daily trend for the last 30 days, oldest first (UTC days, zeros included).
-  const todayStart = Math.floor(now / DAY_MS) * DAY_MS;
-  const trendStart = todayStart - 29 * DAY_MS;
+  // Daily trend for the last 30 days, oldest first (days on Egypt's calendar, zeros included).
+  const todayStart = startOfLocalDay(now);
+  const trendStart = addCalendarDays(todayStart, -29);
+  const firstDay = reportDay(trendStart);
   const signups = await queryRows<{ d: string; n: unknown }>(
     db,
     sql`
-      select ${dayOf(sql.raw('created_at'))} as d, count(*) as n
+      select ${localDaySql(sql.raw('created_at'), now)} as d, count(*) as n
       from users where role = 'user' and created_at >= ${ts(trendStart)}
       group by 1`,
   );
   const exports = await queryRows<{ d: string; n: unknown }>(
     db,
     sql`
-      select ${dayOf(sql.raw('occurred_at'))} as d, count(*) as n
+      select ${localDaySql(sql.raw('occurred_at'), now)} as d, count(*) as n
       from usage_events where type = 'case_exported' and occurred_at >= ${ts(trendStart)}
       group by 1`,
   );
   const signupByDay = new Map(signups.map((r) => [r.d, num(r.n)]));
   const exportByDay = new Map(exports.map((r) => [r.d, num(r.n)]));
   const trend = Array.from({ length: 30 }, (_, i) => {
-    const date = new Date(trendStart + i * DAY_MS).toISOString().slice(0, 10);
+    const date = addDaysToDateOnly(firstDay, i);
     return { date, signups: signupByDay.get(date) ?? 0, exports: exportByDay.get(date) ?? 0 };
   });
 
@@ -128,7 +136,13 @@ export async function getOverview(db: Db, now: number): Promise<AdminOverviewRes
       paying: num(paying?.n),
     },
     revenue: { thisMonth: num(revenue?.this_month), lastMonth: num(revenue?.last_month) },
-    conversion: { registered30, converted30, trialToPaid30d: registered30 > 0 ? converted30 / registered30 : null },
+    conversion: {
+      registered30,
+      converted30,
+      trialToPaid30d: registered30 > 0 ? converted30 / registered30 : null,
+      sources30: { share: num(userStats?.src_share30), file: num(userStats?.src_file30) },
+      sourcesTotal: { share: num(userStats?.src_share_total), file: num(userStats?.src_file_total) },
+    },
     pending: { requests: num(pending?.n) },
     expiring7: { count: num(expiring?.n) },
     sync: { events24h: num(events?.n) },

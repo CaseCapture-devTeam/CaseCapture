@@ -1,7 +1,11 @@
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useGlobalFeatures } from '@/features/appconfig/store';
+import { stepFor } from './editor/steps';
+import { sharedCaseRoute } from '@/features/team/links';
 import type { CaseRecord } from '@/domain/types';
-import { confirmDialog, toast } from '@/ui/overlays';
+import { confirmDialogWithOption, toast } from '@/ui/overlays';
+import { driveDeleteOption } from '@/features/drive/deleteOption';
 import { duplicateGated } from '@/features/sync/gate';
 import { deleteCaseForever, restoreCase, trashCase } from './repo';
 import type { CaseActions } from './CaseCard';
@@ -11,6 +15,7 @@ import { useSafeRunner } from './useSafeRunner';
 export function useCaseActions(): CaseActions {
   const { t } = useTranslation();
   const nav = useNavigate();
+  const cycle = useGlobalFeatures().cycle;
   const run = useSafeRunner();
   return {
     duplicate: (c: CaseRecord) =>
@@ -26,6 +31,14 @@ export function useCaseActions(): CaseActions {
           nav(`/cases/${id}/photos`);
         }
       }),
+    // The dialog lives on the export page of the case (it needs the case and its photos there); `?share=1` opens it on arrival.
+    share: (c: CaseRecord) => nav(`/cases/${c.id}/export?share=1`),
+    // The patient page's dialog lives in the editor (it needs the case and its photos): `?patientPage=1` opens it on arrival, on the treatment steps.
+    patientPage: (c: CaseRecord) => nav(`/cases/${c.id}/${stepFor('steps', { cycle })}?patientPage=1`),
+    // The team page of a shared case (the cards offer it only while the team switch is on).
+    teamPage: (c: CaseRecord) => {
+      if (c.team) nav(sharedCaseRoute(c.team.id));
+    },
     trash: (c: CaseRecord) =>
       void run(`trash:${c.id}`, async () => {
         await trashCase(c.id);
@@ -38,8 +51,9 @@ export function useCaseActions(): CaseActions {
       }),
     destroy: (c: CaseRecord) =>
       void run(`destroy:${c.id}`, async () => {
-        if (await confirmDialog({ title: t('library.deleteForever'), body: t('library.confirmDeleteForever'), danger: true, confirmLabel: t('common.delete') })) {
-          await deleteCaseForever(c.id);
+        const answer = await confirmDialogWithOption({ title: t('library.deleteForever'), body: t('library.confirmDeleteForever'), danger: true, confirmLabel: t('common.delete'), option: driveDeleteOption(1) });
+        if (answer.ok) {
+          await deleteCaseForever(c.id, { trashDriveFolder: answer.checked });
           toast(t('library.deletedForever'));
         }
       }),

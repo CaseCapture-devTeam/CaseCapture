@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { normalizePhone } from './phone.js';
-import type { LicenceFormat } from './licence.js';
+import type { LicenceFormat } from './formats.js';
 import type { GlobalFeatures } from './settings.js';
+import type { AiReadInfo, AutoDecision, DentistAutoDecision, ReceiptRead } from './recharge.js';
 
 /**
  * Subscriptions, extra-case packs and manual payment requests (InstaPay / Vodafone Cash).
@@ -26,7 +27,25 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 export const SUBSCRIPTION_STATUSES = ['active', 'scheduled', 'expired', 'cancelled'] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
-export const NOTIFICATION_TYPES = ['payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward'] as const;
+/** What an allowance covers: a calendar month that resets every month, or a whole year (a yearly pool, no monthly reset). */
+export const QUOTA_PERIODS = ['month', 'year'] as const;
+export type QuotaPeriod = (typeof QUOTA_PERIODS)[number];
+
+/** The most "yearly bonus cases" a plan can add to its yearly pool. */
+export const YEARLY_BONUS_MAX = 100_000;
+
+/**
+ * The cases a YEARLY subscription gives as ONE pool, usable at any speed: `casesPerMonth x 12` plus the plan's yearly bonus cases.
+ * A missing or invalid bonus counts as 0 (copies of the price list saved on a device before the bonus existed carry none).
+ * An unlimited plan (null cases per month) stays unlimited: `null`.
+ */
+export function yearlyPoolCases(casesPerMonth: number | null | undefined, bonus?: number | null): number | null {
+  if (casesPerMonth === null || casesPerMonth === undefined) return null;
+  const extra = typeof bonus === 'number' && Number.isFinite(bonus) && bonus > 0 ? Math.floor(bonus) : 0;
+  return casesPerMonth * 12 + extra;
+}
+
+export const NOTIFICATION_TYPES = ['payment_request_submitted', 'payment_approved', 'payment_rejected', 'subscription_expiring', 'level_reached', 'referral_reward', 'team_promoted', 'stage_specialist', 'shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested', 'share_signup', 'portfolio_taken_down', 'share_updated', 'share_ask', 'patient_low'] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 /** Receipt uploads: at most 8 MB; JPG, PNG, WebP or PDF, decided by the file's real bytes. */
@@ -95,7 +114,21 @@ const transactionRef = z
  */
 const clientRequestId = z.uuid('client_request_id_invalid');
 
-const paymentCommon = { method, senderPhone, transactionRef, clientRequestId };
+/**
+ * An older app sent what ITS device read off the screenshot in a text field `read`. The server reads the picture itself now and never judges what a device
+ * says about it, so the field is still accepted (an old app keeps working) and thrown away unread.
+ */
+const ignoredRead = z
+  .string()
+  .max(20000)
+  .optional()
+  .transform((): undefined => undefined);
+
+/**
+ * The transaction id is optional here: the server reads it off the picture. Whether it is REQUIRED depends on the owner's switch (reading off = the
+ * classic typed flow), which only the server knows; it answers `transaction_ref_invalid` then.
+ */
+const paymentCommon = { method, senderPhone, transactionRef: transactionRef.optional(), clientRequestId, read: ignoredRead };
 
 /**
  * The text fields of POST /v1/payment-requests (multipart/form-data; the `receipt` file is validated separately).
@@ -103,7 +136,11 @@ const paymentCommon = { method, senderPhone, transactionRef, clientRequestId };
  */
 export const paymentRequestFieldsSchema = z.discriminatedUnion(
   'kind',
-  [z.strictObject({ ...planTarget, ...paymentCommon }), z.strictObject({ ...packTarget, ...paymentCommon }), z.strictObject({ ...topupTarget, ...paymentCommon })],
+  [
+    z.strictObject({ ...planTarget, ...paymentCommon }),
+    z.strictObject({ ...packTarget, ...paymentCommon }),
+    z.strictObject({ ...topupTarget, ...paymentCommon }),
+  ],
   { error: 'kind_invalid' },
 );
 export type PaymentRequestFields = z.infer<typeof paymentRequestFieldsSchema>;
@@ -114,10 +151,19 @@ export const rejectRequestSchema = z.strictObject({
 });
 export type RejectRequestInput = z.infer<typeof rejectRequestSchema>;
 
-/** Body of POST /v1/notifications/read. */
-export const markNotificationsReadSchema = z.strictObject({
-  ids: z.array(z.uuid('id_invalid')).min(1, 'ids_invalid').max(100, 'ids_invalid'),
-});
+/**
+ * Body of POST /v1/notifications/read: either the exact ids to mark (1-100, the original form), or `all: true` to mark
+ * every unread notice of the user created at or before `upTo` (default: now), however many there are.
+ */
+export const markNotificationsReadSchema = z.union([
+  z.strictObject({
+    ids: z.array(z.uuid('id_invalid')).min(1, 'ids_invalid').max(100, 'ids_invalid'),
+  }),
+  z.strictObject({
+    all: z.literal(true),
+    upTo: z.iso.datetime({ message: 'up_to_invalid' }).optional(),
+  }),
+]);
 export type MarkNotificationsReadInput = z.infer<typeof markNotificationsReadSchema>;
 
 // ---------------------------------------------------------------- plan features
@@ -130,6 +176,8 @@ export const planFeaturesSchema = z.strictObject({
   templates: z.boolean(),
   maxDevices: z.number().int().min(1).max(100),
   prioritySupport: z.boolean(),
+  /** How many share links may be alive at once on this plan (blank = the default for the plan's code: Basic 5, Pro 15). */
+  shareLinks: z.number().int().min(1).max(200).optional(),
 });
 export interface PlanFeatures {
   formats: LicenceFormat[];
@@ -139,6 +187,8 @@ export interface PlanFeatures {
   templates: boolean;
   maxDevices: number;
   prioritySupport: boolean;
+  /** Live share links at once; missing = the default for the plan's code. */
+  shareLinks?: number;
 }
 
 // ---------------------------------------------------------------- DTOs
@@ -158,6 +208,11 @@ export interface PlanDto {
   priceYearly: number | null;
   /** null = unlimited. */
   casesPerMonth: number | null;
+  /**
+   * Extra cases a YEARLY subscription of this plan adds to its pool (pool = `casesPerMonth x 12 + yearlyBonusCases`, see `yearlyPoolCases`).
+   * Missing on copies of the price list saved before the bonus existed = 0.
+   */
+  yearlyBonusCases?: number;
   features: PlanFeatures;
   badge: 'popular' | null;
 }
@@ -172,7 +227,7 @@ export interface PackDto {
 
 export interface PaymentInstructions {
   /** `qrUrl`: public path of the QR image (fetch it without a login), or null when there is none. */
-  instapay: { ipa: string; link: string; holder: string; qrUrl: string | null };
+  instapay: { ipa: string; link: string; holder: string; /** The phone number to send to (empty = not set). */ number: string; qrUrl: string | null };
   vodafone_cash: { number: string; holder: string };
   note_en: string;
   note_ar: string;
@@ -199,7 +254,12 @@ export interface SubscriptionDto {
   extraDays: number;
   /** Piasters actually paid. */
   pricePaid: number;
-  /** Why it ended early (e.g. 'upgraded'); null otherwise. */
+  /**
+   * A yearly subscription's cases for the whole year as ONE pool (fixed when it was bought). null / missing = no pool: the plan's cases
+   * reset every month (monthly plans, unlimited plans and yearly subscriptions bought before pools existed).
+   */
+  poolCases?: number | null;
+  /** Why it ended early ('upgraded', 'renewed_early' = renewed because the cases were used up, 'replaced_by_admin', 'admin_cancelled'); null otherwise. */
   endedReason: string | null;
 }
 
@@ -216,6 +276,8 @@ export interface SubscriptionResponse {
     /** null on the trial. */
     periodStart: string | null;
     periodEnd: string | null;
+    /** 'year' = `monthlyLimit` is a yearly pool and [periodStart, periodEnd) is the whole subscription; missing / 'month' = it resets every month. */
+    period?: QuotaPeriod;
     bonusRemaining: number;
   };
 }
@@ -234,6 +296,25 @@ export interface PaymentPreview {
   endsAt: string | null;
   /** True when it will only start after the current subscription ends (renewal). */
   scheduled: boolean;
+  /**
+   * True for an early renewal: the dentist has used up all the cases of the current plan (this month's cases on a monthly plan, the
+   * whole pool on a yearly pool), so this payment starts right away (the current subscription ends at that moment) with a full new
+   * allowance and a fresh period. Missing on requests saved before this rule existed (= false).
+   */
+  renewsNow?: boolean;
+  /**
+   * Renewals that are queued (`scheduled`) while the dentist is on a monthly plan with a monthly limit or on a yearly pool: how many
+   * cases of the current plan they still have ("You still have 3 cases until then"). Pack cases and credits are not counted.
+   * A queued renewal that is already paid starts as soon as those cases run out, so `startsAt` is the LATEST it can start.
+   * null / missing = not applicable: nothing is waiting, or the current plan's cases cannot start it early (unlimited, an old yearly plan
+   * without a pool, or a plan with a long tail of extra days still to come). So a number here ALWAYS means "if you use them all first, it starts right away".
+   */
+  casesLeft?: number | null;
+  /**
+   * A YEARLY plan payment on a limited plan: the cases for the whole year as one pool (cases per month x 12 + the plan's yearly bonus), fixed
+   * when the dentist asked, so a later console edit never changes a year that was already requested or paid. null / missing = no pool.
+   */
+  poolCases?: number | null;
   /**
    * Top-ups only: what the wallet will get. `bonus` is what the tiers give today; the bonus that is actually credited is the
    * one in force when the owner approves (see `PaymentRequestDto.topupBonus`).
@@ -275,13 +356,31 @@ export interface PaymentRequestDto {
   adminNote: string | null;
   decidedAt: string | null;
   createdAt: string;
+  /** What was promised when the dentist asked (kept as it was; it can be out of date by the time the owner decides). */
   preview: PaymentPreview;
+  /**
+   * What approving this request would do RIGHT NOW (only on PENDING plan requests in the lists), or what approving it really did
+   * (only in the answer of the approve call). Present = prefer it over `preview`; missing = fall back to `preview`.
+   */
+  outcome?: PaymentPreview | null;
   /** Relative API path; fetch it with the bearer token (it is not a public URL). */
   receiptUrl: string;
   receiptMime: ReceiptMime;
+  /** The dentist's words about the automatic decision only (approved or not, when, one plain notice): never the checks, their notes, the mode or what was read. Missing = the checks did not run. */
+  auto?: DentistAutoDecision;
+  /** ISO time the system approved this request by itself; missing/null = a person decided it (or it is still pending). */
+  autoApprovedAt?: string | null;
+  /** ISO time until which an automatic approval can be undone (console only); missing/null = nothing to undo. */
+  undoUntil?: string | null;
 }
 
-export interface AdminPaymentRequestDto extends PaymentRequestDto {
+export interface AdminPaymentRequestDto extends Omit<PaymentRequestDto, 'auto'> {
+  /** The console also gets every check with its note, the mode and the outcome. */
+  auto?: AutoDecision;
+  /** What the server judged: the AI reader's read of the picture (only the `receiptReadSchema` fields); missing = nothing was read. */
+  read?: ReceiptRead;
+  /** How the AI reader did: provider, model, seconds, why it failed, the extra things it saw, its raw answer (console only). */
+  ai?: AiReadInfo;
   user: { id: string; name: string; phone: string; email: string };
   currentPlan: CurrentPlanSnapshot;
 }

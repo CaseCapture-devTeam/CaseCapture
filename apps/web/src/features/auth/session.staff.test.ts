@@ -18,7 +18,17 @@ beforeAll(async () => {
 
 function licence(sub = 'staff1') {
   const now = Date.now();
-  return new SignJWT({ name: 'Owner', plan: { id: 'trial', name: 'Free trial' }, countRule: 'export', offlineUntil: now + 14 * DAY, serverTime: now })
+  return new SignJWT({
+    v: 2,
+    name: 'Owner',
+    plan: { id: 'trial', name: 'Free trial', billing: null },
+    features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true },
+    quota: { monthlyLimit: null, usedThisPeriod: 0, periodStart: 0, periodEnd: 0, bonusRemaining: 0, trialLimit: 3, trialUsed: 0, isTrial: true },
+    subscriptionEnd: null,
+    countRule: 'export',
+    offlineUntil: now + 14 * DAY,
+    serverTime: now,
+  })
     .setProtectedHeader({ alg: 'EdDSA' })
     .setSubject(sub)
     .setIssuer('casecapture')
@@ -69,7 +79,7 @@ describe('staff sign-in with two-step login', () => {
     const { store, deps } = setup({ login: async () => ({ mfaRequired: true, mfaToken: 'step-one' }) });
     await store.getState().boot();
     const outcome = await store.getState().login('owner@example.com', 'secret-password');
-    expect(outcome).toEqual({ kind: 'mfa', mfaToken: 'step-one' });
+    expect(outcome).toEqual({ kind: 'mfa', mfaToken: 'step-one', remember: true });
     expect(store.getState().status).toBe('signedOut');
     expect(store.getState().user).toBeNull();
     expect(deps.openUserDb).not.toHaveBeenCalled();
@@ -86,6 +96,18 @@ describe('staff sign-in with two-step login', () => {
     expect(store.getState().status).toBe('signedIn');
     expect(store.getState().user?.role).toBe('owner');
     expect(deps.openUserDb).toHaveBeenCalledWith('staff1');
+  });
+
+  it('passes the remember choice through the two-step flow', async () => {
+    const mfa = vi.fn(async () => payload());
+    const { store, meta } = setup({ login: async () => ({ mfaRequired: true, mfaToken: 'step-one' }), mfa });
+    await store.getState().boot();
+    const outcome = await store.getState().login('owner@example.com', 'secret-password', false);
+    expect(outcome).toEqual({ kind: 'mfa', mfaToken: 'step-one', remember: false });
+    if (outcome.kind !== 'mfa') throw new Error('expected the code step');
+    await store.getState().completeMfa(outcome.mfaToken, { code: '123456' }, false);
+    const acc = await meta.getAccount('staff1');
+    expect(acc?.rememberMe).toBe(false);
   });
 
   it('a recovery code is passed on as a recovery code', async () => {

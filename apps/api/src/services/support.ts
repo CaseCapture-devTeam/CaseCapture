@@ -40,19 +40,21 @@ import {
   type SupportSummaryResponse,
 } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
-import { guard, guardExists, optimistic, queryRows, RETRY, runAtomic, type BatchItem } from '../db/atomic.js';
+import { guard, guardExists, optimistic, queryRows, RETRY, runAtomic, selectBatch, type BatchItem } from '../db/atomic.js';
 import { likeCi, likePattern, num } from '../db/sql.js';
 import { ApiError } from '../lib/errors.js';
 import { decodeOffsetCursor, encodeOffsetCursor } from '../lib/cursor.js';
 import { auditStmt, type AuditCtx } from './audit.js';
+import { runAtomicPush, supportReplyPushStmt } from './pushNotify.js';
 import { newStorageKey, type FileStorage } from './files.js';
 import { listOwnRequests } from './billing.js';
-import { getCreditsSettings, getSupportSettings } from './consoleSettings.js';
+import { getCreditsSettings, getSupportSettings, parseSupportSettings } from './consoleSettings.js';
 import { getEntitlement } from './entitlement.js';
 import { getAppSettings } from './settings.js';
 import { getCurrentSubscription } from './subscriptions.js';
 import { getUsage } from './usage.js';
 import { getWalletBalance } from './wallet.js';
+import { emitNudge } from './live.js';
 
 /**
  * Support chat service. Every write is ONE batch (no interactive transactions on D1) and every insert that could be
@@ -213,6 +215,7 @@ export async function pollSupport(
     const lastId = messages.length > 0 ? messages[messages.length - 1]!.id : (opts.after ?? 0);
     await db.run(sql`update support_threads set unread_user = (select count(*) from support_messages m where m.thread_id = support_threads.id and m.sender = 'staff' and m.id > ${lastId}) where id = ${thread.id}`);
     thread = (await threadOfUser(db, user.id)) ?? thread;
+    emitNudge(user.id, 'support');
   }
   return { thread: { status: thread.status as SupportStatus }, messages, unread: num(thread.unread_user), hours, whatsapp, enabled: chat.enabled };
 }
@@ -235,9 +238,31 @@ async function maybeFollowUp(db: Db, threadId: string, user: SupportUser, lang: 
     where not exists (select 1 from support_messages a where a.thread_id = ${threadId} and a.id > ${last.id} and ${ANSWER('a')})`);
 }
 
+/**
+ * The two selects behind a dentist's support summary (the owner's support settings, and the dentist's unread count), so the summary and the pulse
+ * (which asks for the same three facts inside its own single batch) can never drift apart. Answer them with {@link supportSummaryFrom}.
+ */
+export const supportSummaryQueries = (userId: string): [SQL, SQL] => [
+  sql`select value from app_settings where key = 'support'`,
+  sql`select unread_user from support_threads where user_id = ${userId} limit 1`,
+];
+
+/** The summary, from the rows of {@link supportSummaryQueries} (the settings value is JSON text; no row = the defaults). */
+export function supportSummaryFrom(settingsRows: readonly Record<string, unknown>[], threadRows: readonly Record<string, unknown>[]): SupportSummaryResponse {
+  const text = settingsRows[0]?.value;
+  let stored: unknown;
+  try {
+    stored = typeof text === 'string' ? JSON.parse(text) : text;
+  } catch {
+    stored = undefined;
+  }
+  const s = parseSupportSettings(stored);
+  return { unread: num(threadRows[0]?.unread_user), enabled: s.chat.enabled, whatsapp: s.whatsapp || null };
+}
+
 export async function supportSummary(db: Db, userId: string): Promise<SupportSummaryResponse> {
-  const [{ chat, whatsapp }, [row]] = await Promise.all([chatOf(db), queryRows<{ unread_user: number }>(db, sql`select unread_user from support_threads where user_id = ${userId} limit 1`)]);
-  return { unread: num(row?.unread_user), enabled: chat.enabled, whatsapp };
+  const [settingsRows, threadRows] = await selectBatch(db, supportSummaryQueries(userId));
+  return supportSummaryFrom(settingsRows!, threadRows!);
 }
 
 // ---------------------------------------------------------------- dentist: send
@@ -460,7 +485,7 @@ async function casesInfo(db: Db, userId: string, chat: SupportChatSettings, now:
     isTrial: ent.isTrial,
     trial: { remaining: Math.max(0, ent.trialLimit - usage.trialUsed), limit: ent.trialLimit },
     plan: current
-      ? { name: { en: current.plan.nameEn, ar: current.plan.nameAr }, limit: ent.monthlyLimit, used: usage.usedThisPeriod, periodEnd: ent.periodEnd, endsAt: current.sub.endsAt.getTime() }
+      ? { name: { en: current.plan.nameEn, ar: current.plan.nameAr }, limit: ent.monthlyLimit, used: usage.usedThisPeriod, periodEnd: ent.periodEnd, endsAt: current.sub.endsAt.getTime(), period: ent.period }
       : null,
     bonusRemaining: usage.bonusRemaining,
     wallet: { enabled: credits.enabled, balance, casesLeft: casesLeft(balance, credits.pricePerCase), pricePerCase: credits.pricePerCase },
@@ -485,6 +510,8 @@ export interface ThreadListFilter {
   unread?: boolean;
   needsHuman?: boolean;
   q?: string;
+  /** The search looks at names only (a role that may not see e-mail addresses and phone numbers). */
+  nameOnly?: boolean;
   cursor?: string;
   limit?: number;
 }
@@ -545,7 +572,7 @@ export async function listThreads(db: Db, filter: ThreadListFilter, now: number)
   if (filter.needsHuman) parts.push(sql`(t.needs_human = 1 and t.status = 'open')`);
   if (filter.q && filter.q.trim()) {
     const like = likePattern(filter.q);
-    parts.push(sql`(${likeCi(sql.raw('u.name'), like)} or ${likeCi(sql.raw('u.email'), like)} or ${likeCi(sql.raw('u.phone'), like)})`);
+    parts.push(filter.nameOnly ? likeCi(sql.raw('u.name'), like) : sql`(${likeCi(sql.raw('u.name'), like)} or ${likeCi(sql.raw('u.email'), like)} or ${likeCi(sql.raw('u.phone'), like)})`);
   }
   const where = parts.length > 0 ? sql`where ${sql.join(parts, sql` and `)}` : sql``;
   const rows = await queryRows<RawThreadRow>(db, sql`${THREAD_SELECT(now)} ${where} order by t.needs_human desc, t.last_message_at desc, t.id desc limit ${limit + 1} offset ${offset}`);
@@ -587,15 +614,21 @@ export async function getThreadForStaff(db: Db, threadId: string, opts: { after?
 
 /** A staff reply. Idempotent per clientId. Answers the dentist: their unread count goes up, "needs you" is cleared, staff unread is cleared. */
 export async function staffReply(db: Db, staffId: string, threadId: string, input: { body: string; clientId: string }, now: number): Promise<SupportMessageDto[]> {
-  await loadThreadForStaff(db, threadId, now); // 404 when it does not exist
+  const thread = await loadThreadForStaff(db, threadId, now); // 404 when it does not exist
   const cid = input.clientId;
-  await runAtomic(db, [
-    guardExists(db, sql`select 1 from support_threads where id = ${threadId}`),
-    db.run(sql`update support_threads set last_message_at = ${now}, unread_user = unread_user + 1, unread_staff = 0, needs_human = 0
-      where id = ${threadId} and not exists (select 1 from support_messages m where m.thread_id = ${threadId} and m.client_id = ${cid})`),
-    db.run(sql`insert or ignore into support_messages (thread_id, sender, author_id, body, kind, client_id, created_at)
-      values (${threadId}, 'staff', ${staffId}, ${input.body}, 'text', ${cid}, ${now})`),
-  ]);
+  // The phone notice (`support_reply`) rides in the same batch; it reads the reply only to find the dentist and carries NO text of it (see pushNotify.ts).
+  await runAtomicPush(
+    db,
+    [
+      guardExists(db, sql`select 1 from support_threads where id = ${threadId}`),
+      db.run(sql`update support_threads set last_message_at = ${now}, unread_user = unread_user + 1, unread_staff = 0, needs_human = 0
+        where id = ${threadId} and not exists (select 1 from support_messages m where m.thread_id = ${threadId} and m.client_id = ${cid})`),
+      db.run(sql`insert or ignore into support_messages (thread_id, sender, author_id, body, kind, client_id, created_at)
+        values (${threadId}, 'staff', ${staffId}, ${input.body}, 'text', ${cid}, ${now})`),
+    ],
+    supportReplyPushStmt(db, { now, threadId, clientId: cid }),
+  );
+  emitNudge(thread.uid, 'support');
   return loadByClientIds(db, threadId, [cid]);
 }
 

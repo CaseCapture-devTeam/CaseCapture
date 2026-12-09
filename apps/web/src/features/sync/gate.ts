@@ -1,15 +1,20 @@
 import type { LicenceClaims } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
 import { useSession } from '@/features/auth/session';
+import i18n from '@/i18n';
+import { toast } from '@/ui/overlays';
 import { duplicateCase } from '@/features/cases/repo';
+import { FullPhotosError } from '@/features/drive/fullPhotos';
+import { fullPhotosMessage } from '@/features/drive/photosMessage';
 import { db } from '@/storage/db';
+import { isSampleId } from '@/features/sample/flag';
 import { pendingOfType } from './events';
 import { decideCreate, decideExport, type CountRule, type GateResult } from './quota';
 import { chargeAfterExport } from './charge';
 import { authoriseCharge } from './onlineCharge';
 import { useQuotaDialog } from './quotaDialogState';
 
-export { useQuotaDialog, type BlockReason } from './quotaDialogState';
+export { useQuotaDialog,  } from './quotaDialogState';
 
 const REFRESH_WAIT_MS = 4000;
 
@@ -33,7 +38,7 @@ export const countRuleOf = (claims: LicenceClaims | null): CountRule => claims?.
  * When this case was counted, if ever. The saved copy in the database is the truth: the copy in the editor can be
  * older (after an undo, for instance).
  */
-export async function countedAtOf(c: Pick<CaseRecord, 'id' | 'countedAt'>): Promise<number | null> {
+async function countedAtOf(c: Pick<CaseRecord, 'id' | 'countedAt'>): Promise<number | null> {
   return c.countedAt || (await db.cases.get(c.id))?.countedAt || null;
 }
 
@@ -69,8 +74,20 @@ export async function markCountedOnCreate(caseId: string): Promise<void> {
 
 /** Duplicate / use-as-template, respecting the create gate. Returns the new case id, or null when blocked or missing. */
 export async function duplicateGated(id: string, asTemplate: boolean): Promise<string | null> {
+  // A copy of the made-up sample is a sample: it uses no case of the balance and is counted nowhere (features/sample).
+  if (await isSampleId(id)) return duplicateCase(id, asTemplate);
   if (!(await allowCreate())) return null;
-  const copyId = await duplicateCase(id, asTemplate);
+  let copyId: string | null;
+  try {
+    copyId = await duplicateCase(id, asTemplate);
+  } catch (e) {
+    // Photos still being small previews that cannot be completed (offline, Drive disconnected): say why, copy nothing.
+    if (e instanceof FullPhotosError) {
+      toast(fullPhotosMessage(e, i18n.t.bind(i18n)), { tone: 'error' });
+      return null;
+    }
+    throw e;
+  }
   if (copyId) await markCountedOnCreate(copyId);
   return copyId;
 }

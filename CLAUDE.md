@@ -7,6 +7,26 @@ background**.
 **Source of truth for the current system:** `docs/discovery/` (business rules, domain model, architecture, and
 area-specific guides). The old `docs/PLAN.md` and static architecture HTML have been removed.
 
+### Discovery docs (source of truth)
+
+| Topic                         | File                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------ |
+| Business requirements         | `docs/discovery/business/business-requirements.md`                       |
+| User personas                 | `docs/discovery/business/user-personas.md`                               |
+| Domain glossary               | `docs/discovery/domain/domain-glossary.md`                               |
+| Domain model                  | `docs/discovery/domain/domain-model.md`                                  |
+| Current architecture          | `docs/discovery/tech/current-architecture.md`                            |
+| Integrations                  | `docs/discovery/tech/integrations.md`                                    |
+| Auth & identity rules         | `docs/discovery/areas/identity-auth/rules-auth.md`                       |
+| Sign-in workflow              | `docs/discovery/areas/identity-auth/workflow-sign-in.md`                 |
+| Quota & billing rules         | `docs/discovery/areas/billing-subscriptions/rules-quota.md`              |
+| Payment request workflow      | `docs/discovery/areas/billing-subscriptions/workflow-payment-request.md` |
+| Sync & offline rules          | `docs/discovery/areas/sync-usage/rules-sync.md`                          |
+| Admin console rules           | `docs/discovery/areas/admin-console/rules-admin.md`                      |
+| Cases & export rules          | `docs/discovery/areas/cases-export/rules-export.md`                      |
+| Open/resolved assumptions     | `docs/discovery/_discovery/assumptions-register.md`                      |
+| Claim → evidence traceability | `docs/discovery/_discovery/traceability-index.md`                        |
+
 ## Working agreement (always follow)
 
 1. **Explain decisions simply.** Every critical or technical decision goes to the owner as a short plain-language
@@ -26,6 +46,12 @@ area-specific guides). The old `docs/PLAN.md` and static architecture HTML have 
    Any feature that would send patient-derived data (even encrypted or derived, e.g. a shared-link copy, a public page)
    to our server is a privacy exception: it must be explicit, documented for the Privacy page, and agreed with the
    owner and developer first. Never log or store patient data in readable form.
+   - No "my patient agreed" ticks. The dentist confirms patient agreement once per case at the moment personal
+     content is shared; the time and a signature of what it covered are kept on the case (`patientConsent`) by
+     `ensureAgreement`. A new face photo or patient detail asks again. Decided by the owner 2026-11-24.
+   - A chat link preview may carry one readable photo the dentist picked, including a face photo, but only after that
+     per-case confirmation. It stays readable on our server for the life of the link and is removed with the link.
+     Owner decision 2026-11-24; see `docs/privacy-chat-preview-paragraph.md`.
 
 ## Workflow: owner + developer (always follow)
 

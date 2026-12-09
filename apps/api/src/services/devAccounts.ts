@@ -43,7 +43,7 @@ export async function ensureDevAccounts(db: Db, env: NodeJS.ProcessEnv = process
       continue;
     } else {
       const row = await createUser(db, { name: a.name, email: a.email, phone: a.phone, passwordHash, role: a.role });
-      await db.update(users).set({ emailVerifiedAt: now }).where(eq(users.id, row.id));
+      await db.update(users).set({ emailVerifiedAt: now, updatedAt: now }).where(eq(users.id, row.id));
     }
     console.log(`[dev] ${a.label} test account ready: ${a.email} (password in apps/api/.env)`);
   }

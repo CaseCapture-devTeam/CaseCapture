@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Download, MonitorSmartphone, Share, SquarePlus, WifiOff, Zap } from 'lucide-react';
-import { Button, cx } from '@/ui/primitives';
-import { Dialog, toast } from '@/ui/overlays';
+import { Download, MonitorSmartphone } from 'lucide-react';
+import { cx } from '@/ui/primitives';
+import { toast } from '@/ui/overlays';
+import { InstallStepsDialog } from './InstallStepsDialog';
 import { useInstall } from './store';
 
 /**
  * The "Install the app" invitation in the side menu. Expanded: a small card that says why (opens faster, works
  * offline). Compact rail: one icon button with a dot. It disappears once the app is installed.
  */
-export function InstallRailCard({ compact }: { compact: boolean }) {
+export function InstallRailCard({ compact, slim = false }: { compact: boolean; slim?: boolean }) {
   const { t } = useTranslation();
   const installed = useInstall((s) => s.installed);
   const how = useInstall((s) => s.how);
@@ -25,7 +26,21 @@ export function InstallRailCard({ compact }: { compact: boolean }) {
 
   return (
     <>
-      {compact ? (
+      {slim && !compact ? (
+        // PROTOTYPE (menu look b/c): one quiet line like the others, the gold dot says it is new
+        <button
+          type="button"
+          onClick={() => void start()}
+          data-testid="install-slim"
+          className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-start text-[14px] font-medium text-rail-text transition-[background-color,color] duration-150 hover:bg-rail-active/70 hover:text-white"
+        >
+          <span className="relative">
+            <Download className="size-5" aria-hidden />
+            <span className="absolute -end-1 -top-1 size-2 rounded-full bg-reward" aria-hidden />
+          </span>
+          <span className="min-w-0 truncate">{t('install.title')}</span>
+        </button>
+      ) : compact ? (
         <button
           type="button"
           onClick={() => void start()}
@@ -61,48 +76,7 @@ export function InstallRailCard({ compact }: { compact: boolean }) {
         </div>
       )}
 
-      <Dialog
-        open={steps}
-        onOpenChange={setSteps}
-        title={t('install.title')}
-        description={t('install.why')}
-        size="sm"
-        footer={
-          <Button variant="primary" onClick={() => setSteps(false)}>
-            {t('common.done')}
-          </Button>
-        }
-      >
-        <ul className="mb-4 flex flex-col gap-2 text-[13.5px] text-ink-2">
-          <li className="flex items-center gap-2.5">
-            <Zap className="size-4 shrink-0 text-accent-text" aria-hidden />
-            {t('install.benefitFast')}
-          </li>
-          <li className="flex items-center gap-2.5">
-            <WifiOff className="size-4 shrink-0 text-accent-text" aria-hidden />
-            {t('install.benefitOffline')}
-          </li>
-        </ul>
-        <ol className="flex flex-col gap-2.5 rounded-xl bg-surface-2 p-3.5 text-[14px] text-ink">
-          {how === 'ios' ? (
-            <>
-              <li className="flex items-center gap-2.5">
-                <Share className="size-4 shrink-0 text-ink-3" aria-hidden />
-                {t('install.iosStep1')}
-              </li>
-              <li className="flex items-center gap-2.5">
-                <SquarePlus className="size-4 shrink-0 text-ink-3" aria-hidden />
-                {t('install.iosStep2')}
-              </li>
-            </>
-          ) : (
-            <>
-              <li>{t('install.manualStep1')}</li>
-              <li>{t('install.manualStep2')}</li>
-            </>
-          )}
-        </ol>
-      </Dialog>
+      <InstallStepsDialog open={steps} onOpenChange={setSteps} />
     </>
   );
 }

@@ -13,7 +13,7 @@ import { can, useAdmin } from '../access';
 import { useSetCrumb } from '../crumb';
 import { errorText } from '../errors';
 import { formatDay, formatEgp, formatNumber, formatStamp, initials, whatsappLink } from '../format';
-import { caseTypeLabel, clinicTypeLabel, governorateLabel, pickText, specialtyLabel } from '../labels';
+import { caseTypeLabel, clinicTypeLabel, endedReasonLabel, governorateLabel, pickText, specialtyLabel } from '../labels';
 import { sortRows, type SortState } from '../tableLogic';
 import { DataTable, type Column } from '../ui/DataTable';
 import { PropertyList } from '../ui/PropertyList';
@@ -27,8 +27,11 @@ import { Timeline } from './user/Timeline';
 import { WalletTab } from './user/WalletTab';
 import { UserActionDialogs, type UserAction } from './user/UserActions';
 import { ReferralSwitch } from './user/ReferralSwitch';
+import { UserFeatures } from './user/UserFeatures';
+import { TechnicalTab } from './user/TechnicalTab';
+import { WhatsappSwitch } from './user/WhatsappSwitch';
 
-const TABS = ['overview', 'activity', 'subscriptions', 'payments', 'wallet', 'cases', 'devices', 'notes'] as const;
+const TABS = ['overview', 'activity', 'subscriptions', 'payments', 'wallet', 'cases', 'devices', 'technical', 'notes'] as const;
 type TabId = (typeof TABS)[number];
 
 /** The full-screen page for one dentist: who they are, where they stand, what they did, and every action you can take. */
@@ -41,7 +44,12 @@ export default function UserDetail() {
   const { data, error, reload, setData } = useLoader(() => adminApi.users.detail(id), [id]);
   const [q, patchQ] = useUrlState({ tab: 'overview' });
   const [action, setAction] = useState<UserAction | null>(null);
-  const tab: TabId = (TABS as readonly string[]).includes(q.tab) ? (q.tab as TabId) : 'overview';
+  // What this role may see of a dentist: contact details (phone, e-mail, notes), money (plan, payments, wallet), the technical view (devices, builds, problem reports, sync). The server leaves the rest out as well.
+  const showContact = can(permissions, 'users.contact');
+  const showBilling = can(permissions, 'users.billing');
+  const showTechnical = can(permissions, 'usage.view');
+  const tabs = TABS.filter((id2) => (id2 === 'subscriptions' || id2 === 'payments' || id2 === 'wallet' ? showBilling : id2 === 'notes' ? showContact : id2 === 'technical' ? showTechnical : true));
+  const tab: TabId = (tabs as readonly string[]).includes(q.tab) ? (q.tab as TabId) : 'overview';
   useSetCrumb(data?.profile.name);
 
   if (error && !data) return <ErrorState error={error} onRetry={() => void reload()} />;
@@ -56,7 +64,7 @@ export default function UserDetail() {
 
   const items: MenuItem[] = [
     ...(canEdit ? (profile.status === 'active' ? [{ label: t('console.userActions.suspend'), icon: <Ban />, onSelect: () => setAction('suspend'), danger: true }] : [{ label: t('console.userActions.reactivate'), icon: <BadgeCheck />, onSelect: () => setAction('reactivate') }]) : []),
-    ...(canEdit ? [{ label: t('console.userActions.logoutAll'), onSelect: () => setAction('logoutAll') }, { label: t('console.userActions.resetLink'), onSelect: () => setAction('resetLink') }, { label: t('console.userActions.trialLimit'), onSelect: () => setAction('trialLimit'), separatorBefore: true }, { label: t('console.userActions.bonus'), onSelect: () => setAction('bonus') }] : []),
+    ...(canEdit ? [{ label: t('console.userActions.logoutAll'), onSelect: () => setAction('logoutAll') }, { label: t('console.userActions.resetLink'), onSelect: () => setAction('resetLink') }, { label: t('console.userActions.correctEmail'), onSelect: () => setAction('correctEmail') }, { label: t('console.userActions.trialLimit'), onSelect: () => setAction('trialLimit'), separatorBefore: true }, { label: t('console.userActions.bonus'), onSelect: () => setAction('bonus') }] : []),
     ...(canGrant ? [{ label: t('console.userActions.grant'), onSelect: () => setAction('grantPlan'), separatorBefore: !canEdit }, { label: t('console.userActions.extend'), onSelect: () => setAction('extend'), disabled: !data.subscriptions.current }] : []),
     ...(canDelete ? [{ label: t('console.userActions.delete'), icon: <Trash2 />, onSelect: () => setAction('delete'), danger: true, separatorBefore: true }] : []),
   ];
@@ -79,7 +87,7 @@ export default function UserDetail() {
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               <AccountStatusBadge status={profile.status} />
               {isStaffAccount && <RoleBadge role={profile.role} />}
-              <PlanBadge planCode={data.subscriptions.current?.planCode ?? 'trial'} name={planName} />
+              {showBilling && <PlanBadge planCode={data.subscriptions.current?.planCode ?? 'trial'} name={planName} />}
               {profile.emailVerified ? (
                 <Badge tone="ok">
                   <BadgeCheck className="size-3" aria-hidden />
@@ -92,7 +100,7 @@ export default function UserDetail() {
                 </Badge>
               )}
             </div>
-            {!isStaffAccount && (
+            {!isStaffAccount && showContact && (
               <div className="mt-2.5">
               <p className="flex flex-wrap items-center gap-x-4 text-[13px] text-ink-3">
                 {data.referral.invitedBy && (
@@ -111,8 +119,12 @@ export default function UserDetail() {
               <div className="mt-1">
                 <ReferralSwitch userId={profile.id} blocked={data.referral.blocked} canEdit={canEdit} onChanged={(blocked) => patch((d) => ({ ...d, referral: { ...d.referral, blocked } }))} />
               </div>
+              <div>
+                <WhatsappSwitch userId={profile.id} blocked={profile.whatsappBlocked} canEdit={canEdit} onChanged={(blocked) => patch((d) => ({ ...d, profile: { ...d.profile, whatsappBlocked: blocked } }))} />
+              </div>
               </div>
             )}
+            {showContact && (
             <div className="mt-3 flex flex-wrap gap-2">
               <a
                 href={whatsappLink(profile.phone, t('console.userDetail.whatsappText', { name: profile.name }))}
@@ -132,6 +144,7 @@ export default function UserDetail() {
                 <span dir="ltr" className="truncate">{profile.email}</span>
               </a>
             </div>
+            )}
           </div>
           {items.length > 0 && (
             <Menu
@@ -154,7 +167,7 @@ export default function UserDetail() {
 
       <Tabs.Root value={tab} onValueChange={(v) => patchQ({ tab: v })}>
         <Tabs.List aria-label={t('console.userDetail.sections')} className="no-scrollbar -mx-4 mb-5 flex gap-1 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0">
-          {TABS.map((id2) => (
+          {tabs.map((id2) => (
             <Tabs.Trigger
               key={id2}
               value={id2}
@@ -172,7 +185,7 @@ export default function UserDetail() {
         </Tabs.List>
 
         <Tabs.Content value="overview" className="outline-none">
-          <OverviewTab data={data} />
+          <OverviewTab data={data} showContact={showContact} showBilling={showBilling} />
         </Tabs.Content>
         <Tabs.Content value="activity" className="outline-none">
           <Section title={t('console.userDetail.tab.activity')} description={t('console.userDetail.activityHint')}>
@@ -193,6 +206,9 @@ export default function UserDetail() {
         </Tabs.Content>
         <Tabs.Content value="devices" className="outline-none">
           <DevicesTab sessions={data.sessions} canEdit={canEdit} onLogoutAll={() => setAction('logoutAll')} />
+        </Tabs.Content>
+        <Tabs.Content value="technical" className="outline-none">
+          {showTechnical && <TechnicalTab userId={profile.id} />}
         </Tabs.Content>
         <Tabs.Content value="notes" className="outline-none">
           <NotesTab userId={profile.id} notes={data.notes} canEdit={canEdit} onChange={(notes) => patch((d) => ({ ...d, notes }))} />
@@ -215,20 +231,20 @@ function Meter({ value, max, label }: { value: number; max: number | null; label
   );
 }
 
-function OverviewTab({ data }: { data: AdminUserDetailResponse }) {
+function OverviewTab({ data, showContact, showBilling }: { data: AdminUserDetailResponse; showContact: boolean; showBilling: boolean }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const content = useContent((s) => s.doc);
   const { profile, quota } = data;
   const onTrial = !data.subscriptions.current;
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+    <div className="flex flex-col gap-5">
+    <div className={cx('grid gap-5', showBilling && 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]')}>
       <Section title={t('console.userDetail.profile')}>
         <PropertyList
           items={[
             { label: t('console.userDetail.name'), value: profile.name },
-            { label: t('console.userDetail.email'), value: profile.email, ltr: true },
-            { label: t('console.userDetail.phone'), value: profile.phone, ltr: true },
+            ...(showContact ? [{ label: t('console.userDetail.email'), value: profile.email, ltr: true }, { label: t('console.userDetail.phone'), value: profile.phone, ltr: true }] : []),
             { label: t('console.userDetail.role'), value: <RoleBadge role={profile.role} /> },
             { label: t('console.userDetail.joined'), value: formatStamp(profile.createdAt, lang) },
             { label: t('console.userDetail.lastLogin'), value: profile.lastLoginAt ? formatStamp(profile.lastLoginAt, lang) : t('console.userDetail.never') },
@@ -236,12 +252,12 @@ function OverviewTab({ data }: { data: AdminUserDetailResponse }) {
             { label: t('console.userDetail.city'), value: profile.city ?? '—' },
             { label: t('console.userDetail.specialty'), value: specialtyLabel(profile.mainSpecialty, lang, content) },
             { label: t('console.userDetail.clinicType'), value: clinicTypeLabel(t, profile.clinicType) },
-            { label: t('console.userDetail.marketing'), value: profile.marketingOptIn ? t('common.yes') : t('common.no') },
+            ...(showContact ? [{ label: t('console.userDetail.marketing'), value: profile.marketingOptIn ? t('common.yes') : t('common.no') }] : []),
           ]}
         />
       </Section>
 
-      <Section title={t('console.userDetail.quota')} description={onTrial ? t('console.userDetail.quotaTrialHint') : t('console.userDetail.quotaPlanHint')}>
+      {showBilling && <Section title={t('console.userDetail.quota')} description={onTrial ? t('console.userDetail.quotaTrialHint') : t('console.userDetail.quotaPlanHint')}>
         <div className="flex flex-col gap-5">
           {onTrial ? (
             <div>
@@ -255,10 +271,10 @@ function OverviewTab({ data }: { data: AdminUserDetailResponse }) {
           ) : (
             <div>
               <div className="mb-2 flex items-baseline justify-between gap-3">
-                <span className="text-[13px] font-semibold text-ink-3">{t('console.userDetail.thisPeriod')}</span>
+                <span className="text-[13px] font-semibold text-ink-3">{t(quota.period === 'year' ? 'console.userDetail.yearPool' : 'console.userDetail.thisPeriod')}</span>
                 <span className="text-[15px] font-bold text-ink tnum">{quota.monthlyLimit === null ? `${quota.usedThisPeriod} · ${t('console.userDetail.unlimited')}` : t('console.userDetail.ofTotal', { used: quota.usedThisPeriod, limit: quota.monthlyLimit })}</span>
               </div>
-              <Meter value={quota.usedThisPeriod} max={quota.monthlyLimit} label={t('console.userDetail.thisPeriod')} />
+              <Meter value={quota.usedThisPeriod} max={quota.monthlyLimit} label={t(quota.period === 'year' ? 'console.userDetail.yearPool' : 'console.userDetail.thisPeriod')} />
               {quota.periodStart && quota.periodEnd && <p className="mt-2 text-[12.5px] text-ink-3">{t('console.userDetail.period', { from: formatDay(quota.periodStart, lang), to: formatDay(quota.periodEnd, lang) })}</p>}
             </div>
           )}
@@ -270,7 +286,9 @@ function OverviewTab({ data }: { data: AdminUserDetailResponse }) {
             <span className="text-[20px] font-bold text-ink tnum">{formatNumber(quota.bonusRemaining, lang)}</span>
           </div>
         </div>
-      </Section>
+      </Section>}
+    </div>
+      <UserFeatures userId={profile.id} />
     </div>
   );
 }
@@ -287,7 +305,7 @@ function SubscriptionsTab({ data }: { data: AdminUserDetailResponse }) {
     { id: 'period', header: t('console.subs.colPeriod'), cell: (s) => <span className="whitespace-nowrap text-[13px] text-ink-2">{formatDay(s.startsAt, lang)} → {formatDay(s.endsAt, lang)}</span> },
     { id: 'paid', header: t('console.subs.colPaid'), cell: (s) => <span className="tnum">{s.source === 'admin' ? t('console.subs.free') : formatEgp(s.pricePaid, lang)}</span> },
     { id: 'source', header: t('console.subs.colSource'), cell: (s) => <Badge tone={s.source === 'admin' ? 'warn' : 'neutral'}>{t(`console.subs.source.${s.source}`)}</Badge> },
-    { id: 'ended', header: t('console.subs.colEnded'), cell: (s) => <span className="text-[13px] text-ink-3">{s.endedReason ?? '—'}</span> },
+    { id: 'ended', header: t('console.subs.colEnded'), cell: (s) => <span className="text-[13px] text-ink-3">{endedReasonLabel(t, s.endedReason)}</span> },
   ];
   const rows = [...(current ? [current] : []), ...scheduled, ...history];
   return (

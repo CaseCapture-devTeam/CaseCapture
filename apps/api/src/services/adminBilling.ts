@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
-import type { AdminSubscriptionRowDto, AdminSubscriptionsResponse, BillingCycle, BulkApproveResult } from '@casecapture/shared';
+import { wallDaysUntil, type AdminSubscriptionRowDto, type AdminSubscriptionsResponse, type BillingCycle, type BulkApproveResult } from '@casecapture/shared';
+import { REPORT_TIME_ZONE } from '../lib/localTime.js';
 import type { Db } from '../db/client.js';
 import { guardExists, optimistic, queryRows, RETRY, runAtomic } from '../db/atomic.js';
 import { likeCi, likePattern, num } from '../db/sql.js';
@@ -10,6 +11,7 @@ import { decodeOffsetCursor, encodeOffsetCursor } from '../lib/cursor.js';
 import { ApiError } from '../lib/errors.js';
 import { auditStmt, type AuditCtx } from './audit.js';
 import { approveRequest, type BillingDeps } from './billing.js';
+import { emitNudge } from './live.js';
 
 export interface SubscriptionListFilter {
   status?: 'active' | 'scheduled' | 'expired' | 'cancelled';
@@ -91,7 +93,7 @@ export async function listSubscriptions(db: Db, f: SubscriptionListFilter, now: 
       status: r.eff_status as AdminSubscriptionRowDto['status'],
       startsAt: new Date(Number(r.starts_at)).toISOString(),
       endsAt: new Date(ends).toISOString(),
-      daysLeft: r.eff_status === 'active' ? Math.max(0, Math.ceil((ends - now) / DAY_MS)) : null,
+      daysLeft: r.eff_status === 'active' ? Math.max(0, wallDaysUntil(now, ends, REPORT_TIME_ZONE)) : null,
       pricePaid: num(r.price_paid),
       extraDays: num(r.extra_days),
       source: r.source as 'payment' | 'admin',
@@ -126,6 +128,7 @@ export async function cancelSubscription(db: Db, ctx: AuditCtx, subscriptionId: 
       ),
     ]);
     if (!done) return RETRY;
+    emitNudge(sub.userId, 'licence');
     return { id: sub.id, status: 'cancelled' as const, endsAt: endsAt.toISOString() };
   });
 }

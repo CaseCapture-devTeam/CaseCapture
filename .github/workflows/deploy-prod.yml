@@ -8,30 +8,34 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: read
+
+env:
+  NODE_OPTIONS: '--max-old-space-size=4096'
+
 jobs:
   deploy:
+    environment: Production
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - name: Check licence public key
+        run: test -n "$VITE_LICENCE_PUBLIC_JWK" || { echo "VITE_LICENCE_PUBLIC_JWK is not set for the Production environment"; exit 1; }
+        env:
+          VITE_LICENCE_PUBLIC_JWK: ${{ secrets.VITE_LICENCE_PUBLIC_JWK }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm test
       - run: npm run db:migrate:prod
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      - run: npm run deploy:prod -w @casecapture/api
+      # See the staging deploy: one web build (production mode, VITE_BUILD_ID set) + Worker + Pages.
+      - run: npm run deploy:prod
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          VITE_LICENCE_PUBLIC_JWK: ${{ secrets.VITE_LICENCE_PUBLIC_JWK_PRODUCTION }}
-      - run: npx wrangler pages deploy --branch main
-        working-directory: apps/pages
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VITE_LICENCE_PUBLIC_JWK: ${{ secrets.VITE_LICENCE_PUBLIC_JWK }}

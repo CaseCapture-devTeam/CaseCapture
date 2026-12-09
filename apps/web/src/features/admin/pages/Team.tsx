@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import * as Tabs from '@radix-ui/react-tabs';
 import { useTranslation } from 'react-i18next';
-import { useAutoFocus } from '@/lib/hooks';
-import { KeyRound, Lock, MailPlus, MoreHorizontal, RotateCcw, ShieldAlert, ShieldCheck, UserMinus, X } from 'lucide-react';
-import { PERMISSIONS, STAFF_ROLES, type Permission, type RolesResponse, type StaffInviteDto, type StaffRole, type TeamMemberDto } from '@casecapture/shared';
-import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, cx, inputCls } from '@/ui/primitives';
-import { Dialog, Menu, confirmDialog, toast } from '@/ui/overlays';
+import { KeyRound, Lock, MoreHorizontal, RotateCcw, ShieldAlert, ShieldCheck, UserMinus, UserPlus, X } from 'lucide-react';
+import { PERMISSIONS, STAFF_ROLES, type Permission, type RolesResponse, type StaffInviteDto, type StaffRole, type StaffMemberDto } from '@casecapture/shared';
+import { Badge, Button, Card, EmptyState, PageHeader, cx, inputCls } from '@/ui/primitives';
+import { Menu, confirmDialog, toast } from '@/ui/overlays';
 import { adminApi } from '../api';
 import { useAdmin } from '../access';
-import { errorText, fieldErrorText, fieldErrorsOf, saveErrorText } from '../errors';
+import { errorText } from '../errors';
 import { formatDay, relativeDays } from '../format';
 import { EDITABLE_ROLES, changedRoles, isDefaultRole, isOwnerOnly, permKey, resetRole, sortPermissions, togglePermission, type RoleMatrix } from '../rolesLogic';
 import { DataTable, type Column } from '../ui/DataTable';
@@ -19,6 +18,7 @@ import { Section } from '../ui/Section';
 import { useLoader } from '../ui/hooks';
 import { useUrlState } from '../ui/useUrlState';
 import { SaveBar, useGroupForm } from './settings/useGroupForm';
+import { AddMemberDialog } from './TeamAddDialog';
 
 /** The team: who has access, what role they hold, invitations, and what each role may do. */
 export default function Team() {
@@ -67,14 +67,14 @@ function MembersTab() {
   if (!team.data) return <LoadingBlock rows={3} />;
   const { members, invites } = team.data;
 
-  const patchTeam = (fn: (m: TeamMemberDto[], i: StaffInviteDto[]) => [TeamMemberDto[], StaffInviteDto[]]) =>
+  const patchTeam = (fn: (m: StaffMemberDto[], i: StaffInviteDto[]) => [StaffMemberDto[], StaffInviteDto[]]) =>
     team.setData((cur) => {
       if (!cur) return cur;
       const [m, i] = fn(cur.members, cur.invites);
       return { members: m, invites: i };
     });
 
-  const changeRole = async (m: TeamMemberDto, role: StaffRole) => {
+  const changeRole = async (m: StaffMemberDto, role: StaffRole) => {
     if (role === m.role) return;
     const ok = await confirmDialog({
       title: t('console.team.changeRoleTitle', { name: m.name }),
@@ -92,7 +92,7 @@ function MembersTab() {
     }
   };
 
-  const resetMfa = async (m: TeamMemberDto) => {
+  const resetMfa = async (m: StaffMemberDto) => {
     if (!(await confirmDialog({ title: t('console.team.resetMfaTitle', { name: m.name }), body: t('console.team.resetMfaBody'), confirmLabel: t('console.team.resetMfa'), danger: true }))) return;
     try {
       await adminApi.team.resetMfa(m.id);
@@ -103,7 +103,7 @@ function MembersTab() {
     }
   };
 
-  const remove = async (m: TeamMemberDto) => {
+  const remove = async (m: StaffMemberDto) => {
     if (!(await confirmDialog({ title: t('console.team.removeTitle', { name: m.name }), body: t('console.team.removeBody'), confirmLabel: t('console.team.remove'), danger: true }))) return;
     try {
       await adminApi.team.remove(m.id);
@@ -125,7 +125,7 @@ function MembersTab() {
     }
   };
 
-  const columns: Column<TeamMemberDto>[] = [
+  const columns: Column<StaffMemberDto>[] = [
     {
       id: 'name',
       header: t('console.team.colMember'),
@@ -183,7 +183,8 @@ function MembersTab() {
       id: 'actions',
       header: <span className="sr-only">{t('console.table.actions')}</span>,
       align: 'end',
-      card: 'hide',
+      // On a phone or tablet the row is a card: the menu sits in its corner, so Remove and Reset are reachable there too.
+      card: 'actions',
       cell: (m) =>
         m.id === myId ? null : (
           <Menu
@@ -204,7 +205,7 @@ function MembersTab() {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex justify-end">
-        <Button variant="primary" icon={<MailPlus className="size-4" aria-hidden />} onClick={() => setInviting(true)}>
+        <Button variant="primary" icon={<UserPlus className="size-4" aria-hidden />} onClick={() => setInviting(true)}>
           {t('console.team.invite')}
         </Button>
       </div>
@@ -238,101 +239,13 @@ function MembersTab() {
         )}
       </Section>
 
-      <InviteDialog
+      <AddMemberDialog
         open={inviting}
         onClose={() => setInviting(false)}
         onInvited={(inv) => patchTeam((ms, is) => [ms, [inv, ...is.filter((x) => x.email !== inv.email)]])}
+        onPromoted={(m) => patchTeam((ms, is) => [[...ms.filter((x) => x.id !== m.id), m], is])}
       />
     </div>
-  );
-}
-
-function InviteDialog({ open, onClose, onInvited }: { open: boolean; onClose: () => void; onInvited: (i: StaffInviteDto) => void }) {
-  const { t } = useTranslation();
-  const autoFocus = useAutoFocus();
-  const [email, setEmail] = useState('');
-  const [name, setName] = useState('');
-  const [role, setRole] = useState<StaffRole>('viewer');
-  const [busy, setBusy] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (open) {
-      setEmail('');
-      setName('');
-      setRole('viewer');
-      setErrors({});
-      setError(null);
-      setBusy(false);
-    }
-  }, [open]);
-
-  const submit = async () => {
-    setBusy(true);
-    setErrors({});
-    setError(null);
-    try {
-      const inv = await adminApi.team.invite({ email: email.trim(), name: name.trim(), role });
-      onInvited(inv);
-      toast(t('console.team.invited', { email: inv.email }), { tone: 'ok' });
-      onClose();
-    } catch (e) {
-      setErrors(fieldErrorsOf(e));
-      setError(saveErrorText(t, e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => !busy && !o && onClose()}
-      title={t('console.team.inviteTitle')}
-      description={t('console.team.inviteBody')}
-      size="sm"
-      footer={
-        <>
-          <Button variant="ghost" disabled={busy} onClick={onClose}>
-            {t('common.cancel')}
-          </Button>
-          <Button variant="primary" loading={busy} disabled={!email.trim() || name.trim().length < 2} onClick={() => void submit()}>
-            {t('console.team.sendInvite')}
-          </Button>
-        </>
-      }
-    >
-      <form
-        className="flex flex-col gap-4 pt-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (email.trim() && name.trim().length >= 2) void submit();
-        }}
-      >
-        <Field label={t('console.team.inviteName')} htmlFor="inv-name">
-          <Input id="inv-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus={autoFocus} className={errors.name ? '!border-danger' : undefined} aria-invalid={!!errors.name || undefined} />
-          {errors.name && <p role="alert" className="text-[12.5px] font-medium text-danger">{fieldErrorText(t, errors.name)}</p>}
-        </Field>
-        <Field label={t('console.team.inviteEmail')} htmlFor="inv-email">
-          <Input id="inv-email" type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} className={cx('rtl:text-right', errors.email && '!border-danger')} aria-invalid={!!errors.email || undefined} autoComplete="off" />
-          {errors.email && <p role="alert" className="text-[12.5px] font-medium text-danger">{fieldErrorText(t, errors.email)}</p>}
-        </Field>
-        <Field label={t('console.team.colRole')} htmlFor="inv-role" hint={t(`console.roleHelp.${role}`)}>
-          <select id="inv-role" value={role} onChange={(e) => setRole(e.target.value as StaffRole)} className={cx(inputCls, 'h-11 appearance-auto py-0')}>
-            {STAFF_ROLES.map((r) => (
-              <option key={r} value={r}>
-                {t(`console.roles.${r}`)}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <div role="alert">{error && <Callout tone="danger">{error}</Callout>}</div>
-        <button type="submit" className="sr-only" tabIndex={-1} aria-hidden>
-          {t('console.team.sendInvite')}
-        </button>
-      </form>
-    </Dialog>
   );
 }
 

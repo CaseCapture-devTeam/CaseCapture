@@ -1,0 +1,4 @@
+-- Reward gifts: a weekly-goal gift (wallet_ledger reason 'weekly:<iso date of the week start>') and a streak gift (reason 'streak:<iso date>') are each paid once per dentist and week,
+-- the same idea as the level gift index in 0006. No new columns and no data step: no 'bonus' row has ever carried a 'streak:' or 'weekly:' reason, so the new indexes cannot be violated by old rows.
+CREATE UNIQUE INDEX `wallet_ledger_streak_gift_unique` ON `wallet_ledger` (`user_id`,`reason`) WHERE "wallet_ledger"."kind" = 'bonus' AND "wallet_ledger"."reason" LIKE 'streak:%';--> statement-breakpoint
+CREATE UNIQUE INDEX `wallet_ledger_weekly_gift_unique` ON `wallet_ledger` (`user_id`,`reason`) WHERE "wallet_ledger"."kind" = 'bonus' AND "wallet_ledger"."reason" LIKE 'weekly:%';

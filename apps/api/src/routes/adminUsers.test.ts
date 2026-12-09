@@ -4,7 +4,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestContext, extractRefreshCookie, type TestContext } from '../test/helpers.js';
 import { PASSWORD, api, countedEvent, exportedEvent, json, licenceOf, makeUser, submitPlanRequest, syncEvents, type TestUser } from '../test/adminHelpers.js';
 import { adminAuditLog, adminNotes, bonusCredits, files, paymentRequests, quotaLedger, sessions, subscriptions, users } from '../db/schema.js';
-import { DAY_MS } from '../lib/billingMath.js';
+import { DAY_MS, endAfterDays } from '../lib/billingMath.js';
+import { addCalendarDays, localDay, startOfLocalDay } from '@casecapture/shared';
 
 const rid = randomUUID();
 
@@ -234,7 +235,7 @@ describe('actions on a dentist', () => {
 
     expect((await loginOf(ctx, 'sus@example.com')).res.status).toBe(403);
     expect((await api(ctx, d.token, '/v1/sync', { body: { deviceId: randomUUID(), events: [] } })).status).toBe(403);
-    const refresh = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { Cookie: `cc_refresh=${session.cookie}` } });
+    const refresh = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'X-CC-Auth': '1', Cookie: `cc_refresh=${session.cookie}` } });
     expect(refresh.status).toBe(401);
     const [row] = await ctx.db.select().from(users).where(eq(users.id, d.id));
     expect(row).toMatchObject({ status: 'suspended', suspendedReason: 'Chargeback' });
@@ -267,7 +268,7 @@ describe('actions on a dentist', () => {
 
     const res = await api(ctx, owner.token, `/v1/admin/users/${d.id}/logout-all`, { body: {} });
     expect(await json(res)).toEqual({ devicesSignedOut: 2 });
-    expect((await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { Cookie: `cc_refresh=${a.cookie}` } })).status).toBe(401);
+    expect((await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'X-CC-Auth': '1', Cookie: `cc_refresh=${a.cookie}` } })).status).toBe(401);
     expect((await json(await api(ctx, owner.token, `/v1/admin/users/${d.id}`))).sessions).toEqual([]);
     const active = await ctx.db.select().from(sessions).where(eq(sessions.userId, d.id));
     expect(active.every((s) => s.revokedAt)).toBe(true);
@@ -346,7 +347,7 @@ describe('actions on a dentist', () => {
     expect(res.status).toBe(201);
     const granted = await json(res);
     expect(granted.status).toBe('active');
-    expect(Date.parse(granted.endsAt) - Date.parse(granted.startsAt)).toBe(30 * DAY_MS);
+    expect(Date.parse(granted.endsAt)).toBe(endAfterDays(Date.parse(granted.startsAt), 30));
     let lic = await licenceOf(ctx, d.token);
     expect(lic.plan).toMatchObject({ id: 'pro', billing: 'monthly' });
     expect(lic.quota).toMatchObject({ isTrial: false, monthlyLimit: null });
@@ -357,20 +358,20 @@ describe('actions on a dentist', () => {
     // Extend by 10 days.
     const ext = await api(ctx, owner.token, `/v1/admin/users/${d.id}/extend`, { body: { days: 10 } });
     expect(ext.status).toBe(200);
-    expect(Date.parse((await json(ext)).endsAt)).toBe(Date.parse(granted.endsAt) + 10 * DAY_MS);
-    expect((await licenceOf(ctx, d.token)).subscriptionEnd).toBe(Date.parse(granted.endsAt) + 10 * DAY_MS);
+    expect(Date.parse((await json(ext)).endsAt)).toBe(endAfterDays(Date.parse(granted.endsAt), 10));
+    expect((await licenceOf(ctx, d.token)).subscriptionEnd).toBe(endAfterDays(Date.parse(granted.endsAt), 10));
     expect((await api(ctx, support.token, `/v1/admin/users/${d.id}/extend`, { body: { days: 1 } })).status).toBe(403);
 
     // Queue a Basic year behind it.
     const queued = await json(await api(ctx, owner.token, `/v1/admin/users/${d.id}/grant-plan`, { body: { planCode: 'basic', billing: 'yearly', days: 365, reason: 'Loyalty', queue: true } }));
     expect(queued.status).toBe('scheduled');
-    expect(Date.parse(queued.startsAt)).toBe(Date.parse(granted.endsAt) + 10 * DAY_MS);
+    expect(Date.parse(queued.startsAt)).toBe(endAfterDays(Date.parse(granted.endsAt), 10));
     expect((await licenceOf(ctx, d.token)).plan.id).toBe('pro');
     // Extending the current plan pushes the queued one back by the same amount.
     await api(ctx, owner.token, `/v1/admin/users/${d.id}/extend`, { body: { days: 5 } });
     const detail = await json(await api(ctx, owner.token, `/v1/admin/users/${d.id}`));
     expect(detail.subscriptions.scheduled).toHaveLength(1);
-    expect(Date.parse(detail.subscriptions.scheduled[0].startsAt)).toBe(Date.parse(granted.endsAt) + 15 * DAY_MS);
+    expect(Date.parse(detail.subscriptions.scheduled[0].startsAt)).toBe(endAfterDays(Date.parse(granted.endsAt), 15));
     expect(detail.subscriptions.scheduled[0]).toMatchObject({ source: 'admin', planCode: 'basic', pricePaid: 0 });
 
     // Granting without queue replaces the current plan (which ends now) and re-queues the waiting one behind it.
@@ -680,6 +681,7 @@ describe('audit log', () => {
       ['user.reactivate', () => post(`/v1/admin/users/${d.id}/reactivate`)],
       ['user.logout_all', () => post(`/v1/admin/users/${d.id}/logout-all`)],
       ['user.reset_link_sent', () => post(`/v1/admin/users/${d.id}/reset-link`)],
+      ['user.email_corrected', () => post(`/v1/admin/users/${d.id}/email`, { email: 'audited.fixed@example.com' })],
       ['user.trial_limit', () => post(`/v1/admin/users/${d.id}/trial-limit`, { limit: 5 })],
       ['user.bonus_cases', () => post(`/v1/admin/users/${d.id}/bonus`, { cases: 2, reason: 'r' })],
       ['user.grant_plan', () => post(`/v1/admin/users/${d.id}/grant-plan`, { planCode: 'pro', billing: 'monthly', days: 10, reason: 'r' })],
@@ -818,16 +820,20 @@ describe('overview', () => {
     expect(o.users).toEqual({ total: 6, new7: 3, new30: 4, active7: 3, active30: 4, paying: 1 });
     expect(o.revenue).toEqual({ thisMonth: 30_000, lastMonth: 60_000 });
     // Registered in the last 30 days: fresh1..3 and d20 (4). Paid (approved plan request): fresh1 and d20 (2).
-    expect(o.conversion).toEqual({ registered30: 4, converted30: 2, trialToPaid30d: 0.5 });
+    expect(o.conversion).toEqual({ registered30: 4, converted30: 2, trialToPaid30d: 0.5, sources30: { share: 0, file: 0 }, sourcesTotal: { share: 0, file: 0 } });
     expect(o.pending).toEqual({ requests: 2 });
     expect(o.expiring7).toEqual({ count: 1 });
     expect(o.sync.events24h).toBe(3);
 
     expect(o.trend).toHaveLength(30);
-    const today = new Date(realNow).toISOString().slice(0, 10);
+    // the console's days are Egypt's calendar days (summer time included), not UTC ones — and a day is
+    // never 24 hours ("90 days" marches on the CALENDAR, see shared/dates): compute expectations the way
+    // the route does, never as flat 24h subtraction.
+    const calendarBack = (daysBack: number) => localDay(addCalendarDays(startOfLocalDay(realNow), -daysBack));
+    const today = localDay(realNow);
     expect(o.trend[29]).toEqual({ date: today, signups: 3, exports: 2 });
-    expect(o.trend[0].date).toBe(new Date(realNow - 29 * day).toISOString().slice(0, 10));
-    const twentyDaysAgo = o.trend.find((t: any) => t.date === new Date(realNow - 20 * day).toISOString().slice(0, 10));
+    expect(o.trend[0].date).toBe(calendarBack(29));
+    const twentyDaysAgo = o.trend.find((t: any) => t.date === calendarBack(20));
     expect(twentyDaysAgo.signups).toBe(1);
     expect(o.trend.map((t: any) => t.date)).toEqual([...o.trend.map((t: any) => t.date)].sort());
     await ctx.close();
@@ -839,7 +845,7 @@ describe('overview', () => {
     const o = await json(await api(ctx, owner.token, '/v1/admin/overview'));
     expect(o.users).toEqual({ total: 0, new7: 0, new30: 0, active7: 0, active30: 0, paying: 0 });
     expect(o.revenue).toEqual({ thisMonth: 0, lastMonth: 0 });
-    expect(o.conversion).toEqual({ registered30: 0, converted30: 0, trialToPaid30d: null });
+    expect(o.conversion).toEqual({ registered30: 0, converted30: 0, trialToPaid30d: null, sources30: { share: 0, file: 0 }, sourcesTotal: { share: 0, file: 0 } });
     expect(o.trend.every((t: any) => t.signups === 0 && t.exports === 0)).toBe(true);
     await ctx.close();
   });

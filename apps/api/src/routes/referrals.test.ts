@@ -6,7 +6,7 @@ import { createTestContext, type TestContext } from '../test/helpers.js';
 import { BOTH_SIDES_PAID, api, json, licenceOf, makeUser, submitPlanRequest, submitTopupRequest } from '../test/adminHelpers.js';
 import { adminAuditLog, appSettings, notifications, quotaLedger, referralRewards, users, walletLedger } from '../db/schema.js';
 import { runAtomic } from '../db/atomic.js';
-import { DAY_MS, utcMonthStart } from '../lib/billingMath.js';
+import { DAY_MS, ownerMonthStart } from '../lib/billingMath.js';
 import { ensureReferralCode, referralRewardOnChargeStmts } from '../services/referrals.js';
 import { chargeCaseStmts } from '../services/quota.js';
 import { getAppSettings } from '../services/settings.js';
@@ -16,7 +16,7 @@ import { getCreditsSettings } from '../services/consoleSettings.js';
 const approve = (ctx: TestContext, token: string, id: string) => api(ctx, token, `/v1/admin/payment-requests/${id}/approve`, { method: 'POST' });
 const registerBody = (ref?: string, n = 1) => ({ name: `Dr Test ${n}`, phone: `0101234567${n}`, email: `ref${n}@example.com`, password: 'goodpass1', ...(ref === undefined ? {} : { ref }) });
 const register = (ctx: TestContext, body: unknown) =>
-  ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 async function invitedPair(ctx: TestContext, inviteeOverrides: Partial<typeof users.$inferInsert> = {}) {
   const inviter = await makeUser(ctx, 'user');
@@ -156,7 +156,7 @@ const exportCase = (ctx: TestContext, token: string, caseRef: string = randomUUI
 const notesOf = async (ctx: TestContext, userId: string) => (await ctx.db.select().from(notifications).where(eq(notifications.userId, userId))).filter((n) => n.type === 'referral_reward');
 
 /** A fixed, future time inside a calendar month (UTC), so tests do not depend on the day they run. */
-const midMonth = (ctx: TestContext, monthsAhead: number) => utcMonthStart(ctx.now(), monthsAhead) + 10 * DAY_MS;
+const midMonth = (ctx: TestContext, monthsAhead: number) => ownerMonthStart(ctx.now(), monthsAhead) + 10 * DAY_MS;
 
 describe('the reward', () => {
   it('pays both when the invitee exports their FIRST case: ledger, balances, row, notices; the invitee payment path pays nothing', async () => {
@@ -400,7 +400,7 @@ describe('referral settings', () => {
     const missing = await api(ctx, owner.token, '/v1/admin/settings/engagement', { method: 'PUT', body: { celebrations: true, levels: DEFAULT_ENGAGEMENT_SETTINGS.levels } });
     expect(missing.status).toBe(422);
     const config = await json(await ctx.app.request('/v1/app-config'));
-    expect(config.engagement.referrals).toEqual({ enabled: true, inviterCredits: 4, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export' });
+    expect(config.engagement.referrals).toEqual({ enabled: true, inviterCredits: 4, inviteeCredits: 1, monthlyCap: 10, trigger: 'first_export', shareCredits: 1 });
     // The cap is editable too: 0 = no limit.
     expect((await putEngagement(ctx, owner.token, { monthlyCap: 0 })).status).toBe(200);
     expect((await json(await ctx.app.request('/v1/app-config'))).engagement.referrals.monthlyCap).toBe(0);
@@ -446,7 +446,7 @@ describe('the monthly cap on rewarded invites', () => {
 
     // Next calendar month (UTC) the count starts from zero.
     ctx.setNow(thisMonth + 31 * DAY_MS);
-    expect(utcMonthStart(ctx.now())).toBeGreaterThan(utcMonthStart(thisMonth));
+    expect(ownerMonthStart(ctx.now())).toBeGreaterThan(ownerMonthStart(thisMonth));
     const three = await inviteeOf(ctx, inviter.id);
     expect((await exportCase(ctx, three.token)).status).toBe(200);
     expect(await balanceOf(ctx, inviter.id)).toBe(4000);
@@ -461,7 +461,7 @@ describe('the monthly cap on rewarded invites', () => {
     expect((await putEngagement(ctx, owner.token, { monthlyCap: 2 })).status).toBe(200);
     ctx.setNow(midMonth(ctx, 1));
     // Last month the inviter earned two rewards (they do not count now); one capped row (amount 0) never counts.
-    const lastMonth = new Date(utcMonthStart(ctx.now()) - DAY_MS);
+    const lastMonth = new Date(ownerMonthStart(ctx.now()) - DAY_MS);
     for (let i = 0; i < 2; i++) {
       const old = await inviteeOf(ctx, inviter.id);
       await ctx.db.insert(referralRewards).values({ inviterId: inviter.id, inviteeId: old.id, inviterAmount: 2000, inviteeAmount: 1000, createdAt: lastMonth });

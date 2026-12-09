@@ -65,6 +65,12 @@ describe('verifyLicence', () => {
     const token = await signLicence(privateKey);
     await expect(verifyLicence(token, otherPublicJwk)).rejects.toThrow();
   });
+
+  it('rejects a validly signed card with malformed claims', async () => {
+    const { publicJwk, privateKey } = await makeKeys();
+    const token = await signLicence(privateKey, { quota: { monthlyLimit: 'unlimited' } as unknown as LicenceClaims['quota'] });
+    await expect(verifyLicence(token, publicJwk)).rejects.toThrow();
+  });
 });
 
 describe('licenceStatus', () => {
@@ -125,6 +131,14 @@ describe('canCountCase', () => {
   it('plan: bonus cases extend the limit', () => {
     expect(canCountCase(q({ ...plan, usedThisPeriod: 20, bonusRemaining: 5 }), 4, 1500)).toEqual({ allowed: true, remaining: 1 });
     expect(canCountCase(q({ ...plan, usedThisPeriod: 20, bonusRemaining: 5 }), 5, 1500).allowed).toBe(false);
+  });
+
+  it('a yearly pool reads like any other period: the limit is the pool and the period is the whole subscription', () => {
+    const pool = { isTrial: false, monthlyLimit: 180, periodStart: 1000, periodEnd: 100_000, period: 'year' as const };
+    expect(canCountCase(q({ ...pool, usedThisPeriod: 179 }), 0, 50_000)).toEqual({ allowed: true, remaining: 1 });
+    expect(canCountCase(q({ ...pool, usedThisPeriod: 180 }), 0, 50_000)).toEqual({ allowed: false, remaining: 0, reason: 'limit_reached' });
+    // no monthly reset: still used up long after a month would have rolled over; only the end of the subscription resets the count
+    expect(canCountCase(q({ ...pool, usedThisPeriod: 180 }), 0, 99_999).allowed).toBe(false);
   });
 
   it('plan: an expired period counts as zero used', () => {

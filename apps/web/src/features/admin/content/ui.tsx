@@ -2,10 +2,12 @@ import { useEffect, type CSSProperties, type ReactNode, type SelectHTMLAttribute
 import { Link, useLocation, type LinkProps } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CONTENT_ISSUE_CODES, type ContentIcon } from '@casecapture/shared';
-import { Field, Input, cx, inputCls } from '@/ui/primitives';
+import { Input, cx, inputCls } from '@/ui/primitives';
+import { FieldBlock } from '@/ui/formField';
 import { specialtyHue } from '@/ui/SpecialtyIcon';
 import { CONTENT_ICON_COMPONENTS } from '@/features/content/icons';
 import { issueKey } from './paths';
+import { scrollBehavior } from '@/features/motion/motion';
 
 /** Small building blocks shared by the Content screens. */
 
@@ -64,14 +66,17 @@ export function TextField({
   placeholder?: string;
   ariaLabel?: string;
 }) {
+  const { t } = useTranslation();
   const code = path ? issues?.[path] : undefined;
   const near = maxLen !== undefined && value.length > maxLen * 0.8;
   return (
-    <Field
+    <FieldBlock
       label={label}
       htmlFor={id}
       hint={hint}
-      aside={maxLen !== undefined ? <span className={cx('text-[12px] tnum', value.length > maxLen ? 'font-bold text-danger' : near ? 'text-warn' : 'text-ink-3')}>{value.length}/{maxLen}</span> : undefined}
+      message={code ? issueText(t, code) : undefined}
+      messageId={`${id}-issue`}
+      status={maxLen !== undefined ? <span className={cx('text-[12px] tnum', value.length > maxLen ? 'font-bold text-danger' : near ? 'text-warn' : 'text-ink-3')}>{value.length}/{maxLen}</span> : undefined}
     >
       <Input
         id={id}
@@ -88,8 +93,7 @@ export function TextField({
         autoComplete="off"
         spellCheck={false}
       />
-      <IssueLine code={code} id={`${id}-issue`} />
-    </Field>
+    </FieldBlock>
   );
 }
 
@@ -126,7 +130,7 @@ export function useFocusFromLink(ready: unknown): void {
       const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(target) : target.replace(/"/g, '\\"');
       const el = document.querySelector<HTMLElement>(`[data-path="${esc}"]`);
       if (!el) return;
-      el.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      el.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
       const focusable = el.matches('input,select,textarea,button') ? el : el.querySelector<HTMLElement>('input,select,textarea,button');
       focusable?.focus({ preventScroll: true });
     }, 80);

@@ -32,6 +32,8 @@ export function decideCreate(claims: LicenceClaims | null | undefined, pendingLo
 export type QuotaSummary =
   | { kind: 'trial'; left: number; total: number }
   | { kind: 'month'; left: number; total: number }
+  /** A yearly pool: the cases are for the whole year, with no monthly reset. */
+  | { kind: 'year'; left: number; total: number }
   | { kind: 'unlimited' };
 
 /** The numbers behind the "2 of 3 free cases left" chip, or null for a card that has no quota. */
@@ -41,7 +43,7 @@ export function quotaSummary(claims: LicenceClaims | null | undefined, pendingLo
   const r = canCountCase(claims, pendingLocal, now);
   if (q.isTrial) return { kind: 'trial', left: r.remaining ?? 0, total: q.trialLimit };
   if (q.monthlyLimit === null) return { kind: 'unlimited' };
-  return { kind: 'month', left: r.remaining ?? 0, total: q.monthlyLimit + q.bonusRemaining };
+  return { kind: q.period === 'year' ? 'year' : 'month', left: r.remaining ?? 0, total: q.monthlyLimit + q.bonusRemaining };
 }
 
 /** The formats this plan allows (a card without `features` allows everything). */

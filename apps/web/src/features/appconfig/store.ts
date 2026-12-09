@@ -67,4 +67,9 @@ export function useGlobalFeatures(): GlobalFeatures {
   return combineFeatures(fromLicence, fromConfig);
 }
 
-export { combineFeatures, localized } from './features';
+/** The same answer as {@link useGlobalFeatures} for code that is not a component (it runs inside an editor update). */
+export function currentGlobalFeatures(): GlobalFeatures {
+  return combineFeatures(useSession.getState().licence?.globalFeatures, useAppConfig.getState().config?.globalFeatures);
+}
+
+export {  localized } from './features';

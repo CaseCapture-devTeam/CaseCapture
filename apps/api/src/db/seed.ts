@@ -4,10 +4,10 @@ import { appSettings, plans } from './schema.js';
 
 /** Default settings and the development sample catalogue (no file access, so it also runs on Workers). */
 const DEFAULT_SETTINGS: Record<string, unknown> = {
-  trial_cases: 2,
+  trial_cases: 3,
   count_rule: 'export',
   offline_grace_days: 14,
-  trial_features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true },
+  trial_features: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: true, templates: true },
   global_features: DEFAULT_GLOBAL_FEATURES,
   registration: { open: true, emailVerificationRequired: false },
   support: { whatsapp: '', email: '', helpEn: '', helpAr: '' },
@@ -26,20 +26,44 @@ export async function seedAppSettings(handle: Pick<DbHandle, 'db'>): Promise<voi
 
 const ALL_FORMATS = ['pptx', 'pdf', 'html'];
 
-/** The one plan of the simple catalogue (owner decision): 100 EGP per month for 15 cases, no yearly price. Shared with the catalogue-simplify script. */
-export const MONTHLY_PLAN = {
-  code: 'monthly',
-  nameEn: 'Monthly',
-  nameAr: 'شهري',
-  descEn: '15 cases every month. Unused cases do not carry over.',
-  descAr: '١٥ حالة كل شهر. الحالات غير المستخدمة لا تُرحَّل.',
-  priceMonthly: 10_000,
-  priceYearly: 0,
-  casesPerMonth: 15,
-  features: { formats: ALL_FORMATS, watermark: false, branding: true, driveBackup: false, templates: true, maxDevices: 2, prioritySupport: false },
+const EGYPT_FEATURES = { formats: ALL_FORMATS, watermark: false, branding: true, driveBackup: true, templates: true, maxDevices: 2, prioritySupport: false };
+
+/**
+ * The two plans of the Egypt price list (owner decision 2026-10-15), shared with the catalogue script and the SQL file for the test database:
+ * Basic = 150 EGP a month for 10 cases (yearly 1,500 EGP: two months free), Pro = 300 EGP a month for 25 cases (yearly 3,000 EGP, "popular").
+ * Money in piasters. Unused monthly cases start fresh every month; a yearly payment gives one pool of cases x 12 (+ the yearly bonus).
+ */
+export const BASIC_PLAN = {
+  code: 'basic',
+  nameEn: 'Basic',
+  nameAr: 'أساسي',
+  descEn: '10 cases every month. Unused cases do not carry over.',
+  descAr: '10 حالات كل شهر. الحالات غير المستخدمة لا ترحل.',
+  priceMonthly: 15_000,
+  priceYearly: 150_000,
+  casesPerMonth: 10,
+  yearlyBonusCases: 0,
+  features: EGYPT_FEATURES,
   badge: null,
   sort: 1,
 } as const;
+
+const PRO_PLAN = {
+  code: 'pro',
+  nameEn: 'Pro',
+  nameAr: 'احترافي',
+  descEn: '25 cases every month. Unused cases do not carry over.',
+  descAr: '25 حالة كل شهر. الحالات غير المستخدمة لا ترحل.',
+  priceMonthly: 30_000,
+  priceYearly: 300_000,
+  casesPerMonth: 25,
+  yearlyBonusCases: 0,
+  features: EGYPT_FEATURES,
+  badge: 'popular',
+  sort: 2,
+} as const;
+
+export const EGYPT_PLANS = [BASIC_PLAN, PRO_PLAN] as const;
 
 const DEV_PAYMENT_INSTRUCTIONS = {
   instapay: { ipa: 'casecapture@instapay', link: '', holder: 'CaseCapture' },
@@ -48,7 +72,7 @@ const DEV_PAYMENT_INSTRUCTIONS = {
   note_ar: 'بيانات دفع تجريبية للتطوير فقط - استبدلها قبل الإطلاق.',
 };
 
-/** Idempotent development seed: ONE sample plan (Monthly: 100 EGP for 15 cases), no packs, and sample payment instructions. */
+/** Idempotent development seed: the two Egypt plans (Basic and Pro), no packs, and sample payment instructions. */
 export async function seedDevCatalog(handle: Pick<DbHandle, 'db'>): Promise<void> {
   await handle.db
     .insert(appSettings)
@@ -57,6 +81,6 @@ export async function seedDevCatalog(handle: Pick<DbHandle, 'db'>): Promise<void
 
   await handle.db
     .insert(plans)
-    .values(MONTHLY_PLAN)
+    .values([...EGYPT_PLANS])
     .onConflictDoNothing({ target: plans.code });
 }

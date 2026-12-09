@@ -1,0 +1,56 @@
+# Cloudflare Pages / Workers static assets read this file when the site is published (vite copies public/ into dist/).
+#
+# NOTE for the day this policy is enforced: the patient page (a sandboxed srcdoc frame, see features/patientPage/template.ts) says <base href="about:srcdoc">
+# so that its tooth links (#t16) stay inside the frame. base-uri must then allow about: (for example base-uri 'self' about:), or those links break.
+#
+# Content-Security-Policy in REPORT-ONLY mode: the browser only notes what the policy WOULD block (in the developer console),
+# it blocks nothing yet. Switch the header name to Content-Security-Policy only after a real run of every screen shows no reports.
+#
+# Why each part (checked against what the app really loads):
+#  - script-src: our own scripts, WebAssembly (the text reader's engine: 'wasm-unsafe-eval'), and the two inline scripts in
+#    index.html (the theme script and the loading screen of the link pages; each pinned by its hash; apps/web/src/features/drive/csp.test.ts fails if the script changes without this hash).
+#    The text reader's engine (worker, core, language data) is served by the app itself from /ocr/ (vite.ocrAssets.ts): no third-party host.
+#  - connect-src: our API and our own files (same address), Google Drive and Google's sign-in (the backup talks to them directly
+#    from the browser).
+#  - worker-src: our own workers (photo processing, the text reader and the PDF reader are files of ours) and blob:.
+#  - img-src: our pictures, blob: (photo thumbnails, support chat images, receipts) and data: (QR codes, logos).
+#  - style-src 'unsafe-inline': React and the animation library set style attributes.
+#  - font-src: fonts are bundled with the app; data: for fonts embedded in exported web pages.
+# Known: the exported interactive web page is opened from a blob: address and carries inline script and styles; a blob page
+# inherits this policy, so it WOULD be reported (and blocked once the policy is enforced). See the report of branch feat/drive-backup.
+/*
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-8wb0kcrb4zEAqN+4exoFf/Pa9+ZP/MdV1AJVr79qzNc=' 'sha256-F0H88bK2jWWYFcXSnrQjtsbXpWTgajfqBZUr/HNDipI='; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com; img-src 'self' blob: data:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; manifest-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'
+
+# The link for another app (/e/<link>#<key>, opens only on the owner's signed-in devices) is made to sit in a frame of another company's system, so this path - and only this path - may be framed by any site. Every other
+# page keeps frame-ancestors 'none' above. (frame-ancestors is ignored in the report-only header, so the framing itself is allowed by the plain header on the last line; the report-only line
+# is the same policy as above with the framing part changed, so the day the policy is enforced this path is already right. "!" takes away the line the "/*" block set.)
+/e/*
+  ! Content-Security-Policy-Report-Only
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-8wb0kcrb4zEAqN+4exoFf/Pa9+ZP/MdV1AJVr79qzNc=' 'sha256-F0H88bK2jWWYFcXSnrQjtsbXpWTgajfqBZUr/HNDipI='; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com; img-src 'self' blob: data:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; manifest-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors *
+  Content-Security-Policy: frame-ancestors *
+
+# The service worker and the two scripts it loads must always be asked for again (a new version must be found).
+/sw.js
+  Cache-Control: no-cache
+/push-sw.js
+  Cache-Control: no-cache
+/shell-sw.js
+  Cache-Control: no-cache
+# The by-hand reset page's script (/reset): always the current one.
+/reset.js
+  Cache-Control: no-cache
+
+# The text files and the first file of the app have a fixed name (no hash, see vite.chunks.ts): they must always be asked for again, and so must the list of heavy files.
+/assets/i18n/*
+  Cache-Control: no-cache
+/assets/index.js
+  Cache-Control: no-cache
+/heavy-files.json
+  Cache-Control: no-cache
+# Which build is live (the page asks when it opens and now and then: it must be the truth, never a saved copy).
+/version.json
+  Cache-Control: no-store
+
+# The ready-made chat link cards (made by scripts/chatPreviewCards.mjs): a changed card keeps its name, so a copy is kept an hour at most.
+/og/*
+  Cache-Control: public, max-age=3600

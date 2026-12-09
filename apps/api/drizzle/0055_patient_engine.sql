@@ -1,0 +1,3 @@
+-- The patient engine (reminders, check-ins, patient phone notifications, review buttons, full feedback details, the portfolio rating) is free for a few cases and Pro after that (the owner's rule rules.patientEngineFree).
+-- ADDITIVE for a Worker that does not know it yet. `engine_at` is the moment a patient page first used the engine; a page that has it counts for its dentist, for good (the page row outlives a stopped page, so a case is counted once).
+ALTER TABLE `patient_pages` ADD `engine_at` integer;

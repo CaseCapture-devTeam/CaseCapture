@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
+  Bell,
   Brain,
+  ChevronLeft,
+  ArrowUpRight,
+  ChevronRight,
   CircleUserRound,
   Database,
   Download,
@@ -11,6 +15,7 @@ import {
   EyeOff,
   HardDrive,
   ImageUp,
+  LayoutTemplate,
   Pin,
   RotateCcw,
   Search,
@@ -22,6 +27,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { getSpecialty, useSettings, useTheme } from '@/app/stores';
+import { useMotionSetting, type MotionSetting } from '@/features/motion/motion';
 import type { Specialty } from '@/features/specialties/catalog';
 import type { OutputFormat } from '@/domain/types';
 import { useLearning } from '@/features/learning/engine';
@@ -30,31 +36,162 @@ import { db } from '@/storage/db';
 import { backupFileName, exportBackup, importBackup } from '@/storage/backup';
 import { trackFeature } from '@/features/sync/caseEvents';
 import { downloadBlob } from '@/features/export/generate';
+import { ExportCheckLink } from '@/features/export/check/ExportCheckLink';
+import { cleanWhatsAppNumber } from '@casecapture/shared';
 import { setLang } from '@/i18n';
-import { Button, Card, Checkbox, EmptyState, Field, IconButton, Input, PageHeader, Segmented, SectionTitle, cx, inputCls } from '@/ui/primitives';
+import { PHONE_QUERY, useMediaQuery } from '@/lib/hooks';
+import { Button, Card, Checkbox, EmptyState, Field, IconButton, Input, PageHeader, Segmented, SectionTitle, Switch, cx, inputCls } from '@/ui/primitives';
 import { confirmDialog, toast } from '@/ui/overlays';
 import { AccountTab } from '@/features/auth/AccountTab';
+import { useSession } from '@/features/auth/session';
+import { madeWithEnabled } from '@/features/export/madeWith';
 import { useGlobalFeatures } from '@/features/appconfig/store';
+import { slotOf } from '@/features/templates/identity';
+import { TEMPLATES_ROUTE } from '@/features/templates/links';
 import { SupportCard } from '@/features/support/SupportCard';
+import { IssuePrivacyCard } from '@/features/issues/PrivacyCard';
+import { SorterPrivacyCard } from '@/features/photos/sorter/PrivacyCard';
+import { ReportProblemCard } from '@/features/issues/ReportProblem';
+import { NotifySoundRow } from '@/features/push/NotifySoundRow';
+import { PushSettingsRow } from '@/features/push/PushSettingsRow';
+import { DriveCard } from '@/features/drive/DriveCard';
+import { FullPhotosError } from '@/features/drive/fullPhotos';
+import { PicturesUnreadableError } from '@/features/photos/health/guard';
+import { fullPhotosMessage } from '@/features/drive/photosMessage';
+import { PatientRemindersTab } from '@/features/patientPage/retention/PatientRemindersTab';
 
-type TabId = 'account' | 'profile' | 'defaults' | 'learning' | 'data';
-const TAB_IDS: TabId[] = ['account', 'profile', 'defaults', 'learning', 'data'];
-const TAB_ICON: Record<TabId, LucideIcon> = { account: CircleUserRound, profile: UserRound, defaults: SlidersHorizontal, learning: Brain, data: Database };
+type TabId = 'account' | 'profile' | 'defaults' | 'learning' | 'reminders' | 'data';
+const TAB_IDS: TabId[] = ['account', 'profile', 'defaults', 'learning', 'reminders', 'data'];
+const TAB_ICON: Record<TabId, LucideIcon> = { account: CircleUserRound, profile: UserRound, defaults: SlidersHorizontal, learning: Brain, reminders: Bell, data: Database };
+
+/** "My specialty templates" is not a section of Settings any more: it is the second tab of the Cases page. These rows lead there. */
+function OpensInCases({ className }: { className?: string }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <ArrowUpRight className={cx('shrink-0 rtl:-scale-x-100', className)} aria-hidden />
+      <span className="sr-only">{t('casesTabs.opensInCases')}</span>
+    </>
+  );
+}
 
 export default function SettingsPage() {
   const { t } = useTranslation();
   const nav = useNavigate();
   const { tab: tabParam } = useParams();
-  const tab: TabId = (TAB_IDS as string[]).includes(tabParam ?? '') ? (tabParam as TabId) : 'profile';
+  const phone = useMediaQuery(PHONE_QUERY);
+  // "Patient reminders" belongs to the patient page: it is there only while the owner has that feature on.
+  const patientPageOn = useGlobalFeatures().patientPage;
+  const tabIds = TAB_IDS.filter((id) => id !== 'reminders' || patientPageOn);
+  const named = (tabIds as string[]).includes(tabParam ?? '') ? (tabParam as TabId) : null;
+  // Tablets and desktops always show one section (Profile unless the address names another). A phone shows the list of
+  // sections at /settings and one section at /settings/:tab, so deep links and the browser's Back button both work.
+  const tab: TabId = named ?? 'profile';
+  const section: TabId | null = phone && !named ? null : tab;
   const go = (id: TabId) => nav(`/settings/${id}`, { replace: true });
+
+  // Moving between the list and a section on a phone: focus lands on the Back control, and coming back it returns to the row that was open.
+  const backRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLElement>(null);
+  const rowRefs = useRef(new Map<TabId, HTMLAnchorElement>());
+  const seen = useRef<{ phone: boolean; section: TabId | null } | null>(null);
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = { phone, section };
+    // Not on the first render (a deep link must not steal focus), and not when the screen size changed.
+    if (!before || !phone || !before.phone || before.section === section) return;
+    if (section) backRef.current?.focus();
+    else (rowRefs.current.get(before.section!) ?? listRef.current)?.focus();
+  }, [phone, section]);
+
+  const content = (
+    <div className="min-w-0 flex-1">
+      {section === 'account' && <AccountTab />}
+      {section === 'profile' && <ProfileTab />}
+      {section === 'defaults' && <DefaultsTab />}
+      {section === 'learning' && <LearningTab />}
+      {section === 'reminders' && <PatientRemindersTab />}
+      {section === 'data' && <DataTab />}
+      <SupportCard />
+      <ReportProblemCard />
+    </div>
+  );
+
+  if (phone) {
+    return (
+      <div className="mx-auto w-full max-w-[1100px] px-4 py-6">
+        {section && (
+          <button
+            ref={backRef}
+            type="button"
+            onClick={() => nav('/settings')}
+            className="-ms-2 mb-2 inline-flex h-11 items-center gap-1 rounded-xl pe-3 ps-1.5 text-[14.5px] font-semibold text-accent-text transition-colors duration-150 hover:bg-surface-2"
+          >
+            <ChevronLeft className="size-5 shrink-0 rtl:-scale-x-100" aria-hidden />
+            {t('settings.back')}
+          </button>
+        )}
+        <PageHeader title={t('settings.title')} />
+        {section ? (
+          <div className="mt-5 flex">{content}</div>
+        ) : (
+          <>
+            <nav ref={listRef} tabIndex={-1} aria-label={t('settings.title')} className="mt-5 outline-none">
+              <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius)] border border-line bg-surface">
+                {tabIds.map((id) => {
+                  const Icon = TAB_ICON[id];
+                  return (
+                    <li key={id}>
+                      <Link
+                        ref={(el) => {
+                          if (el) rowRefs.current.set(id, el);
+                          else rowRefs.current.delete(id);
+                        }}
+                        to={`/settings/${id}`}
+                        className="flex min-h-[64px] items-center gap-3 px-4 py-2.5 transition-colors duration-150 hover:bg-surface-2 active:bg-surface-2"
+                      >
+                        <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text">
+                          <Icon className="size-5" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[15px] font-semibold text-ink">{t(`settings.${id}`)}</span>
+                          <span className="block text-[12.5px] leading-snug text-ink-3">{t(`settings.sectionHint.${id}`)}</span>
+                        </span>
+                        <ChevronRight className="size-5 shrink-0 text-ink-3 rtl:-scale-x-100" aria-hidden />
+                      </Link>
+                    </li>
+                  );
+                })}
+                <li>
+                  <Link to={TEMPLATES_ROUTE} className="flex min-h-[64px] items-center gap-3 px-4 py-2.5 transition-colors duration-150 hover:bg-surface-2 active:bg-surface-2">
+                    <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent-text">
+                      <LayoutTemplate className="size-5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[15px] font-semibold text-ink">{t('settings.templates')}</span>
+                      <span className="block text-[12.5px] leading-snug text-ink-3">{t('settings.sectionHint.templates')}</span>
+                    </span>
+                    <OpensInCases className="size-5 text-ink-3" />
+                  </Link>
+                </li>
+              </ul>
+            </nav>
+            <div className="mt-5">
+              <SupportCard />
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-[1100px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
       <PageHeader title={t('settings.title')} />
 
-      {/* Phone: horizontal pills */}
-      <nav className="no-scrollbar -mx-4 mt-5 flex gap-1.5 overflow-x-auto px-4 lg:hidden" aria-label={t('settings.title')}>
-        {TAB_IDS.map((id) => {
+      {/* Tablet: horizontal pills */}
+      <nav className="no-scrollbar relative -mx-4 mt-5 flex gap-1.5 overflow-x-auto px-4 lg:hidden" aria-label={t('settings.title')}>
+        {tabIds.map((id) => {
           const Icon = TAB_ICON[id];
           return (
             <button
@@ -72,12 +209,20 @@ export default function SettingsPage() {
             </button>
           );
         })}
+        <Link
+          to={TEMPLATES_ROUTE}
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-surface-2 px-4 text-[13.5px] font-semibold text-ink-2 transition-colors duration-150 hover:text-ink"
+        >
+          <LayoutTemplate className="size-4" aria-hidden />
+          {t('settings.templates')}
+          <OpensInCases className="size-3.5" />
+        </Link>
       </nav>
 
       <div className="mt-5 lg:flex lg:items-start lg:gap-8">
         {/* Desktop: sidebar */}
         <nav className="hidden w-56 shrink-0 flex-col gap-1 lg:flex" aria-label={t('settings.title')}>
-          {TAB_IDS.map((id) => {
+          {tabIds.map((id) => {
             const Icon = TAB_ICON[id];
             return (
               <button
@@ -95,16 +240,17 @@ export default function SettingsPage() {
               </button>
             );
           })}
+          <Link
+            to={TEMPLATES_ROUTE}
+            className="flex h-11 items-center gap-3 rounded-xl px-3 text-[14.5px] font-medium text-ink-2 transition-colors duration-150 hover:bg-surface-2 hover:text-ink"
+          >
+            <LayoutTemplate className="size-[18px] shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1">{t('settings.templates')}</span>
+            <OpensInCases className="size-4 text-ink-3" />
+          </Link>
         </nav>
 
-        <div className="min-w-0 flex-1">
-          {tab === 'account' && <AccountTab />}
-          {tab === 'profile' && <ProfileTab />}
-          {tab === 'defaults' && <DefaultsTab />}
-          {tab === 'learning' && <LearningTab />}
-          {tab === 'data' && <DataTab />}
-          <SupportCard />
-        </div>
+        {content}
       </div>
     </div>
   );
@@ -129,10 +275,79 @@ async function resizeLogoToDataUrl(file: File, max = 512): Promise<string> {
   }
 }
 
+/**
+ * "Show 'Made with CaseCapture' in my files": the small sign-up line at the end of every exported file. The free trial always has it (the
+ * switch shows ON and cannot be changed); a paid plan can turn it off.
+ */
+function MadeWithSwitch() {
+  const { t } = useTranslation();
+  const licence = useSession((s) => s.licence);
+  const show = useSettings((s) => s.showMadeWith);
+  const locked = madeWithEnabled(licence, false);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Switch id="profile-made-with" checked={locked || show} disabled={locked} onChange={(v) => {
+          useSettings.getState().patch({ showMadeWith: v });
+          if (!v && show) void trackFeature('made_with_off');
+        }} label={t('settings.madeWith')} />
+      <p className="text-[12.5px] leading-snug text-ink-3">{locked ? t('settings.madeWithTrialHint') : t('settings.madeWithHint')}</p>
+    </div>
+  );
+}
+
+/**
+ * "E-mail me about shared cases": the server's e-mails about team cases (it is your turn, a colleague added you). On by default; follows the account as the synced
+ * preference `teamEmails`. Shown only while the owner's team switch is on.
+ */
+function TeamEmailsSwitch() {
+  const { t } = useTranslation();
+  const on = useSettings((s) => s.teamEmails);
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="settings-team-emails">
+      <Switch id="profile-team-emails" checked={on} onChange={(v) => useSettings.getState().patch({ teamEmails: v })} label={t('team.net.settings.emails')} />
+      <p className="text-[12.5px] leading-snug text-ink-3">{t('team.net.settings.emailsHint')}</p>
+    </div>
+  );
+}
+
+/**
+ * The clinic's WhatsApp number, used by the patient page's "I have a question" button. What is typed is kept as typed while the dentist writes (a
+ * number is cleaned in the middle of typing would jump under the cursor) and is tidied when the box is left: Arabic digits, spaces and dashes go, an
+ * Egyptian mobile number gets its +20. A number from another country is never refused.
+ */
+function WhatsAppField() {
+  const { t } = useTranslation();
+  const saved = useSettings((s) => s.clinicWhatsApp);
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <Field label={t('settings.clinicWhatsApp')} hint={t('settings.clinicWhatsAppHint')} htmlFor="profile-whatsapp">
+      <Input
+        id="profile-whatsapp"
+        type="tel"
+        inputMode="tel"
+        dir="ltr"
+        autoComplete="off"
+        maxLength={30}
+        placeholder={t('settings.clinicWhatsAppPh')}
+        value={draft ?? saved}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          if (draft === null) return;
+          const clean = cleanWhatsAppNumber(draft);
+          if (clean !== saved) useSettings.getState().patch({ clinicWhatsApp: clean });
+          setDraft(null);
+        }}
+      />
+    </Field>
+  );
+}
+
 function ProfileTab() {
   const { t, i18n } = useTranslation();
   const settings = useSettings();
+  const teamsOn = useGlobalFeatures().teams;
   const { mode, setMode } = useTheme();
+  const [motionSetting, setMotionSetting] = useMotionSetting();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
@@ -163,6 +378,7 @@ function ProfileTab() {
           <Field label={t('settings.clinic')} hint={t('settings.clinicHint')} htmlFor="profile-clinic">
             <Input id="profile-clinic" value={settings.clinic} onChange={(e) => useSettings.getState().patch({ clinic: e.target.value })} />
           </Field>
+          <WhatsAppField />
           <Field label={t('settings.logo')} hint={t('settings.logoHint')}>
             <div className="flex flex-wrap items-center gap-3">
               <div className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl border border-line bg-surface-2">
@@ -181,6 +397,11 @@ function ProfileTab() {
               <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => void onLogoChange(e)} />
             </div>
           </Field>
+          <MadeWithSwitch />
+          {teamsOn && <TeamEmailsSwitch />}
+          {/* Phone notifications reach every dentist (on by default); the switch and its sound sit together, for everybody. */}
+          <PushSettingsRow />
+          <NotifySoundRow />
         </div>
       </Card>
 
@@ -205,6 +426,18 @@ function ProfileTab() {
                 { value: 'light', label: t('settings.light') },
                 { value: 'dark', label: t('settings.dark') },
                 { value: 'system', label: t('settings.system') },
+              ]}
+            />
+          </Field>
+          <Field label={t('settings.motion')} hint={t('settings.motionHint')} className="sm:basis-full">
+            <Segmented
+              value={motionSetting}
+              onChange={(v: MotionSetting) => setMotionSetting(v)}
+              options={[
+                { value: 'auto', label: t('settings.motionAuto') },
+                { value: 'full', label: t('settings.motionFull') },
+                { value: 'gentle', label: t('settings.motionGentle') },
+                { value: 'off', label: t('settings.motionOff') },
               ]}
             />
           </Field>
@@ -241,15 +474,17 @@ function describeArea(sp: Specialty, area: string, t: TFunction): string {
   if (area === 'findings') return t('steps.findings');
   if (area === 'cc') return t('patient.cc');
   if (area === 'casetype') return t('patient.casetype');
+  // Learned fields are keyed by a column's slot, and by the name a plan row first had (so they survive a rename in the dentist's own template).
   let m = /^problem\.(\d+)$/.exec(area);
-  if (m) return sp.problem[Number(m[1])]?.label || area;
+  if (m) return sp.problem.find((c, i) => slotOf(c, i) === Number(m![1]))?.label || area;
   m = /^steps\.(\d+)$/.exec(area);
-  if (m) return sp.steps[Number(m[1])]?.label || area;
+  if (m) return sp.steps.find((c, i) => slotOf(c, i) === Number(m![1]))?.label || area;
+  const planNamed = (key: string) => sp.plan.find((r) => (r.key ?? r.label).trim().toLowerCase() === key)?.label ?? key;
   m = /^plan\.(.+)$/.exec(area);
-  if (m) return sp.plan.find((r) => r.label.trim().toLowerCase() === m![1])?.label ?? m[1];
+  if (m) return planNamed(m[1]);
   m = /^why\.([^.]+)\.(.+)$/.exec(area);
   if (m) {
-    const planLabel = sp.plan.find((r) => r.label.trim().toLowerCase() === m![1])?.label ?? m[1];
+    const planLabel = planNamed(m[1]);
     return `${t('settings.why', 'Why')}: ${planLabel} → ${m[2]}`;
   }
   return area;
@@ -368,6 +603,7 @@ function DataTab() {
   const { t } = useTranslation();
   const [usage, setUsage] = useState<{ used: number; quota: number } | null>(null);
   const [busy, setBusy] = useState<'backup' | 'restore' | null>(null);
+  const [backupNote, setBackupNote] = useState<string | null>(null);
   const backupOn = useGlobalFeatures().backup;
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -380,12 +616,14 @@ function DataTab() {
   const handleBackup = async () => {
     setBusy('backup');
     try {
-      const blob = await exportBackup();
+      // Photos restored from Google Drive as small previews are downloaded in full first, so the file is a complete copy.
+      const blob = await exportBackup({ onProgress: (done, total) => setBackupNote(t('drive.photos.downloadingProgress', { done: Math.min(done + 1, total), total })) });
       downloadBlob(blob, backupFileName());
       toast(t('settings.backupDone'), { tone: 'ok' });
     } catch (err) {
-      toast(String((err as Error)?.message ?? err), { tone: 'error' });
+      toast(err instanceof PicturesUnreadableError ? t('photoHealth.backupBlocked') : err instanceof FullPhotosError ? fullPhotosMessage(err, t) : String((err as Error)?.message ?? err), { tone: 'error' });
     } finally {
+      setBackupNote(null);
       setBusy(null);
     }
   };
@@ -431,13 +669,21 @@ function DataTab() {
         </p>
       </Card>
 
+      <IssuePrivacyCard />
+
+      <SorterPrivacyCard />
+
+      <DriveCard />
+
       <Card className="p-4 sm:p-5">
         <SectionTitle title={t('settings.data')} subtitle={backupOn ? undefined : t('appConfig.featureOff')} />
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <div className="text-[14px] font-semibold text-ink">{t('settings.backup')}</div>
-              <div className="text-[12.5px] text-ink-3">{t('settings.backupHint')}</div>
+              <div className="text-[12.5px] text-ink-3" role="status" aria-live="polite">
+                {backupNote ?? t('settings.backupHint')}
+              </div>
             </div>
             <Button variant="secondary" icon={<Download className="size-4" />} loading={busy === 'backup'} disabled={!backupOn} onClick={() => void handleBackup()}>
               {t('settings.backup')}
@@ -453,6 +699,7 @@ function DataTab() {
             </Button>
             <input ref={fileRef} type="file" accept=".ccbackup" className="hidden" onChange={(e) => void handleRestoreFile(e)} />
           </div>
+          <ExportCheckLink />
           <div className="flex flex-col gap-2 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <div className="text-[14px] font-semibold text-danger">{t('settings.wipe')}</div>

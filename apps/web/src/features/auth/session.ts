@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { licenceStatus, verifyLicence, type LicenceClaims } from '@casecapture/shared';
+import { isStaffRole, licenceStatus, verifyLicence, type LicenceClaims } from '@casecapture/shared';
 import { api, ApiError, isApiError, isMfaRequired, onAuthPayload, setAccessToken, type AuthPayload, type MfaProof, type RegisterBody, type UserDto } from './api';
 import { metaStore, type DeviceAccount, type MetaStore } from '@/storage/metaDb';
 import { closeUserDb, openUserDb, db } from '@/storage/db';
@@ -19,7 +19,7 @@ export type SessionStatus = 'booting' | 'signedOut' | 'signedIn' | 'locked';
 export type LockReason = 'grace_expired' | 'clock_rollback';
 
 /** What a login attempt led to: signed in, or "the password was right, now the authenticator code" (staff). */
-export type LoginOutcome = { kind: 'done' } | { kind: 'mfa'; mfaToken: string };
+export type LoginOutcome = { kind: 'done' } | { kind: 'mfa'; mfaToken: string; remember: boolean };
 
 export interface SessionState {
   status: SessionStatus;
@@ -34,7 +34,7 @@ export interface SessionState {
   boot: () => Promise<void>;
   login: (identifier: string, password: string, remember?: boolean) => Promise<LoginOutcome>;
   /** Second step of a staff login. */
-  completeMfa: (mfaToken: string, proof: MfaProof) => Promise<void>;
+  completeMfa: (mfaToken: string, proof: MfaProof, remember?: boolean) => Promise<void>;
   /** Replace the signed-in user with a fresher copy (e.g. after saving the profile answers). */
   setUser: (user: UserDto) => Promise<void>;
   register: (body: RegisterBody) => Promise<void>;
@@ -64,6 +64,17 @@ export interface SessionDeps {
   setAccessToken: (token: string | null) => void;
   /** Saves any pending editor autosave before the database is closed. */
   flushPending?: () => Promise<void>;
+  /** Tells the server to forget this device's lock for shared cases (its boxes go too). Best effort, runs BEFORE the sign-out call while the session still works; never blocks sign-out. */
+  forgetTeamDevice?: () => Promise<void>;
+  /** Removes this phone's notification subscription from the account (server and browser). Best effort, runs BEFORE the sign-out call like the line above, so the next person on this phone never gets this dentist's notices. */
+  forgetPush?: () => Promise<void>;
+  /**
+   * Called right after a SUCCESSFUL sign-in or sign-up of a dentist with the password that was just typed (never for staff, never on a silent refresh), so the
+   * shared cases can open on this device with just the password. NOT awaited: sign-in neither waits for it nor fails because of it. It must not keep the password.
+   */
+  onPassword?: (password: string) => unknown;
+  /** Forgets what must not stay behind when the dentist signs out (the finished export files kept on this device). Runs before the database is closed. */
+  clearKept?: () => Promise<void>;
   /** Waits a while (replaced in tests). */
   wait?: (ms: number) => Promise<void>;
 }
@@ -87,6 +98,25 @@ export const defaultSessionDeps: SessionDeps = {
   claimLegacy: (userId) => claimLegacyData(userId, db, metaStore),
   closeUserDb,
   setAccessToken,
+  onPassword: async (password) => {
+    const { ensureAccountLock } = await import('@/features/team/accountLock');
+    await ensureAccountLock(password);
+  },
+  forgetTeamDevice: async () => {
+    const [{ forgetDevice }, { teamApi }] = await Promise.all([import('@/features/team/device'), import('@/features/team/api')]);
+    await forgetDevice(teamApi);
+  },
+  forgetPush: async () => {
+    const { usePush } = await import('@/features/push/store');
+    await usePush.getState().forgetForSignOut();
+  },
+  clearKept: async () => {
+    await (await import('@/features/export/kept')).dropAllKept();
+    // the keys of the shared links (device only) go with the finished files
+    await (await import('@/features/share/store')).dropAllShares();
+    // ...and so are the team cases this device opened as a colleague: their keys, the decrypted copies, the pictures and the entries waiting to be sent
+    await (await import('@/features/team/cache')).dropAllTeam();
+  },
   flushPending: async () => {
     await useEditor.getState().flush();
     // Best effort: send waiting usage events before the database is closed (max 4 s, never blocks logout).
@@ -127,9 +157,11 @@ const accountUser = (a: DeviceAccount): UserDto => ({
   mainSpecialty: a.mainSpecialty,
   clinicType: a.clinicType,
   marketingOptIn: a.marketingOptIn,
+  driveConnectedAt: a.driveConnectedAt,
+  driveAccountHint: a.driveAccountHint,
 });
 
-const profileOf = (u: UserDto) => ({ governorate: u.governorate, city: u.city, mainSpecialty: u.mainSpecialty, clinicType: u.clinicType, marketingOptIn: u.marketingOptIn });
+const profileOf = (u: UserDto) => ({ governorate: u.governorate, city: u.city, mainSpecialty: u.mainSpecialty, clinicType: u.clinicType, marketingOptIn: u.marketingOptIn, driveConnectedAt: u.driveConnectedAt, driveAccountHint: u.driveAccountHint });
 
 /** The server ended this sign-in (password changed elsewhere, key reuse, 30 days passed). */
 const SESSION_ENDED = new Set(['invalid_refresh', 'refresh_expired', 'refresh_reused']);
@@ -141,8 +173,18 @@ export function createSessionStore(deps: SessionDeps) {
   let applied: string | null = null;
 
   return create<SessionState>((set, get) => {
+    /** Hand the typed password on (see `SessionDeps.onPassword`): not for staff, only when the app really opened, never awaited, never allowed to fail the sign-in. */
+    function handOver(password: string, user: UserDto): void {
+      if (!deps.onPassword || isStaffRole(user.role) || get().status !== 'signedIn') return;
+      try {
+        void Promise.resolve(deps.onPassword(password)).catch(() => undefined);
+      } catch {
+        /* the shared cases open at the next sign-in instead */
+      }
+    }
+
     /** Verify the payload's licence, remember the account on this device, open its database, show the app. */
-    async function enter(payload: AuthPayload, freshSignIn: boolean) {
+    async function enter(payload: AuthPayload, freshSignIn: boolean, remember?: boolean) {
       if (payload.licence === applied && get().status === 'signedIn' && get().user?.id === payload.user.id) {
         set({ user: payload.user, mfaSetupRequired: payload.mfaSetupRequired === true });
         return;
@@ -167,6 +209,7 @@ export function createSessionStore(deps: SessionDeps) {
         licenceToken: payload.licence,
         lastServerTime: Math.max(prev?.lastServerTime ?? 0, serverTime),
         lastSignedInAt: freshSignIn ? deps.now() : (prev?.lastSignedInAt ?? deps.now()),
+        rememberMe: remember ?? prev?.rememberMe ?? true,
       });
       await deps.meta.setCurrentUserId(u.id);
 
@@ -191,6 +234,8 @@ export function createSessionStore(deps: SessionDeps) {
       // Save the last edits into this dentist's database before it is closed.
       await deps.flushPending?.().catch(() => undefined);
       deps.setAccessToken(null);
+      // Finished export files (patient data) are not left on the device after sign-out.
+      await deps.clearKept?.().catch(() => undefined);
       // Show the signed-out screen first so the app unmounts before its database is closed underneath it.
       set({ status: 'signedOut', user: null, licence: null, lockReason: null, notice, mfaSetupRequired: false });
       await new Promise((r) => setTimeout(r, 0));
@@ -247,15 +292,21 @@ export function createSessionStore(deps: SessionDeps) {
 
       async login(identifier, password, remember = true) {
         const result = await deps.api.login(identifier, password, remember);
-        if (isMfaRequired(result)) return { kind: 'mfa', mfaToken: result.mfaToken };
-        await enter(result, true);
+        if (isMfaRequired(result)) return { kind: 'mfa', mfaToken: result.mfaToken, remember };
+        try {
+          await enter(result, true, remember);
+        } catch (e) {
+          setAccessToken(null);
+          throw e;
+        }
+        handOver(password, result.user);
         return { kind: 'done' };
       },
 
-      async completeMfa(mfaToken, proof) {
+      async completeMfa(mfaToken, proof, remember = true) {
         if (!deps.api.mfa) throw new ApiError(0, 'unknown', 'Two-step login is not available');
         const payload = await deps.api.mfa(mfaToken, proof);
-        await enter(payload, true);
+        await enter(payload, true, remember);
       },
 
       async setUser(user) {
@@ -268,7 +319,13 @@ export function createSessionStore(deps: SessionDeps) {
 
       async register(body) {
         const payload = await deps.api.register(body);
-        await enter(payload, true);
+        try {
+          await enter(payload, true);
+        } catch (e) {
+          setAccessToken(null);
+          throw e;
+        }
+        handOver(body.password, payload.user);
       },
 
       async refresh() {
@@ -301,6 +358,14 @@ export function createSessionStore(deps: SessionDeps) {
       },
 
       async logout() {
+        // The device's lock for shared cases is forgotten on the server first (it needs the session; at most 3 seconds, and sign-out goes on whatever happens).
+        const forgetting = [deps.forgetTeamDevice, deps.forgetPush].filter((f): f is () => Promise<void> => !!f);
+        if (forgetting.length > 0) {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          // This phone's notifications go the same way (in parallel): both need the session, so both finish before the pass is dropped.
+          await Promise.race([Promise.all(forgetting.map((f) => f().catch(() => undefined))), new Promise((r) => (timer = setTimeout(r, 3000)))]);
+          clearTimeout(timer);
+        }
         try {
           await deps.api.logout();
         } catch {

@@ -1,3 +1,5 @@
+import { localDay } from '@casecapture/shared';
+import { userTimeZone } from '@/lib/dates';
 /** Hand a Blob to the browser as a file download. */
 export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -14,5 +16,5 @@ export function downloadBlob(blob: Blob, filename: string): void {
 
 /** "casecapture-content-draft-2026-09-30.json" */
 export function contentFileName(source: 'draft' | 'published', now = new Date()): string {
-  return `casecapture-content-${source}-${now.toISOString().slice(0, 10)}.json`;
+  return `casecapture-content-${source}-${localDay(now.getTime(), userTimeZone())}.json`;
 }

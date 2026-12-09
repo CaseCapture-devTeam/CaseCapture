@@ -5,7 +5,7 @@ import type { CaseRecord } from '@/domain/types';
  * have photos), so it is correct after a restore from backup and needs no network. Pure: no React, no database.
  */
 
-export const CHECKLIST_STEPS = ['photos', 'patient', 'export', 'share'] as const;
+const CHECKLIST_STEPS = ['photos', 'patient', 'export', 'share', 'backup'] as const;
 export type ChecklistStepId = (typeof CHECKLIST_STEPS)[number];
 
 type CaseLike = Pick<CaseRecord, 'id' | 'patient' | 'plan' | 'exportedAt' | 'deletedAt' | 'updatedAt'> & { sharedAt?: number | null };
@@ -30,8 +30,13 @@ export interface ChecklistState {
 export const isPatientAndPlanFilled = (c: Pick<CaseRecord, 'patient' | 'plan'>): boolean =>
   c.patient.name.trim() !== '' && c.plan.some((row) => row.values.some((v) => v.trim() !== ''));
 
+export interface ChecklistOptions {
+  /** Only given when the Google Drive backup is available for this dentist: adds the "Back up" step (done = connected). */
+  backup?: { connected: boolean } | null;
+}
+
 /** `photos` only needs the owning case of each photo (never load the pictures for this). */
-export function checklistState(cases: readonly CaseLike[], photos: readonly { caseId: string }[]): ChecklistState {
+export function checklistState(cases: readonly CaseLike[], photos: readonly { caseId: string }[], opts: ChecklistOptions = {}): ChecklistState {
   const live = cases.filter((c) => !c.deletedAt).sort((a, b) => b.updatedAt - a.updatedAt);
   const withPhotos = new Set(photos.map((p) => p.caseId));
   const latest = (pred: (c: CaseLike) => boolean): string | null => live.find(pred)?.id ?? null;
@@ -44,6 +49,8 @@ export function checklistState(cases: readonly CaseLike[], photos: readonly { ca
     { id: 'patient', done: live.some(filled), caseId: latest((c) => hasPhotos(c) && !filled(c)) ?? latest(() => true) },
     { id: 'export', done: live.some(exported), caseId: latest(filled) ?? latest(hasPhotos) ?? latest(() => true) },
     { id: 'share', done: live.some((c) => exported(c) && !!c.sharedAt), caseId: latest(exported) },
+    // Not tied to a case: it opens the Drive card in Settings.
+    ...(opts.backup ? [{ id: 'backup' as const, done: opts.backup.connected, caseId: null }] : []),
   ];
   const done = steps.filter((s) => s.done).length;
   return { steps, done, total: steps.length, allDone: done === steps.length, exported: live.filter(exported).length };
@@ -51,6 +58,7 @@ export function checklistState(cases: readonly CaseLike[], photos: readonly { ca
 
 /** Where a step sends the dentist: the right page of the case, or null when a case must be created first. */
 export function stepPath(step: ChecklistStep): string | null {
+  if (step.id === 'backup') return '/settings/data';
   if (!step.caseId) return null;
   switch (step.id) {
     case 'photos':

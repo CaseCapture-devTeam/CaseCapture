@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Landing film: asset maker (developer tool, never shipped)</title>
+    <style>
+      body { margin: 0; background: #fff; }
+      #slide, #pdf { width: 1200px; height: 675px; overflow: hidden; background: #fff; }
+      #slide svg, #pdf svg { display: block; width: 100%; height: 100%; }
+      iframe { width: 390px; height: 800px; border: 0; display: block; background: #fff; }
+    </style>
+  </head>
+  <body>
+    <div id="slide"></div>
+    <div id="pdf"></div>
+    <iframe id="web" title="web"></iframe>
+    <iframe id="patient" title="patient"></iframe>
+    <script type="module" src="./gen.tsx"></script>
+  </body>
+</html>

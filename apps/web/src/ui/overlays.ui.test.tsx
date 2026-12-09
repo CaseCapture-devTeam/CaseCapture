@@ -62,6 +62,13 @@ describe('Menu', () => {
     expect(document.body.style.pointerEvents).toBe('');
   });
 
+  it('an optional header sits above the items and is not a menu item', () => {
+    mount(<Menu open trigger={<button>more</button>} header={<span>Dina · dina@example.com</span>} items={[{ label: 'Log out', onSelect: () => undefined }]} />);
+    const items = [...document.querySelectorAll('[role="menuitem"]')];
+    expect(items.map((i) => i.textContent)).toEqual(['Log out']);
+    expect(document.querySelector('[role="menu"]')!.textContent).toContain('dina@example.com');
+  });
+
   it('a failing action is reported with a toast and does not crash', async () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mount(<Menu open trigger={<button>more</button>} items={[{ label: 'Boom', onSelect: () => Promise.reject(new Error('nope')) }]} />);

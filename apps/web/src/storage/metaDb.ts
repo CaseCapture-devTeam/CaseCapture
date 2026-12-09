@@ -18,11 +18,16 @@ export interface DeviceAccount {
   mainSpecialty?: string | null;
   clinicType?: ClinicType | null;
   marketingOptIn?: boolean;
+  /** The account backs up to Google Drive (hint from the server): when it was last confirmed (ISO) and which Google e-mail. */
+  driveConnectedAt?: string | null;
+  driveAccountHint?: string | null;
   /** Signed licence card (JWT). `null` after a "keep my data" log-out: the data stays, the licence goes. */
   licenceToken: string | null;
   /** Newest server clock this device has seen (ms epoch) — used to catch a clock set backwards. */
   lastServerTime: number;
   lastSignedInAt: number;
+  /** Whether this account should be offered again on the login screen after sign-out. */
+  rememberMe?: boolean;
 }
 
 interface MetaKV {
@@ -74,7 +79,7 @@ export const metaStore: MetaStore = {
   },
   async lastAccount() {
     const all = await open().accounts.toArray();
-    return all.sort((a, b) => b.lastSignedInAt - a.lastSignedInAt)[0];
+    return all.filter((a) => a.rememberMe !== false).sort((a, b) => b.lastSignedInAt - a.lastSignedInAt)[0];
   },
   async kvGet<T>(key: string) {
     const row = await open().kv.get(key);

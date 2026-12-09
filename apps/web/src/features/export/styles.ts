@@ -53,15 +53,35 @@ export interface DeckTheme {
   name: string; sw: string; accent: string; accentD: string; accent2: string; ink: string; dark: string;
   muted: string; line: string; soft: string; red: string; white: string; headHi: string; headLo: string;
   chipText: string; heroBox: string;
+  /**
+   * Optional tokens for looks that are not the classic light slide (dark studio, brand, journal...). Every one has a default that
+   * reproduces the classic look exactly, so the nine built-in themes do not need them (see `tokens` in pptx/deck.ts).
+   */
+  /** Body text colour on the slide (classic 334155). */
+  body?: string;
+  /** Fill of the plain table cells and the light half of zebra rows (classic FFFFFF). */
+  page?: string;
+  /** Key-finding pill: fill, outline and text (classic teal tints). */
+  pill?: string; pillLine?: string; pillText?: string;
+  /** Dashed placeholder frame outline and its label (classic 9FB3C8 / 475569). */
+  dash?: string; dashText?: string;
+  /** Fills of the three treatment-phase cells and the text colour on them (classic accentD, accent, accent2 with white). */
+  phase?: [string, string, string]; onPhase?: string;
+  /** Header row of the clinical-records tables and the text on it (classic accentD / white). */
+  th?: string; onTh?: string;
 }
 export interface DeckDesign {
   name: string; bg: string; header: 'rule' | 'band' | 'bar'; barH?: number; titleFS: number; thFill: string;
   thText: string; line: string; lineW: number; zebra: boolean; soft: string;
+  /** Photo frames: outline colour (a theme token or hex), its width in points, and the room kept around a picture (inches). */
+  frame?: string; frameW?: number; inset?: number;
 }
 export interface WebStyle {
   name: string; bg: string; ink: string; mut: string; card: string; line: string; a: string; ad: string; a2: string;
   gold: string; nameFrom: string; nameTo: string; light: boolean; font: string; script: string; align: string;
   caps: boolean; tw: number; pre: string; titleFont: string;
+  /** Text colour on accent fills (step numbers, the "after" tag); white when missing. */
+  ona?: string;
 }
 
 /** Heading fonts for the interactive page. Files live in /public/fonts; `fb` is the CSS fallback family. */

@@ -5,8 +5,9 @@ import { Button, Card, cx } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
 import { useEditor } from '@/app/stores';
 import { useSession } from '@/features/auth/session';
-import { openTopupCheckout } from '@/features/billing/checkoutStore';
+import { openAddCases } from '@/features/billing/checkoutStore';
 import { formatDate } from '@/features/billing/logic';
+import { OutOfCasesInvite } from '@/features/referral/OutOfCasesInvite';
 import { duplicateGated } from '@/features/sync/gate';
 import type { ExportPlan } from '@/features/sync/charge';
 
@@ -30,9 +31,8 @@ export function useCostText() {
 }
 
 /** The line above the Generate button: what this export will cost, before the dentist clicks. */
-export function ExportChargeLine({ plan }: { plan: ExportPlan }) {
+export function ExportChargeLine({ plan, checking = false }: { plan: ExportPlan; checking?: boolean }) {
   const { t, i18n } = useTranslation();
-  const nav = useNavigate();
   const cost = useCostText();
   const online = useSession((s) => s.online);
   if (plan.kind === 'open') return null;
@@ -61,22 +61,40 @@ export function ExportChargeLine({ plan }: { plan: ExportPlan }) {
     );
   }
 
+  // The card says nothing covers it, but the server has the last word (a paid renewal can start in the request itself): while it is
+  // being asked, show "checking" and not the "out of cases" card, which would flash away if the answer is yes.
+  if (checking) {
+    return (
+      <Card className="flex items-start gap-3 border-accent/30 bg-accent-soft p-3.5" role="status">
+        <Ticket className="mt-0.5 size-5 shrink-0 text-accent-text" aria-hidden />
+        <p className="text-[14px] font-semibold leading-snug text-ink">{t('exportPage.checkingCredit')}</p>
+      </Card>
+    );
+  }
+
+  return <OutOfCasesCard message={t(plan.reason === 'trial_exhausted' ? 'exportCharge.blockedTrial' : 'exportCharge.blockedLimit')} />;
+}
+
+/**
+ * "Nothing covers it": the message, the one Recharge button (the chooser for a plan or the wallet opens right here) and the free way (an invite). Used
+ * by the export page and by the patient page dialog, so both say and offer exactly the same thing.
+ */
+export function OutOfCasesCard({ message }: { message: string }) {
+  const { t } = useTranslation();
   return (
-    <Card className="flex flex-col gap-3 border-warn/30 bg-warn-soft p-3.5" role="alert">
+    <Card className="flex flex-col gap-3 border-warn/30 bg-warn-soft p-3.5" role="alert" data-testid="out-of-cases">
       <div className="flex items-start gap-3">
         <TriangleAlert className="mt-0.5 size-5 shrink-0 text-warn" aria-hidden />
-        <p className="text-[14px] font-semibold leading-snug text-ink">{t(plan.reason === 'trial_exhausted' ? 'exportCharge.blockedTrial' : 'exportCharge.blockedLimit')}</p>
+        <p className="text-[14px] font-semibold leading-snug text-ink">{message}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" onClick={() => nav('/subscription#plans')}>
-          {t('quota.upgradePlan')}
+        {/* One button for every way to get more cases: the chooser (Plan or Wallet) opens right here. */}
+        <Button variant="primary" onClick={() => openAddCases()}>
+          {t('addCases.cta')}
         </Button>
-        {plan.canTopUp && (
-          <Button variant="secondary" onClick={() => openTopupCheckout()}>
-            {t('wallet.topUpWallet')}
-          </Button>
-        )}
       </div>
+      {/* The free way, next to paying (paying works exactly as before). */}
+      <OutOfCasesInvite className="border-t border-warn/25 pt-3" />
     </Card>
   );
 }

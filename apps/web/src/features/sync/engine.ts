@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createSyncEngine, type NotificationDto, type SyncEngine, type SyncStatus } from '@casecapture/shared';
 import { api } from '@/features/auth/api';
+import { useAnnouncements } from '@/features/announcements/store';
 import { useBilling } from '@/features/billing/store';
 import { useContent } from '@/features/content/store';
 import { useSession } from '@/features/auth/session';
@@ -9,6 +10,8 @@ import { getDeviceId } from './deviceId';
 import { useEmailGate } from './emailGate';
 import { onTracked, track } from './events';
 import { createOutboxStore } from './outbox';
+import { startIssueReporting, stopIssueReporting } from '@/features/issues/reporting';
+import { startSorterSharing, stopSorterSharing } from '@/features/photos/sorter/share';
 import { createSend } from './send';
 
 /** What the sync indicator shows. Updated by the engine after every run and whenever an event is queued. */
@@ -49,6 +52,8 @@ export function startSync(userId: string): void {
       if (result.contentVersion !== undefined) void useContent.getState().noteServerVersion(result.contentVersion);
       // Approval / rejection notices ride along with the sync answer (an approval also refreshes the licence and the plan screens).
       if (result.notifications?.length) void useBilling.getState().ingestNotifications(result.notifications as NotificationDto[]);
+      // The owner's banners, pop-ups and gifts (already paid into the wallet of this same answer).
+      if (result.announcements) void useAnnouncements.getState().ingest(userId, result.announcements);
       // A refused event ended its batch early: send whatever is left shortly.
       if (result.rejected?.length) engine.schedule(500);
     },
@@ -94,6 +99,10 @@ export function startSync(userId: string): void {
     },
   };
 
+  // The app reports its own troubles (slow or failed syncs, crashes ...) and counts its requests: see features/issues.
+  startIssueReporting(userId);
+  // What the dentist's photo sorting taught the shared sorter (fingerprints only, and only while the switch is on): see features/photos/sorter/share.ts.
+  startSorterSharing(userId);
   refresh();
   // "The app was opened" is counted once per page load per dentist, then everything waiting is sent.
   if (openedFor !== userId) {
@@ -106,6 +115,8 @@ export function startSync(userId: string): void {
 
 /** Stop syncing (sign-out or account switch). Whatever is still in the outbox stays on the device for next time. */
 export function stopSync(): void {
+  stopIssueReporting();
+  stopSorterSharing();
   current?.stop();
   current = null;
   checkedAt = null;
