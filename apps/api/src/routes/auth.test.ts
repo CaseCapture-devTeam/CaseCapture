@@ -555,12 +555,11 @@ describe('the sign-in cookie (also used inside a frame of another site)', () => 
     const registerRes = await ctx.app.request('/v1/auth/register', { method: 'POST', headers: jsonHeaders(), body: JSON.stringify(VALID_REGISTER) });
     const cookie = extractRefreshCookie(registerRes)!;
     const bare = { Cookie: `cc_refresh=${cookie}` };
-
-    const refused = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: bare });
+    const refused = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { ...bare, 'X-CC-Auth': '0' } });
     expect(refused.status).toBe(403);
     expect(await errorCode(refused)).toBe('forbidden_call');
     expect(refused.headers.get('set-cookie')).toBeNull();
-    const loggedOut = await ctx.app.request('/v1/auth/logout', { method: 'POST', headers: bare });
+    const loggedOut = await ctx.app.request('/v1/auth/logout', { method: 'POST', headers: { ...bare, 'X-CC-Auth': '0' } });
     expect(loggedOut.status).toBe(403);
     // the session is untouched: the same cookie still refreshes when the header is there
     expect((await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: jsonHeaders(cookie) })).status).toBe(200);
