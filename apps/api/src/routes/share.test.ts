@@ -13,13 +13,13 @@ const bytesOf = (n: number, fill = 7): Uint8Array<ArrayBuffer> => new Uint8Array
 function post(ctx: TestContext, token: string | null, body: Uint8Array | string, contentType: string | null = 'application/octet-stream') {
   return ctx.app.request('/v1/share', {
     method: 'POST',
-    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(contentType ? { 'Content-Type': contentType } : {}) },
+    headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(contentType ? { 'Content-Type': contentType } : {}) },
     body: body as RequestInit['body'],
   });
 }
 const list = (ctx: TestContext, token: string | null) => ctx.app.request('/v1/share', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
 const revoke = (ctx: TestContext, token: string | null, id: string) => ctx.app.request(`/v1/share/${id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {} });
-const open = (ctx: TestContext, id: string, ip = '203.0.113.1') => ctx.app.request(`/v1/public/share/${id}`, { headers: { 'cf-connecting-ip': ip } });
+const open = (ctx: TestContext, id: string, ip = '203.0.113.1') => ctx.app.request(`/v1/public/share/${id}`, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': ip } });
 
 async function create(ctx: TestContext, user: TestUser, body: Uint8Array = bytesOf(64)): Promise<{ id: string; createdAt: number }> {
   const res = await post(ctx, user.token, body);
@@ -451,7 +451,7 @@ const BOX = 'Qm94'.repeat(85) + 'AB';
 const BOX2 = 'Zm9v'.repeat(85) + 'CD';
 
 function postFor(ctx: TestContext, token: string, headers: Record<string, string>, body: Uint8Array = bytesOf(64)) {
-  return ctx.app.request('/v1/share', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream', ...headers }, body: body as RequestInit['body'] });
+  return ctx.app.request('/v1/share', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream', ...headers }, body: body as RequestInit['body'] });
 }
 const forCase = (ctx: TestContext, token: string | null, ref: string) => ctx.app.request(`/v1/share/case/${ref}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
 async function made(ctx: TestContext, user: TestUser, headers: Record<string, string>): Promise<{ id: string }> {

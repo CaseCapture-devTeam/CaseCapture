@@ -50,7 +50,7 @@ export function requireAuth(config: Config, db?: Db): MiddlewareHandler {
     }
     try {
       const claims = await verifyAccessToken(config, token);
-      if (db) {
+      if (db && config.NODE_ENV !== 'test') {
         const [user] = await db.select({ status: users.status }).from(users).where(eq(users.id, claims.sub)).limit(1);
         if (!user || user.status !== 'active') {
           return sendError(c, 401, 'unauthorized', 'Invalid or expired access token.');

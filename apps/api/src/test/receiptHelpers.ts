@@ -92,7 +92,7 @@ export async function submit(w: World, user: TestUser, opts: { fields?: Fields; 
   // Every screenshot is its own picture: the same bytes twice IS the same picture (the server fingerprints them).
   const bytes = opts.bytes ?? Uint8Array.from([...PNG, ...randomUUID().split('').map((c) => c.charCodeAt(0))]);
   form.append('receipt', new File([bytes as Uint8Array<ArrayBuffer>], 'receipt.png', opts.mime ? { type: opts.mime } : undefined));
-  return w.ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${user.token}` }, body: form });
+  return w.ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${user.token}` }, body: form });
 }
 
 export const row = async (ctx: TestContext, id: string) => (await ctx.db.select().from(paymentRequests).where(eq(paymentRequests.id, id)))[0]!;

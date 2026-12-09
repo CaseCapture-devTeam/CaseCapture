@@ -12,7 +12,7 @@ const put = (ctx: TestContext, token: string, group: string, body: unknown) => a
 function uploadQr(ctx: TestContext, token: string, bytes: Uint8Array | null, name = 'qr.png', field = 'file') {
   const form = new FormData();
   if (bytes) form.append(field, new File([bytes as Uint8Array<ArrayBuffer>], name));
-  return ctx.app.request('/v1/admin/settings/payments/qr', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+  return ctx.app.request('/v1/admin/settings/payments/qr', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${token}` }, body: form });
 }
 
 describe('GET /v1/admin/settings', () => {

@@ -51,7 +51,7 @@ describe('POST /v1/me/drive-beat ("my Google Drive changed")', () => {
     const u = await makeUser(ctx);
     const res = await ctx.app.request('/v1/me/drive-beat?case=abc123&name=Ahmed', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' },
+      headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ caseId: 'abc123', patient: 'Ahmed Ali', note: 'root canal 36' }),
     });
     expect(res.status).toBe(200);
@@ -137,7 +137,7 @@ describe('POST /v1/me/drive-beat with a body (the notice names the cases)', () =
   const CODE_A = '3b1f2c4e-5d6a-4b7c-8d9e-0f1a2b3c4d5e';
   const CODE_B = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
   const post = (ctx: TestContext, u: TestUser, body: unknown) =>
-    ctx.app.request('/v1/me/drive-beat', { method: 'POST', headers: { Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+    ctx.app.request('/v1/me/drive-beat', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
   async function setup() {
     const line = fakeLine();
     const ctx = await createTestContext({ line: line.namespace, defer: line.defer });

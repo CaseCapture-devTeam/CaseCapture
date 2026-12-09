@@ -698,11 +698,11 @@ describe('DELETE /v1/team-cases/:id/email-invites/:iid', () => {
 
 describe('claiming an invitation by e-mail', () => {
   const REGISTER = (email: string) => ({ name: 'Dr Newcomer', phone: '01012345678', email, password: 'goodpass1' });
-  const register = (email: string) => ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' }, body: JSON.stringify(REGISTER(email)) });
+  const register = (email: string) => ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'X-CC-Auth': '1' }, body: JSON.stringify(REGISTER(email)) });
   const verify = async (email: string) => {
     const mail = ctx.mailer.lastTo(email)!;
     const token = new URL(mail.text.match(/https?:\/\/\S+/)![0]).searchParams.get('token')!;
-    return ctx.app.request('/v1/auth/verify-email', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' }, body: JSON.stringify({ token }) });
+    return ctx.app.request('/v1/auth/verify-email', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'X-CC-Auth': '1' }, body: JSON.stringify({ token }) });
   };
 
   it('registering with the invited address and verifying it turns the invitation into a member (role and grant copied), with a shared_invited notice and the case moved', async () => {

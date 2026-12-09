@@ -19,9 +19,9 @@ function png(width: number, height: number, total = 64): Uint8Array {
 }
 
 function putBytes(ctx: TestContext, token: string, bytes: Uint8Array | string, type = 'image/png') {
-  return ctx.app.request('/v1/me/logo', { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': type }, body: bytes as unknown as ArrayBuffer });
+  return ctx.app.request('/v1/me/logo', { method: 'PUT', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${token}`, 'Content-Type': type }, body: bytes as unknown as ArrayBuffer });
 }
-const getLogo = (ctx: TestContext, token: string) => ctx.app.request('/v1/me/logo', { headers: { Authorization: `Bearer ${token}` } });
+const getLogo = (ctx: TestContext, token: string) => ctx.app.request('/v1/me/logo', { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${token}` } });
 
 const put = (ctx: TestContext, token: string, changes: unknown[]) => api(ctx, token, '/v1/me/prefs', { method: 'PUT', body: { changes } });
 
@@ -88,7 +88,7 @@ describe('GET and PUT /v1/me/prefs', () => {
     const u = await makeUser(ctx);
     const res = await ctx.app.request('/v1/me/prefs', {
       method: 'PUT',
-      headers: { Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' },
+      headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ changes: [{ key: 'doctor', value: 'x'.repeat(5000) }] }),
     });
     expect(res.status).toBe(413);
@@ -241,12 +241,12 @@ describe('the clinic logo', () => {
     const ctx = await createTestContext();
     const u = await makeUser(ctx);
     await putBytes(ctx, u.token, png(100, 100));
-    const res = await ctx.app.request('/v1/me/logo', { method: 'DELETE', headers: { Authorization: `Bearer ${u.token}` } });
+    const res = await ctx.app.request('/v1/me/logo', { method: 'DELETE', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } });
     expect(res.status).toBe(200);
     expect(ctx.storage.files.size).toBe(0);
     expect((await getLogo(ctx, u.token)).status).toBe(404);
     expect((await json(await api(ctx, u.token, '/v1/me/prefs'))).logo).toBeNull();
-    const again = await ctx.app.request('/v1/me/logo', { method: 'DELETE', headers: { Authorization: `Bearer ${u.token}` } });
+    const again = await ctx.app.request('/v1/me/logo', { method: 'DELETE', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } });
     expect(again.status).toBe(200);
   });
 
@@ -272,7 +272,7 @@ describe('the Google Drive hint', () => {
     expect(set.driveAccountHint).toBe('Mona@Gmail.com');
     expect(set.driveConnectedAt).toBe(new Date(ctx.now()).toISOString());
 
-    const cleared = await ctx.app.request('/v1/me/drive', { method: 'DELETE', headers: { Authorization: `Bearer ${u.token}` } });
+    const cleared = await ctx.app.request('/v1/me/drive', { method: 'DELETE', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } });
     expect(cleared.status).toBe(200);
     const [row] = await ctx.db.select().from(users).where(eq(users.id, u.id));
     expect(row!.driveConnectedAt).toBeNull();

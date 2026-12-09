@@ -35,7 +35,7 @@ function setup(env: unknown = {}) {
   const platform: LinePlatform = {
     newPair: () => ({ client: { client: true }, server: new FakeSocket() }),
     newAutoResponse: (request, response) => ({ request, response }),
-    upgradeResponse: (client) => new Response('upgraded', { status: 200, headers: { 'x-client': JSON.stringify(client) } }),
+    upgradeResponse: (client) => new Response('upgraded', { status: 200, headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'x-client': JSON.stringify(client) } }),
     now: () => 1_700_000_000_000,
   };
   const line = new AccountLine(ctx, env, platform);

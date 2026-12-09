@@ -38,12 +38,12 @@ async function dentist(): Promise<TestUser> {
   return u;
 }
 const newShare = async (u: TestUser, headers: Record<string, string> = {}): Promise<string> => {
-  const res = await ctx.app.request('/v1/share', { method: 'POST', headers: { ...auth(u), ...headers }, body: bytes });
+  const res = await ctx.app.request('/v1/share', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...auth(u), ...headers }, body: bytes });
   expect(res.status).toBe(201);
   return (await json(res)).share.id;
 };
 async function newPage(u: TestUser): Promise<string> {
-  const res = await ctx.app.request('/v1/patient-pages', { method: 'POST', headers: { ...auth(u), 'X-Charge-For': PAID_CASE }, body: bytes });
+  const res = await ctx.app.request('/v1/patient-pages', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...auth(u), 'X-Charge-For': PAID_CASE }, body: bytes });
   expect(res.status).toBe(201);
   return (await json(res)).page.id;
 }
@@ -52,7 +52,7 @@ const SHARE_WORDS = buildChatPreviewText({ kind: 'share', lang: 'en', specialty:
 const body = (words = SHARE_WORDS, extra: Record<string, unknown> = {}) => ({ title: words.title, description: words.description, ribbon: words.ribbon, by: words.by, lang: 'en', card: 'ortho', ...extra });
 const putPreview = (u: TestUser, kind: 'share' | 'patient-pages', id: string, b: unknown) => api(ctx, u.token, `/v1/${kind}/${id}/preview`, { method: 'PUT', body: b });
 const delPreview = (u: TestUser, kind: 'share' | 'patient-pages', id: string) => api(ctx, u.token, `/v1/${kind}/${id}/preview`, { method: 'DELETE' });
-const get = (path: string, ip = '203.0.113.9') => ctx.app.request(path, { headers: { 'cf-connecting-ip': ip, 'user-agent': 'WhatsApp/2.23.20.0' } });
+const get = (path: string, ip = '203.0.113.9') => ctx.app.request(path, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': ip, 'user-agent': 'WhatsApp/2.23.20.0' } });
 const row = async (table: 'share_links' | 'patient_pages', id: string) => (await ctx.db.all<Record<string, unknown>>(sql.raw(`select * from ${table} where id = '${id}'`)))[0]!;
 const previewKeys = (r: Record<string, unknown>) => Object.entries(r).filter(([k]) => k.startsWith('preview_'));
 
@@ -189,7 +189,7 @@ describe('PUT /v1/share/:id/preview', () => {
     expect((await putPreview(other, 'share', id, body())).status).toBe(404);
     expect((await putPreview(owner, 'share', 'abcdefghijklmnop', body())).status).toBe(404);
     expect((await putPreview(owner, 'share', 'short', body())).status).toBe(404);
-    expect((await ctx.app.request(`/v1/share/${id}/preview`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' }, body: JSON.stringify(body()) })).status).toBe(401);
+    expect((await ctx.app.request(`/v1/share/${id}/preview`, { method: 'PUT', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'X-CC-Auth': '1' }, body: JSON.stringify(body()) })).status).toBe(401);
     expect((await delPreview(other, 'share', id)).status).toBe(404);
     expect(previewKeys(await row('share_links', id)).every(([, v]) => v === null)).toBe(true);
     // stopped link: nothing can be added, and a picture sent with the refused call is not kept

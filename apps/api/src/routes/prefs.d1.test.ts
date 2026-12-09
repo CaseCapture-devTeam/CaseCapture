@@ -64,10 +64,10 @@ describe('what the account-mirror endpoints cost, in Cloudflare D1 calls', () =>
     new DataView(bytes.buffer).setUint32(16, 100);
     new DataView(bytes.buffer).setUint32(20, 100);
     meter.calls = 0;
-    const put = await ctx.app.request('/v1/me/logo', { method: 'PUT', headers: { Authorization: `Bearer ${u.token}`, 'Content-Type': 'image/png' }, body: bytes });
+    const put = await ctx.app.request('/v1/me/logo', { method: 'PUT', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'image/png' }, body: bytes });
     expect({ calls: meter.calls, status: put.status }).toEqual({ calls: 1, status: 200 });
     meter.calls = 0;
-    const get = await ctx.app.request('/v1/me/logo', { headers: { Authorization: `Bearer ${u.token}` } });
+    const get = await ctx.app.request('/v1/me/logo', { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } });
     expect({ calls: meter.calls, status: get.status }).toEqual({ calls: 1, status: 200 });
   });
 });

@@ -228,7 +228,7 @@ describe('what POST /v1/charges costs, in Cloudflare D1 calls', () => {
     // The page create (the proof is part of the one insert): ONE call, and the refused ones too.
     const post = async (token: string, proof: string) => {
       meter.calls = 0;
-      const res = await ctx.app.request('/v1/patient-pages', { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream', 'X-Charge-For': proof }, body: new Uint8Array(16).fill(1) });
+      const res = await ctx.app.request('/v1/patient-pages', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream', 'X-Charge-For': proof }, body: new Uint8Array(16).fill(1) });
       return { calls: meter.calls, status: res.status };
     };
     const paidCase = randomUUID();

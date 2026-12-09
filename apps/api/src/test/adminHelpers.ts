@@ -45,7 +45,7 @@ export async function makeUser(ctx: TestContext, role: Role = 'user', overrides:
 export function api(ctx: TestContext, token: string | null, path: string, init: { method?: string; body?: unknown } = {}) {
   return ctx.app.request(path, {
     method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
-    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(path.startsWith('/v1/auth') ? { 'X-CC-Auth': '1' } : {}) },
+    headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(path.startsWith('/v1/auth') ? { 'X-CC-Auth': '1' } : {}) },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
 }
@@ -70,7 +70,7 @@ export async function submitPlanRequest(ctx: TestContext, token: string, planCod
   const fields: Record<string, string> = { kind: 'plan', planCode, billing, method, senderPhone: '01011112222', transactionRef: `TX-${randomUUID().slice(0, 8)}`, clientRequestId: randomUUID() };
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
   form.append('receipt', new File([PNG_BYTES as Uint8Array<ArrayBuffer>], 'receipt.png'));
-  const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+  const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${token}` }, body: form });
   if (res.status !== 201) throw new Error(`submit failed: ${res.status} ${await res.text()}`);
   return (await json(res)).request as { id: string; referenceCode: string };
 }
@@ -93,7 +93,7 @@ export async function submitTopupRequest(ctx: TestContext, token: string, topupA
   const fields: Record<string, string> = { kind: 'topup', topupAmount: String(topupAmount), method, senderPhone: '01011112222', transactionRef: `TX-${randomUUID().slice(0, 8)}`, clientRequestId: randomUUID(), ...extra };
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
   form.append('receipt', new File([PNG_BYTES as Uint8Array<ArrayBuffer>], 'receipt.png'));
-  const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+  const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${token}` }, body: form });
   if (res.status !== 201) throw new Error(`top-up submit failed: ${res.status} ${await res.text()}`);
   return (await json(res)).request as { id: string; referenceCode: string; topupAmount: number; topupBonus: number | null; status: string };
 }

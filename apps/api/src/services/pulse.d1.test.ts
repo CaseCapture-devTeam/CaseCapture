@@ -51,7 +51,7 @@ describe('what the live endpoints cost, in Cloudflare D1 calls', () => {
     const named = await calls(() =>
       ctx.app.request('/v1/me/drive-beat', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' },
+        headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ cases: [{ code: randomUUID(), at: 5 }, { code: randomUUID(), at: 6 }], library: true, from: 'abcdef123456' }),
       }),
     );
@@ -79,11 +79,11 @@ describe('what the live endpoints cost, in Cloudflare D1 calls', () => {
     const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
     const u = await makeUser(ctx, 'user');
     const body = JSON.stringify({ v: 1, templates: [], learned: [], pairs: [], corrections: [] });
-    const send = () => ctx.app.request('/v1/me/library', { method: 'PUT', headers: { Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' }, body });
+    const send = () => ctx.app.request('/v1/me/library', { method: 'PUT', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' }, body });
     expect(await calls(send)).toEqual({ calls: 1, status: 200 });
     ctx.advance(1000);
     expect(await calls(send)).toEqual({ calls: 1, status: 200 });
-    expect(await calls(() => ctx.app.request('/v1/me/library', { headers: { Authorization: `Bearer ${u.token}` } }))).toEqual({ calls: 1, status: 200 });
+    expect(await calls(() => ctx.app.request('/v1/me/library', { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } }))).toEqual({ calls: 1, status: 200 });
     expect(await calls(() => api(ctx, u.token, '/v1/me/prefs'))).toEqual({ calls: 1, status: 200 });
   });
 

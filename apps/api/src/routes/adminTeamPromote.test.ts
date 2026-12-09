@@ -18,7 +18,7 @@ async function enableTotp(ctx: TestContext, user: { id: string; email: string })
 }
 
 const loginAs = (ctx: TestContext, identifier: string) =>
-  ctx.app.request('/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' }, body: JSON.stringify({ identifier, password: PASSWORD }) });
+  ctx.app.request('/v1/auth/login', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'X-CC-Auth': '1' }, body: JSON.stringify({ identifier, password: PASSWORD }) });
 
 describe('POST /admin/team/promote', () => {
   let ctx: TestContext;

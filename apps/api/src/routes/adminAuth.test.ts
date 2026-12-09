@@ -206,6 +206,7 @@ describe('two-step login for staff', () => {
     const colleague = await makeUser(ctx, 'viewer', { email: 'viewer@example.com' });
     const { codes } = await enableTotp(ctx, colleague);
     expect(codes).toHaveLength(10);
+    ctx.advance(15 * 60 * 1000);
     const first = await json(await login(ctx, 'viewer@example.com'));
     expect(first.mfaRequired).toBe(true);
 

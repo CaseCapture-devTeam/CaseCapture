@@ -75,11 +75,11 @@ describe('live line: every pulse part is nudged where it changes', () => {
     expect(put.moved).toEqual(['prefs']);
     expectTold(put, ['prefs']);
 
-    const logo = await watch(ctx, line, u, () => ctx.app.request('/v1/me/logo', { method: 'PUT', headers: { Authorization: `Bearer ${u.token}`, 'Content-Type': 'image/png' }, body: png() as unknown as ArrayBuffer }));
+    const logo = await watch(ctx, line, u, () => ctx.app.request('/v1/me/logo', { method: 'PUT', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'image/png' }, body: png() as unknown as ArrayBuffer }));
     expect(logo.moved).toEqual(['prefs']);
     expectTold(logo, ['prefs']);
 
-    const removed = await watch(ctx, line, u, () => ctx.app.request('/v1/me/logo', { method: 'DELETE', headers: { Authorization: `Bearer ${u.token}` } }));
+    const removed = await watch(ctx, line, u, () => ctx.app.request('/v1/me/logo', { method: 'DELETE', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } }));
     expectTold(removed, ['prefs']);
 
     const library = await watch(ctx, line, u, () => api(ctx, u.token, '/v1/me/library', { method: 'PUT', body: emptyLibrary }));

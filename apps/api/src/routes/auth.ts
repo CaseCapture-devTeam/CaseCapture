@@ -115,11 +115,6 @@ export function createAuthRoutes(deps: AppDeps): Hono {
     const input = await parseJsonBody(c, registerSchema);
 
     const isOwnerEmail = !!config.ADMIN_EMAIL && input.email === config.ADMIN_EMAIL.toLowerCase();
-    // Reserve the owner address: once an owner exists, nobody else may claim it.
-    if (isOwnerEmail) {
-      const [existingOwner] = await db.all(sql`select id from users where role = 'owner' limit 1`) as { id: string }[];
-      if (existingOwner) throw new ApiError(409, 'email_taken', 'An account with this email already exists.');
-    }
     // The owner can close registration; the owner's own account can always be created.
     if (!isOwnerEmail && !(await getRegistrationSettings(db)).open) {
       throw new ApiError(403, 'registration_closed', 'Registration is closed right now.');

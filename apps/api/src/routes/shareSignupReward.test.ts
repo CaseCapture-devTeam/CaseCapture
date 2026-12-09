@@ -43,7 +43,7 @@ async function joinFromShare(sharer: TestUser, extra: Record<string, unknown> = 
   const email = `sharejoin${n}@example.com`;
   const res = await ctx.app.request('/v1/auth/register', {
     method: 'POST',
-    headers: { ...jsonHeaders, 'cf-connecting-ip': `198.51.100.${(n % 200) + 1}` },
+    headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...jsonHeaders, 'cf-connecting-ip': `198.51.100.${(n % 200) + 1}` },
     body: JSON.stringify({ name: `Dr Private Person ${n}`, phone: `0102${String(3000000 + n)}`, email, password: 'goodpass1', visitor, shareFrom: shareId, src: 'share', ...extra }),
   });
   expect(res.status).toBe(201);

@@ -54,7 +54,7 @@ afterEach(async () => {
 });
 
 /** The static page as Pages' asset layer would answer it (the SPA fallback): index.html, 200, with the headers the `_headers` file gives. */
-const staticPage = () => new Response(INDEX_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy-report-only': "default-src 'self'", etag: '"abc"' } });
+const staticPage = () => new Response(INDEX_HTML, { status: 200, headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'content-type': 'text/html; charset=utf-8', 'content-security-policy-report-only': "default-src 'self'", etag: '"abc"' } });
 
 interface Visit {
   ua?: string | null;
@@ -101,7 +101,7 @@ const newShare = async (u: TestUser): Promise<string> => {
 };
 async function newPage(u: TestUser): Promise<string> {
   await ctx.db.run(sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, counted_at, kind) values (${'pp-' + u.id}, ${u.id}, ${PAID_CASE}, ${'ev-' + u.id}, 'free_page', 1, 'patient_page')`);
-  const res = await ctx.app.request('/v1/patient-pages', { method: 'POST', headers: { ...auth(u), 'X-Charge-For': PAID_CASE }, body: bytes });
+  const res = await ctx.app.request('/v1/patient-pages', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...auth(u), 'X-Charge-For': PAID_CASE }, body: bytes });
   expect(res.status).toBe(201);
   return (await json(res)).page.id;
 }
@@ -151,7 +151,7 @@ describe('(a) a shared case link with the dentist\'s picked mouth photo', () => 
     expect(html.match(/name="description"/g)).toHaveLength(1);
 
     // and the picture the tag names answers a 1200 x 630 JPEG from the API (through the Pages /v1 proxy the same path)
-    const img = await ctx.app.request(new URL(meta(html, 'og:image')!).pathname, { headers: { 'cf-connecting-ip': '203.0.113.7' } });
+    const img = await ctx.app.request(new URL(meta(html, 'og:image')!).pathname, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': '203.0.113.7' } });
     expect(img.status).toBe(200);
     expect(img.headers.get('content-type')).toBe('image/jpeg');
     expect(jpegSize(new Uint8Array(await img.arrayBuffer()))).toEqual({ width: 1200, height: 630 });
@@ -343,7 +343,7 @@ describe('(f) a bot\'s look is not an open', () => {
     const before = await counters('share_links', id);
     for (const ua of Object.values(BOTS)) {
       await visit(share(id), `/s/${id}`, { ua, ip: '198.51.100.20' });
-      await ctx.app.request(`/v1/public/share/${id}/preview.jpg`, { headers: { 'cf-connecting-ip': '198.51.100.20', 'user-agent': ua } });
+      await ctx.app.request(`/v1/public/share/${id}/preview.jpg`, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': '198.51.100.20', 'user-agent': ua } });
     }
     ctx.advance(2 * DAY); // even a day later: no clock was started
     await visit(share(id), `/s/${id}`);
@@ -368,7 +368,7 @@ describe('(f) a bot\'s look is not an open', () => {
     const u = await makeUser(ctx);
     const id = await newShare(u);
     await put(u, 'share', id, SHARE());
-    expect((await ctx.app.request(`/v1/public/share/${id}`, { headers: { 'cf-connecting-ip': '203.0.113.50' } })).status).toBe(200);
+    expect((await ctx.app.request(`/v1/public/share/${id}`, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': '203.0.113.50' } })).status).toBe(200);
     expect((await counters('share_links', id))!.open_count).toBe(1);
   });
 });
@@ -388,7 +388,7 @@ describe('a person in a browser', () => {
   });
 
   it('is told apart from a bot by the header every browser sends, and by the program\'s name when it has none', () => {
-    const is = (ua: string | null, dest: string | null, method = 'GET') => lib.isPreviewRequest(new Request(`${ORIGIN}/s/x`, { method, headers: { ...(ua ? { 'user-agent': ua } : {}), ...(dest ? { 'sec-fetch-dest': dest } : {}) } }));
+    const is = (ua: string | null, dest: string | null, method = 'GET') => lib.isPreviewRequest(new Request(`${ORIGIN}/s/x`, { method, headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...(ua ? { 'user-agent': ua } : {}), ...(dest ? { 'sec-fetch-dest': dest } : {}) } }));
     expect(is(CHROME, 'document')).toBe(false);
     expect(is(BOTS.whatsapp!, null)).toBe(true);
     expect(is(null, null)).toBe(true);

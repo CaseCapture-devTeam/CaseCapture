@@ -20,7 +20,7 @@ describe('marketing email consent: who is opted in, and when they chose', () => 
   it('a new account starts with "Send me tips and offers" UNTICKED and no recorded choice', async () => {
     const res = await ctx.app.request('/v1/auth/register', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' },
+      headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'X-CC-Auth': '1' },
       body: JSON.stringify({ name: 'Dr Mona Ali', phone: '01012345678', email: 'mona@example.com', password: 'goodpass1' }),
     });
     expect(res.status).toBe(201);
@@ -158,7 +158,7 @@ describe('GET / POST /v1/public/unsubscribe', () => {
     expect(await json(ok)).toEqual({ valid: true, action: 'unsubscribe' });
     expect((await ctx.app.request('/v1/public/unsubscribe?token=nope')).status).toBe(400);
 
-    const browser = await ctx.app.request(`/v1/public/unsubscribe?token=${encodeURIComponent(token)}`, { headers: { Accept: 'text/html,application/xhtml+xml' }, redirect: 'manual' });
+    const browser = await ctx.app.request(`/v1/public/unsubscribe?token=${encodeURIComponent(token)}`, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Accept: 'text/html,application/xhtml+xml' }, redirect: 'manual' });
     expect(browser.status).toBe(302);
     expect(browser.headers.get('location')).toBe(`${ctx.config.APP_URL}/unsubscribe?token=${encodeURIComponent(token)}`);
     expect((await rowOf(dentist.id)).marketingOptIn).toBe(true);

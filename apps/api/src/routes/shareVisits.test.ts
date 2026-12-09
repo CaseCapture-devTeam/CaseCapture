@@ -51,7 +51,7 @@ describe('POST /v1/public/share/:id/visit', () => {
   it('answers the same 404 share_gone for an unknown, a malformed, an expired and a revoked link, and records nothing', async () => {
     const { ctx, owner, shareId } = await setup();
     const revoked = await makeShare(ctx, owner);
-    expect((await ctx.app.request(`/v1/share/${revoked}`, { method: 'DELETE', headers: { Authorization: `Bearer ${owner.token}` } })).status).toBe(200);
+    expect((await ctx.app.request(`/v1/share/${revoked}`, { method: 'DELETE', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${owner.token}` } })).status).toBe(200);
     const visitor = newVisitor();
     for (const id of ['AAAAAAAAAAAAAAAA', 'nope', 'x'.repeat(17), revoked]) {
       const res = await postVisit(ctx, id, { visitor });
@@ -106,7 +106,7 @@ describe('POST /v1/public/share/:id/visit', () => {
     await postVisit(ctx, shareId, { visitor: newVisitor() });
     ctx.advance(9 * DAY);
     // the owner lists their links: the dead one (and its bytes) is purged
-    expect((await ctx.app.request('/v1/share', { headers: { Authorization: `Bearer ${owner.token}` } })).status).toBe(200);
+    expect((await ctx.app.request('/v1/share', { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${owner.token}` } })).status).toBe(200);
     expect(await ctx.db.all(sql`select id from share_links`)).toEqual([]);
     expect(await visitRows(ctx)).toHaveLength(1);
     expect((await visitRows(ctx))[0]).toMatchObject({ share_id: shareId, owner_user_id: owner.id });
@@ -273,8 +273,8 @@ describe('privacy of the visit funnel', () => {
     const visitor = newVisitor();
     const ip = '198.51.100.77';
     const headers = { 'cf-connecting-ip': ip, 'x-forwarded-for': ip, 'user-agent': 'Mozilla/5.0 (secret-agent)', referer: 'https://wa.me/20100000000', origin: 'http://localhost:5173' };
-    const visit = await ctx.app.request(`/v1/public/share/${shareId}/visit`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ visitor }) });
-    const beacon = await ctx.app.request(`/v1/public/share/${shareId}/beacon`, { method: 'POST', headers: { 'Content-Type': 'text/plain', ...headers }, body: JSON.stringify({ visitor, seconds: 5, scroll: 5, cta: 'signup' }) });
+    const visit = await ctx.app.request(`/v1/public/share/${shareId}/visit`, { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ visitor }) });
+    const beacon = await ctx.app.request(`/v1/public/share/${shareId}/beacon`, { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'text/plain', ...headers }, body: JSON.stringify({ visitor, seconds: 5, scroll: 5, cta: 'signup' }) });
     const answers = JSON.stringify([visit.status, await visit.text(), beacon.status, await beacon.text()]);
     for (const needle of [ip, 'secret-agent', 'wa.me', visitor, shareId, '@']) expect(answers, needle).not.toContain(needle);
     const headerDump = JSON.stringify([...visit.headers, ...beacon.headers]);
@@ -291,7 +291,7 @@ describe('privacy of the visit funnel', () => {
 
 describe('registering from a shared page (POST /v1/auth/register with a visit id)', () => {
   const body = (n: number, extra: object = {}) => ({ name: `Dr Visitor ${n}`, phone: `0101234570${n}`, email: `visitor${n}@example.com`, password: 'goodpass1', ...extra });
-  const register = (ctx: TestContext, b: unknown) => ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' }, body: JSON.stringify(b) });
+  const register = (ctx: TestContext, b: unknown) => ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'X-CC-Auth': '1' }, body: JSON.stringify(b) });
   const userRow = async (ctx: TestContext, email: string) => (await ctx.db.all<Record<string, unknown>>(sql`select id, signup_visitor, signup_source from users where email = ${email}`))[0]!;
 
   it('links every visit row of that browser to the new account and remembers the visit id on the account', async () => {

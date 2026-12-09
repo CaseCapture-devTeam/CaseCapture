@@ -9,7 +9,7 @@ async function setup(ctx: TestContext) {
   await api(ctx, dentist.token, '/v1/portfolio', { method: 'PUT', body: { ...PAGE, handle: 'dr-sara' } });
   await ctx.app.request('/v1/portfolio/cases', { method: 'POST', headers: asUser(dentist), body: caseForm(caseMeta(1)) });
   const report = (reason: string) =>
-    ctx.app.request('/v1/public/portfolio/dr-sara/report', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '198.51.100.20' }, body: JSON.stringify({ reason }) });
+    ctx.app.request('/v1/public/portfolio/dr-sara/report', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'content-type': 'application/json', 'cf-connecting-ip': '198.51.100.20' }, body: JSON.stringify({ reason }) });
   return { dentist, report };
 }
 
@@ -21,7 +21,7 @@ describe('the console: portfolios', () => {
     const { dentist, report } = await setup(ctx);
     await report('not_real');
     await report('other');
-    await ctx.app.request('/v1/public/portfolio/dr-sara', { headers: { 'cf-connecting-ip': '198.51.100.21' } });
+    await ctx.app.request('/v1/public/portfolio/dr-sara', { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': '198.51.100.21' } });
     const res = await api(ctx, owner.token, '/v1/admin/portfolios');
     expect(res.status).toBe(200);
     expect((await json(res)).items).toEqual([
@@ -38,7 +38,7 @@ describe('the console: portfolios', () => {
     const { dentist } = await setup(ctx);
     const down = await api(ctx, owner.token, `/v1/admin/portfolios/${dentist.id}/take-down`, { method: 'POST' });
     expect(down.status).toBe(200);
-    expect((await ctx.app.request('/v1/public/portfolio/dr-sara', { headers: { 'cf-connecting-ip': '198.51.100.30' } })).status).toBe(404);
+    expect((await ctx.app.request('/v1/public/portfolio/dr-sara', { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': '198.51.100.30' } })).status).toBe(404);
     const notices = await ctx.db.all<{ type: string; data: unknown }>(sql`select type, data from notifications where user_id = ${dentist.id}`);
     expect(notices.map((n) => n.type)).toEqual(['portfolio_taken_down']);
     const audits = await ctx.db.all<{ action: string; target_id: string; actor_id: string }>(sql`select action, target_id, actor_id from admin_audit_log where action like 'portfolio.%'`);
@@ -51,7 +51,7 @@ describe('the console: portfolios', () => {
     // Staff allow it again: the dentist may publish.
     expect((await api(ctx, owner.token, `/v1/admin/portfolios/${dentist.id}/allow`, { method: 'POST' })).status).toBe(200);
     expect((await api(ctx, dentist.token, '/v1/portfolio', { method: 'PUT', body: { ...PAGE, published: true } })).status).toBe(200);
-    expect((await ctx.app.request('/v1/public/portfolio/dr-sara', { headers: { 'cf-connecting-ip': '198.51.100.31' } })).status).toBe(200);
+    expect((await ctx.app.request('/v1/public/portfolio/dr-sara', { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': '198.51.100.31' } })).status).toBe(200);
   });
 
   it('dismisses the reports and writes an audit line; an unknown dentist is a 404', async () => {

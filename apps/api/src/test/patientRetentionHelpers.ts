@@ -38,6 +38,6 @@ export async function makePage(ctx: TestContext, user: TestUser, over: { id?: st
 export const publicCall = (ctx: TestContext, method: string, path: string, body?: unknown, ip = '203.0.113.7'): Promise<Response> | Response =>
   ctx.app.request(path, {
     method,
-    headers: { 'cf-connecting-ip': ip, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': ip, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });

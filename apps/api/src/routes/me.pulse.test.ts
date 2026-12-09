@@ -37,8 +37,8 @@ function png(width = 64, height = 64): Uint8Array {
   bytes[40] = Math.floor(Math.random() * 255);
   return bytes;
 }
-const putLogo = (ctx: TestContext, u: TestUser) => ctx.app.request('/v1/me/logo', { method: 'PUT', headers: { Authorization: `Bearer ${u.token}`, 'Content-Type': 'image/png' }, body: png() as unknown as ArrayBuffer });
-const deleteLogo = (ctx: TestContext, u: TestUser) => ctx.app.request('/v1/me/logo', { method: 'DELETE', headers: { Authorization: `Bearer ${u.token}` } });
+const putLogo = (ctx: TestContext, u: TestUser) => ctx.app.request('/v1/me/logo', { method: 'PUT', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'image/png' }, body: png() as unknown as ArrayBuffer });
+const deleteLogo = (ctx: TestContext, u: TestUser) => ctx.app.request('/v1/me/logo', { method: 'DELETE', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } });
 const emptyLibrary = { v: 1, templates: [], learned: [], pairs: [], corrections: [] };
 const putLibrary = (ctx: TestContext, u: TestUser, body: unknown) => api(ctx, u.token, '/v1/me/library', { method: 'PUT', body });
 const approve = (ctx: TestContext, token: string, id: string) => api(ctx, token, `/v1/admin/payment-requests/${id}/approve`, { method: 'POST' });

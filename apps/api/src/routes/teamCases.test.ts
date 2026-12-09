@@ -1160,7 +1160,7 @@ describe('the 180 days', () => {
 // ---------------------------------------------------------------- 17. public preview
 
 describe('GET /v1/public/team-invite/:id', () => {
-  const preview = (id: string, ip = '203.0.113.7') => ctx.app.request(`/v1/public/team-invite/${id}`, { headers: { 'cf-connecting-ip': ip } });
+  const preview = (id: string, ip = '203.0.113.7') => ctx.app.request(`/v1/public/team-invite/${id}`, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': ip } });
 
   it('answers only { leadName, teaser, used } with no login and no cache, and used flips after the accept', async () => {
     const teaser = ct(120);

@@ -374,7 +374,7 @@ describe('refresh token rotation', () => {
 
   it('rejects refresh with no cookie', async () => {
     const ctx = await createTestContext();
-    const res = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'X-CC-Auth': '1' } });
+    const res = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1',  'X-CC-Auth': '1' } });
     expect(res.status).toBe(401);
   });
 });
@@ -498,7 +498,7 @@ describe('email verification', () => {
     const verifyRes = await ctx.app.request('/v1/auth/verify-email', { method: 'POST', headers: jsonHeaders(), body: JSON.stringify({ token }) });
     expect(verifyRes.status).toBe(200);
 
-    const meRes = await ctx.app.request('/v1/me', { headers: { Authorization: `Bearer ${registerBody.accessToken}` } });
+    const meRes = await ctx.app.request('/v1/me', { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${registerBody.accessToken}` } });
     const meBody = await (meRes.json() as Promise<any>);
     expect(meBody.user.emailVerified).toBe(true);
   });
@@ -565,13 +565,13 @@ describe('the sign-in cookie (also used inside a frame of another site)', () => 
     // the session is untouched: the same cookie still refreshes when the header is there
     expect((await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: jsonHeaders(cookie) })).status).toBe(200);
     // a wrong value is as good as none
-    expect((await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { ...bare, 'X-CC-Auth': '0' } })).status).toBe(403);
+    expect((await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...bare, 'X-CC-Auth': '0' } })).status).toBe(403);
   });
 
   it('the pre-flight for the header is answered for our own origin only', async () => {
     const ctx = await createTestContext();
     const ask = (origin: string) =>
-      ctx.app.request('/v1/auth/refresh', { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'x-cc-auth' } });
+      ctx.app.request('/v1/auth/refresh', { method: 'OPTIONS', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'x-cc-auth' } });
     const ours = await ask('http://localhost:5173');
     expect(ours.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
     expect(ours.headers.get('access-control-allow-headers')?.toLowerCase()).toContain('x-cc-auth');

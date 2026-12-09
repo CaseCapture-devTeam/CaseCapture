@@ -41,7 +41,7 @@ async function send(ctx: TestContext, method: 'POST' | 'PUT', path: string, toke
   const caseRef = opts.caseRef ?? (method === 'POST' ? (owner ? await chargedCase(ctx, owner) : PAID_CASE) : undefined);
   return ctx.app.request(path, {
     method,
-    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(contentType ? { 'Content-Type': contentType } : {}), ...(method === 'POST' && caseRef ? { 'X-Charge-For': caseRef } : {}), ...(opts.headers ?? {}) },
+    headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(contentType ? { 'Content-Type': contentType } : {}), ...(method === 'POST' && caseRef ? { 'X-Charge-For': caseRef } : {}), ...(opts.headers ?? {}) },
     body: body as RequestInit['body'],
   });
 }
@@ -49,7 +49,7 @@ const post = (ctx: TestContext, token: string | null, body: Uint8Array | string,
 const put = (ctx: TestContext, token: string | null, id: string, body: Uint8Array | string, contentType: string | null = 'application/octet-stream', opts: SendOpts = {}) => send(ctx, 'PUT', `/v1/patient-pages/${id}`, token, body, contentType, opts);
 const list = (ctx: TestContext, token: string | null) => ctx.app.request('/v1/patient-pages', { headers: token ? { Authorization: `Bearer ${token}` } : {} });
 const stop = (ctx: TestContext, token: string | null, id: string) => ctx.app.request(`/v1/patient-pages/${id}`, { method: 'DELETE', headers: token ? { Authorization: `Bearer ${token}` } : {} });
-const open = (ctx: TestContext, id: string, ip = '203.0.113.1') => ctx.app.request(`/v1/public/patient-page/${id}`, { headers: { 'cf-connecting-ip': ip } });
+const open = (ctx: TestContext, id: string, ip = '203.0.113.1') => ctx.app.request(`/v1/public/patient-page/${id}`, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': ip } });
 
 async function create(ctx: TestContext, user: TestUser, body: Uint8Array = bytesOf(64)): Promise<{ id: string; createdAt: number; updatedAt: number; endsAt: number }> {
   const res = await post(ctx, user.token, body);
@@ -584,8 +584,8 @@ describe('GET /v1/public/patient-page/:id', () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     const u = await dentist(ctx);
     const page = await create(ctx, u);
-    expect((await ctx.app.request(`/v1/public/share/${page.id}`, { headers: { 'cf-connecting-ip': '198.51.100.1' } })).status).toBe(404);
-    const shared = await ctx.app.request('/v1/share', { method: 'POST', headers: { Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/octet-stream' }, body: bytesOf(10) });
+    expect((await ctx.app.request(`/v1/public/share/${page.id}`, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': '198.51.100.1' } })).status).toBe(404);
+    const shared = await ctx.app.request('/v1/share', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/octet-stream' }, body: bytesOf(10) });
     expect((await open(ctx, (await json(shared)).share.id, '198.51.100.2')).status).toBe(404);
   });
 });

@@ -28,7 +28,7 @@ async function dentist(): Promise<TestUser> {
   return u;
 }
 async function newPage(u: TestUser): Promise<string> {
-  const res = await ctx.app.request('/v1/patient-pages', { method: 'POST', headers: { ...auth(u), 'X-Charge-For': PAID_CASE }, body: bytes });
+  const res = await ctx.app.request('/v1/patient-pages', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...auth(u), 'X-Charge-For': PAID_CASE }, body: bytes });
   expect(res.status).toBe(201);
   return (await json(res)).page.id;
 }
@@ -39,7 +39,7 @@ const newShare = async (u: TestUser): Promise<string> => {
   return (await json(res)).share.id;
 };
 const updateShare = (u: TestUser, id: string) => ctx.app.request(`/v1/share/${id}`, { method: 'PUT', headers: auth(u), body: new Uint8Array(80).fill(9) });
-const get = (path: string, ip = '203.0.113.9') => ctx.app.request(path, { headers: { 'cf-connecting-ip': ip } });
+const get = (path: string, ip = '203.0.113.9') => ctx.app.request(path, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': ip } });
 const calls = async (run: () => Response | Promise<Response>) => {
   meter.calls = 0;
   const res = await run();

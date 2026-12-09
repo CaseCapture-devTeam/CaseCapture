@@ -12,7 +12,7 @@ const savePage = (ctx: TestContext, u: TestUser, handle: string | undefined, ext
   api(ctx, u.token, '/v1/portfolio', { method: 'PUT', body: { ...PAGE, ...(handle ? { handle } : {}), ...extra } });
 const addCase = (ctx: TestContext, u: TestUser | null, meta: Record<string, unknown>, pictures?: Uint8Array<ArrayBuffer>[]) =>
   ctx.app.request('/v1/portfolio/cases', { method: 'POST', headers: asUser(u), body: caseForm(meta, pictures) });
-const publicPage = (ctx: TestContext, handle: string, ip = '203.0.113.7') => ctx.app.request(`/v1/public/portfolio/${handle}`, { headers: { 'cf-connecting-ip': ip } });
+const publicPage = (ctx: TestContext, handle: string, ip = '203.0.113.7') => ctx.app.request(`/v1/public/portfolio/${handle}`, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': ip } });
 const rows = (ctx: TestContext, table: string) => ctx.db.all<Record<string, unknown>>(sql.raw(`select * from ${table}`));
 
 async function ready(ctx: TestContext, handle = 'dr-sara'): Promise<TestUser> {
@@ -299,7 +299,7 @@ describe('what anyone can read', () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     await ready(ctx);
     const post = (handle: string, body: unknown) =>
-      ctx.app.request(`/v1/public/portfolio/${handle}/report`, { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '198.51.100.9' }, body: JSON.stringify(body) });
+      ctx.app.request(`/v1/public/portfolio/${handle}/report`, { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'content-type': 'application/json', 'cf-connecting-ip': '198.51.100.9' }, body: JSON.stringify(body) });
     expect((await post('dr-sara', { reason: 'not_real' })).status).toBe(204);
     expect((await post('dr-sara', { reason: 'rude words' })).status).toBe(422);
     expect((await post('nobody', { reason: 'not_real' })).status).toBe(404);
