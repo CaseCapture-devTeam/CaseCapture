@@ -10,7 +10,7 @@ const CODE = '3b1f2c4e-5d6a-4b7c-8d9e-0f1a2b3c4d5e';
 const signal = (ctx: TestContext, token: string | null, body: unknown, headers: Record<string, string> = {}) =>
   ctx.app.request('/v1/me/case-signal', {
     method: 'POST',
-    headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
+    headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
 

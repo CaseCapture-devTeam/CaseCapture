@@ -83,7 +83,7 @@ describe('removing plans and packs (soft delete)', () => {
     const form = new FormData();
     for (const [k, v] of Object.entries({ kind: 'pack', packCode: 'plus5', method: 'instapay', senderPhone: '01011112222', transactionRef: 'TX-PACK1', clientRequestId: crypto.randomUUID() })) form.append(k, v);
     form.append('receipt', new File([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])], 'r.png'));
-    const created = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${d.token}` }, body: form });
+    const created = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${d.token}` }, body: form });
     expect(created.status).toBe(201);
     const reqId = (await json(created)).request.id as string;
 

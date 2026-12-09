@@ -14,7 +14,7 @@ async function calls(run: () => Response | Promise<Response>): Promise<{ calls: 
 }
 const save = (ctx: TestContext, u: TestUser, handle?: string, extra: Record<string, unknown> = {}) => api(ctx, u.token, '/v1/portfolio', { method: 'PUT', body: { ...PAGE, ...(handle ? { handle } : {}), ...extra } });
 const add = (ctx: TestContext, u: TestUser, n: number) => ctx.app.request('/v1/portfolio/cases', { method: 'POST', headers: asUser(u), body: caseForm(caseMeta(n)) });
-const open = (ctx: TestContext, handle: string, ip: string) => ctx.app.request(`/v1/public/portfolio/${handle}`, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': ip } });
+const open = (ctx: TestContext, handle: string, ip: string) => ctx.app.request(`/v1/public/portfolio/${handle}`, { headers: { 'X-CC-Auth': '1', 'cf-connecting-ip': ip } });
 
 describe('what the portfolio endpoints cost, in Cloudflare D1 calls', () => {
   it('reads: my page 1, the address check 1, the public page 1 (counted or not), a picture 1', async () => {
@@ -47,7 +47,7 @@ describe('what the portfolio endpoints cost, in Cloudflare D1 calls', () => {
     await add(ctx, u, 2);
     expect(await calls(() => api(ctx, u.token, `/v1/portfolio/cases/${a}`, { method: 'PATCH', body: { position: 1, title: 'New title' } }))).toEqual({ calls: 3, status: 200 });
     expect(await calls(() => api(ctx, u.token, `/v1/portfolio/cases/${a}`, { method: 'DELETE' }))).toEqual({ calls: 1, status: 200 });
-    const report = () => ctx.app.request('/v1/public/portfolio/dr-sara/report', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'content-type': 'application/json', 'cf-connecting-ip': '198.51.100.3' }, body: JSON.stringify({ reason: 'other' }) });
+    const report = () => ctx.app.request('/v1/public/portfolio/dr-sara/report', { method: 'POST', headers: { 'X-CC-Auth': '1', 'content-type': 'application/json', 'cf-connecting-ip': '198.51.100.3' }, body: JSON.stringify({ reason: 'other' }) });
     expect(await calls(report)).toEqual({ calls: 1, status: 204 });
     expect(await calls(() => api(ctx, u.token, '/v1/portfolio', { method: 'DELETE' }))).toEqual({ calls: 1, status: 200 });
   });

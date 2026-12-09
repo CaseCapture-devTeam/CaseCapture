@@ -11,7 +11,7 @@ import { totp } from '../lib/totp.js';
 import { beginTotpSetup, confirmTotpSetup } from '../services/staffMfa.js';
 
 const post = (ctx: TestContext, path: string, body: unknown, headers: Record<string, string> = {}) =>
-  ctx.app.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1', ...headers }, body: JSON.stringify(body) });
+  ctx.app.request(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 
 const login = (ctx: TestContext, identifier: string, password = PASSWORD, headers: Record<string, string> = {}) => post(ctx, '/v1/auth/login', { identifier, password }, headers);
 
@@ -39,7 +39,7 @@ describe('two-step login for staff', () => {
     token = body.accessToken;
     const verifyMail = ctx.mailer.lastTo(ADMIN_EMAIL)!;
     const verifyToken = new URL(verifyMail.text.match(/https?:\/\/\S+/)![0]).searchParams.get('token')!;
-    await ctx.app.request('/v1/auth/verify-email', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' }, body: JSON.stringify({ token: verifyToken }) });
+    await ctx.app.request('/v1/auth/verify-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: verifyToken }) });
     expect(body.user.role).toBe('owner');
     expect(body.mfaSetupRequired).toBe(true);
     expect(decodeJwt(token).mfa).toBe('setup_required');

@@ -100,7 +100,7 @@ describe('PUT /v1/me/push', () => {
       expect(text, label).not.toContain(phone.endpoint);
     }
     expect((await putPush(u, 'nope')).status).toBe(422);
-    const notJson = await ctx.app.request('/v1/me/push', { method: 'PUT', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' }, body: '{oops' });
+    const notJson = await ctx.app.request('/v1/me/push', { method: 'PUT', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' }, body: '{oops' });
     expect(notJson.status).toBe(422);
     expect(await subRows()).toHaveLength(0);
   });

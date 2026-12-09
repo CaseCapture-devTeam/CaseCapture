@@ -228,7 +228,7 @@ describe('levels and rewards', () => {
     const inviterPhone = await phoneFor(inviter, 'ar');
     const res = await ctx.app.request('/v1/auth/register', {
       method: 'POST',
-      headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'X-CC-Auth': '1' },
+      headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: 'Dr New One', phone: '01012345999', email: 'newone@example.com', password: 'goodpass1', ref: code }),
     });
     expect(res.status).toBe(201);

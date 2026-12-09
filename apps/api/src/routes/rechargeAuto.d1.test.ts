@@ -38,7 +38,7 @@ describe('what recharge without typing costs, in Cloudflare D1 calls', () => {
     await api(ctx, owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: { ...LIVE, dryRun: true } });
     const post = async (extra: Record<string, string> = {}) => {
       meter.calls = 0;
-      const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${dentist.token}` }, body: formOf(extra) });
+      const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${dentist.token}` }, body: formOf(extra) });
       expect(res.status).toBe(201);
       return { calls: meter.calls, request: (await json(res)).request };
     };
@@ -82,7 +82,7 @@ describe('what recharge without typing costs, in Cloudflare D1 calls', () => {
     expect(await calls(() => api(ctx, owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: LIVE }))).toBe(AUTH + 2);
 
     reader.push(fakeOk(rawOf(goodRead(ctx, {}, 'undo'))));
-    const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${dentist.token}` }, body: formOf() });
+    const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${dentist.token}` }, body: formOf() });
     const id = (await json(res)).request.id as string;
     // the console list with the automatic filter is ONE select (+ the owner check)
     const listCalls = await calls(() => api(ctx, owner.token, '/v1/admin/payment-requests?auto=approved'));
@@ -96,7 +96,7 @@ describe('what recharge without typing costs, in Cloudflare D1 calls', () => {
     const { ctx, owner, dentist, reader } = await setup();
     await api(ctx, owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: { ...LIVE, dryRun: true } });
     reader.push(fakeOk(rawOf(goodRead(ctx, { amount: 5 }, 'held'))));
-    const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${dentist.token}` }, body: formOf() });
+    const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${dentist.token}` }, body: formOf() });
     const id = (await json(res)).request.id as string;
 
     reader.push(fakeOk(rawOf(goodRead(ctx, {}, 'again'))));
@@ -135,7 +135,7 @@ describe('what recharge without typing costs, in Cloudflare D1 calls', () => {
       await api(ctx, owner.token, '/v1/admin/settings/payments-auto', { method: 'PUT', body: LIVE });
       const make = async (seed: string, extra: Parameters<typeof goodRead>[1] = {}) => {
         reader.push(fakeOk(rawOf(goodRead(ctx, extra, seed))));
-        const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${dentist.token}` }, body: formOf() });
+        const res = await ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${dentist.token}` }, body: formOf() });
         const r = (await json(res)).request;
         // The dentist's answer has no checks; the console's list does.
         const listed = (await json(await api(ctx, owner.token, '/v1/admin/payment-requests?status=all&limit=100'))).items.find((x: any) => x.id === r.id);

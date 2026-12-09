@@ -20,7 +20,7 @@ import { createUser } from '../services/users.js';
 const approve = (ctx: TestContext, token: string, id: string) => api(ctx, token, `/v1/admin/payment-requests/${id}/approve`, { method: 'POST' });
 const registerBody = (ref: string | undefined, n: number) => ({ name: `Dr Trigger ${n}`, phone: `0101234568${n}`, email: `trigger${n}@example.com`, password: 'goodpass1', ...(ref === undefined ? {} : { ref }) });
 const register = (ctx: TestContext, body: unknown) =>
-  ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'X-CC-Auth': '1' }, body: JSON.stringify(body) });
+  ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 const exportCase = (ctx: TestContext, token: string, caseRef: string = randomUUID()) => api(ctx, token, '/v1/charges', { body: { caseRef, cycle: 1, reason: 'first' } });
 
 async function setReferrals(ctx: TestContext, token: string, patch: Record<string, unknown>) {

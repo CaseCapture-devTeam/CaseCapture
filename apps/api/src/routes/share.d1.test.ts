@@ -21,10 +21,10 @@ async function calls(run: () => Response | Promise<Response>): Promise<{ calls: 
 
 const bytes = new Uint8Array(64).fill(3);
 const post = (ctx: TestContext, u: TestUser) =>
-  ctx.app.request('/v1/share', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/octet-stream' }, body: bytes });
-const list = (ctx: TestContext, u: TestUser) => ctx.app.request('/v1/share', { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } });
-const revoke = (ctx: TestContext, u: TestUser, id: string) => ctx.app.request(`/v1/share/${id}`, { method: 'DELETE', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } });
-const open = (ctx: TestContext, id: string, ip: string) => ctx.app.request(`/v1/public/share/${id}`, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': ip } });
+  ctx.app.request('/v1/share', { method: 'POST', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/octet-stream' }, body: bytes });
+const list = (ctx: TestContext, u: TestUser) => ctx.app.request('/v1/share', { headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } });
+const revoke = (ctx: TestContext, u: TestUser, id: string) => ctx.app.request(`/v1/share/${id}`, { method: 'DELETE', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } });
+const open = (ctx: TestContext, id: string, ip: string) => ctx.app.request(`/v1/public/share/${id}`, { headers: { 'X-CC-Auth': '1', 'cf-connecting-ip': ip } });
 
 describe('what the share endpoints cost, in Cloudflare D1 calls', () => {
   it('create is 1 call (guards, purge and insert in one batch), also when old dead links are purged', async () => {
@@ -79,13 +79,13 @@ describe('what the share endpoints cost, in Cloudflare D1 calls', () => {
     const u = await makeUser(ctx);
     const headers = { Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/octet-stream', 'x-share-case': REF, 'x-share-key-box': BOX, 'x-share-scope': 'full', 'x-share-hide-patient': '1' };
     expect(await calls(() => ctx.app.request('/v1/share', { method: 'POST', headers, body: bytes }))).toEqual({ calls: 1, status: 201 });
-    expect(await calls(() => ctx.app.request('/v1/share', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...headers, 'x-share-replace': '1' }, body: bytes }))).toEqual({ calls: 1, status: 201 });
-    expect(await calls(() => ctx.app.request(`/v1/share/case/${REF}`, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } }))).toEqual({ calls: 1, status: 200 });
-    expect(await calls(() => ctx.app.request('/v1/share/case/not-a-uuid', { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } }))).toEqual({ calls: 0, status: 200 });
+    expect(await calls(() => ctx.app.request('/v1/share', { method: 'POST', headers: { 'X-CC-Auth': '1', ...headers, 'x-share-replace': '1' }, body: bytes }))).toEqual({ calls: 1, status: 201 });
+    expect(await calls(() => ctx.app.request(`/v1/share/case/${REF}`, { headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } }))).toEqual({ calls: 1, status: 200 });
+    expect(await calls(() => ctx.app.request('/v1/share/case/not-a-uuid', { headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } }))).toEqual({ calls: 0, status: 200 });
     // Refused for a limit: the batch (with its replace) is rolled back as a whole, then one read says which limit.
-    for (let i = 0; i < 4; i++) await ctx.app.request('/v1/share', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...headers, 'x-share-case': '1b2c3d4e-5f60-4a71-8b92-a3b4c5d6e7f8' }, body: bytes });
-    expect(await calls(() => ctx.app.request('/v1/share', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...headers, 'x-share-case': '1b2c3d4e-5f60-4a71-8b92-a3b4c5d6e7f8' }, body: bytes }))).toEqual({ calls: 2, status: 429 });
-    const kept = await json(await ctx.app.request(`/v1/share/case/${REF}`, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } }));
+    for (let i = 0; i < 4; i++) await ctx.app.request('/v1/share', { method: 'POST', headers: { 'X-CC-Auth': '1', ...headers, 'x-share-case': '1b2c3d4e-5f60-4a71-8b92-a3b4c5d6e7f8' }, body: bytes });
+    expect(await calls(() => ctx.app.request('/v1/share', { method: 'POST', headers: { 'X-CC-Auth': '1', ...headers, 'x-share-case': '1b2c3d4e-5f60-4a71-8b92-a3b4c5d6e7f8' }, body: bytes }))).toEqual({ calls: 2, status: 429 });
+    const kept = await json(await ctx.app.request(`/v1/share/case/${REF}`, { headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } }));
     expect(kept.shares).toHaveLength(1);
   });
 
@@ -138,18 +138,18 @@ describe('what the income-side endpoints cost, in Cloudflare D1 calls', () => {
     const u = await proDentist(ctx);
     const { share } = await json(await post(ctx, u));
     const h = { Authorization: `Bearer ${u.token}` };
-    expect(await calls(() => ctx.app.request(`/v1/share/${share.id}/options`, { method: 'PUT', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...h, 'Content-Type': 'application/json' }, body: JSON.stringify({ slug: 'class-ii', noExpiry: true }) }))).toEqual({ calls: 3, status: 200 });
-    expect(await calls(() => ctx.app.request(`/v1/share/${share.id}/pdf`, { method: 'PUT', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...h, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(20).fill(1) }))).toEqual({ calls: 3, status: 200 });
+    expect(await calls(() => ctx.app.request(`/v1/share/${share.id}/options`, { method: 'PUT', headers: { 'X-CC-Auth': '1', ...h, 'Content-Type': 'application/json' }, body: JSON.stringify({ slug: 'class-ii', noExpiry: true }) }))).toEqual({ calls: 3, status: 200 });
+    expect(await calls(() => ctx.app.request(`/v1/share/${share.id}/pdf`, { method: 'PUT', headers: { 'X-CC-Auth': '1', ...h, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(20).fill(1) }))).toEqual({ calls: 3, status: 200 });
     expect(await calls(() => ctx.app.request(`/v1/share/${share.id}/insights`, { headers: h }))).toEqual({ calls: 1, status: 200 });
     expect(await calls(() => open(ctx, share.id, '198.51.100.1'))).toEqual({ calls: 1, status: 200 });
-    expect(await calls(() => ctx.app.request('/v1/public/share/by/yousef/class-ii', { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': '198.51.100.2' } }))).toEqual({ calls: 1, status: 200 });
+    expect(await calls(() => ctx.app.request('/v1/public/share/by/yousef/class-ii', { headers: { 'X-CC-Auth': '1', 'cf-connecting-ip': '198.51.100.2' } }))).toEqual({ calls: 1, status: 200 });
     expect(await calls(() => ctx.app.request(`/v1/public/share/${share.id}/pdf`))).toEqual({ calls: 1, status: 200 });
     expect(await calls(() => ctx.app.request(`/v1/public/share/${share.id}/ask-key`))).toEqual({ calls: 1, status: 200 });
-    expect(await calls(() => ctx.app.request(`/v1/public/share/${share.id}/ask`, { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'cf-connecting-ip': '198.51.100.3' }, body: JSON.stringify({ visitor: 'visitor0000000001', box: LOCKED }) }))).toEqual({ calls: 1, status: 200 });
+    expect(await calls(() => ctx.app.request(`/v1/public/share/${share.id}/ask`, { method: 'POST', headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json', 'cf-connecting-ip': '198.51.100.3' }, body: JSON.stringify({ visitor: 'visitor0000000001', box: LOCKED }) }))).toEqual({ calls: 1, status: 200 });
     expect(await calls(() => ctx.app.request('/v1/share/asks', { headers: h }))).toEqual({ calls: 1, status: 200 });
     // a beacon with zoomed pictures is one batch, like a plain beacon
-    await ctx.app.request(`/v1/public/share/${share.id}/visit`, { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'cf-connecting-ip': '198.51.100.4' }, body: JSON.stringify({ visitor: 'visitor0000000002' }) });
-    const beacon = (body: unknown) => ctx.app.request(`/v1/public/share/${share.id}/beacon`, { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'text/plain', 'cf-connecting-ip': '198.51.100.4' }, body: JSON.stringify(body) });
+    await ctx.app.request(`/v1/public/share/${share.id}/visit`, { method: 'POST', headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json', 'cf-connecting-ip': '198.51.100.4' }, body: JSON.stringify({ visitor: 'visitor0000000002' }) });
+    const beacon = (body: unknown) => ctx.app.request(`/v1/public/share/${share.id}/beacon`, { method: 'POST', headers: { 'X-CC-Auth': '1', 'Content-Type': 'text/plain', 'cf-connecting-ip': '198.51.100.4' }, body: JSON.stringify(body) });
     expect(await calls(() => beacon({ visitor: 'visitor0000000002', seconds: 5, scroll: 10, device: 'phone' }))).toEqual({ calls: 1, status: 204 });
     expect(await calls(() => beacon({ visitor: 'visitor0000000002', seconds: 6, scroll: 10, zoomed: ['A', 'B', 'C'] }))).toEqual({ calls: 1, status: 204 });
   });
@@ -158,8 +158,8 @@ describe('what the income-side endpoints cost, in Cloudflare D1 calls', () => {
     const ctx = await createTestContext({ egyptCatalogue: true, d1Meter: meter });
     const u = await proDentist(ctx);
     const id = crypto.randomUUID();
-    expect((await ctx.app.request('/v1/charges', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ caseRef: id, cycle: 1, reason: 'first', kind: 'share_extra' }) })).status).toBe(200);
-    const res = await calls(() => ctx.app.request('/v1/share/extras', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }));
+    expect((await ctx.app.request('/v1/charges', { method: 'POST', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ caseRef: id, cycle: 1, reason: 'first', kind: 'share_extra' }) })).status).toBe(200);
+    const res = await calls(() => ctx.app.request('/v1/share/extras', { method: 'POST', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) }));
     expect(res.status).toBe(201);
     expect(res).toEqual({ calls: 3, status: 201 }); // look for the id, the guarded insert, then the list (its own batch)
   });

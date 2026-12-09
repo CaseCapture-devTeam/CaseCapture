@@ -51,7 +51,7 @@ const bytes = new Uint8Array(64).fill(5);
 const createPage = (ctx: TestContext, u: TestUser, chargeFor?: string) =>
   ctx.app.request('/v1/patient-pages', {
     method: 'POST',
-    headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/octet-stream', ...(chargeFor ? { 'X-Charge-For': chargeFor } : {}) },
+    headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/octet-stream', ...(chargeFor ? { 'X-Charge-For': chargeFor } : {}) },
     body: bytes,
   });
 
@@ -391,11 +391,11 @@ describe('POST /v1/patient-pages is tied to the charge', () => {
     const one = await createPage(ctx, d, c);
     expect(one.status).toBe(201);
     const { page } = await json(one);
-    expect((await ctx.app.request(`/v1/patient-pages/${page.id}`, { method: 'DELETE', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${d.token}` } })).status).toBe(200);
+    expect((await ctx.app.request(`/v1/patient-pages/${page.id}`, { method: 'DELETE', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${d.token}` } })).status).toBe(200);
     const again = await createPage(ctx, d, c);
     expect(again.status).toBe(409);
     expect(await json(again)).toMatchObject({ error: { code: 'page_exists' }, id: page.id, keyBox: null });
-    const back = await ctx.app.request(`/v1/patient-pages/${page.id}`, { method: 'PUT', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${d.token}`, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(32).fill(2) });
+    const back = await ctx.app.request(`/v1/patient-pages/${page.id}`, { method: 'PUT', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${d.token}`, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(32).fill(2) });
     expect(back.status).toBe(200);
     expect((await json(back)).page).toMatchObject({ id: page.id, alive: true });
     expect(await pagesOf(ctx, d.id)).toHaveLength(1);
@@ -415,9 +415,9 @@ describe('POST /v1/patient-pages is tied to the charge', () => {
     await pageCharge(ctx, d.token, c);
     const { page } = await json(await createPage(ctx, d, c));
     const before = (await rowsOf(ctx, d.id)).length;
-    const put = await ctx.app.request(`/v1/patient-pages/${page.id}`, { method: 'PUT', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${d.token}`, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(32).fill(2) });
+    const put = await ctx.app.request(`/v1/patient-pages/${page.id}`, { method: 'PUT', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${d.token}`, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(32).fill(2) });
     expect(put.status).toBe(200);
-    expect((await ctx.app.request(`/v1/patient-pages/${page.id}`, { method: 'DELETE', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${d.token}` } })).status).toBe(200);
+    expect((await ctx.app.request(`/v1/patient-pages/${page.id}`, { method: 'DELETE', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${d.token}` } })).status).toBe(200);
     expect((await rowsOf(ctx, d.id)).length).toBe(before);
     await ctx.close();
   });
@@ -447,7 +447,7 @@ describe('POST /v1/patient-pages is tied to the charge', () => {
     expect([refused.status, (await json(refused)).error.code]).toEqual([429, 'patient_page_limit']);
     // Once they stop the first page the second case can have its (already paid) page.
     const { id } = (await ctx.db.all<{ id: string }>(sql`select id from patient_pages`))[0]!;
-    await ctx.app.request(`/v1/patient-pages/${id}`, { method: 'DELETE', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${d.token}` } });
+    await ctx.app.request(`/v1/patient-pages/${id}`, { method: 'DELETE', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${d.token}` } });
     expect((await createPage(ctx, d, second)).status).toBe(201);
     expect(await pagesOf(ctx, d.id)).toHaveLength(2);
     await ctx.close();

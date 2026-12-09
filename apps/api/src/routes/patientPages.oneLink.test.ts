@@ -27,13 +27,13 @@ async function charged(ctx: TestContext, u: TestUser, ref: string = newCase()): 
 const bytesOf = (n: number, fill = 7): Uint8Array<ArrayBuffer> => new Uint8Array(new ArrayBuffer(n)).fill(fill);
 const auth = (u: TestUser) => ({ Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/octet-stream' });
 const post = (ctx: TestContext, u: TestUser, ref: string, headers: Record<string, string> = {}, body: Uint8Array = bytesOf(64)) =>
-  ctx.app.request('/v1/patient-pages', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...auth(u), 'X-Charge-For': ref, ...headers }, body });
+  ctx.app.request('/v1/patient-pages', { method: 'POST', headers: { 'X-CC-Auth': '1', ...auth(u), 'X-Charge-For': ref, ...headers }, body });
 const put = (ctx: TestContext, u: TestUser, id: string, headers: Record<string, string> = {}, body: Uint8Array = bytesOf(32, 9)) =>
-  ctx.app.request(`/v1/patient-pages/${id}`, { method: 'PUT', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...auth(u), ...headers }, body });
-const stop = (ctx: TestContext, u: TestUser, id: string) => ctx.app.request(`/v1/patient-pages/${id}`, { method: 'DELETE', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } });
-const list = (ctx: TestContext, u: TestUser) => ctx.app.request('/v1/patient-pages', { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } });
+  ctx.app.request(`/v1/patient-pages/${id}`, { method: 'PUT', headers: { 'X-CC-Auth': '1', ...auth(u), ...headers }, body });
+const stop = (ctx: TestContext, u: TestUser, id: string) => ctx.app.request(`/v1/patient-pages/${id}`, { method: 'DELETE', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } });
+const list = (ctx: TestContext, u: TestUser) => ctx.app.request('/v1/patient-pages', { headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } });
 const forCase = (ctx: TestContext, u: TestUser | null, ref: string) => ctx.app.request(`/v1/patient-pages/case/${ref}`, { headers: u ? { Authorization: `Bearer ${u.token}` } : {} });
-const open = (ctx: TestContext, id: string, ip = '203.0.113.1') => ctx.app.request(`/v1/public/patient-page/${id}`, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': ip } });
+const open = (ctx: TestContext, id: string, ip = '203.0.113.1') => ctx.app.request(`/v1/public/patient-page/${id}`, { headers: { 'X-CC-Auth': '1', 'cf-connecting-ip': ip } });
 const setCap = (ctx: TestContext, value: string) => ctx.db.run(sql`insert into app_settings (key, value) values ('patient_pages_max', ${value}) on conflict (key) do update set value = excluded.value`);
 const rows = (ctx: TestContext) => ctx.db.all<Record<string, unknown>>(sql`select * from patient_pages order by created_at, id`);
 const row = async (ctx: TestContext, id: string) => (await rows(ctx)).find((r) => r.id === id);

@@ -235,7 +235,7 @@ describe('actions on a dentist', () => {
 
     expect((await loginOf(ctx, 'sus@example.com')).res.status).toBe(403);
     expect((await api(ctx, d.token, '/v1/sync', { body: { deviceId: randomUUID(), events: [] } })).status).toBe(403);
-    const refresh = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1',  'X-CC-Auth': '1', Cookie: `cc_refresh=${session.cookie}` } });
+    const refresh = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'X-CC-Auth': '1', Cookie: `cc_refresh=${session.cookie}` } });
     expect(refresh.status).toBe(401);
     const [row] = await ctx.db.select().from(users).where(eq(users.id, d.id));
     expect(row).toMatchObject({ status: 'suspended', suspendedReason: 'Chargeback' });
@@ -268,7 +268,7 @@ describe('actions on a dentist', () => {
 
     const res = await api(ctx, owner.token, `/v1/admin/users/${d.id}/logout-all`, { body: {} });
     expect(await json(res)).toEqual({ devicesSignedOut: 2 });
-    expect((await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1',  'X-CC-Auth': '1', Cookie: `cc_refresh=${a.cookie}` } })).status).toBe(401);
+    expect((await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { 'X-CC-Auth': '1', Cookie: `cc_refresh=${a.cookie}` } })).status).toBe(401);
     expect((await json(await api(ctx, owner.token, `/v1/admin/users/${d.id}`))).sessions).toEqual([]);
     const active = await ctx.db.select().from(sessions).where(eq(sessions.userId, d.id));
     expect(active.every((s) => s.revokedAt)).toBe(true);

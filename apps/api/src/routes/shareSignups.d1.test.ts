@@ -22,7 +22,7 @@ const register = (ctx: TestContext, extra: Record<string, unknown>) => {
   n += 1;
   return ctx.app.request('/v1/auth/register', {
     method: 'POST',
-    headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'cf-connecting-ip': `203.0.113.${(n % 200) + 1}` },
+    headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json', 'cf-connecting-ip': `203.0.113.${(n % 200) + 1}` },
     body: JSON.stringify({ name: `Dr New ${n}`, phone: `0101${String(3000000 + n)}`, email: `new${n}@example.com`, password: 'goodpass1', ...extra }),
   });
 };

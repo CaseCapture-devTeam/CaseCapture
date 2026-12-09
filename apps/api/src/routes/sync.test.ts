@@ -15,7 +15,7 @@ const VALID_REGISTER = {
 async function register(ctx: TestContext, overrides: Partial<typeof VALID_REGISTER> = {}) {
   const res = await ctx.app.request('/v1/auth/register', {
     method: 'POST',
-    headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'X-CC-Auth': '1' },
+    headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...VALID_REGISTER, ...overrides }),
   });
   const body = (await res.json()) as any;
@@ -27,7 +27,7 @@ const DEVICE = randomUUID();
 function postSync(ctx: TestContext, token: string | null, body: unknown, raw = false) {
   return ctx.app.request('/v1/sync', {
     method: 'POST',
-    headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: raw ? (body as string) : JSON.stringify(body),
   });
 }

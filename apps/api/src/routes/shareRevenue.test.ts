@@ -25,7 +25,7 @@ const PW_BOX = `v1.${SHARE_PW_ITERATIONS}.${'a'.repeat(22)}.${'b'.repeat(86)}`;
 
 const auth = (u: TestUser) => ({ Authorization: `Bearer ${u.token}` });
 const create = (ctx: TestContext, u: TestUser, headers: Record<string, string> = {}) =>
-  ctx.app.request('/v1/share', { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...auth(u), 'Content-Type': 'application/octet-stream', ...headers }, body: BYTES });
+  ctx.app.request('/v1/share', { method: 'POST', headers: { 'X-CC-Auth': '1', ...auth(u), 'Content-Type': 'application/octet-stream', ...headers }, body: BYTES });
 const make = async (ctx: TestContext, u: TestUser, headers: Record<string, string> = {}): Promise<string> => {
   const res = await create(ctx, u, headers);
   if (res.status !== 201) throw new Error(`create failed ${res.status} ${await res.text()}`);
@@ -34,8 +34,8 @@ const make = async (ctx: TestContext, u: TestUser, headers: Record<string, strin
 const list = async (ctx: TestContext, u: TestUser) => json(await api(ctx, u.token, '/v1/share'));
 const options = (ctx: TestContext, u: TestUser, id: string, body: unknown) => api(ctx, u.token, `/v1/share/${id}/options`, { method: 'PUT', body });
 const putPdf = (ctx: TestContext, u: TestUser, id: string, bytes: Uint8Array = PDF) =>
-  ctx.app.request(`/v1/share/${id}/pdf`, { method: 'PUT', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...auth(u), 'Content-Type': 'application/octet-stream' }, body: bytes });
-const open = (ctx: TestContext, path: string, ip = '198.51.100.1') => ctx.app.request(path, { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'cf-connecting-ip': ip } });
+  ctx.app.request(`/v1/share/${id}/pdf`, { method: 'PUT', headers: { 'X-CC-Auth': '1', ...auth(u), 'Content-Type': 'application/octet-stream' }, body: bytes });
+const open = (ctx: TestContext, path: string, ip = '198.51.100.1') => ctx.app.request(path, { headers: { 'X-CC-Auth': '1', 'cf-connecting-ip': ip } });
 const setSetting = (ctx: TestContext, key: string, value: unknown) => ctx.db.insert(appSettings).values({ key, value }).onConflictDoUpdate({ target: appSettings.key, set: { value } });
 
 async function addHandle(ctx: TestContext, u: TestUser, handle = 'yousef') {
@@ -321,7 +321,7 @@ describe('a no-expiry link keeps its bytes when the copy is updated', () => {
     const u = await pro(ctx);
     const id = await make(ctx, u);
     await options(ctx, u, id, { noExpiry: true });
-    const res = await ctx.app.request(`/v1/share/${id}`, { method: 'PUT', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...auth(u), 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(80).fill(7) });
+    const res = await ctx.app.request(`/v1/share/${id}`, { method: 'PUT', headers: { 'X-CC-Auth': '1', ...auth(u), 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(80).fill(7) });
     expect(res.status).toBe(200);
     const [row] = await ctx.db.all<{ storage_key: string }>(sql`select storage_key from share_links where id = ${id}`);
     expect(ctx.storage.files.get(row!.storage_key)?.ttlSeconds).toBeUndefined();
@@ -385,7 +385,7 @@ describe("the viewer's PDF", () => {
     const u = await pro(ctx);
     const id = await make(ctx, u);
     expect((await putPdf(ctx, u, id, new Uint8Array(0))).status).toBe(422);
-    expect((await ctx.app.request(`/v1/share/${id}/pdf`, { method: 'PUT', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...auth(u), 'Content-Type': 'application/pdf' }, body: PDF })).status).toBe(415);
+    expect((await ctx.app.request(`/v1/share/${id}/pdf`, { method: 'PUT', headers: { 'X-CC-Auth': '1', ...auth(u), 'Content-Type': 'application/pdf' }, body: PDF })).status).toBe(415);
     expect((await putPdf(ctx, u, 'AAAAAAAAAAAAAAAA')).status).toBe(404);
     expect((await putPdf(ctx, u, 'nope')).status).toBe(404);
   });
@@ -395,7 +395,7 @@ describe("the viewer's PDF", () => {
     const u = await basic(ctx);
     const id = await make(ctx, u);
     const big = new Uint8Array(400 * 1024).fill(5);
-    const res = await ctx.app.request(`/v1/share/${id}`, { method: 'PUT', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...auth(u), 'Content-Type': 'application/octet-stream' }, body: big });
+    const res = await ctx.app.request(`/v1/share/${id}`, { method: 'PUT', headers: { 'X-CC-Auth': '1', ...auth(u), 'Content-Type': 'application/octet-stream' }, body: big });
     expect(res.status).toBe(200);
   });
 });
@@ -403,12 +403,12 @@ describe("the viewer's PDF", () => {
 describe('link insights', () => {
   // Cloudflare's own facts about a request live on `request.cf`.
   const visit = (ctx: TestContext, id: string, visitor: string, cf?: Record<string, unknown>) => {
-    const req = new Request(`http://localhost/v1/public/share/${id}/visit`, { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.9' }, body: JSON.stringify({ visitor }) });
+    const req = new Request(`http://localhost/v1/public/share/${id}/visit`, { method: 'POST', headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json', 'cf-connecting-ip': '203.0.113.9' }, body: JSON.stringify({ visitor }) });
     if (cf) Object.assign(req, { cf });
     return ctx.app.request(req);
   };
   const beacon = (ctx: TestContext, id: string, body: Record<string, unknown>) =>
-    ctx.app.request(`/v1/public/share/${id}/beacon`, { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'text/plain;charset=UTF-8', 'cf-connecting-ip': '203.0.113.9' }, body: JSON.stringify(body) });
+    ctx.app.request(`/v1/public/share/${id}/beacon`, { method: 'POST', headers: { 'X-CC-Auth': '1', 'Content-Type': 'text/plain;charset=UTF-8', 'cf-connecting-ip': '203.0.113.9' }, body: JSON.stringify(body) });
   const V = (n: number) => `visitor${String(n).padStart(10, '0')}`;
 
   it('counts opens, people, places, devices, read to the end, zoomed pictures and the 14 days; it is Pro only and never keeps an address', async () => {
@@ -495,7 +495,7 @@ describe('link insights', () => {
 describe("a viewer's question (a lead)", () => {
   const LOCKED = `${BOX}.${'Zm9v'.repeat(20)}`;
   const ask = (ctx: TestContext, id: string, box = LOCKED, ip = '198.51.100.20') =>
-    ctx.app.request(`/v1/public/share/${id}/ask`, { method: 'POST', headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify({ visitor: 'visitor0000000001', box }) });
+    ctx.app.request(`/v1/public/share/${id}/ask`, { method: 'POST', headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify({ visitor: 'visitor0000000001', box }) });
 
   it('hands out the account public key only for a live Pro link; stores the locked text and nothing readable; tells the dentist generically; the dentist lists and removes it', async () => {
     const ctx = await createTestContext({ egyptCatalogue: true });
@@ -606,7 +606,7 @@ describe('the phone notice of a question', () => {
     const id = await make(ctx, u);
     const sent = await ctx.app.request(`/v1/public/share/${id}/ask`, {
       method: 'POST',
-      headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'cf-connecting-ip': '198.51.100.20' },
+      headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json', 'cf-connecting-ip': '198.51.100.20' },
       body: JSON.stringify({ visitor: 'visitor0000000001', box: `${BOX}.${'Zm9v'.repeat(20)}` }),
     });
     expect(sent.status).toBe(200);

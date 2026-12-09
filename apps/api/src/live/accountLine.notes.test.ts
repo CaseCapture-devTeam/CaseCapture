@@ -47,7 +47,7 @@ function account() {
   };
   const line = new AccountLine(ctx, {}, platform);
   const connect = async () => {
-    await line.fetch(new Request('https://line/connect', { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', upgrade: 'websocket', 'x-user-id': 'u1' } }));
+    await line.fetch(new Request('https://line/connect', { headers: { 'X-CC-Auth': '1', upgrade: 'websocket', 'x-user-id': 'u1' } }));
     return accepted[accepted.length - 1]!;
   };
   return { line, ctx, accepted, touched, clock, connect, platform };

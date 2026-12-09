@@ -25,7 +25,7 @@ export function call(ctx: TestContext, token: string | null, method: string, pat
   return Promise.resolve(
     ctx.app.request(path, {
       method,
-      headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      headers: { 'X-CC-Auth': '1', ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(body !== undefined ? { 'Content-Type': isBytes ? 'application/octet-stream' : 'application/json' } : {}),
         ...headers,
       },

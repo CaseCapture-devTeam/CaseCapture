@@ -55,7 +55,7 @@ describe('Insights: the share-link funnel of outsiders', () => {
     // v1 signs up from that browser, creates a case, pays
     const reg = await ctx.app.request('/v1/auth/register', {
       method: 'POST',
-      headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'X-CC-Auth': '1' },
+      headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: 'Dr New', phone: '01012345001', email: 'new@example.com', password: 'goodpass1', src: 'share', visitor: v1 }),
     });
     expect(reg.status).toBe(201);

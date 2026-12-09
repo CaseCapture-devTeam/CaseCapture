@@ -15,7 +15,7 @@ const DOCTOR = { name: 'Dr Mona Ali', phone: '01012345678', email: 'mona@example
 async function register(ctx: TestContext, overrides: Partial<typeof DOCTOR> = {}) {
   const res = await ctx.app.request('/v1/auth/register', {
     method: 'POST',
-    headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', 'Content-Type': 'application/json', 'X-CC-Auth': '1' },
+    headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...DOCTOR, ...overrides }),
   });
   const body = (await res.json()) as any;
@@ -31,7 +31,7 @@ async function registerAdmin(ctx: TestContext) {
   const body = (await res.json()) as any;
   const verifyMail = ctx.mailer.lastTo(ADMIN_EMAIL)!;
   const verifyToken = new URL(verifyMail.text.match(/https?:\/\/\S+/)![0]).searchParams.get('token')!;
-  await ctx.app.request('/v1/auth/verify-email', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' }, body: JSON.stringify({ token: verifyToken }) });
+  await ctx.app.request('/v1/auth/verify-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: verifyToken }) });
   return { token: body.accessToken as string, userId: body.user.id as string };
 }
 
@@ -66,7 +66,7 @@ function submit(ctx: TestContext, token: string | null, fields: Record<string, s
 function api(ctx: TestContext, token: string, path: string, init: { method?: string; body?: unknown } = {}) {
   return ctx.app.request(path, {
     method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
-    headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${token}`, ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(path.startsWith('/v1/auth') ? { 'X-CC-Auth': '1' } : {}) },
+    headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${token}`, ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),  },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
 }

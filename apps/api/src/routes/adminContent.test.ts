@@ -274,7 +274,7 @@ describe('publish, versions and rollback', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-cache');
     const etag = res.headers.get('etag');
     expect(etag).toBe('"content-v2"');
-    const cond = await ctx.app.request('/v1/content', { headers: { 'X-CC-Auth': '1',  'X-CC-Auth': '1', Authorization: `Bearer ${dentist.token}`, 'If-None-Match': etag! } });
+    const cond = await ctx.app.request('/v1/content', { headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${dentist.token}`, 'If-None-Match': etag! } });
     expect(cond.status).toBe(304);
     expect((await api(ctx, dentist.token, '/v1/content?since=2')).headers.get('cache-control')).toBe('private, no-cache');
   });
