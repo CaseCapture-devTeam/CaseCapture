@@ -57,7 +57,7 @@ function submit(ctx: TestContext, token: string | null, fields: Record<string, s
 function api(ctx: TestContext, token: string, path: string, init: { method?: string; body?: unknown } = {}) {
   return ctx.app.request(path, {
     method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
-    headers: { Authorization: `Bearer ${token}`, ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { Authorization: `Bearer ${token}`, ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(path.startsWith('/v1/auth') ? { 'X-CC-Auth': '1' } : {}) },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
 }

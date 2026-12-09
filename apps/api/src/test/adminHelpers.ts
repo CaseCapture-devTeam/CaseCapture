@@ -45,7 +45,7 @@ export async function makeUser(ctx: TestContext, role: Role = 'user', overrides:
 export function api(ctx: TestContext, token: string | null, path: string, init: { method?: string; body?: unknown } = {}) {
   return ctx.app.request(path, {
     method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
-    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(path.startsWith('/v1/auth') ? { 'X-CC-Auth': '1' } : {}) },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
 }
