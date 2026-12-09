@@ -15,7 +15,7 @@ const DOCTOR = { name: 'Dr Mona Ali', phone: '01012345678', email: 'mona@example
 async function register(ctx: TestContext, overrides: Partial<typeof DOCTOR> = {}) {
   const res = await ctx.app.request('/v1/auth/register', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' },
     body: JSON.stringify({ ...DOCTOR, ...overrides }),
   });
   const body = (await res.json()) as any;

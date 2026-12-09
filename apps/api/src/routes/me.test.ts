@@ -25,7 +25,7 @@ describe('GET /v1/me', () => {
     const ctx = await createTestContext();
     const registerRes = await ctx.app.request('/v1/auth/register', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' },
       body: JSON.stringify(VALID_REGISTER),
     });
     const { accessToken, user } = await (registerRes.json() as Promise<any>);
@@ -45,7 +45,7 @@ describe('GET /v1/licence', () => {
 
     const registerRes = await ctx.app.request('/v1/auth/register', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' },
       body: JSON.stringify(VALID_REGISTER),
     });
     const { accessToken } = await (registerRes.json() as Promise<any>);

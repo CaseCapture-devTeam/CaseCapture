@@ -91,7 +91,7 @@ describe('sessions: refresh token reuse', () => {
     const ctx = await createTestContext();
     const reg = await ctx.app.request('/v1/auth/register', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' },
       body: JSON.stringify({ name: 'Dr Race', phone: '01099998888', email: 'race@example.com', password: 'goodpass1' }),
     });
     const cookie = extractRefreshCookie(reg)!;

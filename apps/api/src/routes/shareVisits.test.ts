@@ -291,7 +291,7 @@ describe('privacy of the visit funnel', () => {
 
 describe('registering from a shared page (POST /v1/auth/register with a visit id)', () => {
   const body = (n: number, extra: object = {}) => ({ name: `Dr Visitor ${n}`, phone: `0101234570${n}`, email: `visitor${n}@example.com`, password: 'goodpass1', ...extra });
-  const register = (ctx: TestContext, b: unknown) => ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+  const register = (ctx: TestContext, b: unknown) => ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' }, body: JSON.stringify(b) });
   const userRow = async (ctx: TestContext, email: string) => (await ctx.db.all<Record<string, unknown>>(sql`select id, signup_visitor, signup_source from users where email = ${email}`))[0]!;
 
   it('links every visit row of that browser to the new account and remembers the visit id on the account', async () => {

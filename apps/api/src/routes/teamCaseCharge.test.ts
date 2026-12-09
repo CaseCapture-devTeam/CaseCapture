@@ -465,7 +465,7 @@ describe('a team charge earns no level, weekly-goal, streak or invite reward (on
 
     const res = await ctx.app.request('/v1/auth/register', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' },
       body: JSON.stringify({ ...registerBody, ref: code }),
     });
     expect(res.status).toBe(201);

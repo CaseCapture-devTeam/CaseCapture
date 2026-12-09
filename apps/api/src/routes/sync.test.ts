@@ -15,7 +15,7 @@ const VALID_REGISTER = {
 async function register(ctx: TestContext, overrides: Partial<typeof VALID_REGISTER> = {}) {
   const res = await ctx.app.request('/v1/auth/register', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' },
     body: JSON.stringify({ ...VALID_REGISTER, ...overrides }),
   });
   const body = (await res.json()) as any;

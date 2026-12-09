@@ -20,7 +20,7 @@ describe('marketing email consent: who is opted in, and when they chose', () => 
   it('a new account starts with "Send me tips and offers" UNTICKED and no recorded choice', async () => {
     const res = await ctx.app.request('/v1/auth/register', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' },
       body: JSON.stringify({ name: 'Dr Mona Ali', phone: '01012345678', email: 'mona@example.com', password: 'goodpass1' }),
     });
     expect(res.status).toBe(201);

@@ -189,7 +189,7 @@ describe('PUT /v1/share/:id/preview', () => {
     expect((await putPreview(other, 'share', id, body())).status).toBe(404);
     expect((await putPreview(owner, 'share', 'abcdefghijklmnop', body())).status).toBe(404);
     expect((await putPreview(owner, 'share', 'short', body())).status).toBe(404);
-    expect((await ctx.app.request(`/v1/share/${id}/preview`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body()) })).status).toBe(401);
+    expect((await ctx.app.request(`/v1/share/${id}/preview`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-CC-Auth': '1' }, body: JSON.stringify(body()) })).status).toBe(401);
     expect((await delPreview(other, 'share', id)).status).toBe(404);
     expect(previewKeys(await row('share_links', id)).every(([, v]) => v === null)).toBe(true);
     // stopped link: nothing can be added, and a picture sent with the refused call is not kept
