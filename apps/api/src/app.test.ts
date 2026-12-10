@@ -33,8 +33,7 @@ describe('structured access logs', () => {
     const { lines, restore } = captureLogs();
     try {
       const res = await ctx.app.request('/v1/me', {
-        headers: {
-          Authorization: `Bearer ${dentist.token}`,
+        headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${dentist.token}`,
           'X-Session-Id': 'sess-1',
           'X-Client-Trace-Id': 'client-trace-1',
         },
@@ -81,7 +80,7 @@ describe('structured access logs', () => {
     try {
       const res = await ctx.app.request('/v1/me/profile', {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${dentist.token}`, 'Content-Type': 'application/json' },
+        headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${dentist.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: '' }),
       });
       expect(res.status).toBe(422);
@@ -104,7 +103,7 @@ describe('structured access logs', () => {
     try {
       const res = await ctx.app.request('/v1/sync', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${dentist.token}`, 'Content-Type': 'application/json' },
+        headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${dentist.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
       expect([200, 400, 422]).toContain(res.status);
@@ -124,7 +123,7 @@ describe('structured access logs', () => {
     try {
       await ctx.app.request('/v1/me/profile', {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${dentist.token}`, 'Content-Type': 'application/json' },
+        headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${dentist.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: secretBody }),
       });
     } finally {

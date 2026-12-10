@@ -28,7 +28,7 @@ export function createDentistRoutes(deps: AppDeps): Hono {
   };
   for (const path of ['/dentists', '/dentists/*']) {
     app.use(path, noStore);
-    app.use(path, requireAuth(config));
+    app.use(path, requireAuth(config, db));
   }
 
   app.get('/dentists/search', rateLimitMiddleware(searchLimiter, now, byUser('dentist-search')), async (c) => {

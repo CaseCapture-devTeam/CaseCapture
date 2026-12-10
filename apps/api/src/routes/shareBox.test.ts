@@ -20,13 +20,13 @@ const auth = (u: TestUser) => ({ Authorization: `Bearer ${u.token}` });
 const make = async (u: TestUser, extra: Record<string, string> = {}): Promise<string> => {
   const res = await ctx.app.request('/v1/share', {
     method: 'POST',
-    headers: { ...auth(u), 'Content-Type': 'application/octet-stream', ...extra },
+    headers: { 'X-CC-Auth': '1', ...auth(u), 'Content-Type': 'application/octet-stream', ...extra },
     body: new Uint8Array([1, 2, 3, 4]),
   });
   return (await json(res)).share.id;
 };
 const putBox = (u: TestUser | null, id: string, headers: Record<string, string> = { 'x-share-case': REF, 'x-share-key-box': BOX }) =>
-  ctx.app.request(`/v1/share/${id}/box`, { method: 'PUT', headers: { ...(u ? auth(u) : {}), ...headers } });
+  ctx.app.request(`/v1/share/${id}/box`, { method: 'PUT', headers: { 'X-CC-Auth': '1', ...(u ? auth(u) : {}), ...headers } });
 const row = async (id: string) => (await ctx.db.all<Record<string, unknown>>(sql`select * from share_links where id = ${id}`))[0]!;
 
 describe('PUT /v1/share/:id/box', () => {

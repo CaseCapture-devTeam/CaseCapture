@@ -94,7 +94,7 @@ describe('POST /v1/payment-requests with the reading switch off (typing is the c
     const w = await world();
     const form = new FormData();
     for (const [k, v] of Object.entries({ kind: 'topup', topupAmount: '10000', method: 'instapay', senderPhone: '01012345678', clientRequestId: randomUUID() })) form.append(k, v);
-    const res = await w.ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { Authorization: `Bearer ${w.dentist.token}` }, body: form });
+    const res = await w.ctx.app.request('/v1/payment-requests', { method: 'POST', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${w.dentist.token}` }, body: form });
     expect(res.status).toBe(422);
     expect((await json(res)).error.fields).toContainEqual({ path: 'receipt', code: 'receipt_required' });
     await w.ctx.close();

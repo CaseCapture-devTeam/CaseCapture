@@ -46,7 +46,7 @@ export const body = (over: Partial<PostIssuesBody> = {}): PostIssuesBody => ({
 export async function postIssues(ctx: TestContext, token: string | null, b: unknown, cf?: TestCf): Promise<Response> {
   const req = new Request('http://localhost/v1/issues', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(b),
   });
   if (cf) Object.defineProperty(req, 'cf', { value: cf });

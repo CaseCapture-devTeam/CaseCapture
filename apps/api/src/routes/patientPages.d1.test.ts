@@ -38,13 +38,13 @@ async function chargedCase(ctx: TestContext, u: TestUser): Promise<string> {
   return uuid;
 }
 const post = async (ctx: TestContext, u: TestUser, opts: { caseRef?: string; headers?: Record<string, string> } = {}) =>
-  ctx.app.request('/v1/patient-pages', { method: 'POST', headers: { ...auth(u), 'X-Charge-For': opts.caseRef ?? (await chargedCase(ctx, u)), ...(opts.headers ?? {}) }, body: bytes });
-const put = (ctx: TestContext, u: TestUser, id: string, headers: Record<string, string> = {}) => ctx.app.request(`/v1/patient-pages/${id}`, { method: 'PUT', headers: { ...auth(u), ...headers }, body: new Uint8Array(32).fill(4) });
-const forCase = (ctx: TestContext, u: TestUser, ref: string) => ctx.app.request(`/v1/patient-pages/case/${ref}`, { headers: { Authorization: `Bearer ${u.token}` } });
+  ctx.app.request('/v1/patient-pages', { method: 'POST', headers: { 'X-CC-Auth': '1', ...auth(u), 'X-Charge-For': opts.caseRef ?? (await chargedCase(ctx, u)), ...(opts.headers ?? {}) }, body: bytes });
+const put = (ctx: TestContext, u: TestUser, id: string, headers: Record<string, string> = {}) => ctx.app.request(`/v1/patient-pages/${id}`, { method: 'PUT', headers: { 'X-CC-Auth': '1', ...auth(u), ...headers }, body: new Uint8Array(32).fill(4) });
+const forCase = (ctx: TestContext, u: TestUser, ref: string) => ctx.app.request(`/v1/patient-pages/case/${ref}`, { headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } });
 const BOX = 'B'.repeat(342);
-const list = (ctx: TestContext, u: TestUser) => ctx.app.request('/v1/patient-pages', { headers: { Authorization: `Bearer ${u.token}` } });
-const stop = (ctx: TestContext, u: TestUser, id: string) => ctx.app.request(`/v1/patient-pages/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${u.token}` } });
-const open = (ctx: TestContext, id: string, ip: string) => ctx.app.request(`/v1/public/patient-page/${id}`, { headers: { 'cf-connecting-ip': ip } });
+const list = (ctx: TestContext, u: TestUser) => ctx.app.request('/v1/patient-pages', { headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } });
+const stop = (ctx: TestContext, u: TestUser, id: string) => ctx.app.request(`/v1/patient-pages/${id}`, { method: 'DELETE', headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${u.token}` } });
+const open = (ctx: TestContext, id: string, ip: string) => ctx.app.request(`/v1/public/patient-page/${id}`, { headers: { 'X-CC-Auth': '1', 'cf-connecting-ip': ip } });
 const setCap = (ctx: TestContext, value: string) => ctx.db.run(sql`insert into app_settings (key, value) values ('patient_pages_max', ${value}) on conflict (key) do update set value = excluded.value`);
 
 describe('what the patient-page endpoints cost, in Cloudflare D1 calls', () => {
@@ -84,9 +84,9 @@ describe('what the patient-page endpoints cost, in Cloudflare D1 calls', () => {
     const ctx = await createTestContext({ simpleCatalogue: true, d1Meter: meter });
     const u = await dentist(ctx);
     const c = await chargedCase(ctx, u);
-    const { page } = await json(await post(ctx, u, { caseRef: c, headers: { 'X-Patient-Page-Key-Box': BOX } }));
+    const { page } = await json(await post(ctx, u, { caseRef: c, headers: { 'X-CC-Auth': '1', 'X-Patient-Page-Key-Box': BOX } }));
     expect(await calls(() => post(ctx, u, { caseRef: c }))).toEqual({ calls: 1, status: 409 });
-    expect(await calls(() => post(ctx, u, { caseRef: c, headers: { 'X-Patient-Page-Replace': '1' } }))).toEqual({ calls: 1, status: 201 });
+    expect(await calls(() => post(ctx, u, { caseRef: c, headers: { 'X-CC-Auth': '1', 'X-Patient-Page-Replace': '1' } }))).toEqual({ calls: 1, status: 201 });
     expect(await calls(() => forCase(ctx, u, c))).toEqual({ calls: 1, status: 200 });
     expect(await calls(() => forCase(ctx, u, '00000000-0000-4000-8000-0000000000ff'))).toEqual({ calls: 1, status: 404 });
     expect(await calls(() => forCase(ctx, u, 'nope'))).toEqual({ calls: 0, status: 404 }); // not a UUID: answered without a database call

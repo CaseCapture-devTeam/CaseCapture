@@ -19,7 +19,7 @@ export function createAnnouncementRoutes(deps: AppDeps): Hono {
   const { db, config, now } = deps;
   const limiter = createRateLimiter({ windowMs: 60 * 1000, max: ANNOUNCEMENT_EVENT_LIMIT_PER_MINUTE });
 
-  app.use('/announcements/*', requireAuth(config));
+  app.use('/announcements/*', requireAuth(config, db));
   app.use('/announcements/*', rateLimitMiddleware(limiter, now, (c) => `announcement-event:${getAuth(c).userId}`));
 
   app.post('/announcements/:id/event', async (c) => {

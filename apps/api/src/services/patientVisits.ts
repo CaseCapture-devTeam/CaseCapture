@@ -37,9 +37,9 @@ export async function recordPatientVisit(db: Db, pageId: string, visitor: string
   const items: BatchItem<'sqlite'>[] = [
     guard(db, sql`exists (select 1 from patient_pages where id = ${pageId} and ${aliveSql(now)})`),
     db.run(sql`delete from patient_page_visits where page_id = ${pageId} and opened_at < ${now - SHARE_VISIT_RETENTION_DAYS * DAY_MS}`),
+    db.run(sql`delete from patient_page_visits where page_id = ${pageId} and id in (select id from patient_page_visits where page_id = ${pageId} order by opened_at asc limit 1) and (select count(*) from patient_page_visits where page_id = ${pageId}) >= ${PATIENT_VISITS_PER_PAGE_MAX}`),
     db.run(sql`insert into patient_page_visits (id, page_id, visitor, opened_at, last_seen_at, country, region)
       select ${crypto.randomUUID()}, ${pageId}, ${visitor}, ${now}, ${now}, ${place.country}, ${place.region}
-      where (select count(*) from patient_page_visits where page_id = ${pageId}) < ${PATIENT_VISITS_PER_PAGE_MAX}
       on conflict (page_id, visitor) do nothing`),
   ];
   return runAtomic(db, items);

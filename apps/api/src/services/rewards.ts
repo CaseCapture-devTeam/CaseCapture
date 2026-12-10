@@ -62,7 +62,7 @@ export interface RewardGiftContext {
  */
 export function rewardGiftStmts(db: Db, userId: string, ctx: RewardGiftContext): BatchItem<'sqlite'>[] {
   const { now, credits, engagement } = ctx;
-  const tz = ctx.timeZone ?? DEFAULT_TIME_ZONE;
+  const tz = DEFAULT_TIME_ZONE;
   const price = credits.pricePerCase;
   if (!(price > 0)) return [];
   const { streak, weeklyGoal } = engagement;

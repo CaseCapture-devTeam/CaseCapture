@@ -132,7 +132,7 @@ describe('POST /v1/issues: the app reports its own troubles', () => {
     it('does not take the IP header into any row (even when the request carries one)', async () => {
       const req = new Request('http://localhost/v1/issues', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${dentist.token}`, 'cf-connecting-ip': '203.0.113.77', 'x-forwarded-for': '198.51.100.9' },
+        headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json', Authorization: `Bearer ${dentist.token}`, 'cf-connecting-ip': '203.0.113.77', 'x-forwarded-for': '198.51.100.9' },
         body: JSON.stringify(body()),
       });
       await ctx.app.fetch(req);

@@ -60,7 +60,7 @@ export function createShareRoutes(deps: AppDeps): Hono {
   };
   for (const path of ['/share', '/share/*']) {
     app.use(path, noStore);
-    app.use(path, requireAuth(config));
+    app.use(path, requireAuth(config, db));
   }
 
   app.post('/share', rateLimitMiddleware(createLimiter, now, byUser('share-create')), async (c) => {

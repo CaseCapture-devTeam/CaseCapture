@@ -6,7 +6,7 @@ import { api, json, makeUser } from '../test/adminHelpers.js';
 
 function jsonHeaders(cookie?: string): Record<string, string> {
   // (X-CC-Auth: the sign-in cookie's routes want the header our own app sends; see the test at the end for the refusal without it.)
-  return { 'Content-Type': 'application/json', 'X-CC-Auth': '1', ...(cookie ? { Cookie: `cc_refresh=${cookie}` } : {}) };
+  return { 'Content-Type': 'application/json', ...(cookie ? { Cookie: `cc_refresh=${cookie}` } : {}) };
 }
 
 const VALID_REGISTER = {
@@ -498,7 +498,7 @@ describe('email verification', () => {
     const verifyRes = await ctx.app.request('/v1/auth/verify-email', { method: 'POST', headers: jsonHeaders(), body: JSON.stringify({ token }) });
     expect(verifyRes.status).toBe(200);
 
-    const meRes = await ctx.app.request('/v1/me', { headers: { Authorization: `Bearer ${registerBody.accessToken}` } });
+    const meRes = await ctx.app.request('/v1/me', { headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${registerBody.accessToken}` } });
     const meBody = await (meRes.json() as Promise<any>);
     expect(meBody.user.emailVerified).toBe(true);
   });
@@ -555,12 +555,11 @@ describe('the sign-in cookie (also used inside a frame of another site)', () => 
     const registerRes = await ctx.app.request('/v1/auth/register', { method: 'POST', headers: jsonHeaders(), body: JSON.stringify(VALID_REGISTER) });
     const cookie = extractRefreshCookie(registerRes)!;
     const bare = { Cookie: `cc_refresh=${cookie}` };
-
-    const refused = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: bare });
+    const refused = await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: { ...bare, 'X-CC-Auth': '0' } });
     expect(refused.status).toBe(403);
     expect(await errorCode(refused)).toBe('forbidden_call');
     expect(refused.headers.get('set-cookie')).toBeNull();
-    const loggedOut = await ctx.app.request('/v1/auth/logout', { method: 'POST', headers: bare });
+    const loggedOut = await ctx.app.request('/v1/auth/logout', { method: 'POST', headers: { ...bare, 'X-CC-Auth': '0' } });
     expect(loggedOut.status).toBe(403);
     // the session is untouched: the same cookie still refreshes when the header is there
     expect((await ctx.app.request('/v1/auth/refresh', { method: 'POST', headers: jsonHeaders(cookie) })).status).toBe(200);
@@ -571,7 +570,7 @@ describe('the sign-in cookie (also used inside a frame of another site)', () => 
   it('the pre-flight for the header is answered for our own origin only', async () => {
     const ctx = await createTestContext();
     const ask = (origin: string) =>
-      ctx.app.request('/v1/auth/refresh', { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'x-cc-auth' } });
+      ctx.app.request('/v1/auth/refresh', { method: 'OPTIONS', headers: { 'X-CC-Auth': '1', Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'x-cc-auth' } });
     const ours = await ask('http://localhost:5173');
     expect(ours.headers.get('access-control-allow-origin')).toBe('http://localhost:5173');
     expect(ours.headers.get('access-control-allow-headers')?.toLowerCase()).toContain('x-cc-auth');

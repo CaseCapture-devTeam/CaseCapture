@@ -72,7 +72,7 @@ describe('GET /v1/me/live', () => {
     const line = fakeLine();
     const ctx = await createTestContext({ line: line.namespace });
     const u = await makeUser(ctx);
-    expect((await ctx.app.request('/v1/me/live', { headers: { Upgrade: 'websocket' } })).status).toBe(401);
+    expect((await ctx.app.request('/v1/me/live', { headers: { 'X-CC-Auth': '1', Upgrade: 'websocket' } })).status).toBe(401);
     expect((await open(ctx, 'short')).status).toBe(401);
     expect((await open(ctx, 'A'.repeat(43))).status).toBe(401);
 

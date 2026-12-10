@@ -58,7 +58,7 @@ describe('the usage meter through real requests', () => {
     const u = await makeUser(ctx);
     const auth = { Authorization: `Bearer ${u.token}`, 'Content-Type': 'application/json' };
 
-    const put = await ctx.app.request('/v1/me/library', { method: 'PUT', headers: { ...auth, 'Content-Length': String(EMPTY_LIBRARY.length) }, body: EMPTY_LIBRARY });
+    const put = await ctx.app.request('/v1/me/library', { method: 'PUT', headers: { 'X-CC-Auth': '1', ...auth, 'Content-Length': String(EMPTY_LIBRARY.length) }, body: EMPTY_LIBRARY });
     expect(put.status).toBe(200);
     await put.text();
     const get = await ctx.app.request('/v1/me/library', { headers: auth });
@@ -256,7 +256,7 @@ describe('who a count belongs to', () => {
       }
       return c.text('ok');
     });
-    const call = (user: string, n: number) => Promise.resolve(app.request(`/v1/me/library?n=${n}`, { headers: { 'x-user': user } })).then((r) => r.text());
+    const call = (user: string, n: number) => Promise.resolve(app.request(`/v1/me/library?n=${n}`, { headers: { 'X-CC-Auth': '1', 'x-user': user } })).then((r) => r.text());
     await Promise.all([call('alice', 3), call('bob', 5), call('alice', 1)]);
     await collector.flush();
     const all = await rows(handle.db);

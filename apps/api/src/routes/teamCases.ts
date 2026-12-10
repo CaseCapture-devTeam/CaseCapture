@@ -151,7 +151,7 @@ export function createTeamCaseRoutes(deps: AppDeps): Hono {
   };
   for (const path of ['/team-cases', '/team-cases/*', '/team-invites/*', '/me/team-device', '/me/team-device/*', '/me/team-account']) {
     app.use(path, noStore);
-    app.use(path, requireAuth(config));
+    app.use(path, requireAuth(config, db));
   }
 
   const isOctetStream = (contentType: string | undefined): boolean => (contentType ?? '').split(';')[0]!.trim().toLowerCase() === TEAM_BYTES_CONTENT_TYPE;

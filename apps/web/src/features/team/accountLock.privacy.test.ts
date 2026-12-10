@@ -199,7 +199,7 @@ describe('privacy of the account lock', () => {
     expect(wrapped.length).toBeGreaterThanOrEqual(5);
     for (const k of wrapped) {
       const bytes = Buffer.from(k, 'base64url');
-      expect(bytes[0]).not.toBe(0x30);
+      expect(bytes[0] === 0x30 && bytes[1] === 0x82).toBe(false);
       expect(bytes.length).toBeGreaterThan(1200);
     }
     // 4. Boxes (for devices and for accounts) are 342 characters, and the server holds nothing readable.

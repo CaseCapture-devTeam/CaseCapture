@@ -367,7 +367,7 @@ describe('a video charge earns no level, weekly-goal, streak or invite reward (o
     };
     expect((await api(ctx, owner.token, '/v1/admin/settings/engagement', { method: 'PUT', body: settings })).status).toBe(200);
 
-    const res = await ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...registerBody, ref: code }) });
+    const res = await ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ ...registerBody, ref: code }) });
     expect(res.status).toBe(201);
     const [invitee] = await ctx.db.select().from(users).where(eq(users.email, registerBody.email));
     const token = (await json(res)).accessToken as string;

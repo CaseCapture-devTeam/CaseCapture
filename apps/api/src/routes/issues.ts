@@ -24,7 +24,7 @@ export function createIssueRoutes(deps: AppDeps): Hono {
   const { db, config, now } = deps;
   const limiter = createRateLimiter({ windowMs: 60 * 60_000, max: ISSUES_SENDS_PER_HOUR });
 
-  app.use('/issues', requireAuth(config));
+  app.use('/issues', requireAuth(config, db));
   app.use('/issues', rateLimitMiddleware(limiter, now, (c) => `issues:${getAuth(c).userId}`));
 
   app.post('/issues', async (c) => {

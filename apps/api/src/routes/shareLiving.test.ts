@@ -32,10 +32,10 @@ const settle = async () => void (await Promise.all(tasks.splice(0)));
 
 const auth = (u: TestUser) => ({ Authorization: `Bearer ${u.token}` });
 const post = (u: TestUser, body: Uint8Array = bytesOf(64), extra: Record<string, string> = {}) =>
-  ctx.app.request('/v1/share', { method: 'POST', headers: { ...auth(u), 'Content-Type': 'application/octet-stream', ...extra }, body: body as RequestInit['body'] });
+  ctx.app.request('/v1/share', { method: 'POST', headers: { 'X-CC-Auth': '1', ...auth(u), 'Content-Type': 'application/octet-stream', ...extra }, body: body as RequestInit['body'] });
 const put = (u: TestUser | null, id: string, body: Uint8Array = bytesOf(80, 9), contentType = 'application/octet-stream') =>
-  ctx.app.request(`/v1/share/${id}`, { method: 'PUT', headers: { ...(u ? auth(u) : {}), 'Content-Type': contentType }, body: body as RequestInit['body'] });
-const open = (id: string, ip = '203.0.113.1') => ctx.app.request(`/v1/public/share/${id}`, { headers: { 'cf-connecting-ip': ip } });
+  ctx.app.request(`/v1/share/${id}`, { method: 'PUT', headers: { 'X-CC-Auth': '1', ...(u ? auth(u) : {}), 'Content-Type': contentType }, body: body as RequestInit['body'] });
+const open = (id: string, ip = '203.0.113.1') => ctx.app.request(`/v1/public/share/${id}`, { headers: { 'X-CC-Auth': '1', 'cf-connecting-ip': ip } });
 const follow = (u: TestUser | null, id: string) => ctx.app.request(`/v1/share/${id}/follow`, { method: 'POST', headers: u ? auth(u) : {} });
 const unfollow = (u: TestUser, id: string) => ctx.app.request(`/v1/share/${id}/follow`, { method: 'DELETE', headers: auth(u) });
 const follows = (u: TestUser | null) => ctx.app.request('/v1/share/follows', { headers: u ? auth(u) : {} });

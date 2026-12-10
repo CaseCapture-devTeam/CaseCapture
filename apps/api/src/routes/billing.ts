@@ -41,7 +41,7 @@ function issuesToFields(error: z.ZodError): FieldIssue[] {
 export function createBillingRoutes(deps: AppDeps): Hono {
   const app = new Hono();
   const { db, config, now, storage } = deps;
-  const auth = requireAuth(config);
+  const auth = requireAuth(config, db);
   const submitLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: PAYMENT_REQUESTS_PER_HOUR });
   const previewLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 60 });
   const giftsLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 30 });

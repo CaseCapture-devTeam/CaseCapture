@@ -52,7 +52,7 @@ describe('what the share-visit endpoints cost, in Cloudflare D1 calls', () => {
     const register = (n: number, extra: object) =>
       ctx.app.request('/v1/auth/register', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: `Dr Call ${n}`, phone: `0101234590${n}`, email: `call${n}@example.com`, password: 'goodpass1', ...extra }),
       });
     const plain = await calls(() => register(1, {}));

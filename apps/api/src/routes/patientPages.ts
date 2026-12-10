@@ -47,7 +47,7 @@ export function createPatientPageRoutes(deps: AppDeps): Hono {
   };
   for (const path of ['/patient-pages', '/patient-pages/*']) {
     app.use(path, noStore);
-    app.use(path, requireAuth(config));
+    app.use(path, requireAuth(config, db));
   }
 
   const isOctetStream = (contentType: string | undefined): boolean => (contentType ?? '').split(';')[0]!.trim().toLowerCase() === 'application/octet-stream';

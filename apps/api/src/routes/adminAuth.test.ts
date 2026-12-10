@@ -37,6 +37,9 @@ describe('two-step login for staff', () => {
     const body = await json(res);
     ownerId = body.user.id;
     token = body.accessToken;
+    const verifyMail = ctx.mailer.lastTo(ADMIN_EMAIL)!;
+    const verifyToken = new URL(verifyMail.text.match(/https?:\/\/\S+/)![0]).searchParams.get('token')!;
+    await ctx.app.request('/v1/auth/verify-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: verifyToken }) });
     expect(body.user.role).toBe('owner');
     expect(body.mfaSetupRequired).toBe(true);
     expect(decodeJwt(token).mfa).toBe('setup_required');
@@ -203,6 +206,7 @@ describe('two-step login for staff', () => {
     const colleague = await makeUser(ctx, 'viewer', { email: 'viewer@example.com' });
     const { codes } = await enableTotp(ctx, colleague);
     expect(codes).toHaveLength(10);
+    ctx.advance(15 * 60 * 1000);
     const first = await json(await login(ctx, 'viewer@example.com'));
     expect(first.mfaRequired).toBe(true);
 

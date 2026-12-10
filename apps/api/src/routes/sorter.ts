@@ -24,7 +24,7 @@ export function createSorterRoutes(deps: AppDeps): Hono {
   const { db, config, now } = deps;
   const limiter = createRateLimiter({ windowMs: 60 * 60_000, max: SORTER_SENDS_PER_HOUR });
 
-  app.use('/sorter/examples', requireAuth(config));
+  app.use('/sorter/examples', requireAuth(config, db));
   app.use('/sorter/examples', rateLimitMiddleware(limiter, now, (c) => `sorter:${getAuth(c).userId}`));
 
   app.post('/sorter/examples', async (c) => {

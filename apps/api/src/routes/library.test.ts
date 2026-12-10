@@ -47,11 +47,11 @@ const library = (over: Record<string, unknown> = {}) => ({ v: 1, templates: [tem
 const put = (ctx: TestContext, u: TestUser | null, body: unknown, headers: Record<string, string> = {}) =>
   ctx.app.request('/v1/me/library', {
     method: 'PUT',
-    headers: { ...(u ? { Authorization: `Bearer ${u.token}` } : {}), 'Content-Type': 'application/json', ...headers },
+    headers: { 'X-CC-Auth': '1', ...(u ? { Authorization: `Bearer ${u.token}` } : {}), 'Content-Type': 'application/json', ...headers },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
 const get = (ctx: TestContext, u: TestUser | null, headers: Record<string, string> = {}) =>
-  ctx.app.request('/v1/me/library', { headers: { ...(u ? { Authorization: `Bearer ${u.token}` } : {}), ...headers } });
+  ctx.app.request('/v1/me/library', { headers: { 'X-CC-Auth': '1', ...(u ? { Authorization: `Bearer ${u.token}` } : {}), ...headers } });
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
 describe('PUT and GET /v1/me/library', () => {

@@ -34,7 +34,7 @@ export function createPortfolioRoutes(deps: AppDeps): Hono {
       c.header('Cache-Control', 'private, no-store');
       return next();
     });
-    app.use(path, requireAuth(config));
+    app.use(path, requireAuth(config, db));
   }
 
   app.get('/portfolio', rateLimitMiddleware(readLimiter, now, byUser('portfolio-read')), async (c) => c.json(await getMyPortfolio(d, getAuth(c).userId, now())));

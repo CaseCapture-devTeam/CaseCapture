@@ -28,7 +28,7 @@ function fakeGoogle(answer: { status?: number; body?: unknown } | (() => never))
       headers: Object.fromEntries(new Headers(init?.headers).entries()),
     });
     const a = answer as { status?: number; body?: unknown };
-    return new Response(JSON.stringify(a.body ?? {}), { status: a.status ?? 200, headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify(a.body ?? {}), { status: a.status ?? 200, headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' } });
   }) as typeof fetch;
   return { calls, impl };
 }

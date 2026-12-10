@@ -29,12 +29,12 @@ afterEach(async () => {
 });
 
 const visit = (id: string, visitor: string, cf?: Record<string, unknown>, ip = '203.0.113.9') => {
-  const req = new Request(`http://localhost/v1/public/patient-page/${id}/visit`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify({ visitor }) });
+  const req = new Request(`http://localhost/v1/public/patient-page/${id}/visit`, { method: 'POST', headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify({ visitor }) });
   if (cf) Object.assign(req, { cf });
   return ctx.app.request(req);
 };
 const beacon = (id: string, body: Record<string, unknown>, ip = '203.0.113.9') =>
-  ctx.app.request(`/v1/public/patient-page/${id}/beacon`, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8', 'cf-connecting-ip': ip }, body: JSON.stringify(body) });
+  ctx.app.request(`/v1/public/patient-page/${id}/beacon`, { method: 'POST', headers: { 'X-CC-Auth': '1', 'Content-Type': 'text/plain;charset=UTF-8', 'cf-connecting-ip': ip }, body: JSON.stringify(body) });
 const insights = (token: string | null, id = page) => api(ctx, token, `/v1/patient-pages/${id}/insights`);
 const visits = () => rows<Record<string, unknown>>(ctx, sql`select * from patient_page_visits order by opened_at, id`);
 

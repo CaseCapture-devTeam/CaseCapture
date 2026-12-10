@@ -34,7 +34,7 @@ describe('one address: the server config', () => {
 
   it('answers a browser from the main address and from no test address', async () => {
     const ctx = await createTestContext({ config: { WEB_ORIGIN: MAIN, APP_URL: MAIN } });
-    const ask = (origin: string) => ctx.app.request('/v1/auth/refresh', { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'x-cc-auth' } });
+    const ask = (origin: string) => ctx.app.request('/v1/auth/refresh', { method: 'OPTIONS', headers: { 'X-CC-Auth': '1', Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'x-cc-auth' } });
     expect((await ask(MAIN)).headers.get('access-control-allow-origin')).toBe(MAIN);
     expect((await ask('https://casecapture.pages.dev')).headers.get('access-control-allow-origin')).not.toBe('https://casecapture.pages.dev');
   });

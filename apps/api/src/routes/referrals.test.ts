@@ -16,7 +16,7 @@ import { getCreditsSettings } from '../services/consoleSettings.js';
 const approve = (ctx: TestContext, token: string, id: string) => api(ctx, token, `/v1/admin/payment-requests/${id}/approve`, { method: 'POST' });
 const registerBody = (ref?: string, n = 1) => ({ name: `Dr Test ${n}`, phone: `0101234567${n}`, email: `ref${n}@example.com`, password: 'goodpass1', ...(ref === undefined ? {} : { ref }) });
 const register = (ctx: TestContext, body: unknown) =>
-  ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 async function invitedPair(ctx: TestContext, inviteeOverrides: Partial<typeof users.$inferInsert> = {}) {
   const inviter = await makeUser(ctx, 'user');

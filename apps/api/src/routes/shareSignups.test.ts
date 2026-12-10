@@ -37,7 +37,7 @@ async function register(extra: Record<string, unknown>) {
   const email = `colleague${n}@example.com`;
   const res = await ctx.app.request('/v1/auth/register', {
     method: 'POST',
-    headers: { ...jsonHeaders, 'cf-connecting-ip': `203.0.113.${(n % 200) + 1}` },
+    headers: { 'X-CC-Auth': '1', ...jsonHeaders, 'cf-connecting-ip': `203.0.113.${(n % 200) + 1}` },
     body: JSON.stringify({ name: `Dr Secret Name ${n}`, phone: `0101${String(2000000 + n)}`, email, password: 'goodpass1', ...extra }),
   });
   if (res.status !== 201) throw new Error(`register failed ${res.status} ${await res.text()}`);
@@ -104,7 +104,7 @@ describe('crediting the sharer at sign-up', () => {
   it('refuses a link id of the wrong shape (422), and never echoes it', async () => {
     const res = await ctx.app.request('/v1/auth/register', {
       method: 'POST',
-      headers: jsonHeaders,
+      headers: { ...jsonHeaders },
       body: JSON.stringify({ name: 'Dr Mona Ali', phone: '01012345678', email: 'mona@example.com', password: 'goodpass1', visitor: newVisitor(), shareFrom: 'nope-not-a-link-id-at-all!' }),
     });
     expect(res.status).toBe(422);

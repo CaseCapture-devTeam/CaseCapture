@@ -26,7 +26,7 @@ export function allowedDriveRedirects(config: { APP_URL: string; WEB_ORIGIN: str
  */
 export function createDriveRoutes(deps: AppDeps): Hono {
   const app = new Hono();
-  const { config, now } = deps;
+  const { db, config, now } = deps;
   const limiter = createRateLimiter({ windowMs: 60 * 1000, max: DRIVE_TOKEN_RATE_LIMIT_PER_MINUTE });
 
   // Tokens must never sit in any cache, on any answer of this route (errors included).
@@ -34,7 +34,7 @@ export function createDriveRoutes(deps: AppDeps): Hono {
     c.header('Cache-Control', 'no-store');
     return next();
   });
-  app.use('/drive/*', requireAuth(config));
+  app.use('/drive/*', requireAuth(config, db));
   app.use('/drive/*', rateLimitMiddleware(limiter, now, (c) => `drive:${getAuth(c).userId}`));
 
   app.post('/drive/token', async (c) => {

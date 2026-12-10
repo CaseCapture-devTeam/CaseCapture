@@ -23,7 +23,7 @@ const message = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'X-CC-Auth': '1', 'content-type': 'application/json' } });
 
 /** A fetch that records every request and answers with `respond`. It honours the abort signal, like a real fetch. */
 const fakeFetch = (respond: (n: number) => Response | Promise<Response> = () => json(200, message())) => {

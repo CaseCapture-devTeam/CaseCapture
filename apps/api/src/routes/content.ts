@@ -20,7 +20,7 @@ export function createContentRoutes(deps: AppDeps): Hono {
   const { db, config, now } = deps;
   const limiter = createRateLimiter({ windowMs: 60 * 1000, max: CONTENT_RATE_LIMIT_PER_MINUTE });
 
-  app.use('/content', requireAuth(config));
+  app.use('/content', requireAuth(config, db));
   app.use(
     '/content',
     rateLimitMiddleware(limiter, now, (c) => `content:${getAuth(c).userId}`),

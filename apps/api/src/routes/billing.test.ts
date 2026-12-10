@@ -15,7 +15,7 @@ const DOCTOR = { name: 'Dr Mona Ali', phone: '01012345678', email: 'mona@example
 async function register(ctx: TestContext, overrides: Partial<typeof DOCTOR> = {}) {
   const res = await ctx.app.request('/v1/auth/register', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...DOCTOR, ...overrides }),
   });
   const body = (await res.json()) as any;
@@ -23,7 +23,16 @@ async function register(ctx: TestContext, overrides: Partial<typeof DOCTOR> = {}
 }
 
 async function registerAdmin(ctx: TestContext) {
-  return register(ctx, { name: 'Owner', phone: '01099999999', email: ADMIN_EMAIL });
+  const res = await ctx.app.request('/v1/auth/register', {
+    method: 'POST',
+    headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Owner', phone: '01099999999', email: ADMIN_EMAIL, password: 'goodpass1' }),
+  });
+  const body = (await res.json()) as any;
+  const verifyMail = ctx.mailer.lastTo(ADMIN_EMAIL)!;
+  const verifyToken = new URL(verifyMail.text.match(/https?:\/\/\S+/)![0]).searchParams.get('token')!;
+  await ctx.app.request('/v1/auth/verify-email', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: verifyToken }) });
+  return { token: body.accessToken as string, userId: body.user.id as string };
 }
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4];
@@ -57,7 +66,7 @@ function submit(ctx: TestContext, token: string | null, fields: Record<string, s
 function api(ctx: TestContext, token: string, path: string, init: { method?: string; body?: unknown } = {}) {
   return ctx.app.request(path, {
     method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
-    headers: { Authorization: `Bearer ${token}`, ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${token}`, ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),  },
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
 }

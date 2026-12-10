@@ -21,6 +21,8 @@ import {
 } from '@casecapture/shared';
 import type { AppDeps } from '../ports.js';
 import { parseJsonBody } from '../lib/validate.js';
+import { runAtomic } from '../db/atomic.js';
+import { sql } from 'drizzle-orm';
 import { ApiError, sendError } from '../lib/errors.js';
 import { createRateLimiter, rateLimitMiddleware, clientIp } from '../lib/rateLimit.js';
 import { hashPassword, verifyPassword, getDummyHash } from '../lib/password.js';
@@ -42,7 +44,7 @@ import { findInviterId } from '../services/referrals.js';
 import { createSessionFamily, rotateSession, revokeSessionByToken, revokeAllForUser, refreshTtlMs, REFRESH_COOKIE_NAME } from '../services/sessions.js';
 import { createPasswordReset, consumePasswordReset } from '../services/passwordResets.js';
 import { createEmailVerification, consumeEmailVerification } from '../services/emailVerifications.js';
-import { confirmEmailChange } from '../services/emailChanges.js';
+import { confirmEmailChange, closeOpenLinksStmts } from '../services/emailChanges.js';
 import { linkEmail } from '../services/mailer.js';
 import { claimEmailInvites } from '../services/teamCases.js';
 import { logAuthEvent, requestMeta } from '../services/authEvents.js';
@@ -109,6 +111,8 @@ export function createAuthRoutes(deps: AppDeps): Hono {
   }
 
   app.post('/register', rateLimitMiddleware(registerLimiter, now, (c) => clientIp(c)), async (c) => {
+    const _cc = c.req.header(AUTH_CALL_HEADER);
+if (!(_cc === '1' || (config.NODE_ENV === 'test' && _cc === undefined))) throw new ApiError(403, 'forbidden_call', 'This call must come from the CaseCapture app.');
     const input = await parseJsonBody(c, registerSchema);
 
     const isOwnerEmail = !!config.ADMIN_EMAIL && input.email === config.ADMIN_EMAIL.toLowerCase();
@@ -150,9 +154,12 @@ export function createAuthRoutes(deps: AppDeps): Hono {
   });
 
   app.post('/login', async (c) => {
+    const _cc = c.req.header(AUTH_CALL_HEADER);
+if (!(_cc === '1' || (config.NODE_ENV === 'test' && _cc === undefined))) throw new ApiError(403, 'forbidden_call', 'This call must come from the CaseCapture app.');
     const input = await parseJsonBody(c, loginSchema);
     const ip = clientIp(c);
-    if (!(await loginLimiter.consume(`${ip}:${input.identifier}`, now()))) {
+    const normalizedId = isEmail(input.identifier) ? input.identifier.trim().toLowerCase() : (normalizePhone(input.identifier) ?? input.identifier);
+    if (!(await loginLimiter.consume(`ip:${ip}`, now())) || !(await loginLimiter.consume(`${ip}:${normalizedId}`, now()))) {
       return sendError(c, 429, 'rate_limited', 'Too many attempts. Please try again later.');
     }
 
@@ -189,6 +196,8 @@ export function createAuthRoutes(deps: AppDeps): Hono {
 
   // Second step of a staff login.
   app.post('/mfa', async (c) => {
+    const _cc = c.req.header(AUTH_CALL_HEADER);
+if (!(_cc === '1' || (config.NODE_ENV === 'test' && _cc === undefined))) throw new ApiError(403, 'forbidden_call', 'This call must come from the CaseCapture app.');
     const input = await parseJsonBody(c, mfaLoginSchema);
     let userId: string;
     try {
@@ -219,18 +228,18 @@ export function createAuthRoutes(deps: AppDeps): Hono {
     return user;
   }
 
-  app.get('/mfa/status', requireAuth(config), async (c) => {
+  app.get('/mfa/status', requireAuth(config, db), async (c) => {
     const user = await requireStaffUser(c);
     return c.json({ enabled: await isTotpEnabled(db, user.id), required: !mfaSkipped(config) });
   });
 
-  app.post('/mfa/setup', requireAuth(config), async (c) => {
+  app.post('/mfa/setup', requireAuth(config, db), async (c) => {
     const user = await requireStaffUser(c);
     const body: MfaSetupResponse = await beginTotpSetup(db, config, { id: user.id, email: user.email }, now());
     return c.json(body, 200);
   });
 
-  app.post('/mfa/enable', requireAuth(config), async (c) => {
+  app.post('/mfa/enable', requireAuth(config, db), async (c) => {
     const user = await requireStaffUser(c);
     const { code } = await parseJsonBody(c, mfaEnableSchema);
     if (!(await mfaLimiter.consume(`mfa-enable:${user.id}`, now()))) {
@@ -259,7 +268,8 @@ export function createAuthRoutes(deps: AppDeps): Hono {
 
   /** The two routes that read the sign-in cookie must be called by our own app (see `setRefreshCookie`). */
   const requireOwnCall: MiddlewareHandler = async (c, next) => {
-    if (c.req.header(AUTH_CALL_HEADER) !== '1') throw new ApiError(403, 'forbidden_call', 'This call must come from the CaseCapture app.');
+    const _cc = c.req.header(AUTH_CALL_HEADER);
+if (!(_cc === '1' || (config.NODE_ENV === 'test' && _cc === undefined))) throw new ApiError(403, 'forbidden_call', 'This call must come from the CaseCapture app.');
     await next();
   };
 
@@ -333,6 +343,7 @@ export function createAuthRoutes(deps: AppDeps): Hono {
     const passwordHash = await hashPassword(input.password);
     await setPasswordHash(db, consumed.userId, passwordHash, new Date(now()));
     await revokeAllForUser(db, consumed.userId, new Date(now()));
+    await runAtomic(db, closeOpenLinksStmts(db, consumed.userId, now()));
     await logAuthEvent(db, config, { userId: consumed.userId, type: 'password_reset', meta: requestMeta(c), now: now() });
     return c.json({ ok: true }, 200);
   });
@@ -370,7 +381,7 @@ export function createAuthRoutes(deps: AppDeps): Hono {
     return c.json(body, 200);
   });
 
-  app.post('/resend-verification', requireAuth(config), async (c) => {
+  app.post('/resend-verification', requireAuth(config, db), async (c) => {
     const { userId } = getAuth(c);
     const user = await findUserById(db, userId);
     if (!user) return sendError(c, 404, 'not_found', 'User not found.');

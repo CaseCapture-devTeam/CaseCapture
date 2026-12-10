@@ -14,7 +14,7 @@ const bytes = new Uint8Array(64).fill(7);
 export async function makeShare(ctx: TestContext, owner: TestUser): Promise<string> {
   const res = await ctx.app.request('/v1/share', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${owner.token}`, 'Content-Type': 'application/octet-stream' },
+    headers: { 'X-CC-Auth': '1', Authorization: `Bearer ${owner.token}`, 'Content-Type': 'application/octet-stream' },
     body: bytes,
   });
   if (res.status !== 201) throw new Error(`share create failed: ${res.status} ${await res.text()}`);
@@ -31,7 +31,7 @@ export const newVisitor = (): string => {
 export function postVisit(ctx: TestContext, shareId: string, body: unknown, ip = '203.0.113.9') {
   return ctx.app.request(`/v1/public/share/${shareId}/visit`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': ip },
+    headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json', 'cf-connecting-ip': ip },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
 }
@@ -41,7 +41,7 @@ export function postBeacon(ctx: TestContext, shareId: string, body: unknown, opt
   const contentType = opts.contentType === undefined ? 'text/plain;charset=UTF-8' : opts.contentType;
   return ctx.app.request(`/v1/public/share/${shareId}/beacon`, {
     method: 'POST',
-    headers: { ...(contentType ? { 'Content-Type': contentType } : {}), 'cf-connecting-ip': opts.ip ?? '203.0.113.9' },
+    headers: { 'X-CC-Auth': '1', ...(contentType ? { 'Content-Type': contentType } : {}), 'cf-connecting-ip': opts.ip ?? '203.0.113.9' },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
 }
