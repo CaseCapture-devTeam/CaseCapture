@@ -7,7 +7,7 @@ import {
   paymentRequestFieldsSchema,
   type PaymentRequestFields,
 } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { ApiError, sendError } from '../lib/errors.js';
 import { getAuth, loadStaffAccess, requireAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
@@ -15,13 +15,13 @@ import { parseJsonBody } from '../lib/validate.js';
 import { cancelRequest, createPaymentRequest, getRequestForReceipt, listOwnRequests, previewRequest } from '../services/billing.js';
 import { getPlansResponse } from '../services/catalog.js';
 import { checkReceipt } from '../services/files.js';
-import { listRecentNotifications, markNotificationsRead } from '../services/notifications.js';
+import { listRecentNotifications, markAllNotificationsRead, markNotificationsRead } from '../services/notifications.js';
 import { getSubscriptionOverview } from '../services/subscriptionOverview.js';
-import { getWallet } from '../services/wallet.js';
+import { getWallet, getWalletGifts } from '../services/wallet.js';
 import { getReferral } from '../services/referrals.js';
 import { findUserById } from '../services/users.js';
 
-export const PAYMENT_REQUESTS_PER_HOUR = 10;
+const PAYMENT_REQUESTS_PER_HOUR = 10;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -41,9 +41,10 @@ function issuesToFields(error: z.ZodError): FieldIssue[] {
 export function createBillingRoutes(deps: AppDeps): Hono {
   const app = new Hono();
   const { db, config, now, storage } = deps;
-  const auth = requireAuth(config);
+  const auth = requireAuth(config, db);
   const submitLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, max: PAYMENT_REQUESTS_PER_HOUR });
   const previewLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 60 });
+  const giftsLimiter = createRateLimiter({ windowMs: 60 * 1000, max: 30 });
 
   // ---- public pricing
   app.get('/plans', async (c) => {
@@ -61,6 +62,13 @@ export function createBillingRoutes(deps: AppDeps): Hono {
   app.get('/wallet', auth, async (c) => {
     const { userId } = getAuth(c);
     return c.json(await getWallet(db, userId));
+  });
+
+  // ---- gift history (levels, streaks, weekly goals, invites, campaigns): what each was for, its size in cases, when. Never the raw ledger reason.
+  app.get('/wallet/gifts', auth, rateLimitMiddleware(giftsLimiter, now, (c) => `wallet-gifts:${getAuth(c).userId}`), async (c) => {
+    const { userId } = getAuth(c);
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await getWalletGifts(db, userId));
   });
 
   // ---- invite a colleague: the dentist's code, link, reward sizes and counters
@@ -133,7 +141,7 @@ export function createBillingRoutes(deps: AppDeps): Hono {
 
   app.get('/payment-requests', auth, async (c) => {
     const { userId } = getAuth(c);
-    return c.json({ requests: await listOwnRequests(db, userId) });
+    return c.json({ requests: await listOwnRequests(db, userId, 100, now()) });
   });
 
   app.get('/payment-requests/:id/receipt', auth, async (c) => {
@@ -181,8 +189,10 @@ export function createBillingRoutes(deps: AppDeps): Hono {
 
   app.post('/notifications/read', auth, async (c) => {
     const { userId } = getAuth(c);
-    const { ids } = await parseJsonBody(c, markNotificationsReadSchema);
-    return c.json({ marked: await markNotificationsRead(db, userId, ids, now()) });
+    const body = await parseJsonBody(c, markNotificationsReadSchema);
+    const at = now();
+    if ('all' in body) return c.json({ marked: await markAllNotificationsRead(db, userId, body.upTo ? Date.parse(body.upTo) : at, at) });
+    return c.json({ marked: await markNotificationsRead(db, userId, body.ids, at) });
   });
 
   return app;

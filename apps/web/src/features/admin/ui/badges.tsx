@@ -3,7 +3,7 @@ import { Ban, CircleCheck, Clock, CircleX, Crown, Shield, Sparkles } from 'lucid
 import type { Role, SubscriptionStatus } from '@casecapture/shared';
 import { Badge } from '@/ui/primitives';
 
-const ROLE_TONE: Record<string, 'accent' | 'warn' | 'neutral' | 'ok'> = { owner: 'accent', manager: 'ok', payments: 'warn', support: 'neutral', content: 'neutral', marketing: 'neutral', viewer: 'neutral', user: 'neutral' };
+const ROLE_TONE: Record<string, 'accent' | 'warn' | 'neutral' | 'ok'> = { owner: 'accent', manager: 'ok', payments: 'warn', support: 'neutral', content: 'neutral', marketing: 'neutral', developer: 'accent', viewer: 'neutral', user: 'neutral' };
 
 /** Owner / Manager / … as a small coloured label (the word is always shown, colour only helps). */
 export function RoleBadge({ role }: { role: Role | string }) {

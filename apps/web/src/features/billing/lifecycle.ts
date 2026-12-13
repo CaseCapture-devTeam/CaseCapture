@@ -1,5 +1,6 @@
 import { useSession } from '@/features/auth/session';
 import { clearReceipts } from './receipts';
+import { useAnnouncements } from '@/features/announcements/store';
 import { useReferral } from '@/features/referral/store';
 import { resetBilling, useBilling } from './store';
 
@@ -52,4 +53,6 @@ export function stopBilling(): void {
   clearReceipts();
   resetBilling();
   useReferral.getState().reset();
+  // The owner's messages belong to the dentist who was signed in; the next one loads their own saved copy.
+  useAnnouncements.getState().reset();
 }

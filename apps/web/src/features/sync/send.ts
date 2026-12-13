@@ -1,5 +1,6 @@
 import type { SyncEvent, SyncRequest, SyncResponse, SyncSendResult } from '@casecapture/shared';
 import { ApiError, isApiError } from '@/features/auth/api';
+import { traceOp } from '@/features/diagnostics/criticalOps';
 import type { OutboxRow } from '@/storage/db';
 import { isEmailUnverified } from './emailGate';
 
@@ -25,18 +26,20 @@ export interface SendDeps {
 export function createSend(deps: SendDeps) {
   const isOnline = deps.isOnline ?? (() => typeof navigator === 'undefined' || navigator.onLine !== false);
   return async function send(batch: OutboxRow[]): Promise<SyncSendResult> {
-    if (!isOnline()) throw new ApiError(0, 'offline', 'Network unavailable');
-    if (deps.isBlocked?.()) throw new ApiError(403, 'email_unverified', 'Verify your email to sync.');
-    const events = batch.map(({ id, type, at, data }) => ({ id, type, at, data })) as SyncEvent[];
-    try {
-      const res = await deps.post({ deviceId: await deps.deviceId(), events });
-      return { accepted: res.accepted, licence: res.licence, notifications: res.notifications, contentVersion: res.contentVersion };
-    } catch (e) {
-      if (isApiError(e) && e.status === 422 && e.code === 'invalid_event' && e.index !== null && batch[e.index]) {
-        return { accepted: [], rejected: [batch[e.index].id] };
+    return traceOp('sync.send', async () => {
+      if (!isOnline()) throw new ApiError(0, 'offline', 'Network unavailable');
+      if (deps.isBlocked?.()) throw new ApiError(403, 'email_unverified', 'Verify your email to sync.');
+      const events = batch.map(({ id, type, at, data }) => ({ id, type, at, data })) as SyncEvent[];
+      try {
+        const res = await deps.post({ deviceId: await deps.deviceId(), events });
+        return { accepted: res.accepted, licence: res.licence, notifications: res.notifications, contentVersion: res.contentVersion, announcements: res.announcements };
+      } catch (e) {
+        if (isApiError(e) && e.status === 422 && e.code === 'invalid_event' && e.index !== null && batch[e.index]) {
+          return { accepted: [], rejected: [batch[e.index].id] };
+        }
+        if (isEmailUnverified(e)) deps.onBlocked?.();
+        throw e;
       }
-      if (isEmailUnverified(e)) deps.onBlocked?.();
-      throw e;
-    }
+    });
   };
 }

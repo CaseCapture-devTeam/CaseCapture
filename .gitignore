@@ -12,6 +12,38 @@ dist
 coverage
 playwright-report
 test-results
+.jscpd-report
+.gitleaks-report.json
+.dependency-cruiser-report.html
+.dependency-cruiser-archi.dot
+.dependency-cruiser-archi.svg
 
 # Original prototype (a reference copy lives in legacy/)
 /CaseCapture Premium.html
+
+# Claude agent worktrees
+# Agent worktree folders (never stage)
+.claude/worktrees/
+
+# The owner's real sample reports and X-rays for tuning the readers (patient data: never commit)
+/samples/
+
+# Browser tests (apps/web/e2e): the test build of the app and the throw-away licence key
+apps/web/dist-e2e
+# the update test (apps/web/e2e/update): its two builds and its reports
+apps/web/dist-update*
+apps/web/playwright-report-update
+apps/web/test-results-update*
+apps/web/e2e/.generated
+apps/web/dist-beta*
+apps/web/playwright-report-beta
+apps/web/test-results-beta*
+apps/web/beta-shots
+docs/round-30-preview/*.mp4
+
+# Agent workspace and local config
+.opencode/
+.superpowers/
+
+# Understand-anything code knowledge graph (local artifacts)
+.ua/

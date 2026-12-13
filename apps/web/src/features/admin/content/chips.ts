@@ -6,7 +6,7 @@
 export const lc = (s: string): string => s.trim().toLowerCase();
 
 /** Tidy one typed value: trim the ends and collapse runs of spaces/newlines inside it. */
-export const tidy = (s: string): string => s.replace(/\s+/g, ' ').trim();
+const tidy = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 /**
  * Split typed or pasted text into separate values. A comma (English or Arabic), a semicolon or a new line ends a value.

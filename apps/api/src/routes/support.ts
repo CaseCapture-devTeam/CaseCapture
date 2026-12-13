@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { SUPPORT_LANGS, SUPPORT_IMAGE_MAX_BYTES, supportContextSchema, supportImageFieldsSchema, supportQuickSchema, supportSendSchema } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { getAuth, requireAuth } from '../lib/authMiddleware.js';
 import { ApiError, sendError } from '../lib/errors.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
@@ -41,7 +41,7 @@ const pollQuerySchema = z.object({
 export function createSupportRoutes(deps: AppDeps): Hono {
   const app = new Hono();
   const { db, now, config, storage } = deps;
-  const auth = requireAuth(config);
+  const auth = requireAuth(config, db);
   const pollLimiter = createRateLimiter({ windowMs: 60_000, max: 120 });
   const sendLimiter = createRateLimiter({ windowMs: 60_000, max: 20 });
   const quickLimiter = createRateLimiter({ windowMs: 60_000, max: 30 });

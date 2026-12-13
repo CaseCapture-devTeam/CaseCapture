@@ -7,17 +7,18 @@ import { getGlobalFeatures } from './consoleSettings.js';
 import type { PlanRow } from './subscriptions.js';
 import { yearlyOf } from '../lib/billingMath.js';
 
-const ALL_OFF = { formats: ['pptx', 'pdf', 'html'] as PlanDto['features']['formats'], watermark: false, branding: true, driveBackup: false, templates: true };
+const PLAN_FALLBACK = { formats: ['pptx', 'pdf', 'html'] as PlanDto['features']['formats'], watermark: false, branding: true, driveBackup: true, templates: true };
 
 /** Read the plan features JSON (formats, watermark, ...plus device limit and priority support); malformed values fall back safely. */
 export function planFeaturesOf(plan: PlanRow): PlanDto['features'] {
-  const base = parseFeatures(plan.features, ALL_OFF);
+  const base = parseFeatures(plan.features, PLAN_FALLBACK);
   const raw = (typeof plan.features === 'object' && plan.features !== null ? plan.features : {}) as Record<string, unknown>;
   const maxDevices = typeof raw.maxDevices === 'number' && Number.isInteger(raw.maxDevices) && raw.maxDevices >= 1 ? raw.maxDevices : 1;
-  return { ...base, maxDevices, prioritySupport: raw.prioritySupport === true };
+  const shareLinks = typeof raw.shareLinks === 'number' && Number.isInteger(raw.shareLinks) && raw.shareLinks >= 1 && raw.shareLinks <= 200 ? raw.shareLinks : undefined;
+  return { ...base, maxDevices, prioritySupport: raw.prioritySupport === true, ...(shareLinks !== undefined ? { shareLinks } : {}) };
 }
 
-export function toPlanDto(plan: PlanRow): PlanDto {
+function toPlanDto(plan: PlanRow): PlanDto {
   return {
     code: plan.code,
     name: { en: plan.nameEn, ar: plan.nameAr },
@@ -25,6 +26,7 @@ export function toPlanDto(plan: PlanRow): PlanDto {
     priceMonthly: plan.priceMonthly,
     priceYearly: yearlyOf(plan.priceYearly),
     casesPerMonth: plan.casesPerMonth,
+    yearlyBonusCases: plan.yearlyBonusCases,
     features: planFeaturesOf(plan),
     badge: plan.badge === 'popular' ? 'popular' : null,
   };

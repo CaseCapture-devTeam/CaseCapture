@@ -1,4 +1,5 @@
 import type { PhotoRecord } from '@/domain/types';
+import { canRead } from './health/probe';
 
 /**
  * A tiny "fingerprint" of a photo (64-bit difference hash) used ONLY on this device by the reuse guard, to notice when most
@@ -8,10 +9,10 @@ import type { PhotoRecord } from '@/domain/types';
  * dHash: shrink the picture to 9x8 grey pixels; each of the 64 bits says "is this pixel brighter than its right neighbour?".
  */
 
-export const HASH_COLS = 9;
-export const HASH_ROWS = 8;
+const HASH_COLS = 9;
+const HASH_ROWS = 8;
 /** Two photos whose hashes differ by at most this many bits (out of 64) count as "the same photo". */
-export const NEAR_MATCH_BITS = 10;
+const NEAR_MATCH_BITS = 10;
 
 /** 72 grey values (9 columns x 8 rows, row by row) to 16 hex characters. */
 export function dHashFromGray(gray: ArrayLike<number>): string {
@@ -96,26 +97,86 @@ async function grayOf(blob: Blob): Promise<number[] | null> {
   }
 }
 
+/** A picture whose bytes are not read within this long counts as unreadable (a stuck reader hangs instead of failing). */
+const HASH_TIMEOUT_MS = 20_000;
+
+interface HashOutcome {
+  hash: string | null;
+  /** The picture's bytes could not be READ just now (as opposed to: this browser cannot turn it into a hash). Never to be remembered. */
+  readFailed: boolean;
+}
+
+async function hashOutcome(blob: Blob): Promise<HashOutcome> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const gray = await Promise.race([
+      grayOf(blob),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('hash timeout')), HASH_TIMEOUT_MS);
+      }),
+    ]);
+    return { hash: gray ? dHashFromGray(gray) : null, readFailed: false };
+  } catch {
+    // Failed to decode, or failed to read? Only the bytes tell: a picture that reads fine but cannot be decoded will never be hashable here.
+    return { hash: null, readFailed: !(await canRead(blob)) };
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 /** The hash of one picture, or null when this browser cannot read it (the guard then simply does not judge that photo). */
 export async function hashBlob(blob: Blob): Promise<string | null> {
-  try {
-    const gray = await grayOf(blob);
-    return gray ? dHashFromGray(gray) : null;
-  } catch {
-    return null;
-  }
+  return (await hashOutcome(blob)).hash;
 }
 
 const cache = new Map<string, string | null>();
 
-/** Hashes of these photos' thumbnails (kept in memory per photo, so opening the export page again costs nothing). Photos that cannot be read are left out. */
-export async function hashPhotos(photos: readonly Pick<PhotoRecord, 'id' | 'thumb'>[]): Promise<string[]> {
-  const out: string[] = [];
+const isHash = (h: unknown): h is string => typeof h === 'string' && /^[0-9a-f]{16}$/.test(h);
+
+export interface PhotoHashes {
+  hashes: string[];
+  /** How many photos were left out ONLY because their bytes could not be read right now (a stuck device), not because they cannot be hashed. */
+  readFailures: number;
+}
+
+/**
+ * Hashes of these photos. A photo normally carries its own fingerprint (`hash`, worked out once when it was added, from the
+ * original thumbnail), which is used as is, even if the thumbnail was changed since. Only photos without one (added before
+ * fingerprints were stored) are read from their thumbnail, and that result is kept in memory per photo so opening the export
+ * page again costs nothing. It is deliberately not written back to the database: this runs while a page is showing, and a
+ * write there would re-run live queries and could stamp a picture that was just replaced. Photos that cannot be hashed are left out.
+ * A photo whose bytes could not be READ right now is left out too, but is never remembered (the device may read it a moment later) and
+ * is counted in `readFailures`, so a caller that saves the list can tell a complete one from one cut short by a stuck device.
+ */
+export async function hashPhotosDetailed(photos: readonly (Pick<PhotoRecord, 'id' | 'thumb'> & { hash?: string; thumbPlaceholder?: boolean })[]): Promise<PhotoHashes> {
+  const hashes: string[] = [];
+  let readFailures = 0;
   for (const p of photos) {
+    if (isHash(p.hash)) {
+      hashes.push(p.hash);
+      continue;
+    }
+    // A neutral stand-in for a thumbnail that was missing in Google Drive says nothing about the photo: never fingerprint it.
+    if (p.thumbPlaceholder) continue;
     const key = `${p.id}:${p.thumb?.size ?? 0}`;
-    if (!cache.has(key)) cache.set(key, p.thumb ? await hashBlob(p.thumb) : null);
+    if (!cache.has(key)) {
+      if (!p.thumb) {
+        cache.set(key, null);
+      } else {
+        const out = await hashOutcome(p.thumb);
+        if (out.readFailed) {
+          readFailures++;
+          continue;
+        }
+        cache.set(key, out.hash);
+      }
+    }
     const h = cache.get(key);
-    if (h) out.push(h);
+    if (h) hashes.push(h);
   }
-  return out;
+  return { hashes, readFailures };
+}
+
+export async function hashPhotos(photos: Parameters<typeof hashPhotosDetailed>[0]): Promise<string[]> {
+  return (await hashPhotosDetailed(photos)).hashes;
 }

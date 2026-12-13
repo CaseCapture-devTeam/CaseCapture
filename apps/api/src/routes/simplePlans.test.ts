@@ -4,11 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CREDITS_SETTINGS, DEFAULT_ENGAGEMENT_SETTINGS, ledgerBalance } from '@casecapture/shared';
 import { createTestContext, type TestContext } from '../test/helpers.js';
 import { api, json, licenceOf, makeUser } from '../test/adminHelpers.js';
+import { BASIC_PLAN } from '../db/seed.js';
 import { adminAuditLog, appSettings, notifications, packs, plans, subscriptions, users, walletLedger } from '../db/schema.js';
 import { DAY_MS, offersBilling, priceFor, yearlyOf } from '../lib/billingMath.js';
 import { applySimplifyCatalog, simplifyCatalogStatements } from '../services/simplifyCatalog.js';
 import { getEntitlement } from '../services/entitlement.js';
-import { getAppSettings } from '../services/settings.js';
+import { DEFAULT_TRIAL_CASES, getAppSettings } from '../services/settings.js';
 
 const charge = (ctx: TestContext, token: string, caseRef = randomUUID()) => api(ctx, token, '/v1/charges', { body: { caseRef, cycle: 1, reason: 'first' } });
 
@@ -28,16 +29,19 @@ const fastLevels = (giftCredits = 2) => ({
   },
 });
 
-describe('simple catalogue defaults', () => {
-  it('the dev seed is ONE Monthly plan (100 EGP, 15 cases, no yearly) and no packs; credits are 10 EGP with no bonuses', async () => {
-    const ctx = await createTestContext({ simpleCatalogue: true });
+describe('the Egypt price list (the development seed)', () => {
+  it('is Basic and Pro with a yearly price, no packs; credits are 20 EGP with a 500 EGP bonus tier and 3 free cases', async () => {
+    const ctx = await createTestContext({ egyptCatalogue: true });
     const body = await json(await ctx.app.request('/v1/plans'));
-    expect(body.plans).toHaveLength(1);
-    expect(body.plans[0]).toMatchObject({ code: 'monthly', priceMonthly: 10_000, priceYearly: null, casesPerMonth: 15, badge: null, name: { en: 'Monthly', ar: 'شهري' } });
+    expect(body.plans).toHaveLength(2);
+    expect(body.plans[0]).toMatchObject({ code: 'basic', priceMonthly: 15_000, priceYearly: 150_000, casesPerMonth: 10, badge: null, name: { en: 'Basic', ar: 'أساسي' } });
+    expect(body.plans[1]).toMatchObject({ code: 'pro', priceMonthly: 30_000, priceYearly: 300_000, casesPerMonth: 25, badge: 'popular', name: { en: 'Pro', ar: 'احترافي' } });
     expect(body.packs).toEqual([]);
     const dentist = await makeUser(ctx, 'user');
-    expect(await json(await api(ctx, dentist.token, '/v1/wallet'))).toMatchObject({ pricePerCase: 1000, tiers: [], minTopup: 5000, topupAmounts: [5000, 10_000, 20_000] });
-    expect(DEFAULT_CREDITS_SETTINGS.topupAmounts).toEqual([5000, 10_000, 20_000]);
+    expect(await json(await api(ctx, dentist.token, '/v1/wallet'))).toMatchObject({ pricePerCase: 2000, tiers: [{ pay: 50_000, bonus: 5000 }], minTopup: 10_000, topupAmounts: [10_000, 20_000, 50_000] });
+    expect(DEFAULT_CREDITS_SETTINGS).toMatchObject({ pricePerCase: 2000, minTopup: 10_000, topupAmounts: [10_000, 20_000, 50_000], tiers: [{ pay: 50_000, bonus: 5000 }] });
+    expect(DEFAULT_TRIAL_CASES).toBe(3);
+    expect((await getAppSettings(ctx.db)).trialCases).toBe(3);
     await ctx.close();
   });
 });
@@ -47,7 +51,7 @@ describe('settings validation: topup amounts and engagement', () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
     const owner = await makeUser(ctx, 'owner');
     const put = (group: string, body: unknown) => api(ctx, owner.token, `/v1/admin/settings/${group}`, { method: 'PUT', body });
-    const ok = { ...DEFAULT_CREDITS_SETTINGS, topupAmounts: [5000, 7500] };
+    const ok = { ...DEFAULT_CREDITS_SETTINGS, tiers: [], minTopup: 5000, topupAmounts: [5000, 7500] };
     expect((await put('credits', ok)).status).toBe(200);
     for (const topupAmounts of [[], [10_000, 5000], [5000, 5000], [4000, 6000], [5000, 6000, 7000, 8000, 9000, 10_000, 11_000]]) {
       const res = await put('credits', { ...ok, topupAmounts });
@@ -202,27 +206,31 @@ describe('loyalty levels', () => {
 });
 
 describe('simplifyCatalog (one-off script)', () => {
-  it('moves the old catalogue to the two tracks, keeps current subscribers, and is idempotent', async () => {
-    const ctx = await createTestContext(); // legacy: basic, pro, +5 pack, old credits (5 EGP, tiers) and a stored credits setting
+  it('brings the old catalogue to Basic and Pro, archives the rest, keeps current subscribers, and is idempotent', async () => {
+    const ctx = await createTestContext(); // legacy: basic 300 EGP, pro 600 EGP, +5 pack, old credits (5 EGP, tiers) and a stored credits setting
     const dentist = await makeUser(ctx, 'user');
     const [basic] = await ctx.db.select().from(plans).where(eq(plans.code, 'basic'));
     await ctx.db.insert(subscriptions).values({ userId: dentist.id, planId: basic!.id, billing: 'monthly', status: 'active', startsAt: new Date(ctx.now() - DAY_MS), endsAt: new Date(ctx.now() + 29 * DAY_MS), pricePaid: 30_000 });
+    await ctx.db.insert(plans).values({ ...BASIC_PLAN, code: 'monthly', nameEn: 'Monthly', nameAr: 'شهري', sort: 3, features: BASIC_PLAN.features });
     await ctx.db.update(appSettings).set({ value: { ...DEFAULT_CREDITS_SETTINGS, enabled: false, pricePerCase: 500, tiers: [{ pay: 10_000, bonus: 1000 }], freeWindowDays: 45 } }).where(eq(appSettings.key, 'credits'));
 
     await applySimplifyCatalog(ctx.db, ctx.now());
 
-    const live = await ctx.db.select().from(plans).where(isNull(plans.removedAt));
-    expect(live.map((p) => p.code)).toEqual(['monthly']);
-    expect(live[0]).toMatchObject({ priceMonthly: 10_000, priceYearly: 0, casesPerMonth: 15, active: true, nameEn: 'Monthly' });
-    const all = await ctx.db.select().from(plans);
-    expect(all.filter((p) => p.removedAt).map((p) => p.code).sort()).toEqual(['basic', 'pro']);
+    const live = await ctx.db.select().from(plans).where(and(isNull(plans.removedAt), eq(plans.active, true)));
+    expect(live.map((p) => p.code).sort()).toEqual(['basic', 'pro']);
+    const byCode = Object.fromEntries(live.map((p) => [p.code, p]));
+    expect(byCode.basic).toMatchObject({ priceMonthly: 15_000, priceYearly: 150_000, casesPerMonth: 10, yearlyBonusCases: 0, badge: null, nameEn: 'Basic', nameAr: 'أساسي', sort: 1 });
+    expect(byCode.pro).toMatchObject({ priceMonthly: 30_000, priceYearly: 300_000, casesPerMonth: 25, yearlyBonusCases: 0, badge: 'popular', nameEn: 'Pro', nameAr: 'احترافي', sort: 2 });
+    // The old Monthly is archived the way the console does it: hidden from dentists, still there, not removed for good.
+    const [monthly] = await ctx.db.select().from(plans).where(eq(plans.code, 'monthly'));
+    expect(monthly).toMatchObject({ active: false, removedAt: null });
     expect((await ctx.db.select().from(packs)).every((p) => p.removedAt !== null && !p.active)).toBe(true);
     const publicPlans = await json(await ctx.app.request('/v1/plans'));
-    expect(publicPlans.plans.map((p: { code: string }) => p.code)).toEqual(['monthly']);
+    expect(publicPlans.plans.map((p: { code: string }) => p.code)).toEqual(['basic', 'pro']);
     expect(publicPlans.packs).toEqual([]);
     const [credits] = await ctx.db.select().from(appSettings).where(eq(appSettings.key, 'credits'));
     expect(credits!.value).toEqual({ ...DEFAULT_CREDITS_SETTINGS, enabled: false, freeWindowDays: 45 });
-    // The dentist keeps the plan they have until it ends.
+    // The dentist keeps the plan they have (the same row, now at the new price for newcomers).
     const ent = await getEntitlement(ctx.db, dentist.id, ctx.now(), await getAppSettings(ctx.db));
     expect(ent.plan.id).toBe('basic');
 
@@ -234,16 +242,19 @@ describe('simplifyCatalog (one-off script)', () => {
     await ctx.close();
   });
 
-  it('updates an existing Monthly plan and adds the credits setting when none is stored; the --remote SQL is plain statements', async () => {
+  it('creates Basic and Pro on a database that has neither and adds the credits setting when none is stored; the --remote SQL is plain statements', async () => {
     const ctx = await createTestContext({ simpleCatalogue: true });
+    await ctx.db.delete(appSettings).where(eq(appSettings.key, 'credits'));
     await ctx.db.update(plans).set({ priceMonthly: 12_345, casesPerMonth: 9, priceYearly: 99_000 }).where(eq(plans.code, 'monthly'));
     await applySimplifyCatalog(ctx.db, ctx.now());
+    const live = await ctx.db.select().from(plans).where(and(isNull(plans.removedAt), eq(plans.active, true)));
+    expect(live.map((p) => [p.code, p.priceMonthly, p.casesPerMonth]).sort()).toEqual([['basic', 15_000, 10], ['pro', 30_000, 25]]);
     const [m] = await ctx.db.select().from(plans).where(eq(plans.code, 'monthly'));
-    expect(m).toMatchObject({ priceMonthly: 10_000, casesPerMonth: 15, priceYearly: 0 });
+    expect(m).toMatchObject({ active: false, removedAt: null });
     const [credits] = await ctx.db.select().from(appSettings).where(eq(appSettings.key, 'credits'));
     expect(credits!.value).toEqual(DEFAULT_CREDITS_SETTINGS);
     const statements = simplifyCatalogStatements(1);
-    expect(statements).toHaveLength(4);
+    expect(statements).toHaveLength(5);
     expect(statements.every((s) => s.trim().endsWith(';'))).toBe(true);
     await ctx.close();
   });

@@ -1,14 +1,13 @@
-import type { DeckContext } from '@/features/export/context';
+/**
+ * How each tool is named, tabulated and drawn for the exports. The definitions themselves live in `tools/<id>.tool.ts`; the registry
+ * gathers them by id as the tools load (see `registry.ts`: a tool that is not loaded yet is simply missing).
+ */
+import { WIDGET_DEFS } from './registry';
 
-export type WidgetCell = string | { text: string; flag?: boolean };
+export type {   WidgetPage, WidgetTable } from './tool';
 
-/** A specialty clinical widget (tooth chart, ceph table, perio chart…). Editors are added in milestone 2. */
-export interface WidgetDef {
-  id: string;
-  name: string;
-  slideTitle: string;
-  /** Turn the widget's stored data into a table for its slide / web section. */
-  toTable?: (data: unknown, ctx: DeckContext) => { head: string[]; rows: WidgetCell[][]; colW?: number[] };
-}
+/** Widget definitions by tool id (no prototype: an unknown or odd id is simply missing). */
+export { WIDGET_DEFS };
 
-export const WIDGET_DEFS: Record<string, WidgetDef> = {};
+/** Does this widget have data worth saving / putting on a slide? Unknown ids and old cases never throw. */
+const widgetHasData = (id: string, data: unknown): boolean => !!WIDGET_DEFS[id]?.isFilled(data);

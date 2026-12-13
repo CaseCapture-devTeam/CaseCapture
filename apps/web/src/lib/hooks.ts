@@ -1,3 +1,5 @@
+import { dateText } from '@/lib/dates';
+import { isRealTime } from '@casecapture/shared';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -19,12 +21,14 @@ export function objectUrl(b: Blob | null | undefined): string | undefined {
 export function useRelativeTime() {
   const { t } = useTranslation();
   return (ts: number) => {
+    // A moment that is not real (0 / missing) says nothing instead of "1 Jan 1970".
+    if (!isRealTime(ts)) return '';
     const d = Date.now() - ts;
     if (d < 60_000) return t('time.justNow');
     if (d < 3_600_000) return t('time.minutes', { count: Math.floor(d / 60_000) });
     if (d < 86_400_000) return t('time.hours', { count: Math.floor(d / 3_600_000) });
     if (d < 7 * 86_400_000) return t('time.days', { count: Math.floor(d / 86_400_000) });
-    return new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    return dateText(ts, undefined, { day: 'numeric', month: 'short', year: 'numeric' });
   };
 }
 
@@ -36,6 +40,14 @@ export function useTick(ms = 30_000) {
     return () => clearInterval(id);
   }, [ms]);
 }
+
+/**
+ * "Phone": below Tailwind's md breakpoint, which is where the side rail is hidden and the bottom bar is shown. A rem query on
+ * purpose: md is 48rem, and a media query in rem counts the browser's own default font size, so with a larger default font a
+ * pixel query (767px) would disagree with the rail over a band of widths (no rail, and no phone layout either). The hair under
+ * 48rem leaves no visible gap for fractional widths and no overlap with md.
+ */
+export const PHONE_QUERY = '(max-width: 47.999rem)';
 
 export function useMediaQuery(q: string) {
   const [m, setM] = useState(() => typeof window !== 'undefined' && matchMedia(q).matches);

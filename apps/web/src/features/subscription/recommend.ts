@@ -6,7 +6,7 @@ import type { CaseRecord } from '@/domain/types';
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-export const RECOMMEND_WINDOW_DAYS = 30;
+const RECOMMEND_WINDOW_DAYS = 30;
 
 /** The plan as the recommendation sees it: its monthly price (piasters) and its cases (null = unlimited). */
 export interface RecommendPlan {
@@ -42,6 +42,27 @@ export function recommendTrack({ casesLast30, pricePerCase, plan }: RecommendInp
     return { kind: 'plan', recommended: 'plan', casesLast30: n, creditsCost, planCost, saving: creditsCost - planCost, extraCases };
   }
   return { kind: 'credits', recommended: 'credits', casesLast30: n, creditsCost, planCost, saving: planCost - creditsCost };
+}
+
+export interface RecommendAmongInput {
+  casesLast30: number;
+  pricePerCase: number;
+  /** Every plan on offer (null cases = unlimited). */
+  plans: readonly (RecommendPlan & { code: string })[];
+}
+
+/**
+ * Credits against ALL plans: the plan that would cost this dentist least for their last 30 days is the one compared with credits
+ * (the first of equals). `planCode` is that plan's code, or null when there is nothing to compare. Nothing is hidden by it: it only picks a ribbon.
+ */
+export function recommendAmong({ casesLast30, pricePerCase, plans }: RecommendAmongInput): { rec: Recommendation; planCode: string | null } {
+  let best: { rec: Exclude<Recommendation, { kind: 'neutral' }>; code: string } | null = null;
+  for (const plan of plans) {
+    const rec = recommendTrack({ casesLast30, pricePerCase, plan });
+    if (rec.kind === 'neutral') continue;
+    if (best === null || rec.planCost < best.rec.planCost) best = { rec, code: plan.code };
+  }
+  return best ? { rec: best.rec, planCode: best.code } : { rec: { kind: 'neutral', recommended: null }, planCode: null };
 }
 
 /** What the price of one case is on the plan (piasters), or null for an unlimited plan. Used by the comparison table. */

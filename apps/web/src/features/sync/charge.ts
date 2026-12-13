@@ -1,3 +1,4 @@
+import { DEFAULT_TIME_ZONE, addCalendarDays } from '@casecapture/shared';
 import { nextChargeSource, type ChargeReason, type ChargeSource, type LicenceClaims } from '@casecapture/shared';
 import { effectiveCharge } from '@/domain/charge';
 import type { CaseCharge, CaseRecord } from '@/domain/types';
@@ -11,7 +12,6 @@ import type { CountRule } from './quota';
  * (see `authoriseCharge`) and nothing is spent offline.
  */
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 export const DEFAULT_CREDITS = { freeWindowDays: 30, photoChangeThresholdPct: 50 } as const;
 
 export type ExportPlan =
@@ -47,7 +47,8 @@ export function planExport(i: ExportPlanInput): ExportPlan {
   // A case without a charge memory is charged on its first export, whatever the counting rule: under "count on create" the
   // charge is normally taken online at creation, and a case created offline is charged here, online, on its first export.
   if (i.charge) {
-    const until = i.charge.chargedAt + credits.freeWindowDays * DAY_MS;
+    // N CALENDAR days after the charge, on the same calendar our server counts them on (Egypt's, summer time included), so the app and the server always agree on the last free moment.
+    const until = addCalendarDays(i.charge.chargedAt, credits.freeWindowDays, DEFAULT_TIME_ZONE);
     if (i.now > until) {
       cycle = i.charge.cycle + 1;
       reason = 'window_expired';
@@ -65,6 +66,14 @@ export function planExport(i: ExportPlanInput): ExportPlan {
   }
   return { kind: 'charge', cycle, reason, source: next.source, price: next.price, unlimited: !q.isTrial && q.monthlyLimit === null };
 }
+
+/**
+ * A plan that used its last case is "blocked" on the licence card, but the card can be behind the server: a renewal the dentist
+ * already paid for, waiting in the queue, starts the moment the plan's cases run out, inside the charge call itself. So a
+ * plan-allowance stop is still sent to the server (the judge): a 402 gives the "out of cases" answer, a success carries on.
+ * A used-up free trial has no queue behind it and stays a local stop.
+ */
+export const asksServerWhenBlocked = (plan: { kind: string; reason?: string }): boolean => plan.kind === 'blocked' && plan.reason === 'limit_reached';
 
 /** Plan for a case record (uses its charge memory). */
 export const planForCase = (c: Pick<CaseRecord, 'charge' | 'countedAt'>, rest: Omit<ExportPlanInput, 'charge'>): ExportPlan => planExport({ ...rest, charge: effectiveCharge(c) });

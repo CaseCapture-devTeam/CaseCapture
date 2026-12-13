@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { isCoarsePointer } from '@/lib/hooks';
+import { scrollBehavior } from '@/features/motion/motion';
 
 /**
  * Keeps the field being typed in visible when the on-screen keyboard opens (phones and tablets only).
@@ -7,7 +8,7 @@ import { isCoarsePointer } from '@/lib/hooks';
  */
 
 /** The keyboard counts as open when the visible height drops below this share of the window height. */
-export const KEYBOARD_RATIO = 0.75;
+const KEYBOARD_RATIO = 0.75;
 
 export const isTextTarget = (el: Element | null): el is HTMLElement => {
   if (!el || !(el instanceof HTMLElement)) return false;
@@ -48,8 +49,7 @@ export function startKeyboardSafe(): () => void {
     const el = document.activeElement;
     if (!isTextTarget(el)) return;
     if (!isObscured(el.getBoundingClientRect(), vv)) return;
-    const calm = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    el.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+    el.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
   };
   // The keyboard animates open over a few hundred ms and fires many resizes: act once it settles.
   const soon = (ms: number) => {

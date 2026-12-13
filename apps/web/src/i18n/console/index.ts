@@ -7,6 +7,14 @@ import { invites } from './invites';
 import { wallet } from './wallet';
 import { support } from './support';
 import { audit, invite, mfa, perm, team } from './team';
+import { insights } from './insights';
+import { messaging } from './messaging';
+import { finance } from './finance';
+import { marketing } from './marketing';
+import { usage } from './usage';
+import { payAuto } from './payAuto';
+import { issues } from './issues';
+import { portfoliosConsole } from '@/features/portfolio/consoleI18n';
 
 /** Everything under `console.*` (the Owner Console), one English and one Arabic tree with identical keys. */
 export const consoleEn = {
@@ -29,6 +37,14 @@ export const consoleEn = {
   mfa: mfa.en,
   audit: audit.en,
   support: support.en,
+  insights: insights.en,
+  messaging: messaging.en,
+  finance: finance.en,
+  marketing: marketing.en,
+  usage: usage.en,
+  payAuto: payAuto.en,
+  issues: issues.en,
+  portfolios: portfoliosConsole.en,
 };
 
 export const consoleAr = {
@@ -51,4 +67,12 @@ export const consoleAr = {
   mfa: mfa.ar,
   audit: audit.ar,
   support: support.ar,
+  insights: insights.ar,
+  messaging: messaging.ar,
+  finance: finance.ar,
+  marketing: marketing.ar,
+  usage: usage.ar,
+  payAuto: payAuto.ar,
+  issues: issues.ar,
+  portfolios: portfoliosConsole.ar,
 };

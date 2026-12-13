@@ -9,7 +9,8 @@ import { isApiError } from '@/features/auth/api';
 import { useBilling } from '@/features/billing/store';
 import { useCreditPrice } from '@/features/billing/useCreditPrice';
 import { CopyButton, ReceiptThumb, StatusBadge } from '@/features/billing/parts';
-import { formatDateTime, formatMoney, packLabel, pick, priceOf, requestTitle } from '@/features/billing/logic';
+import { formatDate, formatDateTime, formatMoney, packLabel, pick, priceOf, requestTiming, requestTitle } from '@/features/billing/logic';
+import { readPlansLook } from '@/app/diagnoseProto';
 
 /** Payment history: requests waiting for the internet first, then everything sent, newest first. */
 export function RequestsSection() {
@@ -22,7 +23,7 @@ export function RequestsSection() {
 
   return (
     <section aria-labelledby="requests-title">
-      <SectionTitle title={<span id="requests-title">{t('requests.title')}</span>} subtitle={t('requests.subtitle')} />
+      <SectionTitle title={<span id="requests-title">{t('requests.title')}</span>} subtitle={readPlansLook() === 'b' ? undefined : t('requests.subtitle')} />
 
       {state.status === 'error' && !requests && pending.length === 0 ? (
         <Card className="p-6 text-center" role="alert">
@@ -69,6 +70,7 @@ function RequestCard({ r }: { r: PaymentRequestDto }) {
   const price = useCreditPrice();
   const [busy, setBusy] = useState(false);
   const title = requestTitle(r, lang);
+  const timing = requestTiming(r);
   const sub =
     r.kind === 'plan'
       ? t(r.billing === 'yearly' ? 'subscription.yearly' : 'subscription.monthly')
@@ -99,6 +101,52 @@ function RequestCard({ r }: { r: PaymentRequestDto }) {
       setBusy(false);
     }
   };
+
+  // PROTOTYPE (Plans look b, owner 2026-11-28): one compact row. Title and amount on one line; then the status, the kind (never the title twice), the date
+  // and the method. The reference stays one tap away on the receipt (and with its copy button while the payment waits).
+  if (readPlansLook() === 'b') {
+    const kind = sub === title ? null : sub.startsWith(`${title} · `) ? sub.slice(title.length + 3) : sub;
+    return (
+      <Card className="p-3.5 sm:p-4" data-testid="request-row">
+        <div className="flex items-center gap-3">
+          <ReceiptThumb request={r} caption={`${r.referenceCode} · ${title}`} size="sm" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 truncate text-[15px] font-bold text-ink">{title}</span>
+              <span className="shrink-0 text-[15px] font-bold text-ink tnum">{formatMoney(r.amount, lang)}</span>
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-ink-3">
+              <StatusBadge status={r.status} />
+              <span className="tnum">{[kind, formatDate(r.createdAt, lang), methodLabel(t, r.method)].filter(Boolean).join(' · ')}</span>
+            </div>
+          </div>
+        </div>
+        {r.status === 'rejected' && r.adminNote && (
+          <p className="mt-2.5 rounded-lg bg-danger-soft px-3 py-2 text-[13.5px] leading-snug text-danger">
+            <span className="font-bold">{t('requests.reason')}</span> {r.adminNote}
+          </p>
+        )}
+        {r.status === 'pending' && (
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
+            <div className="text-[13px] text-ink-3">
+              <p>{t('requests.pendingHint')}</p>
+              {timing && (
+                <p className="mt-0.5 font-semibold text-ink-2" data-testid="request-timing">
+                  {timing.kind === 'now' ? t('requests.pendingStartsNow') : t('requests.pendingStartsOn', { date: formatDate(timing.startsAt, lang) })}
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <CopyButton value={r.referenceCode} label={t('requests.reference')} />
+              <Button variant="ghost" className="!h-11 text-danger" loading={busy} onClick={() => void cancel()}>
+                {t('requests.cancel')}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Card>
+    );
+  }
 
   return (
     <Card className="p-4 sm:p-5">
@@ -139,7 +187,14 @@ function RequestCard({ r }: { r: PaymentRequestDto }) {
       )}
       {r.status === 'pending' && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-          <p className="text-[13px] text-ink-3">{t('requests.pendingHint')}</p>
+          <div className="text-[13px] text-ink-3">
+            <p>{t('requests.pendingHint')}</p>
+            {timing && (
+              <p className="mt-0.5 font-semibold text-ink-2" data-testid="request-timing">
+                {timing.kind === 'now' ? t('requests.pendingStartsNow') : t('requests.pendingStartsOn', { date: formatDate(timing.startsAt, lang) })}
+              </p>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             <CopyButton value={r.referenceCode} label={t('requests.reference')} />
             <Button variant="ghost" className="!h-11 text-danger" loading={busy} onClick={() => void cancel()}>

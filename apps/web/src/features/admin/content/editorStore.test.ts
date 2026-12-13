@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defaultContentDoc, type ContentDoc, type ContentDraftResponse } from '@casecapture/shared';
+import { CURRENT_ORDER_REV, defaultContentDoc, KNOWN_WIDGET_IDS, ORIGINAL_WIDGET_IDS, seenWholeCatalogue, type ContentDoc, type ContentDraftResponse } from '@casecapture/shared';
+import { listedNewTools } from './NewToolsNotice';
 import { AUTOSAVE_MS, createEditorStore, deriveSaveState, isUnsaved, selectSaveState, type EditorDeps } from './editorStore';
 
 const response = (doc: ContentDoc, over: Partial<ContentDraftResponse> = {}): ContentDraftResponse => ({
@@ -69,6 +70,95 @@ describe('editor store: loading', () => {
     await store.getState().load(true);
     expect(api.draft).toHaveBeenCalledTimes(1);
     expect(store.getState().doc!.specialties.items.ortho!.name.en).toBe('Ortho X');
+  });
+});
+
+/** A document published before the new tools: built-in specialties list only the original twelve, no record of seen tools. */
+const oldPublished = (): ContentDoc => {
+  const d = defaultContentDoc();
+  for (const sp of Object.values(d.specialties.items)) sp.widgets = sp.widgets.filter((w) => (ORIGINAL_WIDGET_IDS as readonly string[]).includes(w));
+  return d;
+};
+
+describe('editor store: new tools since the last publish', () => {
+  it('switches the new default tools on in the working copy, remembers which, and saves it as the draft', async () => {
+    const { api, store } = setup();
+    api.draft.mockResolvedValue(response(oldPublished()));
+    await store.getState().load();
+    const s = store.getState();
+    expect(Object.keys(s.newTools).length).toBeGreaterThan(0);
+    for (const [id, tools] of Object.entries(s.newTools)) for (const t of tools) expect(s.doc!.specialties.items[id]!.widgets).toContain(t);
+    expect(seenWholeCatalogue(s.doc!)).toBe(true);
+    expect(isUnsaved(s)).toBe(true);
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_MS + 50);
+    expect(api.saveDraft).toHaveBeenCalledTimes(1);
+    expect(api.saveDraft.mock.calls[0]![0].seenWidgets).toHaveLength(KNOWN_WIDGET_IDS.length);
+  });
+
+  it('shows nothing and saves nothing when there is nothing new', async () => {
+    const { api, store } = setup();
+    await store.getState().load();
+    expect(store.getState().newTools).toEqual({});
+    expect(isUnsaved(store.getState())).toBe(false);
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_MS * 2);
+    expect(api.saveDraft).not.toHaveBeenCalled();
+  });
+
+  it('a tool the owner removes is no longer listed, and is not added again by the saved draft', async () => {
+    const { api, store } = setup();
+    api.draft.mockResolvedValue(response(oldPublished()));
+    await store.getState().load();
+    const [id, tools] = Object.entries(store.getState().newTools)[0]!;
+    store.getState().editSpecialty(id, (sp) => ({ ...sp, widgets: sp.widgets.filter((w) => w !== tools[0]) }));
+    const rows = listedNewTools(store.getState().newTools, store.getState().doc);
+    expect(rows.find((r) => r.id === id)?.tools ?? []).not.toContain(tools[0]);
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_MS + 50);
+    // the server hands the saved draft back on the next load: nothing is added again
+    const saved = api.saveDraft.mock.calls.at(-1)![0];
+    api.draft.mockResolvedValue(response(saved, { source: 'draft', dirty: true }));
+    await store.getState().load(true);
+    expect(store.getState().newTools).toEqual({});
+    expect(store.getState().doc!.specialties.items[id]!.widgets).not.toContain(tools[0]);
+  });
+});
+
+describe('editor store: the default order of tools', () => {
+  const oldOrder = ['teeth', 'orthoAnalysis', 'ceph', 'caseComplexity', 'teethPlan'];
+
+  it('swaps the cephalogram and the analysis of a document still in the old order, stamps it, and saves it as the draft', async () => {
+    const { api, store } = setup();
+    const doc = defaultContentDoc();
+    doc.specialties.items.ortho!.widgets = [...oldOrder];
+    api.draft.mockResolvedValue(response({ ...doc, seenWidgets: [...KNOWN_WIDGET_IDS] }));
+    await store.getState().load();
+    const s = store.getState();
+    expect(s.doc!.specialties.items.ortho!.widgets).toEqual(['teeth', 'ceph', 'orthoAnalysis', 'caseComplexity', 'teethPlan']);
+    expect(s.doc!.orderRev).toBe(CURRENT_ORDER_REV);
+    expect(isUnsaved(s)).toBe(true);
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_MS + 50);
+    expect(api.saveDraft.mock.calls[0]![0].orderRev).toBe(CURRENT_ORDER_REV);
+  });
+
+  it('a document already stamped keeps the owner’s order, and nothing is saved', async () => {
+    const { api, store } = setup();
+    const doc = { ...defaultContentDoc(), orderRev: CURRENT_ORDER_REV };
+    doc.specialties.items.ortho!.widgets = [...oldOrder];
+    api.draft.mockResolvedValue(response(doc));
+    await store.getState().load();
+    expect(store.getState().doc!.specialties.items.ortho!.widgets).toEqual(oldOrder);
+    expect(isUnsaved(store.getState())).toBe(false);
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_MS * 2);
+    expect(api.saveDraft).not.toHaveBeenCalled();
+  });
+
+  it('stamps an unstamped document in the working copy without calling it an edit; the stamp goes with the next real edit', async () => {
+    const { api, store } = setup();
+    await store.getState().load();
+    expect(store.getState().doc!.orderRev).toBe(CURRENT_ORDER_REV);
+    expect(isUnsaved(store.getState())).toBe(false);
+    store.getState().editSpecialty('ortho', (sp) => ({ ...sp, widgets: ['teeth', 'orthoAnalysis', 'ceph'] })); // the owner's own order
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_MS + 50);
+    expect(api.saveDraft.mock.calls.at(-1)![0].orderRev).toBe(CURRENT_ORDER_REV);
   });
 });
 

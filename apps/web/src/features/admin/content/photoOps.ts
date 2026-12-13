@@ -1,10 +1,10 @@
-import { CONTENT_LIMITS, KNOWN_WIDGET_IDS, RESERVED_PHOTO_CAT_IDS, type ContentPhotoCat, type ContentShot, type SpecialtyContent } from '@casecapture/shared';
+import { CONTENT_LIMITS, KNOWN_WIDGET_IDS, RESERVED_PHOTO_CAT_IDS, WIDGET_CATALOGUE, type ContentPhotoCat, type ContentShot, type SpecialtyContent } from '@casecapture/shared';
 import { lc } from './chips';
 
 /** Pure edits for a specialty's photo categories, shot checklist and widget list. */
 
 /** Same rule as the shared checker for a photo category id. */
-export const PHOTO_CAT_ID_RE = /^[a-z][a-z0-9_-]{0,30}$/;
+const PHOTO_CAT_ID_RE = /^[a-z][a-z0-9_-]{0,30}$/;
 
 export type CategoryIdProblem = 'invalid' | 'reserved' | 'duplicate' | null;
 
@@ -53,6 +53,11 @@ export const canAddShot = (sp: Pick<SpecialtyContent, 'shots'>): boolean => sp.s
 /* ------------------------------ widgets ------------------------------ */
 
 const KNOWN = new Set<string>(KNOWN_WIDGET_IDS);
+const CATALOGUE = new Map(WIDGET_CATALOGUE.map((w) => [w.id as string, w] as const));
+
+/** How the console names a clinical tool (its catalogue entry, in the language shown); an id the app does not know is shown as it is. */
+export const widgetName = (id: string, lang: string): string => CATALOGUE.get(id)?.name[lang.startsWith('ar') ? 'ar' : 'en'] ?? id;
+export const widgetHelp = (id: string, lang: string): string => CATALOGUE.get(id)?.help[lang.startsWith('ar') ? 'ar' : 'en'] ?? '';
 export const isKnownWidget = (id: string): boolean => KNOWN.has(id);
 
 /** Tick or untick a widget, keeping the order of the ones already there (new ones go last). */

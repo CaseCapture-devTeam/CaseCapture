@@ -1,7 +1,8 @@
 // @vitest-environment node
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import { createSessionStore, type SessionDeps } from './session';
+import { resetNativeEd25519Probe } from '@casecapture/shared';
 import { ApiError } from './api';
 import { memoryMeta } from '@/test/memoryMeta';
 import type { DeviceAccount } from '@/storage/metaDb';
@@ -118,6 +119,43 @@ describe('applyLicence()', () => {
     await store.getState().applyLicence(await card());
     expect(store.getState().licence).toBeNull();
     expect(meta.accounts.size).toBe(0);
+  });
+});
+
+describe('on a device whose browser has no Ed25519 (iPhone / iPad before iOS 17)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetNativeEd25519Probe();
+  });
+
+  /** Make WebCrypto refuse Ed25519 the way old Safari does. */
+  function oldBrowser() {
+    const real = crypto.subtle.importKey.bind(crypto.subtle) as (...a: unknown[]) => Promise<CryptoKey>;
+    vi.spyOn(crypto.subtle, 'importKey').mockImplementation(((format: string, data: unknown, algorithm: { name?: string } | string, ...rest: unknown[]) => {
+      if ((typeof algorithm === 'string' ? algorithm : algorithm?.name) === 'Ed25519') return Promise.reject(new DOMException('Unrecognized name.', 'NotSupportedError'));
+      return real(format, data, algorithm, ...rest);
+    }) as typeof crypto.subtle.importKey);
+    resetNativeEd25519Probe();
+  }
+
+  it('still signs the dentist in from the stored card', async () => {
+    const token = await card({ serverTime: Date.now() - 5000 });
+    oldBrowser();
+    const { store } = await signedIn(token);
+    expect(store.getState().status).toBe('signedIn');
+    expect(store.getState().licence?.sub).toBe('u1');
+  });
+
+  it('still tells a stale card ("connect to continue") from a forged one (signed out)', async () => {
+    const stale = await card({ serverTime: Date.now() - 20 * DAY });
+    const [h, p, sig] = (await card({ serverTime: Date.now() - 5000 })).split('.');
+    const forged = [h, p, sig.slice(0, 10) + (sig[10] === 'A' ? 'B' : 'A') + sig.slice(11)].join('.');
+    oldBrowser();
+    const a = await signedIn(stale);
+    expect(a.store.getState().status).toBe('locked');
+    expect(a.store.getState().lockReason).toBe('grace_expired');
+    const b = await signedIn(forged);
+    expect(b.store.getState().status).toBe('signedOut');
   });
 });
 

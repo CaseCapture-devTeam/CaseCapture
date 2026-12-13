@@ -2,6 +2,10 @@
 
 /* ------------------------------ money ------------------------------ */
 
+// Money, number and percent text (and the change between two periods) are written by the shared package, so the weekly e-mail prints the same text.
+import { dateText, dateTimeText, timeText } from '@/lib/dates';
+export { formatEgp, formatNumber, formatPercent, percentChange } from '@casecapture/shared';
+
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 
 /** Turn what someone typed ("250", "٢٥٠", "250.5", "1,250") into a plain "1250.5" (or '' when there is nothing usable). */
@@ -28,44 +32,16 @@ export function piastersToEgp(piasters: number): string {
   return frac === 0 ? String(whole) : `${whole}.${String(frac).padStart(2, '0')}`;
 }
 
-/** "EGP 250" / "٢٥٠ ج.م.‏"; shows piasters only when there are some. */
-export function formatEgp(piasters: number, lang: string): string {
-  const whole = piasters % 100 === 0;
-  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-EG', {
-    style: 'currency',
-    currency: 'EGP',
-    minimumFractionDigits: whole ? 0 : 2,
-    maximumFractionDigits: whole ? 0 : 2,
-  }).format(piasters / 100);
-}
-
-export const formatNumber = (n: number, lang: string): string => new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US').format(n);
-
-/* ------------------------------ percentages ------------------------------ */
-
-/** How much bigger `current` is than `previous`, in percent. `null` when there is nothing to compare with (previous is 0). */
-export function percentChange(current: number, previous: number): number | null {
-  if (previous === 0) return current === 0 ? 0 : null;
-  return Math.round(((current - previous) / previous) * 1000) / 10;
-}
-
-export function formatPercent(value: number, lang: string, signed = false): string {
-  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG' : 'en-US', {
-    style: 'percent',
-    maximumFractionDigits: 1,
-    signDisplay: signed ? 'exceptZero' : 'auto',
-  }).format(value / 100);
-}
-
 /* ------------------------------ dates ------------------------------ */
 
-const locale = (lang: string) => (lang === 'ar' ? 'ar-EG' : 'en-GB');
+const locale = (lang: string) => (lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
 
-export const formatDay = (iso: string | number, lang: string): string => new Date(iso).toLocaleDateString(locale(lang), { day: 'numeric', month: 'short', year: 'numeric' });
-export const formatShortDay = (iso: string | number, lang: string): string => new Date(iso).toLocaleDateString(locale(lang), { day: 'numeric', month: 'short' });
-export const formatTime = (iso: string | number, lang: string): string => new Date(iso).toLocaleTimeString(locale(lang), { hour: '2-digit', minute: '2-digit' });
+/** The console prints moments on the owner's own calendar (the device's time zone, summer time included). A moment that is not real (0, missing, invalid) prints a dash. */
+export const formatDay = (iso: string | number, lang: string): string => dateText(iso, locale(lang), { day: 'numeric', month: 'short', year: 'numeric' }) || '—';
+export const formatShortDay = (iso: string | number, lang: string): string => dateText(iso, locale(lang), { day: 'numeric', month: 'short' }) || '—';
+export const formatTime = (iso: string | number, lang: string): string => timeText(iso, locale(lang), { hour: '2-digit', minute: '2-digit' }) || '—';
 export const formatStamp = (iso: string | number, lang: string): string =>
-  new Date(iso).toLocaleString(locale(lang), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  dateTimeText(iso, locale(lang), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) || '—';
 
 /** "YYYY-MM-DD" in the viewer's own calendar day (used to group a timeline by day). */
 export function dayKey(iso: string | number): string {
@@ -109,4 +85,11 @@ export function initials(name: string): string {
   const first = [...parts[0]][0] ?? '';
   const last = parts.length > 1 ? ([...parts[parts.length - 1]][0] ?? '') : '';
   return (first + last).toUpperCase();
+}
+
+/** Millionths of a US dollar -> "$0.04" (four decimals below one cent, so a tiny spend does not read as zero). */
+export function usdText(micro: number, lang: string): string {
+  const dollars = micro / 1_000_000;
+  const digits = micro > 0 && micro < 10_000 ? 4 : 2;
+  return new Intl.NumberFormat(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(dollars);
 }

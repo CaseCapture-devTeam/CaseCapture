@@ -12,6 +12,15 @@ export interface Usage {
   bonusRemaining: number;
 }
 
+/** Cases charged to the PLAN allowance (not pack cases, not wallet credits) with `counted_at` in [start, end). A new subscription means a new window, so its count starts at 0. */
+export async function countPlanCases(conn: Db, userId: string, start: number, end: number): Promise<number> {
+  const [row] = await conn
+    .select({ n: sql<number>`count(*)` })
+    .from(quotaLedger)
+    .where(and(eq(quotaLedger.userId, userId), eq(quotaLedger.source, 'plan'), gte(quotaLedger.countedAt, new Date(start)), lt(quotaLedger.countedAt, new Date(end))));
+  return Number(row?.n ?? 0);
+}
+
 /** Read a user's quota consumption from the ledger.  */
 export async function getUsage(conn: Db, userId: string, ent: Entitlement): Promise<Usage> {
   const db = conn;

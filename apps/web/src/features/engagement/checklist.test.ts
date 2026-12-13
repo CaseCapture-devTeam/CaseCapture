@@ -58,6 +58,29 @@ describe('checklistState', () => {
   });
 });
 
+describe('the Google Drive step', () => {
+  it('is not there unless Drive backup is available (the four original steps stay as they were)', () => {
+    expect(checklistState([filled('a')], [{ caseId: 'a' }]).steps.map((x) => x.id)).toEqual(['photos', 'patient', 'export', 'share']);
+    expect(checklistState([filled('a')], [{ caseId: 'a' }], { backup: null }).total).toBe(4);
+  });
+
+  it('is a fifth step when Drive is available; done when connected; it opens the Data settings', () => {
+    const open = checklistState([], [], { backup: { connected: false } });
+    expect(open.total).toBe(5);
+    expect(open.steps.at(-1)).toEqual({ id: 'backup', done: false, caseId: null });
+    expect(stepPath(open.steps.at(-1)!)).toBe('/settings/data');
+    const connected = checklistState([], [], { backup: { connected: true } });
+    expect(connected).toMatchObject({ done: 1, total: 5, allDone: false });
+  });
+
+  it('all done needs the Drive step too once it is available', () => {
+    const cases = [filled('a', { exportedAt: 9, sharedAt: 10 })];
+    expect(checklistState(cases, [{ caseId: 'a' }]).allDone).toBe(true);
+    expect(checklistState(cases, [{ caseId: 'a' }], { backup: { connected: false } })).toMatchObject({ allDone: false, done: 4, total: 5 });
+    expect(checklistState(cases, [{ caseId: 'a' }], { backup: { connected: true } }).allDone).toBe(true);
+  });
+});
+
 describe('shouldShowChecklist', () => {
   it('needs the owner switch, no dismissal, unfinished steps and fewer than 3 exports', () => {
     const state = checklistState([filled('a', { exportedAt: 1 })], [{ caseId: 'a' }]);

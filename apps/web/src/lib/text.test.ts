@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { doctorToSeed, pickDoctorName, splitChipText } from './text';
+import { doctorToSeed, dotted, pickDoctorName, splitChipText } from './text';
 
 describe('pickDoctorName', () => {
   it('prefers the name saved in Settings', () => {
@@ -31,5 +31,14 @@ describe('splitChipText', () => {
   it('splits on English and Arabic commas and drops empty pieces', () => {
     expect(splitChipText('a, b،c,, ')).toEqual(['a', 'b', 'c']);
     expect(splitChipText('  ')).toEqual([]);
+  });
+});
+
+describe('dotted', () => {
+  it('joins what is there with a dot, and shows no stray separator for what is not', () => {
+    expect(dotted('Orthodontics', 'Class II', '2h ago')).toBe('Orthodontics · Class II · 2h ago');
+    expect(dotted('Orthodontics', '', '2h ago')).toBe('Orthodontics · 2h ago');
+    expect(dotted('Orthodontics', '  ', undefined, null)).toBe('Orthodontics');
+    expect(dotted('', undefined)).toBe('');
   });
 });

@@ -10,28 +10,29 @@ export interface ProcessedImage {
   features: number[] | null;
 }
 
-const EXPORT_MAX = 2560;
-const THUMB_MAX = 480;
+export const EXPORT_MAX = 2560;
+export const THUMB_MAX = 480;
 
-type AnyCanvas = OffscreenCanvas | HTMLCanvasElement;
-type Source = ImageBitmap | HTMLImageElement;
+export type AnyCanvas = OffscreenCanvas | HTMLCanvasElement;
+export type Source = ImageBitmap | HTMLImageElement;
 
-function makeCanvas(w: number, h: number): AnyCanvas {
-  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+/** `preferDom`: use a real canvas element when there is a page (the page's web fonts are certain to be there for text). */
+export function makeCanvas(w: number, h: number, preferDom = false): AnyCanvas {
+  if (typeof OffscreenCanvas !== 'undefined' && !(preferDom && typeof document !== 'undefined')) return new OffscreenCanvas(w, h);
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   return c;
 }
 
-function toBlob(c: AnyCanvas, type: string, q: number): Promise<Blob> {
+export function toBlob(c: AnyCanvas, type: string, q: number): Promise<Blob> {
   if ('convertToBlob' in c) return c.convertToBlob({ type, quality: q });
   return new Promise((res, rej) =>
     (c as HTMLCanvasElement).toBlob((b) => (b ? res(b) : rej(new Error('encode failed'))), type, q),
   );
 }
 
-async function decode(file: Blob): Promise<Source> {
+export async function decode(file: Blob): Promise<Source> {
   if (typeof createImageBitmap !== 'undefined') {
     try {
       return await createImageBitmap(file, { imageOrientation: 'from-image' } as ImageBitmapOptions);
@@ -51,7 +52,7 @@ async function decode(file: Blob): Promise<Source> {
   }
 }
 
-function dims(src: Source) {
+export function dims(src: Source) {
   return 'naturalWidth' in src ? { w: src.naturalWidth, h: src.naturalHeight } : { w: src.width, h: src.height };
 }
 

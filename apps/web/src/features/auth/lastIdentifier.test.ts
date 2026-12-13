@@ -22,4 +22,9 @@ describe('loadLastIdentifier', () => {
   it('falls back to the phone number when there is no email', async () => {
     expect(await loadLastIdentifier(memoryMeta({ account: acc({ email: '' }) }))).toBe('+201012345678');
   });
+
+  it('ignores accounts that signed out without "Remember me"', async () => {
+    const meta = memoryMeta({ account: acc({ rememberMe: false }) });
+    expect(await loadLastIdentifier(meta)).toBe('');
+  });
 });

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Round 22: your choices</title>
+<style>
+  :root { --bg: #f4f6f8; --card: #ffffff; --ink: #10222e; --ink2: #40525f; --line: #d7dfe6; --accent: #0780a6; --tint: #e3f3f8; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0f151b; --card: #17202a; --ink: #eef3f6; --ink2: #a9b8c4; --line: #2a3743; --accent: #35c3ea; --tint: #10303b; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, "Segoe UI", Arial, sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  h2 { font-size: 20px; margin: 40px 0 4px; }
+  p { margin: 0 0 12px; color: var(--ink2); max-width: 70ch; }
+  .row { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; }
+  figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  figure.live { border-color: var(--accent); box-shadow: 0 0 0 2px var(--tint); }
+  figcaption { font-weight: 700; margin-bottom: 4px; }
+  figcaption small { display: block; font-weight: 400; color: var(--ink2); }
+  .tag { display: inline-block; background: var(--tint); color: var(--accent); border-radius: 99px; padding: 1px 10px; font-size: 12.5px; font-weight: 700; margin-inline-start: 6px; }
+  img { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Round 22: your choices</h1>
+  <p>Each part below is already live on the test site in the look marked "Live now". The other looks are real pictures of the same screen. Tell me the part and the letter you prefer, and I switch it.</p>
+
+  <h2>1. Patient page: a photo with its problem</h2>
+  <p>A: the top group holds only the general photos, and each linked photo sits under its own problem. B: the top group also repeats every photo.</p>
+  <div class="row">
+    <figure class="live"><figcaption>A <span class="tag">Live now</span><small>Nothing is shown twice</small></figcaption><img src="round-22-preview/patient-beside-A-phone.png" alt="Patient page, look A"></figure>
+    <figure><figcaption>B<small>Every photo also at the top</small></figcaption><img src="round-22-preview/patient-beside-B-phone.png" alt="Patient page, look B"></figure>
+    <figure><figcaption>A in Arabic</figcaption><img src="round-22-preview/patient-beside-A-ar-phone.png" alt="Patient page, look A in Arabic"></figure>
+  </div>
+
+  <h2>2. The Records as steps</h2>
+  <p>A: numbered rows with a tick when done and a "Next" button. B: the same rows joined by a line. C: one tool at a time with Back and Next.</p>
+  <div class="row">
+    <figure class="live"><figcaption>A <span class="tag">Live now</span><small>Numbered list</small></figcaption><img src="round-22-preview/records-A-phone.png" alt="Records, look A"></figure>
+    <figure><figcaption>B<small>Rail with a line</small></figcaption><img src="round-22-preview/records-B-phone.png" alt="Records, look B"></figure>
+    <figure><figcaption>C<small>One at a time</small></figcaption><img src="round-22-preview/records-C-phone.png" alt="Records, look C"></figure>
+  </div>
+
+  <h2>3. The Guide button (instead of the grey question mark)</h2>
+  <p>Pill: the word "Guide" with a play icon. Icon: the round icon only. Both open the same sheet.</p>
+  <div class="row">
+    <figure class="live"><figcaption>Pill <span class="tag">Live now</span></figcaption><img src="round-22-preview/guide-button-pill-phone.png" alt="Guide button as a pill"></figure>
+    <figure><figcaption>Icon only</figcaption><img src="round-22-preview/guide-button-icon-phone.png" alt="Guide button as an icon"></figure>
+    <figure><figcaption>The sheet it opens</figcaption><img src="round-22-preview/guide-sheet-phone.png" alt="Guide sheet"></figure>
+  </div>
+
+  <h2>4. Share page: the glow, the end card, the reading bar</h2>
+  <p>All three are live. Tell me if any of them is too strong, too quiet, or should go.</p>
+  <div class="row">
+    <figure class="live"><figcaption>The glowing button <span class="tag">Live now</span></figcaption><img src="round-22-preview/share-bar-glow-phone.png" alt="Share page top bar with the glowing button"></figure>
+    <figure class="live"><figcaption>The card at the end <span class="tag">Live now</span></figcaption><img src="round-22-preview/share-end-card-phone.png" alt="Share page end card"></figure>
+    <figure class="live"><figcaption>The bar while reading <span class="tag">Live now</span></figcaption><img src="round-22-preview/share-slide-up-phone.png" alt="Share page slide-up bar"></figure>
+  </div>
+
+  <h2>5. For your eyes only: what else changed</h2>
+  <div class="row">
+    <figure><figcaption>Photo viewer with the thumbnail bar</figcaption><img src="round-22-preview/viewer-portrait-en.png" alt="Photo viewer"></figure>
+    <figure><figcaption>Orthodontic analysis filled from ceph</figcaption><img src="round-22-preview/ortho-from-ceph-phone.png" alt="Orthodontic analysis, from ceph"></figure>
+    <figure><figcaption>Diagnosis: finding or problem</figcaption><img src="round-22-preview/diagnosis-kinds-phone.png" alt="Diagnosis list with findings and problems"></figure>
+  </div>
+</main>
+</body>
+</html>

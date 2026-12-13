@@ -134,7 +134,7 @@ describe('the screenshot guide (phones and tablets)', () => {
     root = createRoot(host);
     act(() => root!.render(<AttachGuide onAttach={onAttach} onLater={onLater} />));
     const text = host.textContent ?? '';
-    expect(text).toContain('Show us the problem');
+    expect(text).toContain('Show us the issue');
     expect(text).toContain('Take a screenshot with your device buttons');
     expect(text).toContain('Tap Attach and choose it');
     expect(text).toContain('Make sure no patient names or photos are visible.');

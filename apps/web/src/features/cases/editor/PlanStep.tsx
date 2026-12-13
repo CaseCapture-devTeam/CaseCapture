@@ -5,22 +5,37 @@ import { useEditor, getSpecialty } from '@/app/stores';
 import { caseValues } from '@/features/learning/engine';
 import { planLearnKeys } from './planKeys';
 import { isDiagnosisRow } from '@/features/export/planRows';
-import { uid, eqi } from '@/lib/text';
+import { uid } from '@/lib/text';
+import { matchPlanRow } from '@/features/templates/identity';
 import type { PlanRow } from '@/domain/types';
-import { Button, Card, Field, IconButton, Input, SectionTitle, Segmented } from '@/ui/primitives';
+import { Button, Card, Field, IconButton, Input, SectionTitle, cx } from '@/ui/primitives';
+import { useAccountPref } from '@/features/prefs/accountPref';
+import { NUMBERING_SYSTEMS } from '@/features/specialties/widgets/teeth/numbering';
+import { planChartContext } from '@/features/specialties/widgets/teeth/planContext';
+import { parseToothPlan } from '@/features/specialties/widgets/teeth/planModel';
+import { caseTypeHint } from './caseTypeHint';
 import { ChipInput, type ChipValue } from '@/ui/ChipInput';
+import { useEditorWords } from './useEditorWords';
+import { PlanChartCard, showsPlanChart } from './PlanChartCard';
+import { PatientPageUpdateBar } from '@/features/patientPage/ui';
+import { ShareUpdateBar } from '@/features/share/ShareUpdateBar';
+import { defaultSystem } from '@/features/specialties/widgets/teeth/numbering';
 
-export function PlanStep() {
+/** `embedded`: part of the Plan chapter (the chart and the page title are the chapter's own): only the case type and the plan rows. */
+export function PlanStep({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useTranslation();
+  const { say } = useEditorWords();
   const c = useEditor((s) => s.c)!;
   const sp = getSpecialty(c.specialty);
   const ctx = caseValues(c);
+  const [numbering] = useAccountPref('toothNumbering');
+  const hint = caseTypeHint(sp, c, planChartContext(c.widgets, parseToothPlan(c.widgets?.teethPlan), numbering && NUMBERING_SYSTEMS.includes(numbering) ? numbering : defaultSystem()).system);
   // The preset each row matched, remembered while the dentist renames it, so its learned chips stay put.
   const presetOfRow = useRef(new Map<string, string>());
   useEffect(() => {
     c.plan.forEach((row) => {
-      const m = sp.plan.find((r) => eqi(r.label, row.label));
-      if (m) presetOfRow.current.set(row.id, m.label);
+      const m = matchPlanRow(sp.plan, row.label);
+      if (m) presetOfRow.current.set(row.id, m.key ?? m.label);
     });
   });
 
@@ -49,35 +64,78 @@ export function PlanStep() {
 
   // Case type sits right after the diagnosis row (as on the treatment-plan slide), or first when there is none.
   const diagIdx = c.plan.findIndex((r) => isDiagnosisRow(r.label));
+  const setCaseType = (v: string) =>
+    useEditor.getState().update((d) => {
+      d.casetype = v;
+    });
   const caseTypeCard = (
     <Card key="casetype" className="p-4 sm:p-5">
       <Field label={t('patient.casetype')}>
-        <Segmented
-          value={c.casetype}
-          onChange={(v) =>
-            useEditor.getState().update((d) => {
-              d.casetype = v;
-            })
-          }
-          options={sp.caseTypes.map((x) => ({ value: x, label: x }))}
-          className="flex-wrap"
-        />
+        <div className="flex flex-col gap-2">
+          {/* A toggle group, not a choice that is always made: tapping the chosen type again clears it (a case has no type until the dentist picks one). */}
+          <div role="group" aria-label={t('patient.casetype')} className="flex flex-wrap gap-2">
+            {sp.caseTypes.map((x) => {
+              const on = c.casetype === x;
+              return (
+                <button
+                  key={x}
+                  type="button"
+                  aria-pressed={on}
+                  data-case-type={x}
+                  onClick={() => setCaseType(on ? '' : x)}
+                  className={cx(
+                    'min-h-11 rounded-xl border px-3.5 text-[13.5px] font-semibold outline-none transition-colors',
+                    'focus-visible:ring-[3px] focus-visible:ring-accent/50',
+                    on ? 'border-accent bg-accent-soft text-accent-text' : 'border-line bg-surface text-ink-2 hover:bg-surface-2 hover:text-ink',
+                  )}
+                >
+                  {x}
+                </button>
+              );
+            })}
+          </div>
+          {!c.casetype.trim() && (
+            <p data-case-type-unset className="text-[12.5px] text-ink-3">
+              {t('plan.caseTypeUnset')}
+            </p>
+          )}
+          {hint && (
+            <p data-case-type-hint className="flex flex-wrap items-center gap-x-2 text-[12.5px] text-ink-3">
+              <span>{hint.kind === 'extraction' ? t('plan.caseTypeHintExtraction', { teeth: `⁦${hint.teeth.join(', ')}⁩` }) : t('plan.caseTypeHintNone')}</span>
+              <button
+                type="button"
+                onClick={() => setCaseType(hint.type)}
+                className="min-h-6 rounded font-semibold text-accent-text underline-offset-2 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-accent/50 pointer-coarse:min-h-11"
+              >
+                {t('plan.caseTypeUse', { type: hint.type })}
+              </button>
+            </p>
+          )}
+        </div>
       </Field>
     </Card>
   );
 
   return (
     <div className="flex flex-col gap-6">
-      <SectionTitle title={t('steps.plan')} subtitle={t('plan.subtitle')} />
+      {!embedded && <SectionTitle title={t('steps.plan')} subtitle={t('plan.subtitle')} />}
+
+      {!embedded && showsPlanChart(sp, c.widgets) && (
+        <>
+          <PlanChartCard />
+          <PatientPageUpdateBar />
+          <ShareUpdateBar />
+        </>
+      )}
 
       <div className="flex flex-col gap-4">
         {diagIdx < 0 && caseTypeCard}
         {c.plan.map((row, i) => {
-          const match = sp.plan.find((r) => eqi(r.label, row.label));
+          const match = matchPlanRow(sp.plan, row.label);
           const values: ChipValue[] = row.values.map((v) => ({ text: v }));
           const keys = planLearnKeys(
             c.specialty,
-            sp.plan.map((r) => r.label),
+            sp.plan,
             row,
             i,
             presetOfRow.current.get(row.id),
@@ -109,6 +167,7 @@ export function PlanStep() {
                 label={row.label || t('plan.rowLabel')}
                 values={values}
                 onChange={(next) => updateRow(i, { values: next.map((v) => v.text) })}
+                labelOf={(v) => say(v.text)}
                 context={ctx}
                 placeholder={t('plan.valuePh')}
               />

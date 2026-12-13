@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CREDITS_SETTINGS, DEFAULT_ENGAGEMENT_SETTINGS, creditsSettingsSchema, engagementSettingsSchema, levelFor, settingsGroupSchemas } from './settings.js';
+import type { LevelTier } from './settings.js';
+import { DEFAULT_CREDITS_SETTINGS, DEFAULT_ENGAGEMENT_SETTINGS, LEVEL_IDS, creditsSettingsSchema, engagementSettingsPutSchema, engagementSettingsSchema, levelFor, settingsGroupSchemas } from './settings.js';
 import { paymentPreviewSchema, paymentRequestFieldsSchema } from './billing.js';
 import { syncEventSchema } from './events.js';
 import { casesLeft, creditsBreakdown, creditsOf, ledgerBalance, nextChargeSource, topupBonus, topupCredit, walletAdjustSchema } from './wallet.js';
@@ -66,12 +67,14 @@ describe('credits settings', () => {
     expect(ok({ extra: 1 })).toBe(false);
   });
 
-  it('the simple defaults: 10 EGP per case, no bonus tiers, recharge chips 50 / 100 / 200 EGP', () => {
-    expect(DEFAULT_CREDITS_SETTINGS).toMatchObject({ pricePerCase: 1000, tiers: [], minTopup: 5000, topupAmounts: [5000, 10_000, 20_000] });
+  it('the Egypt defaults: 20 EGP per case, 50 EGP free on a 500 EGP recharge, recharge from 100 EGP, chips 100 / 200 / 500 EGP', () => {
+    expect(DEFAULT_CREDITS_SETTINGS).toMatchObject({ pricePerCase: 2000, tiers: [{ pay: 50_000, bonus: 5000 }], minTopup: 10_000, topupAmounts: [10_000, 20_000, 50_000], freeWindowDays: 30, photoChangeThresholdPct: 50 });
+    // 500 EGP + 50 EGP free = 27 whole cases, 2 of them free.
+    expect(creditsBreakdown(50_000, topupBonus(50_000, DEFAULT_CREDITS_SETTINGS.tiers), DEFAULT_CREDITS_SETTINGS.pricePerCase)).toEqual({ credits: 27, free: 2 });
   });
 
   it('suggested amounts: 1-6, ascending, none below the minimum', () => {
-    const ok = (patch: Record<string, unknown>) => creditsSettingsSchema.safeParse({ ...DEFAULT_CREDITS_SETTINGS, ...patch }).success;
+    const ok = (patch: Record<string, unknown>) => creditsSettingsSchema.safeParse({ ...DEFAULT_CREDITS_SETTINGS, minTopup: 5000, ...patch }).success;
     expect(ok({ topupAmounts: [5000] })).toBe(true);
     expect(ok({ topupAmounts: [5000, 6000, 7000, 8000, 9000, 10_000] })).toBe(true);
     expect(ok({ topupAmounts: [] })).toBe(false);
@@ -96,10 +99,48 @@ describe('engagement settings and levels', () => {
     expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[1]!] } })).toBe(false);
     expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[0]!, tiers[2]!, tiers[1]!] } })).toBe(false);
     expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[0]!, { ...tiers[1]!, id: 'bronze' }] } })).toBe(false);
-    expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[0]!, { ...tiers[1]!, id: 'platinum' }] } })).toBe(false);
+    expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[0]!, { ...tiers[1]!, id: 'emerald' }] } })).toBe(false);
     expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: false, tiers: [tiers[0]!] } })).toBe(true);
     expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [tiers[0]!, { ...tiers[1]!, giftCredits: -1 }] } })).toBe(false);
     expect(settingsGroupSchemas.engagement).toBe(engagementSettingsSchema);
+  });
+
+  it('knows five level ids; the shipped tiers stay the three first ones, and a sixth tier or a repeated id is refused', () => {
+    expect(LEVEL_IDS).toEqual(['bronze', 'silver', 'gold', 'platinum', 'diamond']);
+    expect(tiers.map((t) => t.id)).toEqual(['bronze', 'silver', 'gold']);
+    const five: LevelTier[] = [...tiers, { id: 'platinum', name: { en: 'Platinum', ar: 'بلاتيني' }, minCases: 250, giftCredits: 8 }, { id: 'diamond', name: { en: 'Diamond', ar: 'ماسي' }, minCases: 500, giftCredits: 12 }];
+    expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: five } })).toBe(true);
+    expect(ok({ ...DEFAULT_ENGAGEMENT_SETTINGS, levels: { enabled: true, tiers: [...five, { ...tiers[1]!, minCases: 900 }] } })).toBe(false);
+    expect(levelFor(250, five)).toMatchObject({ current: { id: 'platinum' }, next: { id: 'diamond' } });
+    expect(levelFor(500, five)).toMatchObject({ current: { id: 'diamond' }, next: null });
+    expect(levelFor(100, tiers)).toMatchObject({ current: { id: 'gold' }, next: null });
+  });
+
+  it('streak and weekly goal: defaults pay nothing, bounds are enforced, a gift must be smaller than the goal, and older stored settings still parse', () => {
+    const d = DEFAULT_ENGAGEMENT_SETTINGS;
+    expect(d.streak).toEqual({ enabled: true, everyWeeks: 4, giftCredits: 0 });
+    expect(d.weeklyGoal).toEqual({ enabled: true, cases: 3, giftCredits: 0 });
+    for (const everyWeeks of [2, 12]) expect(ok({ ...d, streak: { ...d.streak, everyWeeks } }), String(everyWeeks)).toBe(true);
+    for (const everyWeeks of [1, 13, 2.5, '4']) expect(ok({ ...d, streak: { ...d.streak, everyWeeks } }), String(everyWeeks)).toBe(false);
+    for (const giftCredits of [0, 100]) expect(ok({ ...d, streak: { ...d.streak, giftCredits } }), String(giftCredits)).toBe(true);
+    for (const giftCredits of [-1, 101, 1.5]) expect(ok({ ...d, streak: { ...d.streak, giftCredits } }), String(giftCredits)).toBe(false);
+    expect(ok({ ...d, streak: { ...d.streak, enabled: 'yes' } })).toBe(false);
+    expect(ok({ ...d, streak: { ...d.streak, extra: 1 } })).toBe(false);
+    for (const cases of [1, 50]) expect(ok({ ...d, weeklyGoal: { enabled: true, cases, giftCredits: 0 } }), String(cases)).toBe(true);
+    for (const cases of [0, 51, 1.5]) expect(ok({ ...d, weeklyGoal: { enabled: true, cases, giftCredits: 0 } }), String(cases)).toBe(false);
+    expect(ok({ ...d, weeklyGoal: { enabled: true, cases: 3, giftCredits: 2 } })).toBe(true);
+    expect(ok({ ...d, weeklyGoal: { enabled: true, cases: 3, giftCredits: 3 } })).toBe(false);
+    expect(ok({ ...d, weeklyGoal: { enabled: true, cases: 50, giftCredits: 49 } })).toBe(true);
+    // Older stored settings and an older console's save have neither key: both fall back to the defaults.
+    const { streak: _s, weeklyGoal: _w, ...old } = d;
+    const parsed = engagementSettingsSchema.safeParse(old);
+    expect(parsed.success && parsed.data).toEqual(d);
+    // The console's PUT body schema leaves a missing key missing (the server then keeps the stored one).
+    const put = engagementSettingsPutSchema.safeParse(old);
+    expect(put.success && 'streak' in put.data).toBe(false);
+    expect(put.success && 'weeklyGoal' in put.data).toBe(false);
+    expect(engagementSettingsPutSchema.safeParse({ ...old, weeklyGoal: { enabled: true, cases: 3, giftCredits: 3 } }).success).toBe(false);
+    expect(engagementSettingsPutSchema.safeParse({ ...d }).success).toBe(true);
   });
 
   it('referral, checklist and monthly-summary switches have defaults and are validated', () => {
@@ -116,6 +157,10 @@ describe('engagement settings and levels', () => {
     for (const trigger of ['first_case', '', 5, null]) expect(ok({ ...d, referrals: { ...d.referrals, trigger } })).toBe(false);
     // The monthly cap: 0 = no limit, at most 1000, whole numbers only.
     expect(ok({ ...d, referrals: { ...d.referrals, monthlyCap: 0 } })).toBe(true);
+    // the share reward: whole free cases 0-100 (0 = off), 1 by default
+    expect(d.referrals.shareCredits).toBe(1);
+    for (const v of [0, 1, 100]) expect(ok({ ...d, referrals: { ...d.referrals, shareCredits: v } })).toBe(true);
+    for (const v of [-1, 101, 1.5, '1', null]) expect(ok({ ...d, referrals: { ...d.referrals, shareCredits: v } })).toBe(false);
     expect(ok({ ...d, referrals: { ...d.referrals, monthlyCap: 1000 } })).toBe(true);
     expect(ok({ ...d, referrals: { ...d.referrals, monthlyCap: 1001 } })).toBe(false);
     expect(ok({ ...d, referrals: { ...d.referrals, monthlyCap: -1 } })).toBe(false);
@@ -124,7 +169,7 @@ describe('engagement settings and levels', () => {
     const { monthlyCap: _cap, ...oldReferrals } = d.referrals;
     const parsed = engagementSettingsSchema.safeParse({ ...d, referrals: { ...oldReferrals, inviterCredits: 3, inviteeCredits: 3 } });
     expect(parsed.success).toBe(true);
-    expect(parsed.success && parsed.data.referrals).toEqual({ enabled: true, inviterCredits: 3, inviteeCredits: 3, monthlyCap: 10, trigger: 'first_export' });
+    expect(parsed.success && parsed.data.referrals).toEqual({ enabled: true, inviterCredits: 3, inviteeCredits: 3, monthlyCap: 10, trigger: 'first_export', shareCredits: 1 });
     expect(ok({ ...d, checklist: 1 })).toBe(false);
     expect(ok({ ...d, monthlySummary: null })).toBe(false);
     const { referrals: _r, ...withoutReferrals } = d;

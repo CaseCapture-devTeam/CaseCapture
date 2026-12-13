@@ -6,6 +6,7 @@ import { Card, Segmented, cx } from '@/ui/primitives';
 import { specialtyFromContent } from '@/features/content/merge';
 import { Section } from '../ui/Section';
 import { IconTile } from './ui';
+import { widgetName } from './photoOps';
 
 /** A read-only chip, the way the dentist's app draws a suggestion. */
 function Chip({ children }: { children: ReactNode }) {
@@ -141,7 +142,7 @@ export function PreviewTab({ sp }: { sp: SpecialtyContent }) {
         </Block>
 
         <Block title={t('console.content.widgets.title')}>
-          <Chips items={s.widgets.map((w) => t(`console.content.widgetNames.${w}`, { defaultValue: w }))} empty={empty} />
+          <Chips items={s.widgets.map((w) => widgetName(w, lang))} empty={empty} />
         </Block>
       </div>
     </Section>

@@ -5,7 +5,7 @@ import { useSession } from '@/features/auth/session';
 
 /** The dentist's invite data (code, reward sizes, counters), shared by every invite chip (Home, Cases, Plans) and the pop-up they open. */
 
-export type ReferralState = 'idle' | 'loading' | 'ready' | 'error' | 'offline';
+type ReferralState = 'idle' | 'loading' | 'ready' | 'error' | 'offline';
 
 interface ReferralStore {
   data: ReferralDto | null;

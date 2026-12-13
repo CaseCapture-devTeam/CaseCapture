@@ -5,10 +5,10 @@ import { createHmac, randomBytes } from 'node:crypto';
  * Works with Google Authenticator, Microsoft Authenticator, Authy, 1Password, etc. (SHA-1, 6 digits, 30 seconds).
  */
 
-export const TOTP_STEP_SECONDS = 30;
-export const TOTP_DIGITS = 6;
+const TOTP_STEP_SECONDS = 30;
+const TOTP_DIGITS = 6;
 /** Accept the previous and the next code too, to allow for clock drift and typing time. */
-export const TOTP_WINDOW = 1;
+const TOTP_WINDOW = 1;
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -63,7 +63,7 @@ export function hotp(secret: Uint8Array, counter: number, digits = TOTP_DIGITS):
 }
 
 /** The 30-second time step number for a time in ms. */
-export function timeStep(nowMs: number): number {
+function timeStep(nowMs: number): number {
   return Math.floor(nowMs / 1000 / TOTP_STEP_SECONDS);
 }
 

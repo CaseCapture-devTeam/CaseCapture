@@ -94,6 +94,17 @@ export const EXPORT_CATALOG = {
     rays: 'Rays',
     carbon: 'Carbon',
   },
+  /** The one-tap export styles (they set the deck and the web page together). Owners lock them per plan like any design. */
+  exportStyles: {
+    brand: 'Clinic brand',
+    dark: 'Dark studio',
+    journal: 'Journal / case report',
+    patient: 'Patient-friendly',
+    social: 'Social stories',
+    pearl: 'Pearl',
+    atelier: 'Atelier',
+    navy: 'Clinic Navy',
+  },
   transitions: {
     '': 'None',
     fade: 'Fade',

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as RDialog from '@radix-ui/react-dialog';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useMotionMode } from '@/features/motion/motion';
 import { Camera, ImagePlus, LifeBuoy, Loader2, Phone, Send, ShieldCheck, WifiOff, X } from 'lucide-react';
 import { DEFAULT_SUPPORT_CHAT, SUPPORT_BODY_MAX, expectedReplyLine, firstNameOf, greetingText, quickOptions, supportHours, whatsappUrl, clockIn, type SupportLang } from '@casecapture/shared';
 import { Button, IconButton, cx, inputCls } from '@/ui/primitives';
@@ -28,7 +29,7 @@ const dentistImages: ImageSource = { load: (id) => supportApi.attachment(id), ca
 export function SupportPanel() {
   const { i18n } = useTranslation();
   const lang: SupportLang = i18n.language === 'ar' ? 'ar' : 'en';
-  const calm = useReducedMotion();
+  const m = useMotionMode();
   const isPhone = !useMediaQuery('(min-width: 640px)');
   const open = useSupport((s) => s.open);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -41,7 +42,7 @@ export function SupportPanel() {
           <RDialog.Portal forceMount>
             {isPhone && (
               <RDialog.Overlay asChild forceMount>
-                <motion.div {...{ [SUPPORT_UI_ATTR]: '' }} className="fixed inset-0 z-[var(--z-popover)] bg-[rgb(8_12_18/0.55)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: calm ? 0 : 0.16 }} />
+                <motion.div {...{ [SUPPORT_UI_ATTR]: '' }} className="fixed inset-0 z-[var(--z-popover)] bg-[rgb(8_12_18/0.55)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: m.d(0.16) }} />
               </RDialog.Overlay>
             )}
             <RDialog.Content
@@ -75,10 +76,10 @@ export function SupportPanel() {
                   'inset-0 pt-[env(safe-area-inset-top)]',
                   'sm:inset-auto sm:bottom-6 sm:end-6 sm:h-[min(640px,calc(100dvh-3rem))] sm:w-[400px] sm:rounded-2xl sm:border sm:border-line sm:pt-0',
                 )}
-                initial={{ opacity: 0, y: calm ? 0 : 24 }}
+                initial={{ opacity: 0, y: m.y(24) }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: calm ? 0 : 16, transition: { duration: calm ? 0 : 0.14, ease: 'easeIn' } }}
-                transition={{ duration: calm ? 0 : 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+                exit={{ opacity: 0, y: m.y(16), transition: { duration: m.d(0.14), ease: 'easeIn' } }}
+                transition={{ duration: m.d(0.22), ease: [0.2, 0.8, 0.2, 1] }}
               >
                 <PanelBody lang={lang} titleRef={titleRef} composerRef={composerRef} focusComposer={!isPhone} />
               </motion.section>

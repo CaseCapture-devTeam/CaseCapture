@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { registerSchema, resetSchema } from '@casecapture/shared';
 import { ApiError } from './api';
 import { errorKey, fieldErrorsFor, zodFieldErrors } from './errors';
-import en from '@/i18n/en';
-import ar from '@/i18n/ar';
+import { arFull as ar, enFull as en } from '@/test/fullText';
 
 const CODES = [
   'invalid_credentials',

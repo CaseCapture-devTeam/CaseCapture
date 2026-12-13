@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import type { LicenceClaims, PlanDto, SubscriptionResponse } from '@casecapture/shared';
+import { PUSH_ACCOUNT_TYPES, PUSH_TEAM_TYPES, pushLink, type LicenceClaims, type PlanDto, type SubscriptionResponse } from '@casecapture/shared';
 import {
   bestSavingPercent,
   casesLeft,
   changesEntitlement,
   currentPackageOf,
   describeNotification,
+  noticeTarget,
+  sharedNoticeLink,
   formatMoney,
   formatMoneyApprox,
   anyYearly,
@@ -13,8 +15,10 @@ import {
   priceOf,
   planAction,
   previewNote,
+  requestTiming,
   standingFromLicence,
   standingFromSubscription,
+  startsWhenUsedUp,
   toFormData,
   validateReceipt,
   validateReceiptFields,
@@ -38,7 +42,7 @@ describe('money & savings', () => {
   it('shows whole Egyptian pounds from piasters, in both languages', () => {
     expect(formatMoney(25_000, 'en')).toMatch(/250/);
     expect(formatMoney(25_000, 'en')).toMatch(/EGP/);
-    expect(formatMoney(25_000, 'ar')).toMatch(/٢٥٠/);
+    expect(formatMoney(25_000, 'ar')).toMatch(/250/);
   });
 
   it('works out the yearly saving and the per-month equivalent', () => {
@@ -94,11 +98,42 @@ describe('previewNote() — the sentence under the price', () => {
     expect(previewNote({ ...base, isUpgrade: true, extraDays: 0 })).toBeNull();
   });
   it('renewal or cheaper plan: "Starts on {date}, when your current plan ends"', () => {
-    expect(previewNote({ ...base, scheduled: true })).toEqual({ kind: 'scheduled', startsAt: '2026-10-12T00:00:00.000Z' });
+    expect(previewNote({ ...base, scheduled: true })).toEqual({ kind: 'scheduled', startsAt: '2026-10-12T00:00:00.000Z', casesLeft: null });
+  });
+  it('queued renewal with plan cases still left: the note carries the count; 0 or missing says nothing about cases', () => {
+    expect(previewNote({ ...base, scheduled: true, casesLeft: 3 })).toEqual({ kind: 'scheduled', startsAt: '2026-10-12T00:00:00.000Z', casesLeft: 3 });
+    expect(previewNote({ ...base, scheduled: true, casesLeft: 0 })).toMatchObject({ casesLeft: null });
+  });
+  it('early renewal (the cases are used up): "starts as soon as we confirm your payment"', () => {
+    expect(previewNote({ ...base, renewsNow: true })).toEqual({ kind: 'startsNow' });
+  });
+  it('an upgrade never reads as an early renewal', () => {
+    expect(previewNote({ ...base, isUpgrade: true, extraDays: 4, renewsNow: true })).toEqual({ kind: 'extraDays', days: 4 });
   });
   it('a first plan or an extra-cases pack: no note', () => {
     expect(previewNote(base)).toBeNull();
     expect(previewNote({ ...base, kind: 'pack', scheduled: true })).toBeNull();
+  });
+});
+
+describe('requestTiming() — what a pending request will do when approved', () => {
+  const preview = { kind: 'plan' as const, amount: 1, isUpgrade: false, extraDays: 0, startsAt: '2026-10-30T00:00:00.000Z', endsAt: '2026-11-29T00:00:00.000Z', scheduled: true };
+  const r = (over: Record<string, unknown> = {}) => ({ kind: 'plan' as const, status: 'pending' as const, preview, outcome: undefined, ...over });
+  it('queued: on the date', () => {
+    expect(requestTiming(r())).toEqual({ kind: 'on', startsAt: '2026-10-30T00:00:00.000Z' });
+  });
+  it('the live outcome wins over what was promised at request time', () => {
+    expect(requestTiming(r({ outcome: { ...preview, scheduled: false, renewsNow: true } }))).toEqual({ kind: 'now' });
+    expect(requestTiming(r({ preview: { ...preview, scheduled: false, renewsNow: true }, outcome: { ...preview, startsAt: '2026-11-02T00:00:00.000Z' } }))).toEqual({ kind: 'on', startsAt: '2026-11-02T00:00:00.000Z' });
+  });
+  it('falls back to the stored preview when there is no live outcome', () => {
+    expect(requestTiming(r({ preview: { ...preview, scheduled: false, renewsNow: true } }))).toEqual({ kind: 'now' });
+  });
+  it('nothing to say for packs, decided requests, upgrades and first plans', () => {
+    expect(requestTiming(r({ kind: 'pack' }))).toBeNull();
+    expect(requestTiming(r({ status: 'approved' }))).toBeNull();
+    expect(requestTiming(r({ preview: { ...preview, isUpgrade: true, scheduled: false } }))).toBeNull();
+    expect(requestTiming(r({ preview: { ...preview, scheduled: false } }))).toBeNull();
   });
 });
 
@@ -215,10 +250,43 @@ describe('where the dentist stands', () => {
   });
 });
 
+describe('startsWhenUsedUp() — may a waiting renewal be promised "as soon as your cases run out"?', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const periodEnd = Date.parse('2027-12-01T00:00:00Z');
+  const standing = (over: Record<string, unknown>) => ({
+    kind: 'plan', planCode: 'monthly', planName: 'M', billing: 'monthly', endsAt: new Date(periodEnd).toISOString(), daysLeft: 20, limit: 15, used: 3, bonusRemaining: 0, periodEnd: new Date(periodEnd).toISOString(), period: 'month', ...over,
+  }) as Parameters<typeof startsWhenUsedUp>[0];
+  const endsIn = (days: number) => new Date(periodEnd + days * DAY).toISOString();
+  it('yes for a monthly plan that ends with its month, and up to 7 days of tail (a short February)', () => {
+    expect(startsWhenUsedUp(standing({}))).toBe(true);
+    expect(startsWhenUsedUp(standing({ endsAt: endsIn(7) }))).toBe(true);
+  });
+  it('no when more than 7 days of extra days still come after the month (the server never starts it early)', () => {
+    expect(startsWhenUsedUp(standing({ endsAt: endsIn(8) }))).toBe(false);
+    expect(startsWhenUsedUp(standing({ endsAt: endsIn(10) }))).toBe(false);
+  });
+  it('yes for a yearly pool (its window is the whole subscription); no for an old yearly plan that still resets monthly', () => {
+    expect(startsWhenUsedUp(standing({ billing: 'yearly', period: 'year', limit: 180 }))).toBe(true);
+    expect(startsWhenUsedUp(standing({ billing: 'yearly', period: 'month' }))).toBe(false);
+  });
+  it('no for unlimited plans, the free trial, and when the dates are not known', () => {
+    expect(startsWhenUsedUp(standing({ limit: null }))).toBe(false);
+    expect(startsWhenUsedUp(standing({ kind: 'trial' }))).toBe(false);
+    expect(startsWhenUsedUp(standing({ periodEnd: null }))).toBe(false);
+    expect(startsWhenUsedUp(standing({ endsAt: null }))).toBe(false);
+  });
+});
+
 describe('notifications & the owner view', () => {
   it('words an approved plan, an approved pack and a rejection', () => {
     expect(describeNotification({ type: 'payment_approved', data: { kind: 'plan', name: { en: 'Pro', ar: 'برو' }, endsAt: '2026-11-01T00:00:00Z' } }, 'ar')).toEqual({
-      kind: 'plan_active', name: 'برو', endsAt: '2026-11-01T00:00:00Z', scheduled: false, startsAt: null,
+      kind: 'plan_active', name: 'برو', endsAt: '2026-11-01T00:00:00Z', scheduled: false, startsAt: null, renewedEarly: false, monthlyCases: null, poolCases: null, startsWhenUsedUp: false, startedBecause: null, paidAt: null,
+    });
+    expect(describeNotification({ type: 'payment_approved', data: { kind: 'plan', name: { en: 'Monthly', ar: 'شهري' }, endsAt: '2026-11-01T00:00:00Z', renewedEarly: true, monthlyCases: 15 } }, 'en')).toMatchObject({
+      kind: 'plan_active', scheduled: false, renewedEarly: true, monthlyCases: 15, poolCases: null,
+    });
+    expect(describeNotification({ type: 'payment_approved', data: { kind: 'plan', name: { en: 'Monthly', ar: 'شهري' }, endsAt: '2027-10-01T00:00:00Z', renewedEarly: true, monthlyCases: 15, poolCases: 180 } }, 'en')).toMatchObject({
+      kind: 'plan_active', poolCases: 180,
     });
     expect(describeNotification({ type: 'payment_approved', data: { kind: 'pack', cases: 5 } }, 'en')).toEqual({ kind: 'pack_added', cases: 5 });
     expect(describeNotification({ type: 'payment_rejected', data: { name: { en: 'Pro', ar: 'برو' }, note: 'Wrong amount' } }, 'en')).toEqual({ kind: 'rejected', name: 'Pro', note: 'Wrong amount' });
@@ -253,6 +321,29 @@ describe('optional yearly price and level notices', () => {
   it('describes a level-reached notice and refreshes the licence for it', () => {
     expect(describeNotification({ type: 'level_reached', data: { level: 'silver', giftCredits: 2 } }, 'en')).toEqual({ kind: 'level_reached', level: 'silver', giftCredits: 2 });
     expect(changesEntitlement({ type: 'level_reached' })).toBe(true);
+    expect(describeNotification({ type: 'team_promoted', data: { role: 'support' } }, 'en')).toEqual({ kind: 'team_promoted', role: 'support' });
+    expect(describeNotification({ type: 'team_promoted', data: { role: 'admin' } }, 'ar')).toEqual({ kind: 'team_promoted', role: null });
+    expect(describeNotification({ type: 'team_promoted', data: {} }, 'en')).toEqual({ kind: 'team_promoted', role: null });
+    expect(changesEntitlement({ type: 'team_promoted' })).toBe(false);
+    expect(describeNotification({ type: 'stage_specialist', data: { fromName: 'Mona Adel', stageTitle: 'Orthodontics', actorId: 'x' } }, 'en')).toEqual({ kind: 'stage_specialist', fromName: 'Mona Adel', stageTitle: 'Orthodontics' });
+    expect(describeNotification({ type: 'stage_specialist', data: { fromName: 5, stageTitle: 'x'.repeat(200) } }, 'ar')).toEqual({ kind: 'stage_specialist', fromName: '', stageTitle: 'x'.repeat(80) });
+    expect(describeNotification({ type: 'stage_specialist', data: {} }, 'en')).toEqual({ kind: 'stage_specialist', fromName: '', stageTitle: '' });
+    // The four team-case notices: only an id, a name and (on activity) one of six entry kinds are read; never anything else.
+    const ID = 'AbCd_fGh-JkLmNoP';
+    for (const type of ['shared_joined', 'shared_activity', 'shared_removed', 'shared_invited', 'shared_turn', 'shared_mention', 'shared_suggested'] as const) {
+      expect(describeNotification({ type, data: { teamCaseId: ID, fromName: 'Dr Sara', patient: 'Ahmed' } }, 'en')).toEqual({ kind: 'shared', type, teamCaseId: ID, fromName: 'Dr Sara', entry: null, stageId: null, inviteId: null });
+      expect(changesEntitlement({ type })).toBe(false);
+    }
+    for (const kind of ['step', 'comment', 'proposal', 'decision', 'photo', 'chart'] as const) {
+      expect(describeNotification({ type: 'shared_activity', data: { teamCaseId: ID, fromName: 'Sara', kind } }, 'ar')).toMatchObject({ entry: kind });
+    }
+    // The kind is read on activity only, and an unknown word (or a non-string) is dropped.
+    expect(describeNotification({ type: 'shared_joined', data: { teamCaseId: ID, kind: 'comment' } }, 'en')).toMatchObject({ entry: null, stageId: null });
+    expect(describeNotification({ type: 'shared_activity', data: { teamCaseId: ID, kind: 'delete' } }, 'en')).toMatchObject({ entry: null, stageId: null });
+    expect(describeNotification({ type: 'shared_activity', data: { teamCaseId: ID, kind: 7 } }, 'en')).toMatchObject({ entry: null, stageId: null });
+    expect(describeNotification({ type: 'shared_activity', data: { teamCaseId: '../x', fromName: 'x'.repeat(200) } }, 'ar')).toEqual({ kind: 'shared', type: 'shared_activity', teamCaseId: '', fromName: 'x'.repeat(120), entry: null, stageId: null, inviteId: null });
+    expect(describeNotification({ type: 'shared_joined', data: {} }, 'en')).toEqual({ kind: 'shared', type: 'shared_joined', teamCaseId: '', fromName: '', entry: null, stageId: null, inviteId: null });
+    expect(describeNotification({ type: 'shared_joined', data: { fromName: '   ' } }, 'en')).toMatchObject({ fromName: '' });
     expect(describeNotification({ type: 'referral_reward', data: { role: 'inviter', credits: 3, amount: 3000 } }, 'en')).toEqual({ kind: 'referral_reward', role: 'inviter', credits: 3, amount: 3000, trigger: 'first_export' });
     // A notice saved before the owner could choose the trigger has none: it was paid on the first export. A known trigger is kept; an unknown one is ignored.
     expect(describeNotification({ type: 'referral_reward', data: { credits: 2, amount: 2000 } }, 'ar')).toEqual({ kind: 'referral_reward', role: 'invitee', credits: 2, amount: 2000, trigger: 'first_export' });
@@ -264,5 +355,81 @@ describe('optional yearly price and level notices', () => {
   it('formats "about EGP 6.7" with one decimal at most', () => {
     expect(formatMoneyApprox(667, 'en').replace(NBSP, ' ')).toBe('EGP 6.7');
     expect(formatMoneyApprox(1000, 'en').replace(NBSP, ' ')).toBe('EGP 10');
+  });
+});
+
+describe('a phone notification opens the place the bell opens for the same notice', () => {
+  const ID = 'AbCd_fGh-JkLmNoP';
+  const bell = (type: string, data: Record<string, unknown> = {}) => noticeTarget(describeNotification({ type: type as never, data }, 'en'));
+
+  it('is the same address for every account notice (payment, plan, level, reward, stage naming, staff role)', () => {
+    const data: Record<string, Record<string, unknown>> = { payment_approved: { kind: 'plan' }, level_reached: { level: 'gold' }, referral_reward: { role: 'inviter', credits: 2 }, team_promoted: { role: 'support' }, stage_specialist: { fromName: 'Sara', stageTitle: 'Crown' } };
+    for (const type of PUSH_ACCOUNT_TYPES) {
+      // a chat reply has no bell notice: its push opens Home, which opens the chat
+      if (type === 'support_reply') continue;
+      expect(pushLink({ type }), type).toBe(bell(type, data[type] ?? {}));
+    }
+    // every kind of approved payment (plan, pack, wallet top-up) leads to the same page
+    for (const kind of ['plan', 'pack', 'topup']) expect(pushLink({ type: 'payment_approved' })).toBe(bell('payment_approved', { kind }));
+  });
+
+  it('opens the same case for every team notice (the push adds the tab it is about); a removal opens the shared list in both', () => {
+    const data = { teamCaseId: ID, fromName: 'Sara', stageId: 'p:1', inviteId: 'AbCdEfGhIjKlMnOp' };
+    for (const type of PUSH_TEAM_TYPES) {
+      const push = pushLink({ type, teamCaseId: ID, stageId: 'p:1', inviteId: 'AbCdEfGhIjKlMnOp' });
+      const bellLink = bell(type, data);
+      expect(push.split('?')[0], type).toBe(bellLink.split('?')[0]);
+      if (type === 'shared_removed' || type === 'shared_invited') expect(push).toBe(bellLink);
+    }
+  });
+
+  it('the support reply opens Home with the chat (there is no bell row for it)', () => {
+    expect(pushLink({ type: 'support_reply' })).toBe('/?support=1');
+  });
+});
+
+describe('where a team case notice leads', () => {
+  const ID = 'AbCd_fGh-JkLmNoP';
+  it('sends a removal to the shared list, an invitation / joined / activity to the case', () => {
+    expect(sharedNoticeLink({ type: 'shared_invited', teamCaseId: ID })).toBe('/cases/shared/' + ID);
+    expect(sharedNoticeLink({ type: 'shared_removed', teamCaseId: ID })).toBe('/cases/shared');
+    expect(sharedNoticeLink({ type: 'shared_joined', teamCaseId: ID })).toBe('/cases/shared/' + ID);
+    expect(sharedNoticeLink({ type: 'shared_activity', teamCaseId: ID })).toBe('/cases/shared/' + ID);
+  });
+
+  it('sends a named invitation to the accept screen, not into a case the dentist has not joined', () => {
+    expect(sharedNoticeLink({ type: 'shared_invited', teamCaseId: ID, inviteId: 'AbCdEfGhIjKlMnOp' })).toBe('/cases/shared/' + ID + '?invite=AbCdEfGhIjKlMnOp');
+    expect(sharedNoticeLink({ type: 'shared_invited', teamCaseId: ID, inviteId: 'bad' })).toBe('/cases/shared/' + ID);
+  });
+
+  it('sends "your turn" and "suggested" to the Overview, and a mention to the Journey with that stage comments', () => {
+    expect(sharedNoticeLink({ type: 'shared_turn', teamCaseId: ID })).toBe('/cases/shared/' + ID + '?tab=overview');
+    expect(sharedNoticeLink({ type: 'shared_suggested', teamCaseId: ID })).toBe('/cases/shared/' + ID + '?tab=overview');
+    expect(sharedNoticeLink({ type: 'shared_mention', teamCaseId: ID, stageId: 'p:1' })).toBe('/cases/shared/' + ID + '?tab=journey&comments=p:1');
+    expect(sharedNoticeLink({ type: 'shared_mention', teamCaseId: ID, stageId: 'x:abc' })).toBe('/cases/shared/' + ID + '?tab=journey&comments=x:abc');
+    // No stage, or a stage id that is not structural, never reaches the address.
+    expect(sharedNoticeLink({ type: 'shared_mention', teamCaseId: ID })).toBe('/cases/shared/' + ID + '?tab=journey');
+    expect(sharedNoticeLink({ type: 'shared_mention', teamCaseId: ID, stageId: '../x?y' })).toBe('/cases/shared/' + ID + '?tab=journey');
+    expect(sharedNoticeLink({ type: 'shared_turn', teamCaseId: '../x' })).toBe('/cases/shared');
+  });
+
+  it('carries the stage id of a mention through the notice, and only for a mention', () => {
+    const d = { teamCaseId: ID, fromName: 'Sara', stageId: 'p:2' };
+    expect(describeNotification({ type: 'shared_mention', data: d }, 'en')).toMatchObject({ type: 'shared_mention', stageId: 'p:2' });
+    expect(describeNotification({ type: 'shared_mention', data: { ...d, stageId: 'a b/c' } }, 'en')).toMatchObject({ stageId: null });
+    expect(describeNotification({ type: 'shared_mention', data: { teamCaseId: ID } }, 'en')).toMatchObject({ stageId: null });
+    expect(describeNotification({ type: 'shared_turn', data: d }, 'en')).toMatchObject({ stageId: null });
+    const v = describeNotification({ type: 'shared_mention', data: d }, 'en');
+    expect(v.kind === 'shared' && sharedNoticeLink(v)).toBe('/cases/shared/' + ID + '?tab=journey&comments=p:2');
+  });
+
+  it('falls back to the list when the id is missing or malformed, and never builds a link from it', () => {
+    for (const type of ['shared_invited', 'shared_joined', 'shared_activity'] as const) {
+      expect(sharedNoticeLink({ type, teamCaseId: '' })).toBe('/cases/shared');
+      expect(sharedNoticeLink({ type, teamCaseId: '../../admin' })).toBe('/cases/shared');
+      expect(sharedNoticeLink({ type, teamCaseId: 'short' })).toBe('/cases/shared');
+    }
+    const v = describeNotification({ type: 'shared_activity', data: { teamCaseId: '../../admin/x', fromName: 'Sara' } }, 'en');
+    expect(v.kind === 'shared' && sharedNoticeLink(v)).toBe('/cases/shared');
   });
 });

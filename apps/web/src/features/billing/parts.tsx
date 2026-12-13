@@ -103,7 +103,7 @@ export function StatusBadge({ status }: { status: PaymentStatus }) {
 }
 
 /** Open a receipt: an image goes into the full-screen viewer, a PDF opens in a new tab. */
-export async function openReceipt(r: Pick<PaymentRequestDto, 'receiptUrl' | 'receiptMime'>, caption?: string): Promise<void> {
+async function openReceipt(r: Pick<PaymentRequestDto, 'receiptUrl' | 'receiptMime'>, caption?: string): Promise<void> {
   if (r.receiptMime === 'application/pdf') {
     // Open the tab right away (still inside the click) and point it at the file when it has arrived.
     const w = window.open('about:blank', '_blank');

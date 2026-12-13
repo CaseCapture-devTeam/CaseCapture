@@ -48,16 +48,16 @@ const base = { enabled: true, inviterCredits: 2, inviteeCredits: 1, monthlyCap: 
 
 describe('Register page: the invite banner follows the owner\'s trigger', () => {
   it.each([
-    ['first_export', '1 extra free case after you export your first case.'],
-    ['first_payment', '1 extra free case after your first payment.'],
-    ['register', '1 extra free case when you sign up.'],
+    ['first_export', '1 extra free credit after you export your first case.'],
+    ['first_payment', '1 extra free credit after your first payment.'],
+    ['register', '1 extra free credit when you sign up.'],
   ] as [ReferralTrigger, string][])('%s', async (trigger, tail) => {
     const text = await show('?ref=ACDEF34', { ...base, trigger });
     expect(text).toBe(`Invited by a colleague. You get ${tail}`);
   });
 
   it('config saved before the trigger existed reads as first export, and the size is the configured one (plural)', async () => {
-    expect(await show('?ref=ACDEF34', { ...base, inviteeCredits: 3 })).toBe('Invited by a colleague. You get 3 extra free cases after you export your first case.');
+    expect(await show('?ref=ACDEF34', { ...base, inviteeCredits: 3 })).toBe('Invited by a colleague. You get 3 extra free credits after you export your first case.');
   });
 
   it('shows no banner without a code, when invites are off, or when the new dentist gets nothing', async () => {
@@ -90,14 +90,14 @@ describe('Register page: the invite banner follows the owner\'s trigger', () => 
 
   it('reads in Arabic with the right plural, for every trigger', async () => {
     await i18n.changeLanguage('ar');
-    expect(await show('?ref=ACDEF34', { ...base, inviteeCredits: 2, trigger: 'first_export' })).toBe('دعاك زميل. تحصل على حالتين مجانيتين إضافيتين بعد تصدير أول حالة لك.');
+    expect(await show('?ref=ACDEF34', { ...base, inviteeCredits: 2, trigger: 'first_export' })).toBe('دعاك زميل. تحصل على 2 رصيد مجاني إضافي بعد تصدير أول حالة لك.');
     act(() => root?.unmount());
     host?.remove();
     clearStoredReferralCode();
-    expect(await show('?ref=ACDEF34', { ...base, inviteeCredits: 1, trigger: 'first_payment' })).toBe('دعاك زميل. تحصل على حالة مجانية إضافية واحدة بعد أول دفعة لك.');
+    expect(await show('?ref=ACDEF34', { ...base, inviteeCredits: 1, trigger: 'first_payment' })).toBe('دعاك زميل. تحصل على رصيد مجاني إضافي واحد بعد أول دفعة لك.');
     act(() => root?.unmount());
     host?.remove();
     clearStoredReferralCode();
-    expect(await show('?ref=ACDEF34', { ...base, inviteeCredits: 5, trigger: 'register' })).toBe('دعاك زميل. تحصل على 5 حالات مجانية إضافية عند التسجيل.');
+    expect(await show('?ref=ACDEF34', { ...base, inviteeCredits: 5, trigger: 'register' })).toBe('دعاك زميل. تحصل على 5 رصيد مجاني إضافي عند التسجيل.');
   });
 });

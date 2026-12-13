@@ -189,3 +189,24 @@ describe('refresh lock across tabs', () => {
     expect(log).toEqual(['a:start', 'a:end', 'b:start', 'b:end']);
   });
 });
+
+describe('the calls that use the sign-in cookie', () => {
+  it('refresh and logout carry X-CC-Auth (a header only our own app sends); other calls do not', async () => {
+    const seen: { path: string; headers: Record<string, string> }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        seen.push({ path: url, headers: { ...(init.headers as Record<string, string>) } });
+        if (url === '/v1/auth/refresh') return json(200, payload('p2'));
+        if (url === '/v1/auth/logout') return new Response(null, { status: 204 });
+        return json(200, { user: { id: 'u1' }, licence: 'l' });
+      }),
+    );
+    await api.refresh();
+    await api.logout();
+    await api.me();
+    expect(seen.find((c) => c.path === '/v1/auth/refresh')!.headers['X-CC-Auth']).toBe('1');
+    expect(seen.find((c) => c.path === '/v1/auth/logout')!.headers['X-CC-Auth']).toBe('1');
+    expect(seen.find((c) => c.path === '/v1/me')!.headers['X-CC-Auth']).toBeUndefined();
+  });
+});

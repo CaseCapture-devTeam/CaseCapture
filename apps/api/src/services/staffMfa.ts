@@ -9,10 +9,10 @@ import { decryptSecret, encryptSecret } from '../lib/crypto.js';
 import { generateTotpSecret, otpauthUrl, verifyTotp } from '../lib/totp.js';
 
 const PURPOSE = 'staff-totp';
-export const RECOVERY_CODE_COUNT = 10;
+const RECOVERY_CODE_COUNT = 10;
 const ISSUER = 'CaseCapture';
 
-export async function getTotpRow(conn: Db, userId: string) {
+async function getTotpRow(conn: Db, userId: string) {
   const [row] = await conn.select().from(staffTotp).where(eq(staffTotp.userId, userId)).limit(1);
   return row;
 }
@@ -99,6 +99,6 @@ export function resetTotpStmts(db: Db, userId: string) {
   return [db.delete(staffRecoveryCodes).where(eq(staffRecoveryCodes.userId, userId)), db.delete(staffTotp).where(eq(staffTotp.userId, userId))];
 }
 
-export async function resetTotp(conn: Db, userId: string): Promise<void> {
+async function resetTotp(conn: Db, userId: string): Promise<void> {
   await Promise.all(resetTotpStmts(conn, userId));
 }

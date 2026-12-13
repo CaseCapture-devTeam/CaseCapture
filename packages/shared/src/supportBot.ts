@@ -18,7 +18,7 @@ export function durationWords(minutes: number, lang: SupportLang): string {
   const h = Math.round(m / 60);
   if (h < 24) return pick(lang, `${h} ${h === 1 ? 'hour' : 'hours'}`, h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h <= 10 ? `${h} ساعات` : `${h} ساعة`);
   const d = Math.round(h / 24);
-  return pick(lang, `${d} ${d === 1 ? 'day' : 'days'}`, d === 1 ? 'يوم' : d === 2 ? 'يومين' : d <= 10 ? `${d} أيام` : `${d} يومًا`);
+  return pick(lang, `${d} ${d === 1 ? 'day' : 'days'}`, d === 1 ? 'يوم' : d === 2 ? 'يومين' : d <= 10 ? `${d} أيام` : `${d} يوما`);
 }
 
 /** Waiting time for a pending request; under an hour reads "less than an hour". */
@@ -34,12 +34,12 @@ export function moneyWords(piasters: number, lang: SupportLang): string {
   return pick(lang, `EGP ${n}`, `${n} ج.م`);
 }
 
-/** Credits as words: "1 credit", "12 credits"; Arabic with the right plural ("رصيد واحد", "رصيدان", "3 أرصدة", "12 رصيدًا", "100 رصيد"). */
+/** Credits as words: "1 credit", "12 credits"; Arabic with the right plural ("رصيد واحد", "رصيدان", "3 أرصدة", "12 رصيدا", "100 رصيد"). */
 export function creditWords(n: number, lang: SupportLang): string {
   const a = Math.abs(n);
   const sign = n < 0 ? '-' : '';
   const en = `${sign}${a} ${a === 1 ? 'credit' : 'credits'}`;
-  const ar = a === 0 ? 'لا رصيد' : a === 1 ? `${sign}رصيد واحد` : a === 2 ? `${sign}رصيدان` : a <= 10 ? `${sign}${a} أرصدة` : a <= 99 ? `${sign}${a} رصيدًا` : `${sign}${a} رصيد`;
+  const ar = a === 0 ? 'لا رصيد' : a === 1 ? `${sign}رصيد واحد` : a === 2 ? `${sign}رصيدان` : a <= 10 ? `${sign}${a} أرصدة` : a <= 99 ? `${sign}${a} رصيدا` : `${sign}${a} رصيد`;
   return pick(lang, en, ar);
 }
 
@@ -63,7 +63,7 @@ const doctor = (lang: SupportLang, first: string): string => (first ? pick(lang,
 export function expectedReplyLine(hours: SupportHours, lang: SupportLang): string {
   if (hours.expectedReply) {
     const d = durationWords(hours.expectedReply.minutes, lang);
-    return pick(lang, `We usually reply within about ${d}.`, `عادةً نرد خلال حوالي ${d}.`);
+    return pick(lang, `We usually reply within about ${d}.`, `عادة نرد خلال حوالي ${d}.`);
   }
   return pick(lang, "We're away right now, but we'll answer first thing in the morning.", 'نحن خارج ساعات العمل الآن، وسنرد عليك أول شيء في الصباح.');
 }
@@ -94,26 +94,26 @@ export function greetingText(lang: SupportLang, input: { name: string; hour: num
   const hello = pick(
     lang,
     { morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening', night: 'Hello' }[part],
-    { morning: 'صباح الخير', afternoon: 'أهلًا بك', evening: 'مساء الخير', night: 'أهلًا بك' }[part],
+    { morning: 'صباح الخير', afternoon: 'أهلا بك', evening: 'مساء الخير', night: 'أهلا بك' }[part],
   );
   const who = doctor(lang, input.name);
   const head = pick(lang, `${hello}${who ? `, ${who}` : ''} 👋`, `${hello}${who ? ` يا ${who}` : ''} 👋`);
   return pick(
     lang,
     `${head} I'm the CaseCapture assistant. ${expectedReplyLine(input.hours, lang)} While you wait, tap a question below and I'll check your account right away.`,
-    `${head} أنا مساعد CaseCapture. ${expectedReplyLine(input.hours, lang)} وفي الأثناء اختر سؤالًا من الأسفل وسأراجع حسابك فورًا.`,
+    `${head} أنا مساعد CaseCapture. ${expectedReplyLine(input.hours, lang)} وفي الأثناء اختر سؤالا من الأسفل وسأراجع حسابك فورا.`,
   );
 }
 
 export function followupText(lang: SupportLang, input: { name: string; hours: SupportHours }): string {
   const who = doctor(lang, input.name);
   const tail = input.hours.expectedReply
-    ? pick(lang, `We usually reply within about ${durationWords(input.hours.expectedReply.minutes, lang)}, so there's no need to send it again.`, `عادةً نرد خلال حوالي ${durationWords(input.hours.expectedReply.minutes, lang)}، فلا داعي لإعادة الإرسال.`)
+    ? pick(lang, `We usually reply within about ${durationWords(input.hours.expectedReply.minutes, lang)}, so there's no need to send it again.`, `عادة نرد خلال حوالي ${durationWords(input.hours.expectedReply.minutes, lang)}، فلا داعي لإعادة الإرسال.`)
     : pick(lang, "We'll answer first thing in the morning, so there's no need to send it again.", 'سنرد عليك أول شيء في الصباح، فلا داعي لإعادة الإرسال.');
   return pick(
     lang,
     `Thanks for your patience${who ? `, ${who}` : ''}. Your message is with our team and we're on it. ${tail}`,
-    `شكرًا لصبرك${who ? ` يا ${who}` : ''}. رسالتك وصلت إلى فريقنا ونحن نعمل عليها. ${tail}`,
+    `شكرا لصبرك${who ? ` يا ${who}` : ''}. رسالتك وصلت إلى فريقنا ونحن نعمل عليها. ${tail}`,
   );
 }
 
@@ -146,7 +146,7 @@ function paymentLine(p: PaymentLine, lang: SupportLang, tz: string, price: numbe
   let state: string;
   if (p.status === 'pending') state = pick(lang, `waiting for review for ${waitingWords(p.waitingMinutes, lang)}`, `قيد المراجعة منذ ${waitingWords(p.waitingMinutes, lang)}`);
   else if (p.status === 'approved') {
-    const credited = p.kind === 'topup' && p.credited ? pick(lang, `, ${creditsWithMoney(p.credited, price, lang)} added to your credits`, `، وأُضيف ${creditsWithMoney(p.credited, price, lang)} إلى رصيدك`) : '';
+    const credited = p.kind === 'topup' && p.credited ? pick(lang, `, ${creditsWithMoney(p.credited, price, lang)} added to your credits`, `، وأضيف ${creditsWithMoney(p.credited, price, lang)} إلى رصيدك`) : '';
     state = pick(lang, `approved${date ? ` on ${date}` : ''}${credited}`, `تمت الموافقة${date ? ` في ${date}` : ''}${credited}`);
   } else state = pick(lang, `not approved${date ? ` on ${date}` : ''}${p.note ? `. Reason: ${p.note}` : ''}`, `لم تتم الموافقة${date ? ` في ${date}` : ''}${p.note ? `. السبب: ${p.note}` : ''}`);
   return `• ${what} (${ref}): ${state}`;
@@ -176,7 +176,7 @@ export function paymentStatusText(lang: SupportLang, input: { name: string; scop
     ? pick(
         lang,
         "Requests are checked in the order they arrive, and you'll get a notification the moment one is decided. If it has been more than a day, tap \"Talk to a person\" and we'll look at it right away.",
-        'تُراجع الطلبات بحسب ترتيب وصولها، وسيصلك إشعار فور البتّ في طلبك. إذا مرّ أكثر من يوم فاضغط «التحدث مع شخص» وسننظر فيه فورًا.',
+        'تراجع الطلبات بحسب ترتيب وصولها، وسيصلك إشعار فور البت في طلبك. إذا مر أكثر من يوم فاضغط «التحدث مع شخص» وسننظر فيه فورا.',
       )
     : pick(lang, 'Anything look wrong? Tap "Talk to a person" and we\'ll sort it out.', 'هل يبدو شيء غير صحيح؟ اضغط «التحدث مع شخص» وسنحل الأمر.');
   const bal = input.scope === 'topup' && input.balance !== null ? '\n' + pick(lang, `Your credits now: ${creditsWithMoney(input.balance, input.pricePerCase, lang)}.`, `رصيدك الآن: ${creditsWithMoney(input.balance, input.pricePerCase, lang)}.`) : '';
@@ -186,7 +186,8 @@ export function paymentStatusText(lang: SupportLang, input: { name: string; scop
 export interface CasesInfo {
   isTrial: boolean;
   trial: { remaining: number; limit: number };
-  plan: { name: { en: string; ar: string }; limit: number | null; used: number; periodEnd: number; endsAt: number } | null;
+  /** `period: 'year'` = a yearly pool: `limit` is the whole year's cases and there is no monthly reset (missing = 'month'). */
+  plan: { name: { en: string; ar: string }; limit: number | null; used: number; periodEnd: number; endsAt: number; period?: 'month' | 'year' } | null;
   bonusRemaining: number;
   wallet: { enabled: boolean; balance: number; casesLeft: number; pricePerCase: number };
   tz: string;
@@ -207,6 +208,17 @@ export function casesLeftText(lang: SupportLang, input: { name: string; info: Ca
     if (p.limit === null) {
       anyLeft = true;
       lines.push(pick(lang, `Your ${p.name.en} plan has unlimited cases this month. It runs until ${end}.`, `باقتك ${p.name.ar} بلا حد للحالات هذا الشهر، وتنتهي في ${end}.`));
+    } else if (p.period === 'year') {
+      // A yearly pool: one allowance for the whole year, used at any speed, with no monthly reset.
+      const left = Math.max(0, p.limit - p.used);
+      anyLeft ||= left > 0;
+      lines.push(
+        pick(
+          lang,
+          `Your ${p.name.en} plan: ${left} of ${p.limit} cases left for the year. Use them any time until ${end}; unused cases end with the year.`,
+          `باقتك ${p.name.ar}: متبقي ${left} من ${p.limit} حالة لهذه السنة. استخدمها في أي وقت حتى ${end}، والحالات غير المستخدمة تنتهي مع نهاية السنة.`,
+        ),
+      );
     } else {
       const left = Math.max(0, p.limit - p.used);
       anyLeft ||= left > 0;
@@ -215,14 +227,14 @@ export function casesLeftText(lang: SupportLang, input: { name: string; info: Ca
         pick(
           lang,
           `Your ${p.name.en} plan: ${left} of ${p.limit} cases left this month. The count resets on ${reset}, and the plan runs until ${end}.`,
-          `باقتك ${p.name.ar}: متبقي ${left} من ${p.limit} حالة هذا الشهر. يعاد العدّ في ${reset} وتنتهي الباقة في ${end}.`,
+          `باقتك ${p.name.ar}: متبقي ${left} من ${p.limit} حالة هذا الشهر. يعاد العد في ${reset} وتنتهي الباقة في ${end}.`,
         ),
       );
     }
   }
   if (info.bonusRemaining > 0) {
     anyLeft = true;
-    lines.push(pick(lang, `You also have ${info.bonusRemaining} extra ${info.bonusRemaining === 1 ? 'case' : 'cases'} that never expire.`, `ولديك أيضًا ${info.bonusRemaining} حالة إضافية لا تنتهي صلاحيتها.`));
+    lines.push(pick(lang, `You also have ${info.bonusRemaining} extra ${info.bonusRemaining === 1 ? 'case' : 'cases'} that never expire.`, `ولديك أيضا ${info.bonusRemaining} حالة إضافية لا تنتهي صلاحيتها.`));
   }
   if (info.wallet.enabled && info.wallet.balance > 0) {
     anyLeft = true;
@@ -239,7 +251,7 @@ export function casesLeftText(lang: SupportLang, input: { name: string; info: Ca
       pick(
         lang,
         info.wallet.enabled ? "You're out of cases for now. Open Subscription to pick a plan or recharge your credits." : "You're out of cases for now. Open Subscription to pick a plan.",
-        info.wallet.enabled ? 'لقد استهلكت كل حالاتك حاليًا. افتح صفحة الاشتراك لاختيار باقة أو شحن رصيدك.' : 'لقد استهلكت كل حالاتك حاليًا. افتح صفحة الاشتراك لاختيار باقة.',
+        info.wallet.enabled ? 'لقد استهلكت كل حالاتك حاليا. افتح صفحة الاشتراك لاختيار باقة أو شحن رصيدك.' : 'لقد استهلكت كل حالاتك حاليا. افتح صفحة الاشتراك لاختيار باقة.',
       ),
     );
   }
@@ -249,14 +261,14 @@ export function casesLeftText(lang: SupportLang, input: { name: string; info: Ca
 
 export function exportTipsText(lang: SupportLang, input: { name: string; outOfCases: boolean; formats: string[] }): string {
   const who = doctor(lang, input.name);
-  const lines: string[] = [pick(lang, `Sorry that's giving you trouble${who ? `, ${who}` : ''}. Let's try a few quick things:`, `نعتذر عن هذه المشكلة${who ? ` يا ${who}` : ''}. لنجرّب بعض الحلول السريعة:`)];
+  const lines: string[] = [pick(lang, `Sorry that's giving you trouble${who ? `, ${who}` : ''}. Let's try a few quick things:`, `نعتذر عن هذه المشكلة${who ? ` يا ${who}` : ''}. لنجرب بعض الحلول السريعة:`)];
   if (input.outOfCases) {
-    lines.push(pick(lang, "First, a clue from your account: you've used all your cases, which blocks new exports. Open Subscription to pick a plan or recharge your credits.", 'أولًا، هناك مؤشر في حسابك: لقد استهلكت كل حالاتك وهذا يمنع التصدير الجديد. افتح صفحة الاشتراك لاختيار باقة أو إضافة رصيد.'));
+    lines.push(pick(lang, "First, a clue from your account: you've used all your cases, which blocks new exports. Open Subscription to pick a plan or recharge your credits.", 'أولا، هناك مؤشر في حسابك: لقد استهلكت كل حالاتك وهذا يمنع التصدير الجديد. افتح صفحة الاشتراك لاختيار باقة أو إضافة رصيد.'));
   }
   lines.push(
-    pick(lang, '1. Connect to the internet once and try again: the export tools download the first time you use them.', '1. اتصل بالإنترنت مرة واحدة ثم أعد المحاولة: تُنزَّل أدوات التصدير عند أول استخدام.'),
-    pick(lang, "2. Close other heavy tabs or apps, reload the page, then export again. Your case is saved on this device, so nothing is lost.", '2. أغلق التبويبات أو التطبيقات الثقيلة الأخرى وأعد تحميل الصفحة ثم صدّر مرة أخرى. حالتك محفوظة على هذا الجهاز ولن يضيع شيء.'),
-    pick(lang, '3. Try another format (PDF, PowerPoint or web page) to see if only one is affected.', '3. جرّب صيغة أخرى (PDF أو PowerPoint أو صفحة ويب) لنعرف إن كانت مشكلة في صيغة واحدة فقط.'),
+    pick(lang, '1. Connect to the internet once and try again: the export tools download the first time you use them.', '1. اتصل بالإنترنت مرة واحدة ثم أعد المحاولة: تنزل أدوات التصدير عند أول استخدام.'),
+    pick(lang, "2. Close other heavy tabs or apps, reload the page, then export again. Your case is saved on this device, so nothing is lost.", '2. أغلق التبويبات أو التطبيقات الثقيلة الأخرى وأعد تحميل الصفحة ثم صدر مرة أخرى. حالتك محفوظة على هذا الجهاز ولن يضيع شيء.'),
+    pick(lang, '3. Try another format (PDF, PowerPoint or web page) to see if only one is affected.', '3. جرب صيغة أخرى (PDF أو PowerPoint أو صفحة ويب) لنعرف إن كانت مشكلة في صيغة واحدة فقط.'),
   );
   if (input.formats.length > 0 && input.formats.length < 3) {
     const list = input.formats.map((f) => f.toUpperCase()).join(', ');
@@ -279,7 +291,7 @@ export function passwordHelpText(lang: SupportLang, input: { name: string; email
   return pick(
     lang,
     `No worries${who ? `, ${who}` : ''}, it happens to everyone. The quickest way:\n1. Sign out from the menu.\n2. On the sign-in screen tap "Forgot password".\n3. Enter your email or phone. We'll send a reset link to ${masked}; it works for 30 minutes.\nNothing in your inbox? Check spam, or tap "Talk to a person".`,
-    `لا تقلق${who ? ` يا ${who}` : ''}، يحدث للجميع. أسرع طريقة:\n1. سجّل الخروج من القائمة.\n2. في شاشة الدخول اضغط «نسيت كلمة المرور».\n3. أدخل بريدك أو هاتفك وسنرسل رابط الاستعادة إلى ${masked} وهو صالح 30 دقيقة.\nلم يصلك شيء؟ تحقق من البريد المزعج أو اضغط «التحدث مع شخص».`,
+    `لا تقلق${who ? ` يا ${who}` : ''}، يحدث للجميع. أسرع طريقة:\n1. سجل الخروج من القائمة.\n2. في شاشة الدخول اضغط «نسيت كلمة المرور».\n3. أدخل بريدك أو هاتفك وسنرسل رابط الاستعادة إلى ${masked} وهو صالح 30 دقيقة.\nلم يصلك شيء؟ تحقق من البريد المزعج أو اضغط «التحدث مع شخص».`,
   );
 }
 
@@ -288,6 +300,6 @@ export function humanText(lang: SupportLang, input: { name: string; hours: Suppo
   return pick(
     lang,
     `Done${who ? `, ${who}` : ''}. I've asked a real person to take over this chat. ${expectedReplyLine(input.hours, lang)} Feel free to add details here meanwhile (no patient names or photos, please).`,
-    `تم${who ? ` يا ${who}` : ''}. طلبتُ من أحد أفراد الفريق متابعة هذه المحادثة. ${expectedReplyLine(input.hours, lang)} يمكنك إضافة التفاصيل هنا في هذه الأثناء (من دون أسماء مرضى أو صور).`,
+    `تم${who ? ` يا ${who}` : ''}. طلبت من أحد أفراد الفريق متابعة هذه المحادثة. ${expectedReplyLine(input.hours, lang)} يمكنك إضافة التفاصيل هنا في هذه الأثناء (من دون أسماء مرضى أو صور).`,
   );
 }

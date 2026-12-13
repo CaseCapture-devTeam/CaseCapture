@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "workspaces": {
+    "apps/api": {
+      "entry": ["src/**/*.test.ts"],
+      "project": ["src/**/*.{ts,tsx}"]
+    },
+    "apps/web": {
+      "entry": ["e2e/**/*.spec.ts", "src/**/*.test.{ts,tsx}", "scripts/**/*.{mjs,ts}"],
+      "project": ["src/**/*.{ts,tsx}", "scripts/**/*.{mjs,ts}", "**/*.css"],
+      "ignoreDependencies": ["tailwindcss", "@tesseract.js-data/ara", "@tesseract.js-data/eng"]
+    },
+    "packages/shared": {
+      "entry": ["src/**/*.test.ts"],
+      "project": ["src/**/*.{ts,tsx}"]
+    }
+  },
+  "ignore": [
+    "apps/pages/**",
+    ".claude/**",
+    "apps/web/scripts/**"
+  ],
+  "ignoreBinaries": ["gitleaks"],
+  "ignoreDependencies": ["lefthook"]
+}

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { defaultContentDoc, validateContent, type ContentDoc, type ContentDraftResponse, type ContentIssue, type SpecialtyContent } from '@casecapture/shared';
+import { defaultContentDoc, validateContent, withNewDefaultTools, withToolOrder, type ContentDoc, type ContentDraftResponse, type ContentIssue, type SpecialtyContent } from '@casecapture/shared';
 import { contentAdminApi } from '@/features/content/adminApi';
 import { updateSpecialty } from './docOps';
 
@@ -46,6 +46,11 @@ export interface EditorState {
   loadError: unknown;
   /** The working copy. */
   doc: ContentDoc | null;
+  /**
+   * Tools the app gained since the owner last published, already switched on in the working copy (specialty id -> tool ids). The editor
+   * shows them once; publishing records them as seen, so a tool the owner removes stays removed.
+   */
+  newTools: Record<string, string[]>;
   meta: DraftMeta | null;
   /** Every rule the working copy breaks (empty = it can be saved and published). */
   issues: ContentIssue[];
@@ -75,7 +80,7 @@ export interface EditorState {
 
 export const isUnsaved = (s: Pick<EditorState, 'rev' | 'savedRev'>): boolean => s.rev !== s.savedRev;
 
-const initial = { status: 'idle' as const, loadError: null, doc: null, meta: null, issues: [] as ContentIssue[], rev: 0, savedRev: 0, saving: false, failed: null, lastSavedAt: null };
+const initial = { status: 'idle' as const, loadError: null, doc: null, newTools: {} as Record<string, string[]>, meta: null, issues: [] as ContentIssue[], rev: 0, savedRev: 0, saving: false, failed: null, lastSavedAt: null };
 
 export function createEditorStore(deps: EditorDeps) {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -90,7 +95,25 @@ export function createEditorStore(deps: EditorDeps) {
   return create<EditorState>((set, get) => {
     const applyServer = (res: ContentDraftResponse) => {
       clearTimer();
-      set({ doc: res.doc, meta: metaOf(res), issues: validateContent(res.doc), rev: 0, savedRev: 0, failed: null, status: 'ready', loadError: null });
+      // Tools the app gained since the last publish are switched on in the working copy (and the whole catalogue is recorded as seen), so
+      // the owner can remove the ones they do not want. It counts as an edit: it is saved as the draft like any other change.
+      const rolled = withNewDefaultTools(res.doc);
+      // The default order of tools is applied once and the document stamped with it, so any order the owner chooses afterwards stays his own.
+      // (A stamp alone is not an edit: it is saved with the next change. A swap of two tools is.)
+      const ordered = withToolOrder(rolled.doc);
+      const added = Object.keys(rolled.added).length > 0 || rolled.specialtiesAdded.length > 0 || ordered.specialties !== rolled.doc.specialties;
+      set({
+        doc: ordered,
+        newTools: rolled.added,
+        meta: metaOf(res),
+        issues: validateContent(ordered),
+        rev: added ? 1 : 0,
+        savedRev: 0,
+        failed: null,
+        status: 'ready',
+        loadError: null,
+      });
+      if (added) schedule();
     };
 
     const schedule = () => {

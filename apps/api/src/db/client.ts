@@ -15,5 +15,7 @@ export type Db = BaseSQLiteDatabase<'async', any, typeof schema> & Pick<LibSQLDa
 export interface DbHandle {
   db: Db;
   kind: 'libsql' | 'd1';
+  /** The raw libsql client (Node only; tests wrap it as a fake Cloudflare D1). */
+  client?: unknown;
   close: () => Promise<void>;
 }

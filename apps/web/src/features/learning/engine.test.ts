@@ -76,6 +76,40 @@ describe('rank', () => {
     });
   });
 
+  describe('a renamed chip (STOP-BANG ≥ 3 is now OSA risk factors ≥ 3)', () => {
+    const OLD = 'STOP-BANG ≥ 3';
+    const NEW = 'OSA risk factors ≥ 3';
+    const F = 'sleep|problem.1';
+
+    it('is offered once, under the preset’s wording, when the dentist learned the old one', () => {
+      const out = rank(state(item(F, OLD, { count: 4, custom: false })), F, ['Epworth > 10', NEW]);
+      expect(values(out).filter((v) => v === OLD || v === NEW)).toEqual([NEW]);
+      expect(out[0]!.value).toBe(NEW);
+      expect(out[0]!.learned).toBe(true); // the old usage counts for the new chip
+    });
+
+    it('stays dismissed when it was dismissed under the old wording', () => {
+      const out = rank(state(item(F, OLD, { hidden: true, count: 0 })), F, ['Epworth > 10', NEW]);
+      expect(values(out)).toEqual(['Epworth > 10']);
+    });
+
+    it('does not offer it again when the case already holds the old wording', () => {
+      expect(values(rank(state(), F, ['Epworth > 10', NEW], { exclude: [OLD] }))).toEqual(['Epworth > 10']);
+    });
+
+    it('shows a value learned elsewhere in the current wording, once', () => {
+      const s = state(item('sleep|problem.0', OLD, { count: 2 }), item('sleep|problem.2', NEW, { count: 1 }));
+      const out = rank(s, F, [], { pool: 'sleep|' });
+      expect(values(out)).toEqual([NEW]);
+    });
+
+    it('keeps co-occurrence learned under the old wording', () => {
+      const pairs = new Map([[`sleep|problem.0=loud snoring||${F}=stop-bang ≥ 3`, 5]]);
+      const withPairs = rank({ items: new Map(), pairs }, F, ['Epworth > 10', NEW], { context: ['sleep|problem.0=loud snoring'] });
+      expect(withPairs[0]!.value).toBe(NEW);
+    });
+  });
+
   it('reads values learned under an older key too (alsoFields)', () => {
     const s = state(item('ortho|plan.old label', 'Braces', { count: 4 }));
     expect(values(rank(s, 'ortho|plan.row-0', ['Aligners'], { alsoFields: ['ortho|plan.old label'] }))).toEqual(['Braces', 'Aligners']);

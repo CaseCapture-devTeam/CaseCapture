@@ -16,7 +16,9 @@ export function QuotaChip({ className }: { className?: string }) {
       ? t('quota.chipTrial', { left: summary.left, total: summary.total })
       : summary.kind === 'month'
         ? t('quota.chipMonth', { left: summary.left, total: summary.total })
-        : t('quota.chipUnlimited');
+        : summary.kind === 'year'
+          ? t('quota.chipYear', { left: summary.left, total: summary.total })
+          : t('quota.chipUnlimited');
   const Icon = summary.kind === 'unlimited' ? InfinityIcon : Ticket;
 
   return (

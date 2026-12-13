@@ -19,18 +19,27 @@ export default function Settings() {
   const { group } = useParams();
   const permissions = useAdmin((s) => s.me?.permissions);
   const canEdit = can(permissions, 'settings.edit');
-  const { data, error, loading, reload, setData } = useLoader(() => adminApi.settings.get(), []);
+  const { data, error, loading, reload, setData } = useLoader(() => adminApi.settings.getForPage(), []);
+  // A role that may only look at the feature switches (the Developer) gets nothing else from the server: one screen, read-only.
+  const restricted = !can(permissions, 'settings.view') || (!!data && 'restricted' in data);
+  const shown: readonly UiGroup[] = restricted ? ['features'] : GROUPS;
 
   // Pay-as-you-go lives next to the monthly plans, as the second track of Plans & packs.
   if (group === 'credits') return <Navigate to="/admin/plans?track=wallet" replace />;
   if (group === 'engagement') return <Navigate to="/admin/plans?track=engagement" replace />;
-  if (!group || !(GROUPS as readonly string[]).includes(group)) return <Navigate to="/admin/settings/payments" replace />;
+  if (!group || !(GROUPS as readonly string[]).includes(group) || (restricted && group !== 'features')) return <Navigate to={restricted ? '/admin/settings/features' : '/admin/settings/payments'} replace />;
   const active = group as UiGroup;
 
   let body: ReactNode;
   if (error && !data) body = <ErrorState error={error} onRetry={() => void reload()} />;
   else if (!data) body = <LoadingBlock rows={3} />;
-  else {
+  else if ('restricted' in data) {
+    body = (
+      <div key="features">
+        <FeaturesGroup settings={data} onSaved={() => undefined} canEdit={false} />
+      </div>
+    );
+  } else {
     const props = { settings: data, onSaved: setData, canEdit };
     // Key by group so switching screens starts each one from the saved values.
     body = (
@@ -53,7 +62,7 @@ export default function Settings() {
 
       <div className="lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start lg:gap-8">
         <nav aria-label={t('console.settings.title')} className="no-scrollbar -mx-4 mb-5 flex gap-1.5 overflow-x-auto px-4 lg:sticky lg:top-20 lg:m-0 lg:flex-col lg:overflow-visible lg:p-0">
-          {GROUPS.map((g) => {
+          {shown.map((g) => {
             const Icon = ICONS[g];
             return (
               <NavLink

@@ -1,13 +1,13 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { ContentResponse } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import type { AppDeps } from '../ports.js';
 import { getAuth, requireAuth } from '../lib/authMiddleware.js';
 import { createRateLimiter, rateLimitMiddleware } from '../lib/rateLimit.js';
 import { parseQuery } from './adminHelpers.js';
 import { currentContentVersion, getEffectiveContent } from '../services/content.js';
 
-export const CONTENT_RATE_LIMIT_PER_MINUTE = 60;
+const CONTENT_RATE_LIMIT_PER_MINUTE = 60;
 
 const querySchema = z.object({ since: z.coerce.number().int().min(0).max(1_000_000_000).optional() });
 
@@ -20,7 +20,7 @@ export function createContentRoutes(deps: AppDeps): Hono {
   const { db, config, now } = deps;
   const limiter = createRateLimiter({ windowMs: 60 * 1000, max: CONTENT_RATE_LIMIT_PER_MINUTE });
 
-  app.use('/content', requireAuth(config));
+  app.use('/content', requireAuth(config, db));
   app.use(
     '/content',
     rateLimitMiddleware(limiter, now, (c) => `content:${getAuth(c).userId}`),

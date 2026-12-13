@@ -1,4 +1,4 @@
-import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
+import { createContext, forwardRef, useContext, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { clsx } from 'clsx';
 import { Loader2 } from 'lucide-react';
 
@@ -184,11 +184,32 @@ export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-ink-2">{children}</kbd>;
 }
 
-export function PageHeader({ title, subtitle, actions, className }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; className?: string }) {
+/**
+ * What a layout puts at the end of every page header's title row on phones (the app shell puts the sync + bell cluster here, since
+ * phones have no side rail). A context so `ui` never has to import from `features`; a page header outside such a layout (the owner
+ * console has its own) gets nothing.
+ */
+const PageHeaderSlot = createContext<ReactNode>(null);
+export const PageHeaderSlotProvider = PageHeaderSlot.Provider;
+
+/**
+ * A page's title, subtitle and actions. Below 768px the layout's slot (if any) sits at the end of the TITLE row, never next to the
+ * actions; from 768px up it is not drawn.
+ */
+/** `titleClassName` replaces the size of the title (a card that carries the page's header, like the team case's, uses a smaller one). */
+export function PageHeader({ title, subtitle, actions, className, titleClassName }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; className?: string; titleClassName?: string }) {
+  const slot = useContext(PageHeaderSlot);
   return (
     <div className={cx('flex flex-wrap items-end justify-between gap-4', className)}>
-      <div className="min-w-0">
-        <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[30px]">{title}</h1>
+      <div className={cx('min-w-0', slot && 'max-md:w-full')}>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className={cx('min-w-0 break-words font-bold leading-tight tracking-[-0.02em] text-ink', titleClassName ?? 'text-[26px] sm:text-[30px]')}>{title}</h1>
+          {slot && (
+            <div data-testid="page-header-slot" className="shrink-0 md:hidden">
+              {slot}
+            </div>
+          )}
+        </div>
         {subtitle && <p className="mt-1 text-[14.5px] text-ink-3">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

@@ -1,19 +1,21 @@
 import { useCallback, useEffect } from 'react';
 import { NavLink, Outlet, useMatch } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { History as HistoryIcon, LayoutGrid, Palette, SlidersHorizontal } from 'lucide-react';
+import { History as HistoryIcon, LayoutGrid, Palette, SlidersHorizontal, Smile } from 'lucide-react';
 import { cx } from '@/ui/primitives';
 import { can, useAdmin } from '../access';
 import { ErrorState, LoadingBlock, NoAccess } from '../ui/States';
-import { CONTENT_BASE } from './paths';
+import { CONTENT_BASE, TOOTH_CHART_PATH } from './paths';
 import { ContentHeader } from './ContentHeader';
 import { isUnsaved, useEditor } from './editorStore';
 import { ProblemsPanel } from './ProblemsPanel';
+import { scrollBehavior } from '@/features/motion/motion';
 
 const TABS = [
   { to: CONTENT_BASE, key: 'specialties', icon: LayoutGrid, end: true },
   { to: `${CONTENT_BASE}/access`, key: 'access', icon: Palette, end: false },
   { to: `${CONTENT_BASE}/defaults`, key: 'defaults', icon: SlidersHorizontal, end: false },
+  { to: TOOTH_CHART_PATH, key: 'toothChart', icon: Smile, end: false },
   { to: `${CONTENT_BASE}/history`, key: 'history', icon: HistoryIcon, end: false },
 ] as const;
 
@@ -52,7 +54,7 @@ export default function ContentLayout() {
   }, [unsaved]);
 
   const showProblems = useCallback(() => {
-    window.setTimeout(() => document.getElementById(PROBLEMS_ID)?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 30);
+    window.setTimeout(() => document.getElementById(PROBLEMS_ID)?.scrollIntoView({ block: 'center', behavior: scrollBehavior() }), 30);
   }, []);
 
   if (!allowed) return <NoAccess />;

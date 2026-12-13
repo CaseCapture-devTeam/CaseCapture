@@ -1,0 +1,466 @@
+import { randomUUID } from 'node:crypto';
+import { and, eq, sql } from 'drizzle-orm';
+import { describe, expect, it } from 'vitest';
+import { CASE_VIDEO_WALLET_CYCLE, DEFAULT_ENGAGEMENT_SETTINGS, ledgerBalance } from '@casecapture/shared';
+import { createTestContext, type TestContext } from '../test/helpers.js';
+import { BOTH_SIDES_PAID, api, json, licenceOf, makeUser } from '../test/adminHelpers.js';
+import { appSettings, bonusCredits, notifications, plans, quotaLedger, referralRewards, subscriptions, users, walletLedger } from '../db/schema.js';
+import { DAY_MS } from '../lib/billingMath.js';
+import { syncBalanceStmt } from '../services/quota.js';
+import { ensureReferralCode } from '../services/referrals.js';
+
+/**
+ * A CASE VIDEO (the film made on the dentist's device) costs one case, once per case; the dentist's FIRST video (owner setting `video_free`, default 1) is free.
+ * Making the video of the same case again is free (it is "already charged"). It is charged from the same sources, in the same order, as an export: trial,
+ * plan allowance, extra pack, wallet (the test context prices a case at 500 piasters). It earns no level, weekly-goal, streak or invite reward, and its
+ * wallet row carries cycle -2.
+ */
+
+const videoCharge = (ctx: TestContext, token: string | null, caseRef: string, extra: Record<string, unknown> = {}) =>
+  api(ctx, token, '/v1/charges', { body: { caseRef, cycle: 1, reason: 'first', kind: 'video', ...extra } });
+const pageCharge = (ctx: TestContext, token: string, caseRef: string) => api(ctx, token, '/v1/charges', { body: { caseRef, cycle: 1, reason: 'first', kind: 'patient_page' } });
+const teamCharge = (ctx: TestContext, token: string, caseRef: string) => api(ctx, token, '/v1/charges', { body: { caseRef, cycle: 1, reason: 'first', kind: 'team_case' } });
+const exportCharge = (ctx: TestContext, token: string, caseRef: string) => api(ctx, token, '/v1/charges', { body: { caseRef, cycle: 1, reason: 'first' } });
+
+const setSetting = (ctx: TestContext, key: string, value: unknown) =>
+  value === null
+    ? ctx.db.delete(appSettings).where(eq(appSettings.key, key))
+    : ctx.db.insert(appSettings).values({ key, value }).onConflictDoUpdate({ target: appSettings.key, set: { value } });
+const setFree = (ctx: TestContext, value: number | null) => setSetting(ctx, 'video_free', value);
+
+async function subscribe(ctx: TestContext, userId: string, casesPerMonth: number | null) {
+  const [basic] = await ctx.db.select().from(plans).where(eq(plans.code, 'basic'));
+  await ctx.db.update(plans).set({ casesPerMonth }).where(eq(plans.id, basic!.id));
+  await ctx.db.insert(subscriptions).values({ userId, planId: basic!.id, billing: 'monthly', status: 'active', startsAt: new Date(ctx.now() - DAY_MS), endsAt: new Date(ctx.now() + 29 * DAY_MS), pricePaid: 30_000 });
+}
+
+async function credit(ctx: TestContext, userId: string, amount: number) {
+  await ctx.db.insert(walletLedger).values({ userId, kind: 'topup', amount, createdAt: new Date(ctx.now()) });
+  await syncBalanceStmt(ctx.db, userId);
+}
+
+const rowsOf = (ctx: TestContext, userId: string) => ctx.db.select().from(quotaLedger).where(eq(quotaLedger.userId, userId)).orderBy(sql`rowid`);
+const videosOf = async (ctx: TestContext, userId: string) => (await rowsOf(ctx, userId)).filter((r) => r.kind === 'video');
+const balanceOf = async (ctx: TestContext, userId: string) => (await ctx.db.select({ b: users.walletBalance }).from(users).where(eq(users.id, userId)))[0]!.b;
+
+/** A dentist whose one free-trial case is already used (so only the wallet, a plan or a pack can pay). */
+async function walletDentist(ctx: TestContext) {
+  const d = await makeUser(ctx, 'user', { trialLimitOverride: 1 });
+  await ctx.db.insert(quotaLedger).values({ userId: d.id, caseUuid: randomUUID(), eventId: randomUUID(), source: 'trial', countedAt: new Date(ctx.now() - 5000), cycle: 1, reason: 'first' });
+  return d;
+}
+const trialDentist = (ctx: TestContext, trial: number) => makeUser(ctx, 'user', { trialLimitOverride: trial });
+
+describe('POST /v1/charges with kind "video": the request', () => {
+  it('refuses a video that is not cycle 1 / reason first, legacy, extra keys and a bad case id; an old app (no kind) still charges an export', async () => {
+    const ctx = await createTestContext();
+    const d = await trialDentist(ctx, 3);
+    const c = randomUUID();
+    expect((await api(ctx, d.token, '/v1/charges', { body: { caseRef: c, cycle: 2, reason: 'window_expired', kind: 'video' } })).status).toBe(422);
+    expect((await api(ctx, d.token, '/v1/charges', { body: { caseRef: c, cycle: 2, reason: 'photos_replaced', kind: 'video' } })).status).toBe(422);
+    expect((await videoCharge(ctx, d.token, c, { legacy: true })).status).toBe(422);
+    expect((await videoCharge(ctx, d.token, c, { price: 0 })).status).toBe(422);
+    expect((await videoCharge(ctx, d.token, 'not-a-uuid')).status).toBe(422);
+    expect((await api(ctx, d.token, '/v1/charges', { body: { caseRef: c, cycle: 1, reason: 'first', kind: 'videos' } })).status).toBe(422);
+    expect((await videoCharge(ctx, null, c)).status).toBe(401);
+    expect(await rowsOf(ctx, d.id)).toHaveLength(0);
+    expect((await exportCharge(ctx, d.token, c)).status).toBe(200);
+    expect((await rowsOf(ctx, d.id)).map((r) => [r.kind, r.source])).toEqual([['export', 'trial']]);
+    await ctx.close();
+  });
+});
+
+describe('the free first case video', () => {
+  it('the FIRST video of a dentist is free (counted, in the ledger) and the answer says none is left; the second uses the normal sources', async () => {
+    const ctx = await createTestContext();
+    const d = await trialDentist(ctx, 2);
+    const answers = [];
+    for (let i = 0; i < 4; i++) answers.push(await videoCharge(ctx, d.token, randomUUID()));
+    expect(answers.map((r) => r.status)).toEqual([200, 200, 200, 402]);
+    const bodies = await Promise.all(answers.slice(0, 3).map((r) => json(r)));
+    expect(bodies.map((b) => [b.source, b.freeVideosLeft, b.alreadyCharged, b.cycle, b.reason, b.charged])).toEqual([
+      ['free_video', 0, false, 1, 'first', 0],
+      ['trial', 0, false, 1, 'first', 0],
+      ['trial', 0, false, 1, 'first', 0],
+    ]);
+    // A video charge never reports the other counters.
+    expect(bodies.every((b) => b.freePagesLeft === undefined && b.freeTeamCasesLeft === undefined)).toBe(true);
+    expect((await videoCharge(ctx, d.token, randomUUID())).status).toBe(402);
+    expect((await videosOf(ctx, d.id)).map((r) => [r.source, r.kind, r.cycle, r.reason, r.charged, r.overage])).toEqual([
+      ['free_video', 'video', 1, 'first', 0, false],
+      ['trial', 'video', 1, 'first', 0, false],
+      ['trial', 'video', 1, 'first', 0, false],
+    ]);
+    // The free one used no trial case; the others did.
+    expect((await licenceOf(ctx, d.token)).quota.trialUsed).toBe(2);
+    await ctx.close();
+  });
+
+  it('the free video comes before the plan, the packs and the wallet, and touches none of them', async () => {
+    const ctx = await createTestContext();
+    const d = await makeUser(ctx, 'user');
+    await subscribe(ctx, d.id, 3);
+    await ctx.db.insert(bonusCredits).values({ userId: d.id, cases: 2, source: 'test' });
+    await credit(ctx, d.id, 1000);
+    expect((await json(await videoCharge(ctx, d.token, randomUUID()))).source).toBe('free_video');
+    const licence = await licenceOf(ctx, d.token);
+    expect(licence.quota.usedThisPeriod).toBe(0);
+    expect(licence.quota.bonusRemaining).toBe(2);
+    expect(licence.wallet?.balance).toBe(1000);
+    expect(licence.videos).toEqual({ free: 1, freeLeft: 0 });
+    await ctx.close();
+  });
+
+  it('the free videos, free patient pages and free team cases are three separate allowances', async () => {
+    const ctx = await createTestContext();
+    const d = await trialDentist(ctx, 9);
+    expect((await json(await videoCharge(ctx, d.token, randomUUID()))).source).toBe('free_video');
+    expect((await json(await pageCharge(ctx, d.token, randomUUID()))).source).toBe('free_page');
+    expect((await json(await teamCharge(ctx, d.token, randomUUID()))).source).toBe('free_team');
+    const licence = await licenceOf(ctx, d.token);
+    expect(licence.videos).toEqual({ free: 1, freeLeft: 0 });
+    expect(licence.patientPages).toEqual({ free: 2, freeLeft: 1 });
+    expect(licence.teamCases).toEqual({ free: 2, freeLeft: 1 });
+    await ctx.close();
+  });
+
+  it('is the owner setting: 0 = no free one, 3 = three; lowering it below what was used leaves none (never negative); a bad stored value means 1', async () => {
+    const ctx = await createTestContext();
+    const none = await trialDentist(ctx, 3);
+    await setFree(ctx, 0);
+    expect(await json(await videoCharge(ctx, none.token, randomUUID()))).toMatchObject({ source: 'trial', freeVideosLeft: 0 });
+    expect((await licenceOf(ctx, none.token)).videos).toEqual({ free: 0, freeLeft: 0 });
+
+    await setFree(ctx, 3);
+    const three = await trialDentist(ctx, 1);
+    const sources: string[] = [];
+    for (let i = 0; i < 4; i++) sources.push((await json(await videoCharge(ctx, three.token, randomUUID()))).source);
+    expect(sources).toEqual(['free_video', 'free_video', 'free_video', 'trial']);
+    expect((await licenceOf(ctx, three.token)).videos).toEqual({ free: 3, freeLeft: 0 });
+
+    await setFree(ctx, 1);
+    expect((await licenceOf(ctx, three.token)).videos).toEqual({ free: 1, freeLeft: 0 });
+    const fresh = await trialDentist(ctx, 1);
+    expect((await licenceOf(ctx, fresh.token)).videos).toEqual({ free: 1, freeLeft: 1 });
+
+    for (const bad of [99, -1, 1.5, 'one']) {
+      await setSetting(ctx, 'video_free', bad);
+      expect([bad, (await licenceOf(ctx, fresh.token)).videos]).toEqual([bad, { free: 1, freeLeft: 1 }]);
+    }
+    await setFree(ctx, null);
+    expect((await licenceOf(ctx, fresh.token)).videos).toEqual({ free: 1, freeLeft: 1 });
+    await ctx.close();
+  });
+});
+
+describe('a case video costs one case, once per case', () => {
+  async function paying() {
+    const ctx = await createTestContext();
+    await setFree(ctx, 0);
+    return ctx;
+  }
+
+  it('is charged from the trial, then the plan allowance, then an extra pack, then the wallet, then refused (402 no_allowance)', async () => {
+    const ctx = await paying();
+    const d = await makeUser(ctx, 'user');
+    await subscribe(ctx, d.id, 1);
+    await ctx.db.insert(bonusCredits).values({ userId: d.id, cases: 1, source: 'test' });
+    await credit(ctx, d.id, 500);
+    const answers = [];
+    for (let i = 0; i < 4; i++) answers.push(await videoCharge(ctx, d.token, randomUUID()));
+    expect(answers.map((r) => r.status)).toEqual([200, 200, 200, 402]);
+    expect((await videosOf(ctx, d.id)).map((r) => [r.source, r.charged])).toEqual([
+      ['plan', 0],
+      ['bonus', 0],
+      ['wallet', 500],
+    ]);
+    expect(await json(answers[2]!)).toMatchObject({ source: 'wallet', charged: 500, alreadyCharged: false, freeVideosLeft: 0 });
+    expect(await balanceOf(ctx, d.id)).toBe(0);
+    const refused = await json(answers[3]!);
+    expect(refused.error.code).toBe('no_allowance');
+    expect(refused.error.fields).toEqual([
+      { path: 'reason', code: 'limit_reached' },
+      { path: 'canTopUp', code: 'true' },
+    ]);
+    // Nothing was written for the refused one.
+    expect(await videosOf(ctx, d.id)).toHaveLength(3);
+    expect(await ctx.db.select().from(walletLedger).where(and(eq(walletLedger.userId, d.id), eq(walletLedger.kind, 'charge')))).toHaveLength(1);
+    await ctx.close();
+  });
+
+  it('a trial dentist with no trial case left is refused with trial_exhausted', async () => {
+    const ctx = await paying();
+    const d = await trialDentist(ctx, 1);
+    expect((await videoCharge(ctx, d.token, randomUUID())).status).toBe(200);
+    const refused = await videoCharge(ctx, d.token, randomUUID());
+    expect(refused.status).toBe(402);
+    expect((await json(refused)).error.fields).toContainEqual({ path: 'reason', code: 'trial_exhausted' });
+    await ctx.close();
+  });
+
+  it('on a plan the video uses one case of the allowance, shown in the licence', async () => {
+    const ctx = await paying();
+    const d = await makeUser(ctx, 'user');
+    await subscribe(ctx, d.id, 5);
+    await videoCharge(ctx, d.token, randomUUID());
+    await exportCharge(ctx, d.token, randomUUID());
+    const q = (await licenceOf(ctx, d.token)).quota;
+    expect([q.usedThisPeriod, q.monthlyLimit]).toEqual([2, 5]);
+    await ctx.close();
+  });
+
+  it('making the video of the SAME case again (a retry, another device, months later) takes nothing', async () => {
+    const ctx = await paying();
+    const d = await makeUser(ctx, 'user');
+    await subscribe(ctx, d.id, 3);
+    await credit(ctx, d.id, 1000);
+    const c = randomUUID();
+    const first = await json(await videoCharge(ctx, d.token, c));
+    expect(first).toMatchObject({ source: 'plan', alreadyCharged: false });
+    ctx.advance(200 * DAY_MS); // no free window for a video
+    const again = await json(await videoCharge(ctx, d.token, c));
+    expect(again).toMatchObject({ source: 'plan', alreadyCharged: true, cycle: 1, charged: 0, chargedAt: first.chargedAt });
+    expect(await videosOf(ctx, d.id)).toHaveLength(1);
+    expect(await balanceOf(ctx, d.id)).toBe(1000);
+    await ctx.close();
+  });
+
+  it('a repeat of the FREE video answers "already charged" with the same source and does not spend anything more', async () => {
+    const ctx = await createTestContext();
+    const d = await trialDentist(ctx, 3);
+    const c = randomUUID();
+    expect(await json(await videoCharge(ctx, d.token, c))).toMatchObject({ source: 'free_video', alreadyCharged: false, freeVideosLeft: 0 });
+    expect(await json(await videoCharge(ctx, d.token, c))).toMatchObject({ source: 'free_video', alreadyCharged: true, freeVideosLeft: 0 });
+    expect(await videosOf(ctx, d.id)).toHaveLength(1);
+    expect((await licenceOf(ctx, d.token)).quota.trialUsed).toBe(0);
+    await ctx.close();
+  });
+
+  it('the export, page, team sharing and video of ONE case are four charges that never meet: each once, each with its own wallet row', async () => {
+    const ctx = await paying();
+    await setSetting(ctx, 'patient_page_free', 0);
+    await setSetting(ctx, 'team_case_free', 0);
+    const d = await walletDentist(ctx);
+    await credit(ctx, d.id, 5000);
+    const c = randomUUID();
+    expect((await json(await exportCharge(ctx, d.token, c))).source).toBe('wallet');
+    expect((await json(await pageCharge(ctx, d.token, c))).source).toBe('wallet');
+    expect((await json(await teamCharge(ctx, d.token, c))).source).toBe('wallet');
+    expect(await json(await videoCharge(ctx, d.token, c))).toMatchObject({ source: 'wallet', charged: 500, alreadyCharged: false, cycle: 1 });
+    expect(await json(await videoCharge(ctx, d.token, c))).toMatchObject({ alreadyCharged: true, cycle: 1 });
+    expect(await json(await exportCharge(ctx, d.token, c))).toMatchObject({ alreadyCharged: true, cycle: 1 });
+    const next = await json(await api(ctx, d.token, '/v1/charges', { body: { caseRef: c, cycle: 2, reason: 'photos_replaced' } }));
+    expect(next).toMatchObject({ alreadyCharged: false, cycle: 2 });
+    expect(await json(await videoCharge(ctx, d.token, c))).toMatchObject({ alreadyCharged: true, cycle: 1 });
+    expect((await rowsOf(ctx, d.id)).filter((r) => r.source !== 'trial').map((r) => [r.kind, r.cycle])).toEqual([
+      ['export', 1],
+      ['patient_page', 1],
+      ['team_case', 1],
+      ['video', 1],
+      ['export', 2],
+    ]);
+    const wallet = await ctx.db.select().from(walletLedger).where(and(eq(walletLedger.userId, d.id), eq(walletLedger.kind, 'charge')));
+    expect(wallet.map((w) => [w.cycle, w.amount, w.caseRef === c]).sort((x, y) => (x[0] as number) - (y[0] as number))).toEqual([
+      [-2, -500, true],
+      [-1, -500, true],
+      [0, -500, true],
+      [1, -500, true],
+      [2, -500, true],
+    ]);
+    expect(CASE_VIDEO_WALLET_CYCLE).toBe(-2);
+    expect(await balanceOf(ctx, d.id)).toBe(2500);
+    expect(ledgerBalance(await ctx.db.select().from(walletLedger).where(eq(walletLedger.userId, d.id)))).toBe(2500);
+    await ctx.close();
+  });
+
+  it('a double tap (two requests at the same moment for the same case) charges once; both get a 200, exactly one says it charged', async () => {
+    const ctx = await paying();
+    const d = await walletDentist(ctx);
+    await credit(ctx, d.id, 500);
+    const c = randomUUID();
+    const [a, b] = await Promise.all([videoCharge(ctx, d.token, c), videoCharge(ctx, d.token, c)]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    const bodies = [await json(a), await json(b)];
+    expect(bodies.filter((x) => x.alreadyCharged === false)).toHaveLength(1);
+    expect(await videosOf(ctx, d.id)).toHaveLength(1);
+    expect(await balanceOf(ctx, d.id)).toBe(0);
+    await ctx.close();
+  });
+
+  it('three devices at the same moment for the same case take the free video once and nothing more', async () => {
+    const ctx = await createTestContext();
+    const d = await trialDentist(ctx, 5);
+    const c = randomUUID();
+    const answers = await Promise.all([videoCharge(ctx, d.token, c), videoCharge(ctx, d.token, c), videoCharge(ctx, d.token, c)]);
+    const bodies = await Promise.all(answers.map((r) => json(r)));
+    expect(answers.map((r) => r.status)).toEqual([200, 200, 200]);
+    expect(bodies.filter((b) => b.alreadyCharged === false)).toHaveLength(1);
+    expect(bodies.every((b) => b.source === 'free_video')).toBe(true);
+    expect(await videosOf(ctx, d.id)).toHaveLength(1);
+    await ctx.close();
+  });
+
+  it('two requests for two cases with ONE wallet credit left: exactly one pays, the balance never goes below zero', async () => {
+    const ctx = await paying();
+    const d = await walletDentist(ctx);
+    await credit(ctx, d.id, 500);
+    const results = await Promise.all([videoCharge(ctx, d.token, randomUUID()), videoCharge(ctx, d.token, randomUUID())]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 402]);
+    expect(await balanceOf(ctx, d.id)).toBe(0);
+    expect(await videosOf(ctx, d.id)).toHaveLength(1);
+    await ctx.close();
+  });
+
+  it('two requests for two cases at the very last free video: exactly one is free, the other goes to the next source', async () => {
+    const ctx = await createTestContext();
+    const d = await trialDentist(ctx, 5);
+    const results = await Promise.all([videoCharge(ctx, d.token, randomUUID()), videoCharge(ctx, d.token, randomUUID())]);
+    const sources = (await Promise.all(results.map((r) => json(r)))).map((b) => b.source).sort();
+    expect(sources).toEqual(['free_video', 'trial']);
+    await ctx.close();
+  });
+
+  it("one dentist cannot use another dentist's video charge (per account), and the free video is per dentist", async () => {
+    const ctx = await createTestContext();
+    const a = await trialDentist(ctx, 3);
+    const b = await trialDentist(ctx, 3);
+    const c = randomUUID();
+    await videoCharge(ctx, a.token, c);
+    expect(await json(await videoCharge(ctx, b.token, c))).toMatchObject({ source: 'free_video', alreadyCharged: false });
+    expect(await videosOf(ctx, b.id)).toHaveLength(1);
+    await ctx.close();
+  });
+
+  it('a suspended account is refused, like for an export', async () => {
+    const ctx = await paying();
+    const d = await makeUser(ctx, 'user', { status: 'suspended' });
+    expect((await videoCharge(ctx, d.token, randomUUID())).status).toBe(403);
+    expect(await rowsOf(ctx, d.id)).toHaveLength(0);
+    await ctx.close();
+  });
+
+  it('works for a dentist on an unlimited plan: it takes nothing from the wallet', async () => {
+    const ctx = await paying();
+    const d = await makeUser(ctx, 'user');
+    await subscribe(ctx, d.id, null);
+    await credit(ctx, d.id, 1000);
+    expect(await json(await videoCharge(ctx, d.token, randomUUID()))).toMatchObject({ source: 'plan', charged: 0 });
+    expect(await balanceOf(ctx, d.id)).toBe(1000);
+    await ctx.close();
+  });
+});
+
+describe('a video charge earns no level, weekly-goal, streak or invite reward (only exports do)', () => {
+  const registerBody = { name: 'Dr Video', phone: '01012345691', email: 'video-charge@example.com', password: 'goodpass1' };
+
+  it('with every reward switched on, free, trial, plan and wallet video charges move none of them; an export on the same account moves all of them', async () => {
+    const ctx = await createTestContext();
+    const owner = await makeUser(ctx, 'owner');
+    const inviter = await makeUser(ctx, 'user');
+    const code = await ensureReferralCode(ctx.db, inviter.id);
+    const settings = {
+      ...DEFAULT_ENGAGEMENT_SETTINGS,
+      referrals: { ...DEFAULT_ENGAGEMENT_SETTINGS.referrals, ...BOTH_SIDES_PAID, trigger: 'first_export' },
+      weeklyGoal: { enabled: true, cases: 3, giftCredits: 2 },
+      streak: { enabled: true, everyWeeks: 2, giftCredits: 2 },
+      levels: { enabled: true, tiers: [...DEFAULT_ENGAGEMENT_SETTINGS.levels.tiers.map((t) => (t.id === 'silver' ? { ...t, minCases: 1, giftCredits: 3 } : t))] },
+    };
+    expect((await api(ctx, owner.token, '/v1/admin/settings/engagement', { method: 'PUT', body: settings })).status).toBe(200);
+
+    const res = await ctx.app.request('/v1/auth/register', { method: 'POST', headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ ...registerBody, ref: code }) });
+    expect(res.status).toBe(201);
+    const [invitee] = await ctx.db.select().from(users).where(eq(users.email, registerBody.email));
+    const token = (await json(res)).accessToken as string;
+    await ctx.db.update(users).set({ trialLimitOverride: 2 }).where(eq(users.id, invitee!.id));
+    for (let i = 0; i < 3; i++) expect((await videoCharge(ctx, token, randomUUID())).status).toBe(200); // free, trial, trial
+    await subscribe(ctx, invitee!.id, 10);
+    await credit(ctx, invitee!.id, 5000);
+    for (let i = 0; i < 3; i++) expect((await videoCharge(ctx, token, randomUUID())).status).toBe(200); // plan
+
+    expect((await videosOf(ctx, invitee!.id)).map((r) => r.source)).toEqual(['free_video', 'trial', 'trial', 'plan', 'plan', 'plan']);
+    const licence = await licenceOf(ctx, token);
+    expect(licence.rewards?.weekly).toEqual({ cases: 0, rewarded: false });
+    expect(licence.rewards?.streak.weeks).toBe(0);
+    expect(licence.rewards?.giftsEarned).toBe(0);
+    expect(licence.level?.cases).toBe(0);
+    expect(await ctx.db.select().from(referralRewards)).toHaveLength(0);
+    expect(await ctx.db.select().from(walletLedger).where(eq(walletLedger.kind, 'bonus'))).toHaveLength(0);
+    expect((await ctx.db.select().from(notifications)).filter((n) => ['level_reached', 'referral_reward'].includes(n.type))).toHaveLength(0);
+
+    expect((await exportCharge(ctx, token, randomUUID())).status).toBe(200);
+    const after = await licenceOf(ctx, token);
+    expect(after.rewards?.weekly.cases).toBe(1);
+    expect(after.level?.cases).toBe(1);
+    expect(await ctx.db.select().from(referralRewards)).toHaveLength(1);
+    await ctx.close();
+  });
+});
+
+describe('what the rest of the app sees of a video charge', () => {
+  it('the pulse licence fingerprint moves with a video charge, free or paid, and not otherwise', async () => {
+    const ctx = await createTestContext();
+    const d = await trialDentist(ctx, 3);
+    const pulse = async () => {
+      ctx.advance(61_000);
+      return (await json(await api(ctx, d.token, '/v1/me/pulse'))).licence as string;
+    };
+    const start = await pulse();
+    expect(await pulse()).toBe(start);
+    await videoCharge(ctx, d.token, randomUUID());
+    const afterFree = await pulse();
+    expect(afterFree).not.toBe(start);
+    await videoCharge(ctx, d.token, randomUUID()); // trial
+    const afterTrial = await pulse();
+    expect(afterTrial).not.toBe(afterFree);
+    expect(await pulse()).toBe(afterTrial);
+    await ctx.close();
+  });
+
+  it('the licence in the charge answer is already the fresh one, and the claim says how many free videos there are and are left', async () => {
+    const ctx = await createTestContext();
+    const d = await trialDentist(ctx, 3);
+    expect((await licenceOf(ctx, d.token)).videos).toEqual({ free: 1, freeLeft: 1 });
+    const res = await json(await videoCharge(ctx, d.token, randomUUID()));
+    const { verifyLicence } = await import('@casecapture/shared');
+    expect((await verifyLicence(res.licence, ctx.config.LICENCE_PUBLIC_JWK!)).videos).toEqual({ free: 1, freeLeft: 0 });
+    await ctx.close();
+  });
+
+  it('GET /v1/wallet lists the videos that cost no credits next to the pages and team cases, each with its kind; a wallet-paid video is a charge with cycle -2', async () => {
+    const ctx = await createTestContext();
+    const d = await trialDentist(ctx, 3);
+    await credit(ctx, d.id, 500);
+    await videoCharge(ctx, d.token, randomUUID()); // free
+    ctx.advance(1000);
+    await videoCharge(ctx, d.token, randomUUID()); // trial
+    const wallet = await json(await api(ctx, d.token, '/v1/wallet'));
+    expect(wallet.pages.map((p: { kind: string; source: string }) => [p.kind, p.source])).toEqual([
+      ['video', 'trial'],
+      ['video', 'free_video'],
+    ]);
+    expect(wallet.ledger.filter((e: { kind: string }) => e.kind === 'charge')).toEqual([]);
+    await ctx.close();
+
+    const ctx2 = await createTestContext();
+    await setFree(ctx2, 0);
+    const w = await walletDentist(ctx2);
+    await credit(ctx2, w.id, 500);
+    const c = randomUUID();
+    await videoCharge(ctx2, w.token, c);
+    const wallet2 = await json(await api(ctx2, w.token, '/v1/wallet'));
+    expect(wallet2.ledger.filter((e: { kind: string }) => e.kind === 'charge')).toMatchObject([{ kind: 'charge', amount: -500, caseRef: c, cycle: CASE_VIDEO_WALLET_CYCLE }]);
+    expect(wallet2.pages).toEqual([]);
+    await ctx2.close();
+  });
+
+  it('the stored video charge says nothing about the case but its anonymous id', async () => {
+    const ctx = await createTestContext();
+    const d = await trialDentist(ctx, 3);
+    const c = randomUUID();
+    await videoCharge(ctx, d.token, c);
+    const [row] = await videosOf(ctx, d.id);
+    expect(row!.caseUuid).toBe(c);
+    expect(row).toMatchObject({ kind: 'video', cycle: 1, reason: 'first', source: 'free_video' });
+    await ctx.close();
+  });
+});

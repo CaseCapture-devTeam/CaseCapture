@@ -1,0 +1,33 @@
+{
+ "mime": "video/mp4",
+ "container": "mp4",
+ "width": 1080,
+ "height": 1920,
+ "seconds": 145.26666666666668,
+ "bytes": 28661680,
+ "path": "webcodecs",
+ "bitrate": 2749219,
+ "prepareMs": 5713,
+ "recordMs": 46397,
+ "totalMs": 52109,
+ "framesExpected": 4367,
+ "framesDrawn": 4367,
+ "framesDelivered": 4367,
+ "maxDrawMs": 223.3,
+ "music": true,
+ "voice": false,
+ "hello": false,
+ "mood": "calm",
+ "format": "story",
+ "chapters": [
+  "20 teeth (1 pictures)",
+  "Tooth 13 (3 pictures)",
+  "Tooth 12 (3 pictures)",
+  "Tooth 11 (3 pictures)",
+  "Tooth 21 (3 pictures)",
+  "Tooth 22 (3 pictures)",
+  "Tooth 23 (3 pictures)"
+ ],
+ "pictures": 24,
+ "megabytes": 27.3
+}

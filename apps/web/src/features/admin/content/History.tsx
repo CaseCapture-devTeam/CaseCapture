@@ -4,6 +4,7 @@ import { Eye, History as HistoryIcon, RotateCcw, Undo2 } from 'lucide-react';
 import { diffContent, type ContentDoc, type ContentVersionRow } from '@casecapture/shared';
 import { Badge, Button, Card, EmptyState } from '@/ui/primitives';
 import { Dialog, toast } from '@/ui/overlays';
+import { SectionFold } from '@/ui/fold';
 import { contentAdminApi } from '@/features/content/adminApi';
 import { useContent } from '@/features/content/store';
 import { formatStamp } from '../format';
@@ -172,13 +173,9 @@ function PreviewDialog({ row, onClose, current, onRollback }: { row: ContentVers
 
 /** A collapsed section: its content is only drawn once opened (the technical view can be long). */
 function Details({ title, children }: { title: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
   return (
-    <div>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="min-h-11 text-[13.5px] font-semibold text-accent-text hover:underline">
-        {title}
-      </button>
-      {open && <div className="mt-2">{children}</div>}
-    </div>
+    <SectionFold variant="plain" level={4} title={title} titleClassName="text-[13.5px] font-semibold text-accent-text" bodyClassName="mt-2">
+      {children}
+    </SectionFold>
   );
 }

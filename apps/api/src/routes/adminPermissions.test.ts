@@ -33,22 +33,55 @@ const ENDPOINTS: Endpoint[] = [
   { name: 'settings.get', method: 'GET', path: '/v1/admin/settings' },
   { name: 'settings.put', method: 'PUT', path: '/v1/admin/settings/registration', body: { open: true, emailVerificationRequired: false } },
   { name: 'audit', method: 'GET', path: '/v1/admin/audit' },
+  { name: 'insights', method: 'GET', path: '/v1/admin/insights' },
+  { name: 'segments.list', method: 'GET', path: '/v1/admin/segments' },
+  { name: 'segments.preview', method: 'POST', path: '/v1/admin/segments/preview', body: { builtinId: 'quiet_14d' } },
+  { name: 'campaigns.list', method: 'GET', path: '/v1/admin/campaigns' },
+  { name: 'autopilot.list', method: 'GET', path: '/v1/admin/autopilot' },
+  { name: 'autopilot.settings', method: 'PUT', path: '/v1/admin/autopilot/settings', body: { frequencyHours: 24, maxPopups: 1, maxBanners: 1, whatsappRecentDays: 7 } },
+  { name: 'whatsapp.list', method: 'GET', path: `/v1/admin/whatsapp/list?segmentId=${rid}` },
+  { name: 'whatsapp.template', method: 'PUT', path: `/v1/admin/whatsapp/lists/${rid}/template`, body: { templateEn: 'Hi', templateAr: 'مرحبا', language: 'en' } },
+  { name: 'whatsapp.contacted', method: 'POST', path: `/v1/admin/whatsapp/lists/${rid}/contacted`, body: { userId: rid } },
+  { name: 'users.whatsapp_block', method: 'POST', path: `/v1/admin/users/${rid}/whatsapp-block`, body: { blocked: true } },
+  { name: 'campaigns.create', method: 'POST', path: '/v1/admin/campaigns', body: { kind: 'announcement', name: 'Matrix', segmentId: null, content: { display: 'banner', titleEn: 'a', titleAr: 'b', bodyEn: 'c', bodyAr: 'd', dismissible: true } } },
+  { name: 'email.status', method: 'GET', path: '/v1/admin/email/status' },
+  { name: 'email.audience', method: 'POST', path: '/v1/admin/email/audience', body: { segmentId: null } },
+  { name: 'email.stats', method: 'GET', path: `/v1/admin/campaigns/${rid}/email-stats` },
+  { name: 'email.send', method: 'POST', path: `/v1/admin/campaigns/${rid}/send-batch`, body: {} },
+  { name: 'email.test', method: 'POST', path: `/v1/admin/campaigns/${rid}/test-send`, body: {} },
   { name: 'team', method: 'GET', path: '/v1/admin/team' },
+  { name: 'team.promote', method: 'POST', path: '/v1/admin/team/promote', body: { userId: rid, role: 'viewer' } },
   { name: 'roles', method: 'GET', path: '/v1/admin/roles' },
   { name: 'content.draft', method: 'GET', path: '/v1/admin/content/draft' },
   { name: 'content.versions', method: 'GET', path: '/v1/admin/content/versions' },
+  { name: 'usage.summary', method: 'GET', path: '/v1/admin/usage/summary' },
+  { name: 'usage.dentists', method: 'GET', path: '/v1/admin/usage/dentists' },
+  { name: 'usage.prices', method: 'GET', path: '/v1/admin/usage/prices' },
+  { name: 'usage.prices.put', method: 'PUT', path: '/v1/admin/usage/prices', body: {} },
+  { name: 'issues.list', method: 'GET', path: '/v1/admin/issues' },
+  { name: 'issues.patch', method: 'PATCH', path: '/v1/admin/issues/aaaaaaaaaaaa', body: { status: 'watching' } },
+  { name: 'support.threads', method: 'GET', path: '/v1/admin/support/threads' },
+  { name: 'users.technical', method: 'GET', path: `/v1/admin/users/${rid}/technical` },
+  { name: 'users.features', method: 'GET', path: `/v1/admin/users/${rid}/features` },
+  { name: 'referrals', method: 'GET', path: '/v1/admin/referrals' },
+  { name: 'portfolios', method: 'GET', path: '/v1/admin/portfolios' },
+  { name: 'finance', method: 'GET', path: '/v1/admin/finance/summary' },
+  { name: 'marketing', method: 'GET', path: '/v1/admin/marketing' },
 ];
 const ALL = ENDPOINTS.map((e) => e.name);
 
 /** The truth table written out by hand (NOT derived from the defaults), so a wrong default fails this test. */
 const ALLOWED: Record<Role, string[]> = {
   owner: ALL,
-  manager: ALL.filter((n) => !['users.delete', 'team', 'roles'].includes(n)),
-  payments: ['overview', 'users.list', 'users.grant', 'wallet.view', 'wallet.adjust', 'requests.list', 'requests.bulk', 'subs.list'],
-  support: ['overview', 'users.list', 'users.note', 'wallet.view', 'requests.list'],
+  manager: ALL.filter((n) => !['users.delete', 'team', 'team.promote', 'roles', 'usage.summary', 'usage.dentists', 'usage.prices', 'usage.prices.put', 'users.technical', 'finance', 'marketing'].includes(n)),
+  payments: ['overview', 'users.list', 'users.grant', 'wallet.view', 'wallet.adjust', 'requests.list', 'requests.bulk', 'subs.list', 'users.features', 'referrals', 'portfolios'],
+  support: ['overview', 'users.list', 'users.note', 'wallet.view', 'requests.list', 'support.threads', 'users.whatsapp_block', 'users.features', 'referrals', 'portfolios'],
   content: ['overview', 'content.draft', 'content.versions'],
-  marketing: ['overview', 'users.list', 'wallet.view'],
-  viewer: ['overview', 'users.list', 'wallet.view', 'requests.list', 'subs.list', 'settings.get', 'audit'],
+  marketing: ['overview', 'users.list', 'users.features', 'referrals', 'portfolios', 'wallet.view', 'insights', 'segments.list', 'segments.preview', 'campaigns.list', 'campaigns.create', 'autopilot.list', 'autopilot.settings', 'whatsapp.list', 'whatsapp.template', 'whatsapp.contacted', 'email.status', 'email.audience', 'email.stats', 'email.send', 'email.test'],
+  // The viewer does not get Usage & hosting or Issues (owner, manager for Issues, developer); the owner can tick them in the roles editor.
+  viewer: ['overview', 'users.list', 'users.features', 'referrals', 'portfolios', 'wallet.view', 'requests.list', 'subs.list', 'settings.get', 'audit', 'insights'],
+  // The developer fixes problems: support inbox, usage (view), issues (view and manage), audit, the feature switches (read-only, see settings.get), a technical view of a dentist. No money, no accounts.
+  developer: ['users.list', 'support.threads', 'usage.summary', 'usage.dentists', 'usage.prices', 'issues.list', 'issues.patch', 'audit', 'settings.get', 'users.technical', 'users.features'],
   user: [],
 };
 
@@ -62,7 +95,7 @@ describe('permission matrix', () => {
   });
   afterAll(() => ctx.close());
 
-  for (const role of ['owner', 'manager', 'payments', 'support', 'content', 'marketing', 'viewer', 'user'] as Role[]) {
+  for (const role of ['owner', 'manager', 'payments', 'support', 'content', 'marketing', 'developer', 'viewer', 'user'] as Role[]) {
     it(`${role}: allowed exactly ${ALLOWED[role].length} of ${ALL.length} console endpoints`, async () => {
       for (const ep of ENDPOINTS) {
         const res = await api(ctx, people[role].token, ep.path, { method: ep.method, body: ep.body });
@@ -92,7 +125,7 @@ describe('permission matrix', () => {
     expect(res.status).toBe(200);
     const body = await json(res);
     expect(body.role).toBe('support');
-    expect(body.permissions).toEqual(['overview.view', 'users.view', 'users.edit', 'requests.view', 'support.reply']);
+    expect(body.permissions).toEqual(['overview.view', 'users.view', 'users.edit', 'requests.view', 'support.reply', 'users.contact', 'users.billing']);
     expect(body.mfa).toEqual({ enabled: false });
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect((await api(ctx, people.user.token, '/v1/admin/me')).status).toBe(403);
@@ -194,12 +227,14 @@ describe('team, invitations and the last owner', () => {
     expect(res.status).toBe(201);
     const invite = (await json(res)).invite;
     expect(invite).toMatchObject({ email: 'pay@example.com', role: 'payments', expired: false });
+    expect(invite.invitedBy).toMatchObject({ id: owner.id, name: owner.name });
 
     const mail = ctx.mailer.lastTo('pay@example.com')!;
     const token = /staff-invite\?token=([\w-]+)/.exec(mail.text)![1]!;
 
     const team = await json(await api(ctx, owner.token, '/v1/admin/team'));
     expect(team.invites).toHaveLength(1);
+    expect(team.invites[0].invitedBy).toMatchObject({ id: owner.id, name: owner.name });
     expect(team.members.map((m: any) => m.role)).toEqual(['owner']);
 
     const wrong = await api(ctx, null, '/v1/auth/accept-invite', { body: { token: 'nope', name: 'Pat Payments', phone: '01012345678', password: PASSWORD } });

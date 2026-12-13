@@ -1,11 +1,13 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, LockKeyhole } from 'lucide-react';
+import { ArrowLeft, LockKeyhole, LogOut } from 'lucide-react';
+import { isStaff } from '@casecapture/shared';
 import { Loading } from '@/ui/Loading';
 import { Button, Card, EmptyState } from '@/ui/primitives';
 import { ApiError } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
+import { useLogout } from '@/features/auth/useLogout';
 import { useAdmin } from './access';
 import { MfaEnrol } from './MfaEnrol';
 import { ErrorState } from './ui/States';
@@ -23,6 +25,8 @@ export function AdminGate({ children }: { children: ReactNode }) {
   const load = useAdmin((s) => s.load);
   const setupFlag = useSession((s) => s.mfaSetupRequired);
   const userId = useSession((s) => s.user?.id);
+  const staff = useSession((s) => (s.user ? isStaff(s.user.role) : false));
+  const logout = useLogout();
 
   // Load once per signed-in account; a different account starts from scratch.
   useEffect(() => {
@@ -42,11 +46,18 @@ export function AdminGate({ children }: { children: ReactNode }) {
             title={t('console.noAccess.title')}
             body={error === 'forbidden' ? t('console.noAccess.staffOnly') : t('console.noAccess.body')}
             action={
-              <Link to="/">
-                <Button variant="secondary" icon={<ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />}>
-                  {t('console.backToApp')}
+              // A staff account has no dentist app to go back to; a dentist who typed /admin does.
+              staff ? (
+                <Button variant="secondary" icon={<LogOut className="size-4 rtl:-scale-x-100" aria-hidden />} onClick={logout}>
+                  {t('account.logout')}
                 </Button>
-              </Link>
+              ) : (
+                <Link to="/">
+                  <Button variant="secondary" icon={<ArrowLeft className="size-4 rtl:rotate-180" aria-hidden />}>
+                    {t('console.backToApp')}
+                  </Button>
+                </Link>
+              )
             }
           />
         </Card>
@@ -56,8 +67,15 @@ export function AdminGate({ children }: { children: ReactNode }) {
   if (status === 'error') {
     return (
       <div className="grid min-h-dvh place-items-center bg-bg px-4">
-        <div className="w-full max-w-md">
-          <ErrorState error={new ApiError(0, error ?? 'unknown')} onRetry={() => void load()} />
+        <div className="flex w-full max-w-md flex-col items-center gap-2">
+          <div className="w-full">
+            <ErrorState error={new ApiError(0, error ?? 'unknown')} onRetry={() => void load()} />
+          </div>
+          {staff && (
+            <Button variant="ghost" icon={<LogOut className="size-4 rtl:-scale-x-100" aria-hidden />} onClick={logout}>
+              {t('account.logout')}
+            </Button>
+          )}
         </div>
       </div>
     );

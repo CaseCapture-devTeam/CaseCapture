@@ -1,11 +1,14 @@
+import { addCalendarDaysSql } from '../lib/localTime.js';
 import { sql, type SQL } from 'drizzle-orm';
-import { DEFAULT_CREDITS_SETTINGS, type ChargeReason, type CreditsSettings, type EngagementSettings } from '@casecapture/shared';
+import { DEFAULT_CREDITS_SETTINGS, SHARE_DOWNLOAD_WALLET_CYCLE, SHARE_EXTRA_WALLET_CYCLE, CASE_VIDEO_CLEAN_WALLET_CYCLE, CASE_VIDEO_WALLET_CYCLE, PATIENT_PAGE_WALLET_CYCLE, TEAM_CASE_WALLET_CYCLE, type ChargeReason, type CreditsSettings, type EngagementSettings } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { runAtomic, type BatchItem } from '../db/atomic.js';
-import { bonusCredits, quotaLedger } from '../db/schema.js';
-import { DAY_MS } from '../lib/billingMath.js';
+import { bonusCredits, quotaLedger, subscriptions } from '../db/schema.js';
+import { planCasesCanRunOut } from '../lib/billingMath.js';
 import type { Entitlement } from './entitlement.js';
 import type { Usage } from './usage.js';
+import { selectCharge as selectChargeOrder } from '@casecapture/shared';
+import { emitNudge } from './live.js';
 
 export interface SourceChoice {
   source: 'trial' | 'plan' | 'bonus';
@@ -50,18 +53,22 @@ export function chooseCharge(
   usage: Usage,
   wallet: { balance: number; pricePerCase: number },
 ): ChargeChoice {
-  const free = ent.isTrial
-    ? usage.trialUsed < ent.trialLimit
-      ? ('trial' as const)
-      : null
-    : ent.monthlyLimit === null || usage.usedThisPeriod < ent.monthlyLimit
-      ? ('plan' as const)
-      : usage.bonusRemaining > 0
-        ? ('bonus' as const)
-        : null;
-  if (free) return { source: free, overage: false, charged: 0 };
-  const price = wallet.pricePerCase;
-  if (price > 0 && wallet.balance >= price) return { source: 'wallet', overage: false, charged: price };
+  const result = selectChargeOrder({
+    isTrial: ent.isTrial,
+    trialLimit: ent.trialLimit,
+    trialUsed: usage.trialUsed,
+    monthlyLimit: ent.monthlyLimit,
+    usedThisPeriod: usage.usedThisPeriod,
+    periodEnd: 0,
+    bonusRemaining: usage.bonusRemaining,
+    walletBalance: wallet.balance,
+    pricePerCase: wallet.pricePerCase,
+    pendingLocal: 0,
+    now: 0,
+  });
+  if (result.source) {
+    return { source: result.source, overage: false, charged: result.charged };
+  }
   return { source: ent.isTrial ? 'trial' : 'plan', overage: true, charged: 0 };
 }
 
@@ -88,6 +95,42 @@ export interface ChargeContext {
   requireAllowance?: boolean;
   /** Loyalty levels (owner setting). When enabled, a charge that reaches a level also writes its one-time gift in the same batch. */
   levels?: EngagementSettings['levels'];
+  /**
+   * `POST /v1/charges` and sync: when the plan's own cases are used up and a PAID renewal waits in the queue, write NOTHING now (the charge must not
+   * be taken from a pack or the wallet): the caller starts the queued renewal (`startQueuedNow`) and charges again from it. See `queuedStartDeferSql`.
+   */
+  startQueuedRenewal?: boolean;
+  /**
+   * Patient page, team case and case video charges only: how many free first ones the owner gives every dentist (`limit`) and the ledger source that marks one of
+   * them (`source`: 'free_page' for a patient page, 'free_team' for a shared team case, 'free_video' for a case video). While the dentist has used fewer than `limit` (rows with that
+   * source) the charge is free and nothing else is touched; it is the FIRST stage of the choice.
+   */
+  free?: { source: 'free_page' | 'free_team' | 'free_video'; limit: number };
+}
+
+/**
+ * Can a paid renewal that waits in the queue start the moment this entitlement's plan cases run out? The same definition as the early renewal
+ * at approval (`planCasesCanRunOut`): a monthly plan, or a yearly pool; a finite limit; and no long tail of extra days still to run.
+ * Pure: it needs no database read, so the charge can ask it for free.
+ */
+export function canStartQueuedRenewal(ent: Pick<Entitlement, 'isTrial' | 'plan' | 'monthlyLimit' | 'period' | 'periodEnd' | 'subscriptionEnd'>): boolean {
+  if (ent.isTrial || ent.plan.billing === null || ent.subscriptionEnd === null || ent.monthlyLimit === null) return false;
+  return planCasesCanRunOut({ billing: ent.plan.billing, endsAt: ent.subscriptionEnd }, { monthlyLimit: ent.monthlyLimit, periodEnd: ent.periodEnd, pooled: ent.period === 'year' });
+}
+
+/** Plan cases counted inside the entitlement's allowance window, as SQL. */
+const planUsedSql = (userId: string, ent: Pick<Entitlement, 'periodStart' | 'periodEnd'>): SQL =>
+  sql`(select count(*) from ${quotaLedger} where ${quotaLedger.userId} = ${userId} and ${quotaLedger.source} = 'plan' and ${quotaLedger.countedAt} >= ${ent.periodStart} and ${quotaLedger.countedAt} < ${ent.periodEnd})`;
+
+/**
+ * SQL condition (call it only when `canStartQueuedRenewal(ent)`): "all of the plan's own cases are used up AND a paid renewal is waiting in the
+ * queue". It is the `defer` column of the charge choice (evaluated BEFORE a charge's row is written, so a charge that would fall to a pack or the
+ * wallet writes nothing) and the probe statement the caller reads at the END of the same batch (AFTER the charge: true when the charge took the plan's
+ * last case, or found it already gone), so both always agree. Evaluated inside the charge batch, so a dentist whose cases are not used up, or who has
+ * nothing queued, costs no extra database call.
+ */
+export function queuedStartDeferSql(userId: string, ent: Pick<Entitlement, 'monthlyLimit' | 'periodStart' | 'periodEnd'>, now: number): SQL {
+  return sql`(${planUsedSql(userId, ent)} >= ${ent.monthlyLimit} and exists (select 1 from ${subscriptions} where ${subscriptions.userId} = ${userId} and ${subscriptions.status} = 'scheduled' and ${subscriptions.startsAt} > ${now}))`;
 }
 
 /** SQL that picks the source, overage flag and wallet amount of one new charge from the rows already in the ledger. */
@@ -95,15 +138,15 @@ function chargeChoiceSql(userId: string, ctx: ChargeContext): SQL {
   const { ent, credits } = ctx;
   const ledger = (extra: SQL) => sql`(select count(*) from ${quotaLedger} where ${quotaLedger.userId} = ${userId} and ${extra})`;
   const trialUsed = ledger(sql`${quotaLedger.source} = 'trial'`);
-  const planUsed = ent.isTrial
-    ? sql`0`
-    : ledger(sql`${quotaLedger.source} = 'plan' and ${quotaLedger.countedAt} >= ${ent.periodStart} and ${quotaLedger.countedAt} < ${ent.periodEnd}`);
+  const planUsed = ent.isTrial ? sql`0` : planUsedSql(userId, ent);
   const bonusRemaining = sql`((select coalesce(sum(${bonusCredits.cases}), 0) from ${bonusCredits} where ${bonusCredits.userId} = ${userId}) - ${ledger(sql`${quotaLedger.source} = 'bonus'`)})`;
   const balance = sql`(select wallet_balance from users where id = ${userId})`;
   const price = credits.pricePerCase;
 
   // Stages in order: the first whose condition holds decides.
   const stages: { when: SQL; source: string; overage: number; charged: number }[] = [];
+  // A patient page, a team case or a case video: the dentist's free first ones come before every other source (the source is one of three fixed words, never user input).
+  if (ctx.free && ctx.free.limit > 0) stages.push({ when: sql`${ledger(sql`${quotaLedger.source} = ${sql.raw(`'${ctx.free.source}'`)}`)} < ${ctx.free.limit}`, source: ctx.free.source, overage: 0, charged: 0 });
   if (ent.isTrial) {
     stages.push({ when: sql`${trialUsed} < ${ent.trialLimit}`, source: 'trial', overage: 0, charged: 0 });
   } else if (ent.monthlyLimit === null) {
@@ -121,7 +164,9 @@ function chargeChoiceSql(userId: string, ctx: ChargeContext): SQL {
       stages.map((s) => sql`when ${s.when} then ${value(s)}`),
       sql` `,
     )} else ${value(fallback)} end`;
-  return sql`select ${pick((s) => s.source)} as source, ${pick((s) => s.overage)} as overage, ${pick((s) => s.charged)} as charged`;
+  // `defer` is only asked for by POST /v1/charges: a case that would fall to a pack or the wallet while a paid renewal waits is not written at all.
+  const defer = ctx.startQueuedRenewal && canStartQueuedRenewal(ent) ? queuedStartDeferSql(userId, ent, ctx.now) : null;
+  return sql`select ${pick((s) => s.source)} as source, ${pick((s) => s.overage)} as overage, ${pick((s) => s.charged)} as charged${defer ? sql`, case when ${defer} then 1 else 0 end as defer` : sql``}`;
 }
 
 /**
@@ -138,11 +183,113 @@ export function chargeCaseStmts(db: Db, userId: string, input: ChargeInput, ctx:
   const periodStart = ent.isTrial ? sql`null` : sql`case when c.source = 'plan' then ${ent.periodStart} else null end`;
   const cycle = input.cycle ?? 1;
   const reason = input.reason ?? (cycle === 1 ? 'first' : 'photos_replaced');
+  // With a queued renewal that may start (`startQueuedRenewal`), a deferred charge (`c.defer = 1`) writes nothing; the SQL only mentions `defer` then.
+  const deferrable = !!ctx.startQueuedRenewal && canStartQueuedRenewal(ent);
   const insert = sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, period_start, counted_at, overage, cycle, reason, charged, event_at)
     select ${crypto.randomUUID()}, ${userId}, ${input.caseUuid}, ${input.eventId}, c.source, ${periodStart}, ${now}, c.overage, ${cycle}, ${reason}, c.charged, ${input.at ?? now}
-    from (${chargeChoiceSql(userId, ctx)}) c where ${ctx.requireAllowance ? sql`c.overage = 0` : sql`true`}
-    on conflict (user_id, case_uuid, cycle) do nothing`;
+    from (${chargeChoiceSql(userId, ctx)}) c where ${ctx.requireAllowance ? sql`c.overage = 0` : sql`true`}${deferrable ? sql` and c.defer = 0` : sql``}
+    on conflict (user_id, case_uuid, kind, cycle) do nothing`;
   return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now), ...levelGiftStmts(db, userId, input.eventId, now, ctx)];
+}
+
+/**
+ * The batch statements that record the charge of a case's PATIENT PAGE (once per case, see `PATIENT_PAGE_FREE_DEFAULT`), written exactly like an export
+ * charge: the source is chosen INSIDE the statement (a free first page, then trial, plan, extra pack, wallet) and a row is written only when something really
+ * covers it. The unique (user, case, 'patient_page', cycle 1) index with ON CONFLICT DO NOTHING makes the same case count once however often it is sent.
+ * Unlike an export it earns no level, weekly-goal or invite reward, and its wallet row carries cycle ${PATIENT_PAGE_WALLET_CYCLE} (so it cannot meet the export's).
+ *
+ * `legacy`: the case's page was made before pages cost a case. FIRST in the batch one unused 'grandfathered' token of this dentist is turned into the
+ * case's charge (no cost); the normal insert after it then finds the row and writes nothing. With no token left nothing happens here and the page is charged.
+ */
+export function chargePageStmts(db: Db, userId: string, input: { caseUuid: string; eventId: string; legacy?: boolean }, ctx: ChargeContext): BatchItem<'sqlite'>[] {
+  const { ent, now } = ctx;
+  const periodStart = ent.isTrial ? sql`null` : sql`case when c.source = 'plan' then ${ent.periodStart} else null end`;
+  const deferrable = !!ctx.startQueuedRenewal && canStartQueuedRenewal(ent);
+  const out: BatchItem<'sqlite'>[] = [];
+  if (input.legacy) {
+    out.push(
+      db.run(sql`update quota_ledger set case_uuid = ${input.caseUuid}, event_id = ${input.eventId}, counted_at = ${now}, event_at = ${now}
+        where id = (select id from quota_ledger where user_id = ${userId} and kind = 'patient_page' and source = 'grandfathered' and case_uuid like 'legacy:%' order by id limit 1)
+          and not exists (select 1 from quota_ledger where user_id = ${userId} and case_uuid = ${input.caseUuid} and kind = 'patient_page' and cycle = 1)`),
+    );
+  }
+  const insert = sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, period_start, counted_at, overage, cycle, reason, charged, event_at, kind)
+    select ${crypto.randomUUID()}, ${userId}, ${input.caseUuid}, ${input.eventId}, c.source, ${periodStart}, ${now}, c.overage, 1, 'first', c.charged, ${now}, 'patient_page'
+    from (${chargeChoiceSql(userId, ctx)}) c where c.overage = 0${deferrable ? sql` and c.defer = 0` : sql``}
+    on conflict (user_id, case_uuid, kind, cycle) do nothing`;
+  out.push(db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now, sql.raw(String(PATIENT_PAGE_WALLET_CYCLE))));
+  return out;
+}
+
+/**
+ * The batch statements that record the charge of a case's TEAM SHARING (the case shared with colleagues; once per case, see `TEAM_CASE_FREE_DEFAULT`), written
+ * exactly like a patient page charge: the source is chosen INSIDE the statement (a free first team case, then trial, plan, extra pack, wallet) and a row is
+ * written only when something really covers it. The unique (user, case, 'team_case', cycle 1) index with ON CONFLICT DO NOTHING makes the same case count
+ * once however often it is sent. It earns no level, weekly-goal or invite reward, and its wallet row carries cycle ${TEAM_CASE_WALLET_CYCLE} (so it cannot
+ * meet an export's (1 and up) or a page's (0) for the same case).
+ */
+export function chargeTeamStmts(db: Db, userId: string, input: { caseUuid: string; eventId: string }, ctx: ChargeContext): BatchItem<'sqlite'>[] {
+  const { ent, now } = ctx;
+  const periodStart = ent.isTrial ? sql`null` : sql`case when c.source = 'plan' then ${ent.periodStart} else null end`;
+  const deferrable = !!ctx.startQueuedRenewal && canStartQueuedRenewal(ent);
+  const insert = sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, period_start, counted_at, overage, cycle, reason, charged, event_at, kind)
+    select ${crypto.randomUUID()}, ${userId}, ${input.caseUuid}, ${input.eventId}, c.source, ${periodStart}, ${now}, c.overage, 1, 'first', c.charged, ${now}, 'team_case'
+    from (${chargeChoiceSql(userId, ctx)}) c where c.overage = 0${deferrable ? sql` and c.defer = 0` : sql``}
+    on conflict (user_id, case_uuid, kind, cycle) do nothing`;
+  return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now, sql.raw(String(TEAM_CASE_WALLET_CYCLE)))];
+}
+
+/**
+ * The batch statements that record the charge of a case's VIDEO (made on the device; once per case, see `CASE_VIDEO_FREE_DEFAULT`), written exactly like a team
+ * case charge: the source is chosen INSIDE the statement (a free first video, then trial, plan, extra pack, wallet) and a row is written only when something
+ * really covers it. The unique (user, case, 'video', cycle 1) index with ON CONFLICT DO NOTHING makes the same case count once however often it is sent
+ * (making the video of the same case again is free). It earns no level, weekly-goal or invite reward, and its wallet row carries cycle ${CASE_VIDEO_WALLET_CYCLE}
+ * (so it cannot meet an export's (1 and up), a page's (0) or a team case's (-1) for the same case).
+ */
+export function chargeVideoStmts(db: Db, userId: string, input: { caseUuid: string; eventId: string }, ctx: ChargeContext): BatchItem<'sqlite'>[] {
+  const { ent, now } = ctx;
+  const periodStart = ent.isTrial ? sql`null` : sql`case when c.source = 'plan' then ${ent.periodStart} else null end`;
+  const deferrable = !!ctx.startQueuedRenewal && canStartQueuedRenewal(ent);
+  const insert = sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, period_start, counted_at, overage, cycle, reason, charged, event_at, kind)
+    select ${crypto.randomUUID()}, ${userId}, ${input.caseUuid}, ${input.eventId}, c.source, ${periodStart}, ${now}, c.overage, 1, 'first', c.charged, ${now}, 'video'
+    from (${chargeChoiceSql(userId, ctx)}) c where c.overage = 0${deferrable ? sql` and c.defer = 0` : sql``}
+    on conflict (user_id, case_uuid, kind, cycle) do nothing`;
+  return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now, sql.raw(String(CASE_VIDEO_WALLET_CYCLE)))];
+}
+
+/**
+ * The batch statements that record the charge for REMOVING the "Made with CaseCapture" line from a case's video (made on the device; once per case, making a clean
+ * video of the same case again is free). Written exactly like the video charge but WITHOUT a free first one (the caller passes no `free`): the source is chosen
+ * INSIDE the statement (trial, plan, extra pack, wallet) and a row is written only when something really covers it. The unique (user, case, 'video_clean', cycle 1)
+ * index with ON CONFLICT DO NOTHING makes the same case count once however often it is sent. It earns no level, weekly-goal or invite reward, and its wallet row
+ * carries cycle ${CASE_VIDEO_CLEAN_WALLET_CYCLE} (so it cannot meet an export's (1 and up), a page's (0), a team case's (-1) or the video's (-2) for the same case).
+ */
+export function chargeVideoCleanStmts(db: Db, userId: string, input: { caseUuid: string; eventId: string }, ctx: ChargeContext): BatchItem<'sqlite'>[] {
+  const { ent, now } = ctx;
+  const periodStart = ent.isTrial ? sql`null` : sql`case when c.source = 'plan' then ${ent.periodStart} else null end`;
+  const deferrable = !!ctx.startQueuedRenewal && canStartQueuedRenewal(ent);
+  const insert = sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, period_start, counted_at, overage, cycle, reason, charged, event_at, kind)
+    select ${crypto.randomUUID()}, ${userId}, ${input.caseUuid}, ${input.eventId}, c.source, ${periodStart}, ${now}, c.overage, 1, 'first', c.charged, ${now}, 'video_clean'
+    from (${chargeChoiceSql(userId, { ...ctx, free: undefined })}) c where c.overage = 0${deferrable ? sql` and c.defer = 0` : sql``}
+    on conflict (user_id, case_uuid, kind, cycle) do nothing`;
+  return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now, sql.raw(String(CASE_VIDEO_CLEAN_WALLET_CYCLE)))];
+}
+
+/**
+ * The batch statements that record the charge of ONE EXTRA SHARE LINK ("One more link": 1 credit keeps one more live link for 30 days) or of one link's PDF DOWNLOAD (1 credit per link for a dentist who is not on Pro).
+ * Written exactly like the clean video charge, with no free first one: the source is chosen INSIDE the statement (trial, plan, extra pack, wallet) and a row is written only when something really covers it. The
+ * unique (user, case_uuid, kind, cycle 1) index with ON CONFLICT DO NOTHING makes the same extra (its own id) or the same link count once however often it is sent. The `case_uuid` is the extra's id, or a UUID made
+ * from the link's id. No level, weekly-goal or invite reward. The wallet row carries cycle ${SHARE_EXTRA_WALLET_CYCLE} / ${SHARE_DOWNLOAD_WALLET_CYCLE}, distinct from every other charge of the same id.
+ */
+export function chargeShareStmts(db: Db, userId: string, kind: 'share_extra' | 'share_download', input: { caseUuid: string; eventId: string }, ctx: ChargeContext): BatchItem<'sqlite'>[] {
+  const { ent, now } = ctx;
+  const periodStart = ent.isTrial ? sql`null` : sql`case when c.source = 'plan' then ${ent.periodStart} else null end`;
+  const deferrable = !!ctx.startQueuedRenewal && canStartQueuedRenewal(ent);
+  const insert = sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, period_start, counted_at, overage, cycle, reason, charged, event_at, kind)
+    select ${crypto.randomUUID()}, ${userId}, ${input.caseUuid}, ${input.eventId}, c.source, ${periodStart}, ${now}, c.overage, 1, 'first', c.charged, ${now}, ${kind}
+    from (${chargeChoiceSql(userId, { ...ctx, free: undefined })}) c where c.overage = 0${deferrable ? sql` and c.defer = 0` : sql``}
+    on conflict (user_id, case_uuid, kind, cycle) do nothing`;
+  return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now, sql.raw(String(kind === 'share_extra' ? SHARE_EXTRA_WALLET_CYCLE : SHARE_DOWNLOAD_WALLET_CYCLE)))];
 }
 
 /**
@@ -153,13 +300,14 @@ export function chargeCaseStmts(db: Db, userId: string, input: ChargeInput, ctx:
 export function windowExpiryChargeStmts(db: Db, userId: string, input: { caseUuid: string; eventId: string; checkAt: number }, ctx: ChargeContext): BatchItem<'sqlite'>[] {
   const { ent, now, credits } = ctx;
   const periodStart = ent.isTrial ? sql`null` : sql`case when c.source = 'plan' then ${ent.periodStart} else null end`;
-  const windowMs = credits.freeWindowDays * DAY_MS;
+  // With a queued renewal that may start (`startQueuedRenewal`), a deferred charge (`c.defer = 1`) writes nothing, exactly as in `chargeCaseStmts`.
+  const deferrable = !!ctx.startQueuedRenewal && canStartQueuedRenewal(ent);
   const insert = sql`insert into quota_ledger (id, user_id, case_uuid, event_id, source, period_start, counted_at, overage, cycle, reason, charged, event_at)
     select ${crypto.randomUUID()}, ${userId}, ${input.caseUuid}, ${input.eventId}, c.source, ${periodStart}, ${now}, c.overage, l.cycle + 1, 'window_expired', c.charged, ${input.checkAt}
-    from (select cycle, coalesce(event_at, counted_at) as t from quota_ledger where user_id = ${userId} and case_uuid = ${input.caseUuid} order by cycle desc limit 1) l,
+    from (select cycle, coalesce(event_at, counted_at) as t from quota_ledger where user_id = ${userId} and case_uuid = ${input.caseUuid} and kind = 'export' order by cycle desc limit 1) l,
       (${chargeChoiceSql(userId, ctx)}) c
-    where ${input.checkAt} > l.t + ${windowMs}
-    on conflict (user_id, case_uuid, cycle) do nothing`;
+    where ${input.checkAt} > ${addCalendarDaysSql(sql.raw('l.t'), credits.freeWindowDays, now)}${deferrable ? sql` and c.defer = 0` : sql``}
+    on conflict (user_id, case_uuid, kind, cycle) do nothing`;
   return [db.run(insert), ...walletFollowUpStmts(db, userId, input.eventId, now), ...levelGiftStmts(db, userId, input.eventId, now, ctx)];
 }
 
@@ -178,9 +326,10 @@ function levelGiftStmts(db: Db, userId: string, eventId: string, now: number, ct
   if (!levels?.enabled) return [];
   const out: BatchItem<'sqlite'>[] = [];
   const price = ctx.credits.pricePerCase;
+  emitNudge(userId, 'bell');
   for (const tier of levels.tiers) {
     if (tier.minCases <= 0) continue; // the starting level is not "reached"
-    const reached = sql`(select count(*) from quota_ledger where user_id = ${userId}) >= ${tier.minCases}
+    const reached = sql`(select count(*) from quota_ledger where user_id = ${userId} and kind = 'export') >= ${tier.minCases}
       and exists (select 1 from quota_ledger where user_id = ${userId} and event_id = ${eventId})`;
     if (tier.giftCredits > 0 && price > 0) {
       out.push(
@@ -202,10 +351,10 @@ function levelGiftStmts(db: Db, userId: string, eventId: string, now: number, ct
 }
 
 /** Steps 2 and 3 of a charge: the wallet 'charge' row for the quota row this event wrote (if it was wallet-paid), then the balance. */
-function walletFollowUpStmts(db: Db, userId: string, eventId: string, now: number): BatchItem<'sqlite'>[] {
+function walletFollowUpStmts(db: Db, userId: string, eventId: string, now: number, cycle: SQL = sql`q.cycle`): BatchItem<'sqlite'>[] {
   return [
     db.run(sql`insert into wallet_ledger (id, user_id, kind, amount, case_ref, cycle, created_at)
-      select ${crypto.randomUUID()}, q.user_id, 'charge', -q.charged, q.case_uuid, q.cycle, ${now}
+      select ${crypto.randomUUID()}, q.user_id, 'charge', -q.charged, q.case_uuid, ${cycle}, ${now}
       from quota_ledger q where q.user_id = ${userId} and q.event_id = ${eventId} and q.source = 'wallet' and q.charged > 0
       on conflict do nothing`),
     syncBalanceStmt(db, userId),
@@ -214,6 +363,8 @@ function walletFollowUpStmts(db: Db, userId: string, eventId: string, now: numbe
 
 /** The statement that sets a user's cached wallet balance from their ledger (put it after every ledger write in the same batch). */
 export function syncBalanceStmt(db: Db, userId: string): BatchItem<'sqlite'> {
+  // Every writer of the wallet ledger ends with this statement, so it is where "the licence card changed" is told to the live line.
+  emitNudge(userId, 'licence');
   return db.run(sql`update users set wallet_balance = (select coalesce(sum(amount), 0) from wallet_ledger where user_id = ${userId}) where id = ${userId}`);
 }
 

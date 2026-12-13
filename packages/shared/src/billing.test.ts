@@ -1,5 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { paymentPreviewSchema, paymentRequestFieldsSchema, rejectRequestSchema, markNotificationsReadSchema, planFeaturesSchema } from './billing.js';
+import { paymentPreviewSchema, paymentRequestFieldsSchema, rejectRequestSchema, markNotificationsReadSchema, planFeaturesSchema, yearlyPoolCases } from './billing.js';
+
+describe('yearlyPoolCases', () => {
+  it('is cases per month x 12 plus the yearly bonus', () => {
+    expect(yearlyPoolCases(15, 0)).toBe(180);
+    expect(yearlyPoolCases(15, 20)).toBe(200);
+    expect(yearlyPoolCases(1, 0)).toBe(12);
+  });
+  it('a missing, null, negative or invalid bonus counts as 0 (old cached price lists have none)', () => {
+    expect(yearlyPoolCases(15)).toBe(180);
+    expect(yearlyPoolCases(15, undefined)).toBe(180);
+    expect(yearlyPoolCases(15, null)).toBe(180);
+    expect(yearlyPoolCases(15, -5)).toBe(180);
+    expect(yearlyPoolCases(15, Number.NaN)).toBe(180);
+    expect(yearlyPoolCases(15, Number.POSITIVE_INFINITY)).toBe(180);
+  });
+  it('an unlimited plan stays unlimited (null), whatever the bonus', () => {
+    expect(yearlyPoolCases(null, 0)).toBeNull();
+    expect(yearlyPoolCases(null, 50)).toBeNull();
+    expect(yearlyPoolCases(undefined, 50)).toBeNull();
+  });
+  it('only whole cases are counted', () => {
+    expect(yearlyPoolCases(15, 2.9)).toBe(182);
+  });
+});
 
 const PLAN = { kind: 'plan', planCode: 'basic', billing: 'monthly', method: 'instapay', senderPhone: '01012345678', transactionRef: 'TX-123 abc', clientRequestId: '5b0d3b0e-6f0a-4c1d-9a55-0f3c3f0e9a11' };
 
@@ -45,6 +69,32 @@ describe('paymentRequestFieldsSchema', () => {
     expect(paymentRequestFieldsSchema.safeParse({ ...PLAN, clientRequestId: PLAN.clientRequestId.toUpperCase() }).success).toBe(true);
   });
 
+  describe('the payment screenshot is read on the server (recharge without typing)', () => {
+    const { transactionRef: _typed, ...NO_REF } = PLAN;
+
+    it('lets the transaction id be left out (the server reads it off the picture, or - with reading switched off - asks for it)', () => {
+      const r = paymentRequestFieldsSchema.safeParse(NO_REF);
+      expect(r.success).toBe(true);
+      if (r.success) expect(r.data.transactionRef).toBeUndefined();
+      const typed = paymentRequestFieldsSchema.safeParse(PLAN);
+      expect(typed.success && typed.data.transactionRef).toBe('TX-123 abc');
+    });
+
+    it('still checks an id that IS typed', () => {
+      expect(codes(paymentRequestFieldsSchema.safeParse({ ...NO_REF, transactionRef: '<script>' }))).toContain('transaction_ref_invalid');
+    });
+
+    it('an older app still sends what its device read as `read`: it is accepted and thrown away unread, whatever it holds', () => {
+      for (const read of [JSON.stringify({ app: 'instapay', amount: 30000, ref: 'REF123456', imageHash: 'a'.repeat(64) }), '{nope', JSON.stringify({ amount: -1, imageHash: 'xyz' }), 'x'.repeat(5000)]) {
+        const r = paymentRequestFieldsSchema.safeParse({ ...NO_REF, read });
+        expect(r.success).toBe(true);
+        if (r.success) expect(r.data.read).toBeUndefined();
+      }
+      // but not an unbounded amount of text
+      expect(paymentRequestFieldsSchema.safeParse({ ...NO_REF, read: 'x'.repeat(30_000) }).success).toBe(false);
+    });
+  });
+
   it('requires a plan code for plan requests and a pack code for pack requests', () => {
     expect(paymentRequestFieldsSchema.safeParse({ ...PLAN, planCode: undefined }).success).toBe(false);
     expect(paymentRequestFieldsSchema.safeParse({ kind: 'pack', method: 'instapay', senderPhone: '01012345678', transactionRef: 'a', clientRequestId: PLAN.clientRequestId }).success).toBe(false);
@@ -69,6 +119,16 @@ describe('other schemas', () => {
     expect(markNotificationsReadSchema.safeParse({ ids: [] }).success).toBe(false);
     expect(markNotificationsReadSchema.safeParse({ ids: ['nope'] }).success).toBe(false);
     expect(markNotificationsReadSchema.safeParse({ ids: ['5b0d3b0e-6f0a-4c1d-9a55-0f3c3f0e9a11'] }).success).toBe(true);
+  });
+
+  it('mark-read also takes { all: true } with an optional ISO upTo, and nothing mixed', () => {
+    expect(markNotificationsReadSchema.safeParse({ all: true }).success).toBe(true);
+    expect(markNotificationsReadSchema.safeParse({ all: true, upTo: '2026-10-08T10:00:00.000Z' }).success).toBe(true);
+    expect(markNotificationsReadSchema.safeParse({ all: false }).success).toBe(false);
+    expect(markNotificationsReadSchema.safeParse({ all: true, upTo: 'yesterday' }).success).toBe(false);
+    expect(markNotificationsReadSchema.safeParse({ all: true, ids: ['5b0d3b0e-6f0a-4c1d-9a55-0f3c3f0e9a11'] }).success).toBe(false);
+    expect(markNotificationsReadSchema.safeParse({ upTo: '2026-10-08T10:00:00.000Z' }).success).toBe(false);
+    expect(markNotificationsReadSchema.safeParse({}).success).toBe(false);
   });
 
   it('plan features are strict', () => {

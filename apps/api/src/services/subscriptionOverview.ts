@@ -30,6 +30,7 @@ export async function getSubscriptionOverview(db: Db, userId: string, now: numbe
       usedThisPeriod: usage.usedThisPeriod,
       periodStart: ent.isTrial ? null : new Date(ent.periodStart).toISOString(),
       periodEnd: ent.isTrial ? null : new Date(ent.periodEnd).toISOString(),
+      period: ent.period,
       bonusRemaining: usage.bonusRemaining,
     },
   };

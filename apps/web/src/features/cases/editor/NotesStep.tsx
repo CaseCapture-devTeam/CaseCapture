@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditor } from '@/app/stores';
+import { readDiagnoseProto } from '@/app/diagnoseProto';
+import { pt } from '@/lib/protoText';
 import type { NotesConfig } from '@/domain/types';
 import { Card, Checkbox, Field, Input, SectionTitle, Switch, cx } from '@/ui/primitives';
 
@@ -26,14 +28,18 @@ export function NotesStep() {
 
   const cols = [notes.date && t('notes.date'), notes.wire && t('notes.wire'), notes.next && t('notes.next')].filter(Boolean) as string[];
 
+  // PROTOTYPE (simple screens): no repeated title; one plain sentence and the switch; the options appear only once the page is switched on, and the table preview is left out
+  const simple = !!readDiagnoseProto();
   return (
     <div className="flex flex-col gap-6">
-      <SectionTitle title={t('notes.title')} subtitle={t('notes.subtitle')} />
+      {!simple && <SectionTitle title={t('notes.title')} subtitle={t('notes.subtitle')} />}
 
-      <Card className="p-4 sm:p-5">
+      <Card className="flex flex-col gap-3 p-4 sm:p-5">
+        {simple && <p className="text-[14px] leading-snug text-ink-2">{pt('An optional lined page to print and write on during your visits. Leave it off if you do not need it.', 'صفحة مسطرة اختيارية للطباعة والكتابة عليها أثناء الزيارات. اتركها مغلقة إن لم تكن تحتاجها.')}</p>}
         <Switch checked={notes.include} onChange={(v) => patch({ include: v })} label={t('notes.include')} id="notes-include" />
       </Card>
 
+      {(!simple || notes.include) && (
       <Card className={cx('p-4 transition-opacity duration-150 sm:p-5', !notes.include && 'opacity-50')}>
         <fieldset disabled={!notes.include} className="flex flex-col gap-5">
           <Field
@@ -59,7 +65,7 @@ export function NotesStep() {
             <p className="mt-2 text-[12.5px] leading-snug text-ink-3">{t('notes.always')}</p>
           </Field>
 
-          <div>
+          <div className={cx(simple && 'hidden')}>
             <p className="mb-2 text-[13px] font-semibold text-ink-2">{t('notes.title')}</p>
             <div className="overflow-x-auto rounded-lg border border-line">
               <table className="w-full min-w-[520px] border-collapse text-[12.5px]">
@@ -90,6 +96,7 @@ export function NotesStep() {
           </div>
         </fieldset>
       </Card>
+      )}
     </div>
   );
 }

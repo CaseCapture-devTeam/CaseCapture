@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CircleAlert } from 'lucide-react';
 import { cx, inputCls } from '@/ui/primitives';
+import { FieldBlock } from '@/ui/formField';
 import { egpToPiasters, piastersToEgp } from '../format';
 
 /**
@@ -42,10 +42,7 @@ export function MoneyInput({
   const parsed = egpToPiasters(text);
   const invalid = text.trim() !== '' && parsed === null;
   return (
-    <div className={cx('flex flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="text-[13px] font-semibold text-ink-2">
-        {label}
-      </label>
+    <FieldBlock label={label} htmlFor={id} hint={!invalid && !error ? hint : undefined} message={invalid || error ? (error ?? t('console.money.invalid')) : undefined} className={className}>
       <div className="relative">
         <input
           id={id}
@@ -67,13 +64,6 @@ export function MoneyInput({
         />
         <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-[13px] font-semibold text-ink-3">EGP</span>
       </div>
-      {(invalid || error) && (
-        <p className="flex items-start gap-1.5 text-[12.5px] font-medium text-danger">
-          <CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
-          {error ?? t('console.money.invalid')}
-        </p>
-      )}
-      {!invalid && !error && hint && <p className="text-[12.5px] text-ink-3">{hint}</p>}
-    </div>
+    </FieldBlock>
   );
 }

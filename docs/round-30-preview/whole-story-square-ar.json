@@ -1,0 +1,33 @@
+{
+ "mime": "video/mp4",
+ "container": "mp4",
+ "width": 1080,
+ "height": 1080,
+ "seconds": 154.1,
+ "bytes": 20749745,
+ "path": "webcodecs",
+ "bitrate": 2669775,
+ "prepareMs": 3912,
+ "recordMs": 34896,
+ "totalMs": 38808,
+ "framesExpected": 4632,
+ "framesDrawn": 4632,
+ "framesDelivered": 4632,
+ "maxDrawMs": 210.7,
+ "music": true,
+ "voice": false,
+ "hello": false,
+ "mood": "calm",
+ "format": "square",
+ "chapters": [
+  "20 سنًّا (1 pictures)",
+  "السن 13 (3 pictures)",
+  "السن 12 (3 pictures)",
+  "السن 11 (3 pictures)",
+  "السن 21 (3 pictures)",
+  "السن 22 (3 pictures)",
+  "السن 23 (3 pictures)"
+ ],
+ "pictures": 24,
+ "megabytes": 19.8
+}

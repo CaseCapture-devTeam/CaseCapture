@@ -12,7 +12,7 @@ interface InstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
-export type InstallHow = 'prompt' | 'ios' | 'manual';
+type InstallHow = 'prompt' | 'ios' | 'manual';
 
 interface InstallState {
   /** True when the app already runs as an installed app (nothing to offer). */

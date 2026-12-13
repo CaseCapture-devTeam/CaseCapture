@@ -6,7 +6,7 @@ import { toast } from '@/ui/overlays';
 import { fieldErrorsOf, saveErrorText } from '../../errors';
 
 /** Deep comparison for plain JSON values (settings drafts). */
-export function isSame(a: unknown, b: unknown): boolean {
+function isSame(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 

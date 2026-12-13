@@ -1,15 +1,18 @@
+import { FieldBlock, FormFields } from '@/ui/formField';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as Tabs from '@radix-ui/react-tabs';
-import { Archive, ArrowDown, ArrowUp, Check, CalendarClock, ChevronDown, HeartHandshake, Infinity as InfinityIcon, Pencil, Plus, RotateCcw, Trash2, Users, Wallet } from 'lucide-react';
+import { Archive, ArrowDown, ArrowUp, Check, CalendarClock, HeartHandshake, Infinity as InfinityIcon, Pencil, Plus, RotateCcw, Trash2, Users, Wallet } from 'lucide-react';
 import type { AdminPackDto, AdminPlanDto, LicenceFormat } from '@casecapture/shared';
 import { Badge, Button, Card, Checkbox, EmptyState, Field, Input, PageHeader, Segmented, Switch, Textarea, cx } from '@/ui/primitives';
+import { SectionFold } from '@/ui/fold';
 import { Dialog, toast } from '@/ui/overlays';
 import { adminApi } from '../api';
 import { errorText, fieldErrorText, fieldErrorsOf, saveErrorText } from '../errors';
 import { formatEgp, formatNumber } from '../format';
 import { pickText } from '../labels';
-import { emptyPackForm, emptyPlanForm, moveCode, packFormToInput, packToForm, planFormToInput, planToForm, validatePackForm, validatePlanForm, yearlySaving, type PackForm, type PlanForm } from '../plansLogic';
+import { formatMoneyCents } from '@/features/billing/logic';
+import { emptyPackForm, emptyPlanForm, formYearPool, moveCode, packFormToInput, packToForm, planFormToInput, planToForm, validatePackForm, validatePlanForm, yearPoolSummary, yearlySaving, type PackForm, type PlanForm, type YearPool } from '../plansLogic';
 import { MoneyInput } from '../ui/MoneyInput';
 import { Section } from '../ui/Section';
 import { Callout, ErrorState, LoadingBlock } from '../ui/States';
@@ -107,6 +110,7 @@ function MonthlyTrack() {
                   <div className="rounded-xl bg-surface-2 p-3">
                     <div className="text-[12px] font-semibold text-ink-3">{t('subscription.yearly')}</div>
                     <div className="text-[18px] font-bold text-ink tnum">{formatEgp(p.priceYearly, lang)}</div>
+                    <YearLine pool={yearPoolSummary(p)} lang={lang} className="mt-1" />
                   </div>
                 )}
               </div>
@@ -160,20 +164,20 @@ function MonthlyTrack() {
         </Card>
       )}
 
-      <div className="rounded-[var(--radius)] border border-line bg-surface">
-        <button type="button" aria-expanded={showPacks} aria-controls="packs-advanced" onClick={() => setShowPacks((v) => !v)} className="flex min-h-12 w-full items-center justify-between gap-3 px-4 py-2.5 text-start">
-          <span className="min-w-0">
-            <span className="block text-[15px] font-bold text-ink">{t('console.plans.advanced')}</span>
-            <span className="block text-[12.5px] text-ink-3">{t('console.plans.advancedPacks')}</span>
-          </span>
-          <span className="flex items-center gap-2 text-[13px] font-medium text-ink-3">
-            {packs.data && packs.data.length > 0 && <Badge tone="neutral">{packs.data.length}</Badge>}
-            {showPacks ? t('console.plans.advancedHide') : t('console.plans.advancedShow')}
-            <ChevronDown className={cx('size-4 transition-transform duration-150 motion-reduce:transition-none', showPacks && 'rotate-180')} aria-hidden />
-          </span>
-        </button>
-        {showPacks && (
-      <div id="packs-advanced" className="border-t border-line p-4">
+      <SectionFold
+        variant="plain"
+        level={3}
+        open={showPacks}
+        onOpenChange={setShowPacks}
+        bodyId="packs-advanced"
+        title={t('console.plans.advanced')}
+        summary={t('console.plans.advancedPacks')}
+        {...(packs.data && packs.data.length > 0 ? { count: packs.data.length } : {})}
+        toggleWord={{ open: t('console.plans.advancedHide'), closed: t('console.plans.advancedShow') }}
+        className="rounded-[var(--radius)] border border-line bg-surface"
+        buttonClassName="min-h-12 px-4 py-2.5"
+        bodyClassName="border-t border-line p-4"
+      >
       <Section
         title={t('console.packs.title')}
         description={t('console.packs.subtitle')}
@@ -224,9 +228,7 @@ function MonthlyTrack() {
           </ul>
         )}
       </Section>
-      </div>
-        )}
-      </div>
+      </SectionFold>
 
       <ConfirmWithReason
         open={removing !== null}
@@ -357,31 +359,40 @@ function PlanEditor({ target, onClose, onSaved }: { target: AdminPlanDto | 'new'
               <FieldError code={err('code')} />
             </Field>
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t('console.plans.nameEn')} htmlFor="plan-name-en">
+          <FormFields max={2}>
+            <FieldBlock label={t('console.plans.nameEn')} htmlFor="plan-name-en">
               <Input id="plan-name-en" dir="ltr" value={form.nameEn} onChange={(e) => set('nameEn', e.target.value)} className={cx('rtl:text-right', bad('nameEn'))} aria-invalid={!!err('nameEn') || undefined} />
               <FieldError code={err('nameEn')} />
-            </Field>
-            <Field label={t('console.plans.nameAr')} htmlFor="plan-name-ar">
+            </FieldBlock>
+            <FieldBlock label={t('console.plans.nameAr')} htmlFor="plan-name-ar">
               <Input id="plan-name-ar" dir="rtl" value={form.nameAr} onChange={(e) => set('nameAr', e.target.value)} className={bad('nameAr')} aria-invalid={!!err('nameAr') || undefined} />
               <FieldError code={err('nameAr')} />
-            </Field>
-            <Field label={t('console.plans.descEn')} htmlFor="plan-desc-en">
+            </FieldBlock>
+            <FieldBlock label={t('console.plans.descEn')} htmlFor="plan-desc-en">
               <Textarea id="plan-desc-en" dir="ltr" value={form.descEn} maxLength={500} onChange={(e) => set('descEn', e.target.value)} className={cx('min-h-20 rtl:text-right', bad('descEn'))} />
               <FieldError code={err('descEn')} />
-            </Field>
-            <Field label={t('console.plans.descAr')} htmlFor="plan-desc-ar">
+            </FieldBlock>
+            <FieldBlock label={t('console.plans.descAr')} htmlFor="plan-desc-ar">
               <Textarea id="plan-desc-ar" dir="rtl" value={form.descAr} maxLength={500} onChange={(e) => set('descAr', e.target.value)} className={cx('min-h-20', bad('descAr'))} />
               <FieldError code={err('descAr')} />
-            </Field>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+            </FieldBlock>
+          </FormFields>
+          <FormFields max={2}>
             <MoneyInput label={t('console.plans.priceMonthly')} value={form.priceMonthly} onChange={(v) => set('priceMonthly', v)} error={err('priceMonthly') ? fieldErrorText(t, err('priceMonthly')) : undefined} />
             {form.offerYearly && <MoneyInput label={t('console.plans.priceYearly')} value={form.priceYearly} onChange={(v) => set('priceYearly', v)} error={err('priceYearly') ? fieldErrorText(t, err('priceYearly')) : undefined} />}
-          </div>
+          </FormFields>
           <div className="rounded-xl border border-line p-3.5">
             <Switch checked={form.offerYearly} onChange={(v) => set('offerYearly', v)} label={t('console.plans.offerYearly')} />
             <p className="mt-1.5 text-[12.5px] text-ink-3">{t('console.plans.offerYearlyHint')}</p>
+            {form.offerYearly && !form.unlimited && (
+              <div className="mt-3 border-t border-line pt-3">
+                <Field label={t('console.plans.yearlyBonus')} htmlFor="plan-yearly-bonus" hint={t('console.plans.yearlyBonusHint')} className="max-w-48">
+                  <Input id="plan-yearly-bonus" type="number" min={0} inputMode="numeric" dir="ltr" value={form.yearlyBonusCases} onChange={(e) => set('yearlyBonusCases', e.target.value)} className={bad('yearlyBonusCases')} aria-invalid={!!err('yearlyBonusCases') || undefined} />
+                  <FieldError code={err('yearlyBonusCases')} />
+                </Field>
+                <YearLine pool={formYearPool(form)} lang={i18n.language} className="mt-2" live />
+              </div>
+            )}
           </div>
           <div className="rounded-xl border border-line p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -417,6 +428,10 @@ function PlanEditor({ target, onClose, onSaved }: { target: AdminPlanDto | 'new'
               <Input id="plan-devices" type="number" min={1} inputMode="numeric" dir="ltr" value={form.maxDevices} onChange={(e) => set('maxDevices', e.target.value)} className={bad('features.maxDevices')} />
               <FieldError code={err('features.maxDevices')} />
             </Field>
+            <Field label={t('console.plans.shareLinks')} htmlFor="plan-share-links" hint={t('console.plans.shareLinksHint')} className="mt-3 max-w-56">
+              <Input id="plan-share-links" type="number" min={1} max={200} inputMode="numeric" dir="ltr" value={form.shareLinks} onChange={(e) => set('shareLinks', e.target.value)} className={bad('features.shareLinks')} />
+              <FieldError code={err('features.shareLinks')} />
+            </Field>
           </fieldset>
         </div>
 
@@ -429,6 +444,26 @@ function PlanEditor({ target, onClose, onSaved }: { target: AdminPlanDto | 'new'
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/** "1 year = 180 + 20 = 200 cases for EGP 1,000 (EGP 5.00 per case)": what one yearly payment gives. Nothing when there is no pool to show. */
+function YearLine({ pool, lang, className, live }: { pool: YearPool | null; lang: string; className?: string; live?: boolean }) {
+  const { t } = useTranslation();
+  if (!pool) return null;
+  const values = {
+    count: pool.pool,
+    base: formatNumber(pool.base, lang),
+    bonus: formatNumber(pool.bonus, lang),
+    pool: formatNumber(pool.pool, lang),
+    price: formatEgp(pool.price, lang),
+    perCase: formatMoneyCents(pool.perCase, lang),
+    lng: lang,
+  };
+  return (
+    <p className={cx('text-[12.5px] leading-snug text-ink-2 tnum', className)} aria-live={live ? 'polite' : undefined} data-testid="year-line">
+      {t(pool.bonus > 0 ? 'console.plans.yearLineBonus' : 'console.plans.yearLine', values)}
+    </p>
   );
 }
 
@@ -461,6 +496,7 @@ function PlanPreview({ form, lang }: { form: PlanForm; lang: 'en' | 'ar' }) {
           {saving > 0 && <Badge tone="ok" className="ms-2">{t('plans.save', { percent: saving, lng: lang })}</Badge>}
         </div>
       )}
+      {form.offerYearly && <YearLine pool={formYearPool(form)} lang={lang} className="mt-1" />}
       <ul className="mt-3 flex flex-col gap-1.5 border-t border-line pt-3 text-[13.5px]">
         {rows.map((r, i) => (
           <li key={i} className={cx('flex items-center gap-2', r.on ? 'text-ink' : 'text-ink-3 line-through')}>
@@ -543,21 +579,21 @@ function PackEditor({ target, onClose, onSaved }: { target: AdminPackDto | 'new'
             <FieldError code={errors.code} />
           </Field>
         )}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('console.plans.nameEn')} htmlFor="pack-name-en">
+        <FormFields max={2}>
+          <FieldBlock label={t('console.plans.nameEn')} htmlFor="pack-name-en">
             <Input id="pack-name-en" dir="ltr" value={form.nameEn} onChange={(e) => set('nameEn', e.target.value)} className={cx('rtl:text-right', bad('nameEn'))} />
             <FieldError code={errors.nameEn} />
-          </Field>
-          <Field label={t('console.plans.nameAr')} htmlFor="pack-name-ar">
+          </FieldBlock>
+          <FieldBlock label={t('console.plans.nameAr')} htmlFor="pack-name-ar">
             <Input id="pack-name-ar" dir="rtl" value={form.nameAr} onChange={(e) => set('nameAr', e.target.value)} className={bad('nameAr')} />
             <FieldError code={errors.nameAr} />
-          </Field>
-          <Field label={t('console.packs.cases')} htmlFor="pack-cases">
+          </FieldBlock>
+          <FieldBlock label={t('console.packs.cases')} htmlFor="pack-cases">
             <Input id="pack-cases" type="number" min={1} inputMode="numeric" dir="ltr" value={form.cases} onChange={(e) => set('cases', e.target.value)} className={bad('cases')} />
             <FieldError code={errors.cases} />
-          </Field>
+          </FieldBlock>
           <MoneyInput label={t('console.packs.price')} value={form.price} onChange={(v) => set('price', v)} error={errors.price ? fieldErrorText(t, errors.price) : undefined} />
-        </div>
+        </FormFields>
         <p className="text-[13px] text-ink-3">
           {t('console.packs.preview', { cases: Number(form.cases) || 0, price: form.price === null ? '—' : formatEgp(form.price, i18n.language) })}
         </p>
@@ -630,7 +666,7 @@ export default function Plans() {
       <PageHeader title={t('console.plans.title')} subtitle={t('console.plans.subtitle')} />
 
       <Tabs.Root value={track} onValueChange={(v) => patchQ({ track: v })}>
-        <Tabs.List aria-label={t('console.plans.tracks')} className="grid gap-3 sm:grid-cols-3">
+        <Tabs.List aria-label={t('console.plans.tracks')} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-3">
           {cards.map((c) => (
             <Tabs.Trigger
               key={c.id}
@@ -641,9 +677,9 @@ export default function Plans() {
                 track === c.id ? 'border-accent bg-accent-soft/40 ring-2 ring-accent/25' : 'border-line hover:border-ink-4',
               )}
             >
-              <span className="flex items-center gap-2.5">
-                <span className={cx('grid size-9 place-items-center rounded-xl', track === c.id ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2')}>{c.icon}</span>
-                <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+                <span className={cx('grid size-9 shrink-0 place-items-center rounded-xl', track === c.id ? 'bg-accent text-white' : 'bg-surface-2 text-ink-2')}>{c.icon}</span>
+                <span className="min-w-[10rem] flex-1">
                   <span className="block text-[16px] font-bold text-ink">{c.title}</span>
                   <span className="block text-[12.5px] text-ink-3">{c.hint}</span>
                 </span>

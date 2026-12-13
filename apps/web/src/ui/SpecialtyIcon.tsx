@@ -1,4 +1,4 @@
-import { Activity, Anchor, Baby, Bone, Brush, Crown, Layers, Microscope, Moon, Scissors, Smile, Sparkles, Sprout, Stethoscope, type LucideIcon } from 'lucide-react';
+import { Activity, Anchor, Baby, Bone, Brush, Crown, Layers, Microscope, Moon, Scissors, ShieldCheck, Smile, Sparkles, Sprout, Stethoscope, type LucideIcon } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { cx } from './primitives';
 import { getSpecialty } from '@/app/stores';
@@ -10,6 +10,7 @@ const MAP: Record<string, [LucideIcon, number]> = {
   endo: [Activity, 352],
   perio: [Sprout, 140],
   prostho: [Crown, 40],
+  fullrehab: [ShieldCheck, 12],
   implant: [Anchor, 222],
   surgery: [Scissors, 8],
   pedo: [Baby, 28],

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LicenceClaims } from '@casecapture/shared';
 import { effectiveCharge, isPatientLocked, newerCharge } from '@/domain/charge';
-import { chargeAfterExport, planExport, planForCase, type ExportPlanInput } from './charge';
+import { asksServerWhenBlocked, chargeAfterExport, planExport, planForCase, type ExportPlanInput } from './charge';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = 1_780_000_000_000;
@@ -82,6 +82,16 @@ describe('planExport', () => {
   it('a new cycle is blocked when nothing covers it, and says why', () => {
     const empty = claims({}, { trialUsed: 3 });
     expect(planExport(input({ claims: empty, charge: charged(40) }))).toMatchObject({ kind: 'blocked', chargeReason: 'window_expired', cycle: 2 });
+  });
+});
+
+describe('asksServerWhenBlocked', () => {
+  it('only a used-up plan allowance is sent to the server; a used-up trial, a free re-export and a charge are not blocks', () => {
+    const plan = claims({ plan: { id: 'pro', name: 'Pro', billing: 'monthly' } }, { isTrial: false, monthlyLimit: 3, usedThisPeriod: 3, periodEnd: NOW + DAY });
+    expect(asksServerWhenBlocked(planExport(input({ claims: plan })))).toBe(true);
+    expect(asksServerWhenBlocked(planExport(input({ claims: claims({}, { trialUsed: 3 }) })))).toBe(false);
+    expect(asksServerWhenBlocked(planExport(input({ claims: plan, charge: charged(2) })))).toBe(false);
+    expect(asksServerWhenBlocked(planExport(input()))).toBe(false);
   });
 });
 

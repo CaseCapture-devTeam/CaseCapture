@@ -57,7 +57,7 @@ function CategoryIdField({ id, value, problem, path, code, onCommit }: { id: str
   );
 }
 
-export function PhotosTab({ sp, base, issues, update }: TabProps) {
+export function PhotosTab({ sp, base, issues, update, showCategoryIds = true }: TabProps) {
   const { t } = useTranslation();
 
   const removeCat = async (i: number) => {
@@ -99,9 +99,9 @@ export function PhotosTab({ sp, base, issues, update }: TabProps) {
               return (
                 <li key={i} data-path={path}>
                   <Card className={cx('p-4', rowCode && '!border-danger')}>
-                    <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,11rem)_auto] sm:items-start">
+                    <div className={cx('grid gap-4 sm:items-start', showCategoryIds ? 'sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,11rem)_auto]' : 'sm:grid-cols-[minmax(0,1fr)_minmax(0,11rem)_auto]')}>
                       <TextField id={`${base}-cat-${i}-label`} label={t('console.content.photos.catLabel')} value={c.label} onChange={(v) => update((s) => ({ ...s, photoCats: s.photoCats.map((x, j) => (j === i ? { ...x, label: v } : x)) }))} path={`${path}.label`} issues={issues} maxLen={CONTENT_LIMITS.text} />
-                      <CategoryIdField id={`${base}-cat-${i}-id`} value={c.id} problem={(v) => checkCategoryId(sp.photoCats, i, v)} path={`${path}.id`} code={issues[`${path}.id`]} onCommit={(v) => update((s) => renameCategoryId(s, i, v))} />
+                      {showCategoryIds && <CategoryIdField id={`${base}-cat-${i}-id`} value={c.id} problem={(v) => checkCategoryId(sp.photoCats, i, v)} path={`${path}.id`} code={issues[`${path}.id`]} onCommit={(v) => update((s) => renameCategoryId(s, i, v))} />}
                       <Field label={t('console.content.photos.catKind')} htmlFor={`${base}-cat-${i}-kind`}>
                         <ContentSelect id={`${base}-cat-${i}-kind`} data-path={`${path}.kind`} value={c.kind} onChange={(e) => update((s) => ({ ...s, photoCats: s.photoCats.map((x, j) => (j === i ? { ...x, kind: e.target.value as ContentPhotoKind } : x)) }))}>
                           {CONTENT_PHOTO_KINDS.map((k) => (

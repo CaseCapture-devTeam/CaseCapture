@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { RECEIPT_MAX_BYTES } from '@casecapture/shared';
-import { checkReceipt, detectReceiptType, newStorageKey } from './files.js';
+import { KvFileStorage, MemoryFileStorage, checkReceipt, detectReceiptType, newStorageKey, type KvNamespaceLike } from './files.js';
 import { LocalFileStorage } from './filesNode.js';
 import { REFERENCE_CODE_RE, generateReferenceCode } from '../lib/referenceCode.js';
 
@@ -76,5 +76,52 @@ describe('generateReferenceCode', () => {
       seen.add(code);
     }
     expect(seen.size).toBeGreaterThan(290);
+  });
+});
+
+describe('file expiry (used by share links)', () => {
+  const fakeKv = () => {
+    const puts: { key: string; options: { metadata?: unknown; expirationTtl?: number } | undefined }[] = [];
+    const kv: KvNamespaceLike = {
+      put: async (key, _value, options) => {
+        puts.push({ key, options });
+      },
+      get: async () => null,
+      delete: async () => undefined,
+    };
+    return { kv, puts };
+  };
+
+  it('KV gets an expirationTtl only when one is asked for, and never less than the 60 seconds KV allows', async () => {
+    const { kv, puts } = fakeKv();
+    const storage = new KvFileStorage(kv);
+    await storage.put(newStorageKey(), bytes(1), 'image/png');
+    await storage.put(newStorageKey(), bytes(1), 'application/octet-stream', { ttlSeconds: 8 * 86400 });
+    await storage.put(newStorageKey(), bytes(1), 'application/octet-stream', { ttlSeconds: 5 });
+    expect(puts[0]!.options).toEqual({ metadata: { mime: 'image/png' } });
+    expect(puts[1]!.options).toEqual({ metadata: { mime: 'application/octet-stream' }, expirationTtl: 8 * 86400 });
+    expect(puts[2]!.options?.expirationTtl).toBe(60);
+  });
+
+  it('the in-memory store records the requested expiry so tests can check it', async () => {
+    const storage = new MemoryFileStorage();
+    const a = newStorageKey();
+    const b = newStorageKey();
+    await storage.put(a, bytes(1), 'image/png');
+    await storage.put(b, bytes(1), 'application/octet-stream', { ttlSeconds: 691200 });
+    expect(storage.files.get(a)!.ttlSeconds).toBeUndefined();
+    expect(storage.files.get(b)!.ttlSeconds).toBe(691200);
+  });
+
+  it('the local-folder store accepts the option and ignores it', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'cc-uploads-'));
+    try {
+      const storage = new LocalFileStorage(dir);
+      const key = newStorageKey();
+      await storage.put(key, bytes(5), 'application/octet-stream', { ttlSeconds: 60 });
+      expect([...(await storage.get(key))!]).toEqual([5]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

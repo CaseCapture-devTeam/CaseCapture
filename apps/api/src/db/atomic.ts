@@ -99,6 +99,41 @@ export async function runAtomic(db: Db, items: BatchItem<'sqlite'>[], opts: { on
   }
 }
 
+/**
+ * `runAtomic`, plus the rows of ONE select placed in the same batch (still ONE database call). `probeIndex` is the position of that select in
+ * `items` (a `db.all(sql...)` item), or null for none. The select sees the data exactly as the statements BEFORE it left it: put it before the writes
+ * to learn what the batch found, or after them to learn what the batch left behind.
+ * Returns `{ ok: false }` when a guard tripped (nothing was written; with `onUniqueViolation`, a duplicate on that index counts the same), otherwise
+ * `{ ok: true, probe: rows, extra: rows }`. `extraProbeIndex` names a SECOND select of the batch (the phone-notification probe, see services/pushNotify.ts) whose rows
+ * come back as `extra` (empty when none).
+ */
+export async function runAtomicProbe(
+  db: Db,
+  items: BatchItem<'sqlite'>[],
+  probeIndex: number | null,
+  opts: { onUniqueViolation?: string; extraProbeIndex?: number | null } = {},
+): Promise<{ ok: false } | { ok: true; probe: Record<string, unknown>[]; extra: Record<string, unknown>[] }> {
+  if (items.length === 0) return { ok: true, probe: [], extra: [] };
+  try {
+    const raw = (await db.batch(items as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
+    const probe = probeIndex === null ? [] : rowsOfBatchEntry(raw[probeIndex]);
+    // The extra probe only serves a notification: a result that cannot be read must never fail a write that is already committed.
+    let extra: Record<string, unknown>[] = [];
+    if (opts.extraProbeIndex !== undefined && opts.extraProbeIndex !== null) {
+      try {
+        extra = rowsOfBatchEntry(raw[opts.extraProbeIndex]);
+      } catch {
+        extra = [];
+      }
+    }
+    return { ok: true, probe, extra };
+  } catch (err) {
+    if (isGuardFailure(err)) return { ok: false };
+    if (opts.onUniqueViolation !== undefined && isUniqueViolation(err, opts.onUniqueViolation)) return { ok: false };
+    throw err;
+  }
+}
+
 /** Return this from an `optimistic` step to say "the data changed under me, start again". */
 export const RETRY = Symbol('retry');
 
@@ -119,6 +154,29 @@ export async function optimistic<T>(step: (attempt: number) => Promise<T | typeo
 export async function queryRows<T>(db: Db, query: SQL): Promise<T[]> {
   const rows = await db.all<T>(query);
   return rows.map((row) => ({ ...(row as object) }) as T);
+}
+
+/**
+ * Several read-only selects in ONE database call. On D1 a `batch` counts as a single call (the free plan allows ~50 per
+ * request), so a report that needs a dozen aggregates asks for them together. Returns the rows of each query, in order.
+ *
+ * The two drivers answer a batch differently: libsql hands back the rows of every statement already (arrays of plain
+ * objects), while our D1 `batch` returns D1's own result objects (`{ results: [...rows] }`). Both are turned into plain rows.
+ * Optional `trailingWrites` run in the same call after the selects (their results are not returned).
+ */
+export async function selectBatch(db: Db, queries: readonly SQL[], trailingWrites: readonly SQL[] = []): Promise<Record<string, unknown>[][]> {
+  if (queries.length === 0) return [];
+  // `trailingWrites` (housekeeping such as a retention delete) ride in the SAME call, after every select; their results are dropped.
+  const items = [...queries.map((q) => db.all(q)), ...trailingWrites.map((w) => db.run(w))];
+  const raw = (await db.batch(items as unknown as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])) as unknown as unknown[];
+  return raw.slice(0, queries.length).map(rowsOfBatchEntry);
+}
+
+/** The rows of one entry of a `db.batch` result, on either driver (libsql: an array of rows; D1: `{ results: [...rows] }`). */
+export function rowsOfBatchEntry(entry: unknown): Record<string, unknown>[] {
+  const rows = Array.isArray(entry) ? entry : (entry as { results?: unknown } | null)?.results;
+  if (!Array.isArray(rows)) throw new Error('Unexpected batch result: no rows.');
+  return rows.map((row) => ({ ...(row as object) }) as Record<string, unknown>);
 }
 
 /** A comma-separated list of bound values for a hand-written `in (...)`. */

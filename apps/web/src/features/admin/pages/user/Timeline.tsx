@@ -13,7 +13,7 @@ import { actionKey, auditActionLabel } from '../../labels';
 const SOURCE_ICON: Record<string, LucideIcon> = { auth: KeyRound, usage: Activity, payment: Receipt, subscription: Crown, bonus: Gift, audit: ShieldCheck };
 
 /** "Logged in", "Exported a case", "Approved a payment request", "Suspended the account (by Dr Ahmed)". */
-export function timelineLabel(t: TFunction, item: TimelineItemDto): string {
+function timelineLabel(t: TFunction, item: TimelineItemDto): string {
   if (item.source === 'audit') {
     const action = item.kind.replace(/^audit:/, '');
     const who = typeof item.data.actorName === 'string' && item.data.actorName ? item.data.actorName : null;
@@ -27,7 +27,7 @@ export function timelineLabel(t: TFunction, item: TimelineItemDto): string {
 }
 
 /** Group items by calendar day, keeping their order (newest first). */
-export function groupByDay(items: readonly TimelineItemDto[]): { day: string; at: string; items: TimelineItemDto[] }[] {
+function groupByDay(items: readonly TimelineItemDto[]): { day: string; at: string; items: TimelineItemDto[] }[] {
   const groups: { day: string; at: string; items: TimelineItemDto[] }[] = [];
   for (const item of items) {
     const day = dayKey(item.at);

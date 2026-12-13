@@ -6,9 +6,9 @@ import { deviceLabelFromUserAgent } from './authEvents.js';
 import { generateOpaqueToken, hashToken } from '../lib/tokens.js';
 import { ApiError } from '../lib/errors.js';
 
-export const REFRESH_TOKEN_TTL_DAYS = 30;
+const REFRESH_TOKEN_TTL_DAYS = 30;
 /** Staff sessions are shorter than dentists' (12 hours instead of 30 days). */
-export const STAFF_REFRESH_TOKEN_TTL_HOURS = 12;
+const STAFF_REFRESH_TOKEN_TTL_HOURS = 12;
 export const REFRESH_COOKIE_NAME = 'cc_refresh';
 
 export interface SessionMeta {
@@ -40,9 +40,9 @@ function expiryFrom(now: number, staff: boolean, persistent = true): Date {
  * A token that was swapped less than this long ago may be presented again without it being a theft: a page reload that
  * interrupted the swap, two tabs refreshing together, or a retry after a dropped connection all look like that.
  */
-export const REFRESH_GRACE_MS = 60_000;
+const REFRESH_GRACE_MS = 60_000;
 /** How many repeat tokens one swapped token may be answered with inside the grace window (so it cannot be farmed). */
-export const REFRESH_GRACE_MAX_REISSUES = 5;
+const REFRESH_GRACE_MAX_REISSUES = 5;
 
 /** Start a brand-new session family (login / register). */
 export async function createSessionFamily(
@@ -170,7 +170,7 @@ export async function revokeSessionByToken(db: Db, presentedToken: string, now: 
   return row?.userId;
 }
 
-export async function revokeFamily(db: Db, familyId: string, now: Date): Promise<void> {
+async function revokeFamily(db: Db, familyId: string, now: Date): Promise<void> {
   await db
     .update(sessions)
     .set({ revokedAt: now })

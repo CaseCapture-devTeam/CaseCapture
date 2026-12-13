@@ -6,6 +6,7 @@ import { packs, plans, subscriptions } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
 import { storedYearly, yearlyOf } from '../lib/billingMath.js';
 import { auditStmt, type AuditCtx } from './audit.js';
+import type { AlsoInBatch } from './adminSettings.js';
 import { planFeaturesOf } from './catalog.js';
 
 type PlanRow = typeof plans.$inferSelect;
@@ -19,6 +20,7 @@ export function toAdminPlanDto(p: PlanRow, activeSubscribers = 0): AdminPlanDto 
     priceMonthly: p.priceMonthly,
     priceYearly: yearlyOf(p.priceYearly),
     casesPerMonth: p.casesPerMonth,
+    yearlyBonusCases: p.yearlyBonusCases,
     features: planFeaturesOf(p),
     badge: p.badge === 'popular' ? 'popular' : null,
     sort: p.sort,
@@ -27,7 +29,7 @@ export function toAdminPlanDto(p: PlanRow, activeSubscribers = 0): AdminPlanDto 
   };
 }
 
-export function toAdminPackDto(p: PackRow): AdminPackDto {
+function toAdminPackDto(p: PackRow): AdminPackDto {
   return { code: p.code, name: { en: p.nameEn, ar: p.nameAr }, cases: p.cases, price: p.price, sort: p.sort, active: p.active };
 }
 
@@ -72,6 +74,7 @@ export async function createPlan(db: Db, ctx: AuditCtx, input: PlanCreateInput):
       priceMonthly: input.priceMonthly,
       priceYearly: storedYearly(input.priceYearly),
       casesPerMonth: input.casesPerMonth,
+      yearlyBonusCases: input.yearlyBonusCases ?? 0,
       features: input.features,
       badge: input.badge,
       sort: topSort + 1,
@@ -91,7 +94,7 @@ export async function createPlan(db: Db, ctx: AuditCtx, input: PlanCreateInput):
   });
 }
 
-export async function patchPlan(db: Db, ctx: AuditCtx, code: string, patch: PlanPatchInput): Promise<AdminPlanDto> {
+export async function patchPlan(db: Db, ctx: AuditCtx, code: string, patch: PlanPatchInput, also?: AlsoInBatch): Promise<AdminPlanDto> {
   return optimistic(async () => {
     const [row] = await db.select().from(plans).where(and(eq(plans.code, code), isNull(plans.removedAt))).limit(1);
     if (!row) throw notFound('Plan');
@@ -103,13 +106,16 @@ export async function patchPlan(db: Db, ctx: AuditCtx, code: string, patch: Plan
     if (patch.priceMonthly !== undefined) set.priceMonthly = patch.priceMonthly;
     if (patch.priceYearly !== undefined) set.priceYearly = storedYearly(patch.priceYearly);
     if (patch.casesPerMonth !== undefined) set.casesPerMonth = patch.casesPerMonth;
+    if (patch.yearlyBonusCases !== undefined) set.yearlyBonusCases = patch.yearlyBonusCases;
     if (patch.features !== undefined) set.features = patch.features;
     if (patch.badge !== undefined) set.badge = patch.badge;
     const dto = toAdminPlanDto({ ...row, ...set } as PlanRow);
     const done = await runAtomic(db, [
       planUnchanged(db, row),
+      ...(also?.guards ?? []),
       db.update(plans).set(set).where(eq(plans.id, row.id)),
       auditStmt(db, ctx, 'plan.update', { type: 'plan', id: code }, toAdminPlanDto(row), dto),
+      ...(also?.items ?? []),
     ]);
     return done ? dto : RETRY;
   });

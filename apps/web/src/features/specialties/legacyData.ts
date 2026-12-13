@@ -1,6 +1,6 @@
 /* Ported verbatim from the v1 prototype (legacy/CaseCapture Premium.html). Do not edit here —
    extend specialties in ./catalog.ts, which layers new fields on top of this data. */
-export interface LegacyColumn { label: string; presets: string[] }
+export interface LegacyColumn { label: string; presets: string[]; /** Presets that name a normal state (a finding, not a problem). Problem columns only. */ neutral?: string[] }
 export interface LegacyPlanRow { label: string; presets: string[]; why?: string[] }
 export interface LegacySpecialty { name: string; icon: string; desc: string; titles: { problem: string; steps: string; plan: string }; problem: LegacyColumn[]; steps: LegacyColumn[]; plan: LegacyPlanRow[]; findings: string[]; cc: string[] }
 export interface LegacyPhotoCat { id: string; label: string; kind: string }
@@ -10,9 +10,9 @@ export const LEGACY_SPECIALTIES: Record<string, LegacySpecialty> = {
     titles:{problem:'Problem list', steps:'Treatment steps', plan:'Treatment plan'},
     problem:[
       {label:'Pathology', presets:["Mouth breather","Digit-sucking habit","Tongue thrust","Bruxism","Active caries","Poor oral hygiene","Gingivitis"]},
-      {label:'Skeletal', presets:["Class I skeletal","Class II skeletal","Class III skeletal","Increased FMA","Decreased FMA","Maxillary deficiency","Mandibular retrognathia","Mandibular prognathism"]},
+      {label:'Skeletal', presets:["Class I skeletal","Class II skeletal","Class III skeletal","Increased FMA","Decreased FMA","Maxillary deficiency","Mandibular retrognathia","Mandibular prognathism"], neutral:["Class I skeletal"]},
       {label:'Dental', presets:["Increased overjet","Increased overbite","Anterior open bite","Anterior crossbite","Posterior crossbite","Upper crowding","Lower crowding","Spacing","Midline shift","Impacted canine","Palatally positioned laterals"]},
-      {label:'Soft tissue', presets:["Convex profile","Straight profile","Concave profile","Competent lips","Incompetent lips","Gummy smile","Lip trap","Deep mentolabial fold"]}],
+      {label:'Soft tissue', presets:["Convex profile","Straight profile","Concave profile","Competent lips","Incompetent lips","Gummy smile","Lip trap","Deep mentolabial fold"], neutral:["Straight profile","Competent lips"]}],
     steps:[
       {label:'Initial', presets:["Extractions","Bond upper & lower","Bond upper","Bond lower","Levelling & alignment","Place separators","Records & impressions","Fit bands"]},
       {label:'In progress', presets:["Space closure","Open space for laterals","Correct midline","Torque control","Class II elastics","Class III elastics","Coordinate arches"]},
@@ -31,7 +31,7 @@ export const LEGACY_SPECIALTIES: Record<string, LegacySpecialty> = {
     titles:{problem:'Diagnosis', steps:'Treatment sequence', plan:'Treatment plan'},
     problem:[
       {label:'Pulpal diagnosis', presets:["Reversible pulpitis","Symptomatic irreversible pulpitis","Asymptomatic irreversible pulpitis","Pulp necrosis","Previously treated","Previously initiated"]},
-      {label:'Periapical diagnosis', presets:["Normal apical tissues","Symptomatic apical periodontitis","Asymptomatic apical periodontitis","Acute apical abscess","Chronic apical abscess","Condensing osteitis"]},
+      {label:'Periapical diagnosis', presets:["Normal apical tissues","Symptomatic apical periodontitis","Asymptomatic apical periodontitis","Acute apical abscess","Chronic apical abscess","Condensing osteitis"], neutral:["Normal apical tissues"]},
       {label:'Clinical / Radiographic', presets:["Deep caries","Tender to percussion","Sinus tract","Swelling","Widened PDL","Periapical radiolucency","Calcified canal","Root resorption","Cracked tooth"]},
       {label:'', presets:[]}],
     steps:[
@@ -70,7 +70,7 @@ export const LEGACY_SPECIALTIES: Record<string, LegacySpecialty> = {
     titles:{problem:'Findings', steps:'Clinical stages', plan:'Prosthetic plan'},
     problem:[
       {label:'Missing / failing teeth', presets:["Single missing tooth","Multiple missing teeth","Failing restoration","Fractured tooth","Non-restorable tooth","Retained root"]},
-      {label:'Occlusion & function', presets:["Loss of vertical dimension","Worn dentition","Occlusal interference","Parafunction / bruxism","Adequate inter-arch space","Reduced inter-arch space"]},
+      {label:'Occlusion & function', presets:["Loss of vertical dimension","Worn dentition","Occlusal interference","Parafunction / bruxism","Adequate inter-arch space","Reduced inter-arch space"], neutral:["Adequate inter-arch space"]},
       {label:'Findings', presets:["Discolored tooth","Short clinical crown","Subgingival margin","Insufficient tooth structure","Endodontically treated","Periodontally involved"]},
       {label:'', presets:[]}],
     steps:[
@@ -91,7 +91,7 @@ export const LEGACY_SPECIALTIES: Record<string, LegacySpecialty> = {
     problem:[
       {label:'Diagnosis', presets:["Impacted 3rd molar","Impacted canine","Retained root","Periapical cyst","Dentigerous cyst","Odontogenic infection","Soft-tissue lesion"]},
       {label:'Clinical / Radiographic', presets:["Pericoronitis","Deep caries / non-restorable","Proximity to IAN canal","Sinus proximity","Bony expansion","Radiolucency","Tooth mobility"]},
-      {label:'Medical considerations', presets:["Fit & well","Anticoagulant therapy","Diabetes","Bisphosphonates","Immunocompromised","Cardiac history"]},
+      {label:'Medical considerations', presets:["Fit & well","Anticoagulant therapy","Diabetes","Bisphosphonates","Immunocompromised","Cardiac history"], neutral:["Fit & well"]},
       {label:'', presets:[]}],
     steps:[
       {label:'Assessment', presets:["History & examination","Radiographic / CBCT assessment","Medical risk assessment","Consent"]},
@@ -109,9 +109,9 @@ export const LEGACY_SPECIALTIES: Record<string, LegacySpecialty> = {
   pedo: { name:'Pedodontics', icon:'🧒', desc:'Children’s dentistry & prevention',
     titles:{problem:'Findings', steps:'Care plan', plan:'Treatment plan'},
     problem:[
-      {label:'Behaviour', presets:["Cooperative","Anxious","Pre-cooperative","Uncooperative","Special needs"]},
+      {label:'Behaviour', presets:["Cooperative","Anxious","Pre-cooperative","Uncooperative","Special needs"], neutral:["Cooperative"]},
       {label:'Dental findings', presets:["Early childhood caries","Rampant caries","Deep carious lesion","Pulpally involved tooth","Retained primary tooth","Ectopic eruption","Enamel hypoplasia","Traumatized tooth"]},
-      {label:'Caries risk', presets:["Low risk","Moderate risk","High risk","Frequent sugar intake","Poor plaque control","Nighttime bottle"]},
+      {label:'Caries risk', presets:["Low risk","Moderate risk","High risk","Frequent sugar intake","Poor plaque control","Nighttime bottle"], neutral:["Low risk"]},
       {label:'', presets:[]}],
     steps:[
       {label:'Preventive', presets:["Oral hygiene instruction","Diet counseling","Fluoride application","Fissure sealants","Parental guidance"]},
@@ -131,7 +131,7 @@ export const LEGACY_SPECIALTIES: Record<string, LegacySpecialty> = {
     problem:[
       {label:'Esthetic concerns', presets:["Discoloration","Diastema / gaps","Chipped / worn edges","Misaligned teeth","Short teeth","Gummy smile","Uneven smile line"]},
       {label:'Tooth findings', presets:["Tetracycline staining","Fluorosis","Peg lateral","Enamel wear","Old discolored fillings","Microdontia"]},
-      {label:'Gingival / soft tissue', presets:["Uneven gingival levels","Excess gingival display","Thin gingival biotype","Gingival recession","Adequate keratinized tissue"]},
+      {label:'Gingival / soft tissue', presets:["Uneven gingival levels","Excess gingival display","Thin gingival biotype","Gingival recession","Adequate keratinized tissue"], neutral:["Adequate keratinized tissue"]},
       {label:'', presets:[]}],
     steps:[
       {label:'Design & mock-up', presets:["Photographs & analysis","Digital smile design","Diagnostic wax-up","Mock-up try-in","Shade selection"]},
@@ -151,7 +151,7 @@ export const LEGACY_SPECIALTIES: Record<string, LegacySpecialty> = {
     problem:[
       {label:'Caries / defects', presets:["Occlusal caries","Proximal caries","Cervical caries","Recurrent caries","Root caries","Non-carious cervical lesion","Fractured restoration"]},
       {label:'Clinical findings', presets:["Sensitivity to cold","Marginal breakdown","Cracked tooth","Wear facet","Open contact","Deep lesion near pulp"]},
-      {label:'Caries risk', presets:["Low risk","Moderate risk","High risk","Xerostomia","Frequent snacking","Poor hygiene"]},
+      {label:'Caries risk', presets:["Low risk","Moderate risk","High risk","Xerostomia","Frequent snacking","Poor hygiene"], neutral:["Low risk"]},
       {label:'', presets:[]}],
     steps:[
       {label:'Diagnosis', presets:["Caries detection","Bitewing assessment","Vitality test","Shade selection"]},
@@ -169,8 +169,8 @@ export const LEGACY_SPECIALTIES: Record<string, LegacySpecialty> = {
     titles:{problem:'Site assessment', steps:'Implant sequence', plan:'Implant plan'},
     problem:[
       {label:'Edentulous site', presets:["Single-tooth gap","Multiple-tooth gap","Free-end saddle","Full-arch edentulous","Immediate (post-extraction)"]},
-      {label:'Bone & soft tissue', presets:["Adequate bone volume","Insufficient bone width","Insufficient bone height","Sinus proximity","IAN canal proximity","Adequate keratinized tissue","Thin biotype"]},
-      {label:'Findings', presets:["Adjacent tooth angulation","Reduced inter-arch space","Parafunction","Good oral hygiene","Active periodontitis"]},
+      {label:'Bone & soft tissue', presets:["Adequate bone volume","Insufficient bone width","Insufficient bone height","Sinus proximity","IAN canal proximity","Adequate keratinized tissue","Thin biotype"], neutral:["Adequate bone volume","Adequate keratinized tissue"]},
+      {label:'Findings', presets:["Adjacent tooth angulation","Reduced inter-arch space","Parafunction","Good oral hygiene","Active periodontitis"], neutral:["Good oral hygiene"]},
       {label:'', presets:[]}],
     steps:[
       {label:'Planning', presets:["CBCT assessment","Surgical guide","Prosthetically driven planning","Medical assessment","Consent"]},
@@ -190,7 +190,7 @@ export const LEGACY_SPECIALTIES: Record<string, LegacySpecialty> = {
     problem:[
       {label:'Findings', presets:["Caries","Calculus","Gingivitis","Missing tooth","Fractured tooth","Sensitivity","Worn dentition"]},
       {label:'Diagnosis', presets:["Reversible pulpitis","Irreversible pulpitis","Periodontitis","Non-restorable tooth","Dental caries"]},
-      {label:'Notes', presets:["Medically fit","Anxious patient","High caries risk","Good oral hygiene"]},
+      {label:'Notes', presets:["Medically fit","Anxious patient","High caries risk","Good oral hygiene"], neutral:["Medically fit","Good oral hygiene"]},
       {label:'', presets:[]}],
     steps:[
       {label:'Phase 1', presets:["Emergency care","Oral hygiene instruction","Scaling & polishing","Caries stabilization"]},

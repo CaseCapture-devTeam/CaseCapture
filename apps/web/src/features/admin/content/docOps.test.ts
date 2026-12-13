@@ -114,3 +114,11 @@ describe('summaries', () => {
     expect(lines[1]!.ids).toEqual(['ortho']);
   });
 });
+
+describe('diffLines: the tooth chart', () => {
+  it('says so when the published tooth-chart options changed', () => {
+    const before = defaultContentDoc();
+    const after = { ...before, toothOptions: { v: 1 as const, findings: [], plan: [], firstBySpecialty: {} } };
+    expect(diffLines(diffContent(before, after)).map((l) => l.kind)).toEqual(['toothChart']);
+  });
+});

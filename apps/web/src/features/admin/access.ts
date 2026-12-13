@@ -4,8 +4,13 @@ import {
   ClipboardList,
   CreditCard,
   FileText,
+  Landmark,
+  Gauge,
+  Images,
+  Bug,
   LayoutDashboard,
   Megaphone,
+  Target,
   MessageCircle,
   Package,
   ScrollText,
@@ -32,6 +37,12 @@ export interface NavItem {
   group: NavGroupId;
   /** The permission that unlocks this item (the server checks it again on every call). */
   permission: Permission;
+  /** Other permissions that unlock it too (Settings: the Developer only has the read-only feature switches). */
+  orPermission?: readonly Permission[];
+  /** Only the account whose role is `owner` sees it (the server refuses everybody else); `permission` is then just the baseline. */
+  ownerOnly?: boolean;
+  /** Only these roles see it (the server checks the role again on every call). */
+  roles?: readonly string[];
   /** Reserved slot for a later release: shown greyed out with a "Coming soon" tag. */
   soon?: boolean;
   end?: boolean;
@@ -43,12 +54,17 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'requests', to: '/admin/requests', labelKey: 'requests', icon: ClipboardList, group: 'business', permission: 'requests.view' },
   { id: 'subscriptions', to: '/admin/subscriptions', labelKey: 'subscriptions', icon: CreditCard, group: 'business', permission: 'subscriptions.view' },
   { id: 'plans', to: '/admin/plans', labelKey: 'plans', icon: Package, group: 'business', permission: 'plans.edit' },
+  { id: 'finance', to: '/admin/finance', labelKey: 'finance', icon: Landmark, group: 'business', permission: 'overview.view', ownerOnly: true },
   { id: 'support', to: '/admin/support', labelKey: 'support', icon: MessageCircle, group: 'business', permission: 'support.reply' },
   { id: 'content', to: '/admin/content', labelKey: 'content', icon: FileText, group: 'product', permission: 'content.edit' },
-  { id: 'settings', to: '/admin/settings', labelKey: 'settings', icon: Settings, group: 'product', permission: 'settings.view' },
-  { id: 'insights', to: '/admin/insights', labelKey: 'insights', icon: BarChart3, group: 'growth', permission: 'insights.view', soon: true },
-  { id: 'messaging', to: '/admin/messaging', labelKey: 'messaging', icon: Megaphone, group: 'growth', permission: 'messaging.send', soon: true },
+  { id: 'settings', to: '/admin/settings', labelKey: 'settings', icon: Settings, group: 'product', permission: 'settings.view', orPermission: ['settings.features'] },
+  { id: 'insights', to: '/admin/insights', labelKey: 'insights', icon: BarChart3, group: 'growth', permission: 'insights.view' },
+  { id: 'marketing', to: '/admin/marketing', labelKey: 'marketing', icon: Target, group: 'growth', permission: 'overview.view', ownerOnly: true },
+  { id: 'messaging', to: '/admin/messaging', labelKey: 'messaging', icon: Megaphone, group: 'growth', permission: 'messaging.send' },
   { id: 'team', to: '/admin/team', labelKey: 'team', icon: UserCog, group: 'admin', permission: 'team.manage' },
+  { id: 'usage', to: '/admin/usage', labelKey: 'usage', icon: Gauge, group: 'admin', permission: 'usage.view' },
+  { id: 'portfolios', to: '/admin/portfolios', labelKey: 'portfolios', icon: Images, group: 'admin', permission: 'users.contact' },
+  { id: 'issues', to: '/admin/issues', labelKey: 'issues', icon: Bug, group: 'admin', permission: 'issues.view' },
   { id: 'audit', to: '/admin/audit', labelKey: 'audit', icon: ScrollText, group: 'admin', permission: 'audit.view' },
 ];
 
@@ -56,9 +72,25 @@ export const NAV_GROUPS: readonly NavGroupId[] = ['business', 'product', 'growth
 
 export const can = (permissions: readonly string[] | undefined, permission: Permission): boolean => !!permissions && hasPermission(permissions, permission);
 
-/** The menu for someone with these permissions: items they cannot use are left out; empty groups disappear. */
-export function visibleNav(permissions: readonly string[] | undefined): { group: NavGroupId; items: NavItem[] }[] {
-  return NAV_GROUPS.map((group) => ({ group, items: NAV_ITEMS.filter((i) => i.group === group && can(permissions, i.permission)) })).filter((g) => g.items.length > 0);
+/** Does this person hold the item's permission (or one of the other permissions that unlock it)? */
+const allowed = (permissions: readonly string[] | undefined, item: NavItem): boolean => can(permissions, item.permission) || !!item.orPermission?.some((p) => can(permissions, p));
+
+/** The menu for someone with these permissions (and this role): items they cannot use are left out; empty groups disappear. Owner-only items need the role `owner`. */
+export function visibleNav(permissions: readonly string[] | undefined, role?: string): { group: NavGroupId; items: NavItem[] }[] {
+  return NAV_GROUPS.map((group) => ({ group, items: NAV_ITEMS.filter((i) => i.group === group && allowed(permissions, i) && (!i.ownerOnly || role === 'owner') && (!i.roles || (!!role && i.roles.includes(role)))) })).filter((g) => g.items.length > 0);
+}
+
+/** The menu item a console address belongs to (`/admin/users/abc` belongs to Dentists), or undefined for an address that is no page of the menu. */
+export function itemForPath(pathname: string): NavItem | undefined {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  return NAV_ITEMS.filter((i) => (i.end ? path === i.to : path === i.to || path.startsWith(`${i.to}/`))).sort((a, b) => b.to.length - a.to.length)[0];
+}
+
+/** May this person open this console address? A page the menu does not show them is not reachable by typing its address either (the server refuses its data as well). */
+export function canOpenPath(permissions: readonly string[] | undefined, role: string | undefined, pathname: string): boolean {
+  const item = itemForPath(pathname);
+  if (!item) return true;
+  return visibleNav(permissions, role).some((g) => g.items.some((i) => i.id === item.id));
 }
 
 /** Where `/admin` should send someone: the first real (not "coming soon") page they may open, or null if none. */
@@ -70,12 +102,12 @@ export function firstAllowedPath(permissions: readonly string[] | undefined): st
   return null;
 }
 
-/** Settings groups are shown to anyone who can view settings; only `settings.edit` may change them. */
-export const canEditSettings = (permissions: readonly string[] | undefined) => can(permissions, 'settings.edit');
+/** Settings groups are shown to anyone who can view settings; only `settings.edit` may change them. A role with only `settings.features` sees the feature switches, read-only. */
+const canEditSettings = (permissions: readonly string[] | undefined) => can(permissions, 'settings.edit');
 
 /* ------------------------------ who is signed in to the console ------------------------------ */
 
-export type AdminStatus = 'idle' | 'loading' | 'ready' | 'mfa_setup' | 'forbidden' | 'error';
+type AdminStatus = 'idle' | 'loading' | 'ready' | 'mfa_setup' | 'forbidden' | 'error';
 
 interface AdminState {
   status: AdminStatus;
@@ -124,4 +156,3 @@ export const useAdmin = create<AdminState>((set, get) => ({
 
 /** A 403 answer that means "you may not do this" (as opposed to "set up two-step login first"). */
 export const isPermissionError = (e: unknown): boolean => isApiError(e) && e.status === 403 && e.code !== 'mfa_setup_required';
-export const isMfaSetupRequired = (e: unknown): boolean => isApiError(e) && e.status === 403 && e.code === 'mfa_setup_required';

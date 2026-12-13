@@ -4,7 +4,7 @@ import type { Db } from '../db/client.js';
 import { appSettings } from '../db/schema.js';
 
 /** Public path of a stored QR image (served without a login by GET /v1/public/files/:id). */
-export const QR_PUBLIC_PATH = '/v1/public/files';
+const QR_PUBLIC_PATH = '/v1/public/files';
 export const qrUrlFor = (qrFileId: string | null): string | null => (qrFileId ? `${QR_PUBLIC_PATH}/${qrFileId}` : null);
 
 export interface AppSettings {
@@ -15,11 +15,14 @@ export interface AppSettings {
 }
 
 const DEFAULTS: AppSettings = {
-  trialCases: 2,
+  trialCases: 3,
   countRule: 'export',
   offlineGraceDays: 14,
-  trialFeatures: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true },
+  trialFeatures: { formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: true, templates: true },
 };
+
+/** The free-trial case limit used when the owner has not set one. */
+export const DEFAULT_TRIAL_CASES = DEFAULTS.trialCases;
 
 const FORMATS = ['pptx', 'pdf', 'html'] as const;
 
@@ -60,7 +63,7 @@ export async function getAppSettings(db: Db): Promise<AppSettings> {
 }
 
 const EMPTY_PAYMENT_INSTRUCTIONS: PaymentInstructions = {
-  instapay: { ipa: '', link: '', holder: '', qrUrl: null },
+  instapay: { ipa: '', link: '', holder: '', number: '', qrUrl: null },
   vodafone_cash: { number: '', holder: '' },
   note_en: '',
   note_ar: '',
@@ -76,9 +79,17 @@ export async function getPaymentInstructions(db: Db): Promise<PaymentInstruction
   const ip = obj(v.instapay);
   const vc = obj(v.vodafone_cash);
   return {
-    instapay: { ipa: str(ip.ipa), link: str(ip.link), holder: str(ip.holder), qrUrl: qrUrlFor(typeof ip.qrFileId === 'string' ? ip.qrFileId : null) },
+    instapay: { ipa: str(ip.ipa), link: str(ip.link), holder: str(ip.holder), number: str(ip.number), qrUrl: qrUrlFor(typeof ip.qrFileId === 'string' ? ip.qrFileId : null) },
     vodafone_cash: { number: str(vc.number), holder: str(vc.holder) },
     note_en: str(v.note_en),
     note_ar: str(v.note_ar),
   };
+}
+
+/** The batch statement that saves one setting (insert or replace). */
+export function setSettingStmt(db: Db, key: string, value: unknown, now: number) {
+  return db
+    .insert(appSettings)
+    .values({ key, value, updatedAt: new Date(now) })
+    .onConflictDoUpdate({ target: appSettings.key, set: { value, updatedAt: new Date(now) } });
 }

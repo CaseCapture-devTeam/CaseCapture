@@ -4,15 +4,216 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#0B3C7D" />
+    <!-- The build id of this deploy (filled in by the build from VITE_BUILD_ID, see src/app/buildId.ts). Kept out of the scripts on purpose. -->
+    <meta name="cc-build" content="%VITE_BUILD_ID%" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- the logo of the loading screen on the link pages: asked for first, before the many files of the app -->
+    <link rel="preload" href="/favicon.svg" as="image" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <title>CaseCapture — Dental case presentations</title>
+    <meta name="description" content="Turn dental case photos and notes into a PowerPoint, a PDF, a web page and a private progress page for your patient. Works offline, in English and Arabic." />
+    <!-- What a chat app or a social site shows when the plain address is shared (the links of a case, a patient page and a portfolio get their own card from the Pages front door: apps/pages/functions). The picture is made by scripts/chatPreviewCards.mjs. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CaseCapture" />
+    <meta property="og:url" content="https://casecapture.pro/" />
+    <meta property="og:title" content="CaseCapture — Dental case presentations" />
+    <meta property="og:description" content="Turn dental case photos and notes into a PowerPoint, a PDF, a web page and a private progress page for your patient. Works offline, in English and Arabic." />
+    <meta property="og:image" content="https://casecapture.pro/og/default-en.jpg" />
+    <meta property="og:image:secure_url" content="https://casecapture.pro/og/default-en.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="CaseCapture: dental case presentations" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="CaseCapture — Dental case presentations" />
+    <meta name="twitter:description" content="Turn dental case photos and notes into a PowerPoint, a PDF, a web page and a private progress page for your patient. Works offline, in English and Arabic." />
+    <meta name="twitter:image" content="https://casecapture.pro/og/default-en.jpg" />
+    <meta name="twitter:image:alt" content="CaseCapture: dental case presentations" />
     <script>
       try{var t=localStorage.getItem('cc.theme')||'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);var l=localStorage.getItem('cc.lang');if(l==='ar'){document.documentElement.lang='ar';document.documentElement.dir='rtl';}}catch(e){}
     </script>
+    <!-- The loading screen of the link pages (/s/ shared case, /p/ patient page, /j/ invitation, /e/): drawn by the script at the top of <body> before any bundle arrives. Inert on every other page. -->
+    <style id="cc-boot-css">
+      #cc-boot{--b-bg:#f5f6f8;--b-ink:#16191f;--b-ink2:#4a5361;--b-line:#d9dee6;--b-acc:#0780a6;--b-on:#fff;--b-glow:rgba(7,128,166,.5);position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px 20px;overflow:auto;background:var(--b-bg);color:var(--b-ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",Tahoma,sans-serif;text-align:center;opacity:1;transition:opacity .24s ease}
+      html.dark #cc-boot{--b-bg:#0c1016;--b-ink:#e8ecf1;--b-ink2:#a9b3c1;--b-line:#242d3a;--b-acc:#35c3ea;--b-on:#04222e;--b-glow:rgba(53,195,234,.55)}
+      #cc-boot.ccb-out{opacity:0;pointer-events:none}
+      #cc-boot [hidden]{display:none!important}
+      #cc-boot .ccb-wrap{display:flex;flex-direction:column;align-items:center;width:100%;max-width:22rem;margin:auto}
+      #cc-boot .ccb-ring{position:relative;width:150px;height:150px;flex:none}
+      #cc-boot .ccb-ring svg{position:absolute;top:0;left:0;width:150px;height:150px;transform:rotate(-90deg)}
+      #cc-boot[dir=rtl] .ccb-ring svg{transform:scaleX(-1) rotate(-90deg)}
+      #cc-boot .ccb-t,#cc-boot .ccb-p{fill:none;stroke-width:5}
+      #cc-boot .ccb-t{stroke:var(--b-line)}
+      #cc-boot .ccb-p{stroke:var(--b-acc);stroke-linecap:round;stroke-dasharray:427.26;stroke-dashoffset:427.26;filter:drop-shadow(0 0 6px var(--b-glow));transition:stroke-dashoffset .12s linear}
+      #cc-boot .ccb-logo{position:absolute;top:27px;left:27px;width:96px;height:96px;border-radius:22px;animation:ccb-breathe 3.2s ease-in-out infinite}
+      #cc-boot .ccb-title{margin:18px 0 0;font-size:19px;line-height:1.35;font-weight:700}
+      #cc-boot .ccb-pct{margin:6px 0 0;font-size:30px;line-height:1.2;font-weight:700;font-variant-numeric:tabular-nums;color:var(--b-acc)}
+      #cc-boot[data-later] .ccb-pct{visibility:hidden}
+      #cc-boot .ccb-step{margin:2px 0 0;min-height:24px;font-size:14.5px;color:var(--b-ink2)}
+      #cc-boot .ccb-slow{margin:14px 0 0;font-size:14px;line-height:1.5;color:var(--b-ink2)}
+      #cc-boot .ccb-retry{margin:10px 0 0}
+      #cc-boot .ccb-retry button{min-width:44px;height:44px;padding:0 22px;border:1px solid var(--b-acc);border-radius:999px;background:transparent;color:var(--b-acc);font:inherit;font-weight:600;cursor:pointer}
+      #cc-boot .ccb-retry p{margin:8px 0 0;font-size:13px;color:var(--b-ink2)}
+      #cc-boot .ccb-cta{margin:26px 0 0;display:flex;flex-direction:column;align-items:center;width:100%}
+      #cc-boot .ccb-cta a{position:relative;isolation:isolate;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 22px;border-radius:999px;background:var(--b-acc);color:var(--b-on);font-weight:600;font-size:15px;text-decoration:none;box-shadow:0 0 0 1px var(--b-glow),0 0 16px 2px var(--b-glow)}
+      #cc-boot .ccb-cta a::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;z-index:-1;border-radius:inherit;box-shadow:0 0 0 1px var(--b-glow),0 0 28px 6px var(--b-glow);animation:ccb-glow 2.6s ease-in-out infinite alternate}
+      #cc-boot .ccb-cta a:focus-visible{outline:2px solid var(--b-ink);outline-offset:3px}
+      #cc-boot .ccb-benefit{margin:14px 0 0;min-height:44px;max-width:19rem;font-size:14px;line-height:1.55;color:var(--b-ink2);transition:opacity .26s ease}
+      #cc-boot .ccb-benefit.ccb-o{opacity:0}
+      @keyframes ccb-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
+      @keyframes ccb-breathe-soft{0%,100%{transform:scale(1)}50%{transform:scale(1.02)}}
+      @keyframes ccb-glow{from{opacity:.55}to{opacity:1}}
+      /* A phone that asks for less motion: everything keeps moving, softer and about 1.6 times slower (never frozen). */
+      @media (prefers-reduced-motion:reduce){
+        #cc-boot .ccb-logo{animation-name:ccb-breathe-soft;animation-duration:5.1s}
+        #cc-boot .ccb-cta a::before{animation-duration:4.2s}
+      }
+    </style>
   </head>
   <body>
+    <script>
+      (function(){
+        function start(kind,id){
+        var lang=/^ar/i.test(navigator.language||'')?'ar':'en';
+        try{var sl=localStorage.getItem('cc.lang');if(sl==='ar'||sl==='en')lang=sl;}catch(e){}
+        var WORDS={
+          en:{
+            t:{s:'Opening the shared case',p:'Opening your treatment page',j:'Opening your invitation',e:'Opening the page',u:'Updating CaseCapture'},
+            st:{update:'Updating to the latest version…',later:'Could not update now. We will try again.',connect:'Connecting…',app:'Getting the app ready…',download:{s:'Downloading the case (locked)…',p:'Downloading your page (locked)…',j:'Getting your invitation…',e:'Downloading the page…'},unlock:'Unlocking on this phone…',almost:'Almost there…'},
+            cta:'Make cases like this, free',
+            b:['Photos and notes become a presentation in minutes','A progress page your patients love','English and Arabic, on any device','Free to start: 3 cases on us'],
+            slow:'Slow network: still working. Keep this page open.',retry:'Try again',tip:'Tip: switch between Wi-Fi and mobile data'
+          },
+          ar:{
+            t:{s:'جار فتح الحالة المشاركة',p:'جار فتح صفحة علاجك',j:'جار فتح الدعوة',e:'جار فتح الصفحة',u:'جار تحديث CaseCapture'},
+            st:{update:'جار التحديث إلى أحدث إصدار…',later:'تعذر التحديث الآن. سنحاول مرة أخرى.',connect:'جار الاتصال…',app:'جار تجهيز التطبيق…',download:{s:'جار تنزيل الحالة (مقفلة)…',p:'جار تنزيل صفحتك (مقفلة)…',j:'جار جلب دعوتك…',e:'جار تنزيل الصفحة…'},unlock:'جار فتح القفل على هذا الهاتف…',almost:'أوشكنا على الانتهاء…'},
+            cta:'اصنع حالات مثل هذه، مجانا',
+            b:['تتحول الصور والملاحظات إلى عرض تقديمي في دقائق','صفحة متابعة يحبها مرضاك','بالإنجليزية والعربية، على أي جهاز','البداية مجانية: 3 حالات علينا'],
+            slow:'الشبكة بطيئة: ما زلنا نعمل. أبق هذه الصفحة مفتوحة.',retry:'حاول مرة أخرى',tip:'نصيحة: بدل بين الواي فاي وبيانات الجوال'
+          }
+        };
+        var W=WORDS[lang];
+        var C=2*Math.PI*68;
+        var box=document.createElement('div');
+        box.id='cc-boot';box.setAttribute('dir',lang==='ar'?'rtl':'ltr');box.setAttribute('lang',lang);box.setAttribute('data-kind',kind);
+        box.innerHTML=
+          '<div class="ccb-wrap">'+
+          '<div class="ccb-ring" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="'+W.t[kind]+'">'+
+          '<svg viewBox="0 0 150 150" aria-hidden="true"><circle class="ccb-t" cx="75" cy="75" r="68"></circle><circle class="ccb-p" cx="75" cy="75" r="68"></circle></svg>'+
+          '<img class="ccb-logo" src="/favicon.svg" width="96" height="96" alt="" decoding="async">'+
+          '</div>'+
+          '<p class="ccb-title">'+W.t[kind]+'</p>'+
+          '<p class="ccb-pct" aria-hidden="true"><span>0</span>%</p>'+
+          '<p class="ccb-step" role="status" aria-live="polite"></p>'+
+          '<p class="ccb-slow" hidden>'+W.slow+'</p>'+
+          '<div class="ccb-retry" hidden><button type="button">'+W.retry+'</button><p>'+W.tip+'</p></div>'+
+          (kind==='s'?'<div class="ccb-cta"><a href="/register?src=share'+(id?'&amp;sh='+encodeURIComponent(id):'')+'">'+W.cta+'</a><p class="ccb-benefit" aria-live="off"></p></div>':'')+
+          '</div>';
+        document.body.insertBefore(box,document.body.firstChild);
+        function q(s){return box.querySelector(s);}
+        var ring=q('.ccb-ring'),arc=q('.ccb-p'),num=q('.ccb-pct span'),stepEl=q('.ccb-step'),slowEl=q('.ccb-slow'),retryEl=q('.ccb-retry'),benEl=q('.ccb-benefit');
+        q('.ccb-retry button').onclick=function(){location.reload();};
+
+        var t0=Date.now(),target=0,shown=0,lastShown=-1,lastMove=0,owned=false,over=false,stepKey='',timer=0,benTimer=0,synth=false;
+        // The page lists several hundred files; the browser keeps only 250 of them in its timing list unless told otherwise.
+        try{if(performance.setResourceTimingBufferSize)performance.setResourceTimingBufferSize(900);}catch(e){}
+        function stepText(k){var s=W.st[k];return s&&typeof s==='object'?s[kind]:s;}
+        function setStep(k){if(k===stepKey||!W.st[k])return;stepKey=k;stepEl.textContent=stepText(k);if(k==='later')box.setAttribute('data-later','');}
+        // Phase 1 (0 to 45): the app's own files arriving. Honest when the page names its files (Resource Timing), else a slow creep (which is not progress: see lastMove).
+        function phase1(now){
+          var want=[],i,n,el=document.querySelectorAll('link[rel=modulepreload],script[type=module][src]');
+          for(i=0;i<el.length;i++){n=el[i].href||el[i].src;if(n&&n.indexOf('/assets/')>=0)want.push(n);}
+          synth=want.length<3;
+          if(synth)return Math.min(40,45*(1-Math.exp(-now/6000)));
+          var got={},c=0,rs=performance.getEntriesByType?performance.getEntriesByType('resource'):[];
+          for(i=0;i<rs.length;i++)if(rs[i].responseEnd>0)got[rs[i].name]=1;
+          for(i=0;i<want.length;i++)if(got[want[i]])c++;
+          return Math.min(44,Math.max(45*c/want.length,now>400?3:0));
+        }
+        function draw(){
+          var p=Math.round(shown);
+          if(p!==lastShown){lastShown=p;num.textContent=String(p);ring.setAttribute('aria-valuenow',String(p));}
+          arc.style.strokeDashoffset=String(C*(1-shown/100));
+        }
+        function tick(){
+          var now=Date.now()-t0;
+          if(!owned){var v=phase1(now);if(v>target&&!synth)lastMove=now;target=Math.max(target,v);setStep(now<1500&&target<4?'connect':'app');}
+          var d=target-shown;
+          if(d>0.04)shown=Math.min(target,shown+Math.max(d*0.2,0.3));
+          draw();
+          if(now>6000)slowEl.hidden=false;
+          // 20 seconds in which nothing real arrived (a creep that only keeps the ring moving does not count)
+          retryEl.hidden=now-lastMove<=20000;
+        }
+        function benefits(){
+          if(!benEl)return;
+          var i=0;benEl.textContent=W.b[0];
+          benTimer=setInterval(function(){
+            benEl.className='ccb-benefit ccb-o';
+            setTimeout(function(){i=(i+1)%W.b.length;benEl.textContent=W.b[i];benEl.className='ccb-benefit';},270);
+          },2600);
+        }
+        function stop(){clearInterval(timer);clearInterval(benTimer);}
+        // The update screen (kind u) is shown by the app itself, over a page that is already running: the app owns the ring from the first moment.
+        if(kind==='u'){owned=true;target=8;}
+        setStep(kind==='u'?'update':'connect');
+        timer=setInterval(tick,80);
+        benefits();
+        tick();
+        window.__ccLoader={
+          // The app tells how far it is (0 to 100) and what it is doing now (the third argument marks a creep: the ring moves but nothing real arrived). The ring never goes back.
+          set:function(pct,key,creeping){
+            if(over)return;
+            owned=true;
+            if(typeof pct==='number'&&pct===pct){
+              var p=Math.min(99,pct);
+              if(p>target&&!creeping)lastMove=Date.now()-t0;
+              target=Math.max(target,p);
+            }
+            if(key)setStep(key);
+          },
+          // The page is drawn: 100, then a short fade out.
+          done:function(){
+            if(over)return;
+            over=true;stop();
+            target=shown=100;draw();setStep('almost');
+            box.className='ccb-out';
+            setTimeout(function(){if(box.parentNode)box.parentNode.removeChild(box);},300);
+          },
+          // Something went wrong: the page shows its own message, nothing is left in the way.
+          fail:function(){
+            if(over)return;
+            over=true;stop();
+            if(box.parentNode)box.parentNode.removeChild(box);
+          }
+        };
+        }
+        // The app asks for the same screen with the step "Updating to the latest version…" when it has to switch to a newer build (kind u). Never twice at once.
+        window.__ccLoaderStart=function(k){
+          if(k!=='u'||!document.body||document.getElementById('cc-boot'))return false;
+          start('u','');
+          return true;
+        };
+        var m=/^\/(s|p|j|e)\/([^\/?#]+)/.exec(location.pathname);
+        if(m&&document.body)start(m[1],m[2].replace(/[^A-Za-z0-9_-]/g,''));
+        else{
+          // the readable address of a Pro share link, /dr/<handle>/<name> (the plain /dr/<handle> portfolio page keeps its own screen)
+          var d=/^\/dr\/[^\/?#]+\/([^\/?#]+)/.exec(location.pathname);
+          if(d&&document.body)start('s',d[1].replace(/[^A-Za-z0-9_-]/g,''));
+          // A page that came back from an update reload and is STILL the build the update started from: the "Updating…" ring stays on while the app checks it (src/app/appUpdate.ts verifyAfterUpdate).
+          else if(document.body){try{var r=JSON.parse(localStorage.getItem('cc.updateTarget')||'null'),b=document.querySelector('meta[name="cc-build"]'),own=b&&b.getAttribute('content');if(r&&r.verify===true&&own&&r.from===own&&window.top===window.self&&!/^\/dr(\/|$)/.test(location.pathname))start('u','');}catch(e){}}
+        }
+      })();
+    </script>
     <div id="root"></div>
+    <noscript>
+      <div style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.25rem;line-height:1.6;color:#0A2E5E">
+        <p><strong>CaseCapture</strong> needs JavaScript. Please turn it on in your browser, or open this link in Chrome or Safari.</p>
+        <p dir="rtl" lang="ar">يحتاج CaseCapture إلى تفعيل JavaScript. يرجى تفعيله في المتصفح، أو فتح هذا الرابط في Chrome أو Safari.</p>
+      </div>
+    </noscript>
+    <!-- the blank-page guard: drops a stale cached copy and loads again when the app does not start (public/boot-guard.js) -->
+    <script src="/boot-guard.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

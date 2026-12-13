@@ -1,0 +1,51 @@
+/** Texts of the "Chat preview" block (the card a chat app shows when a link is pasted into it), English and Arabic, merged into the app's translations as `chatPreview.*`. */
+
+const en = {
+  title: 'Chat preview',
+  hint: 'The card WhatsApp shows when you send this link.',
+  cardLabel: 'How the card looks in a chat',
+  building: 'Drawing the card…',
+  drawFailed: 'The card could not be drawn here. The link still gets its ready-made card.',
+  message: 'The message that goes with the link:',
+  pickLabel: 'Photo on the card',
+  pickHint: 'Choose any photo of this case.',
+  noPhoto: 'No photo',
+  noPhotoHint: 'A branded card, with no picture of the patient.',
+  photoAlt: 'Photo {{n}}',
+  noneInCase: 'This case has no photos yet, so the card is branded.',
+  explain: 'WhatsApp shows this card. Any photo of the case may be picked, including a face photo, but only after you confirm the patient agreed. It is readable by our server and WhatsApp until the link ends. The patient’s first name appears only if "Show the patient’s name and details" is on.',
+  explainPage: 'WhatsApp shows this card. Any photo of the case may be picked, including a face photo, but only after you confirm the patient agreed. It is readable by our server and WhatsApp until the link ends. The patient’s first name appears only if "Show the patient’s first name" is on.',
+  waits: 'Your choice is used the next time you create or update the link.',
+  save: 'Update the preview of my link',
+  saving: 'Updating the preview…',
+  saved: 'The preview of your link is updated.',
+  savedNone: 'There is no link to update yet.',
+  saveFailed: 'The preview could not be updated now. Try again when you are online.',
+  domain: 'casecapture.pro',
+};
+
+const ar = {
+  title: 'معاينة الرابط في المحادثة',
+  hint: 'البطاقة التي يعرضها واتساب عند إرسال هذا الرابط.',
+  cardLabel: 'شكل البطاقة في المحادثة',
+  building: 'جار رسم البطاقة…',
+  drawFailed: 'تعذر رسم البطاقة هنا. سيحصل الرابط على بطاقته الجاهزة.',
+  message: 'الرسالة التي ترسل مع الرابط:',
+  pickLabel: 'الصورة على البطاقة',
+  pickHint: 'اختر أي صورة من صور هذه الحالة.',
+  noPhoto: 'بدون صورة',
+  noPhotoHint: 'بطاقة بهوية CaseCapture، بلا أي صورة للمريض.',
+  photoAlt: 'صورة {{n}}',
+  noneInCase: 'لا توجد صور في هذه الحالة بعد، فتكون البطاقة بهوية CaseCapture.',
+  explain: 'يعرض واتساب هذه البطاقة. يمكنك اختيار أي صورة من صور الحالة، بما فيها صورة الوجه، ولكن بعد تأكيدك أن المريض وافق فقط. الصورة مقروءة لخادمنا ولواتساب حتى ينتهي الرابط. لا يظهر الاسم الأول للمريض إلا إذا كان خيار "إظهار اسم المريض وبياناته" مفعلا.',
+  explainPage: 'يعرض واتساب هذه البطاقة. يمكنك اختيار أي صورة من صور الحالة، بما فيها صورة الوجه، ولكن بعد تأكيدك أن المريض وافق فقط. الصورة مقروءة لخادمنا ولواتساب حتى ينتهي الرابط. لا يظهر الاسم الأول للمريض إلا إذا كان خيار "إظهار الاسم الأول للمريض" مفعلا.',
+  waits: 'يستخدم اختيارك عند إنشاء الرابط أو تحديثه في المرة القادمة.',
+  save: 'حدث معاينة رابطي',
+  saving: 'جار تحديث المعاينة…',
+  saved: 'تم تحديث معاينة رابطك.',
+  savedNone: 'لا يوجد رابط لتحديثه بعد.',
+  saveFailed: 'تعذر تحديث المعاينة الآن. حاول مرة أخرى عندما تكون متصلا.',
+  domain: 'casecapture.pro',
+};
+
+export const chatPreviewI18n = { en, ar };

@@ -11,6 +11,7 @@ import { useLoader } from '../ui/hooks';
 import { allowsPlan, catalogOptions, orderPlans, planCount, setRow, toggleCell } from './accessLogic';
 import { setAccess } from './docOps';
 import { useEditor } from './editorStore';
+import { scrollBehavior } from '@/features/motion/motion';
 
 /** A checkbox with a 44 px tap area. */
 function Tick({ checked, onChange, label, dim }: { checked: boolean; onChange: (v: boolean) => void; label: string; dim?: boolean }) {
@@ -38,7 +39,7 @@ export default function AccessMatrix() {
   if (!plansLoad.data || !doc) return <LoadingBlock rows={3} />;
 
   const planName = (p: ContentPlanRef) => (p.code === 'trial' ? t('console.plan.trial') : pickText(p.name, lang) || p.code);
-  const accessOf = (k: ExportAccessKind, id: string): ContentAccess | undefined => doc.exportAccess[k][id];
+  const accessOf = (k: ExportAccessKind, id: string): ContentAccess | undefined => doc.exportAccess[k]?.[id];
   const change = (k: ExportAccessKind, id: string, next: ContentAccess) => edit((d) => setAccess(d, k, id, next));
   const kinds = wide ? EXPORT_ACCESS_KINDS : ([kind] as const);
 
@@ -62,7 +63,7 @@ export default function AccessMatrix() {
                 <button
                   key={k}
                   type="button"
-                  onClick={() => document.getElementById(`access-${k}`)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })}
+                  onClick={() => document.getElementById(`access-${k}`)?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })}
                   className="inline-flex h-10 items-center gap-2 rounded-full bg-surface-2 px-3.5 text-[13.5px] font-semibold text-ink-2 transition-colors duration-150 hover:text-ink"
                 >
                   {t(`console.content.accessKinds.${k}`)}

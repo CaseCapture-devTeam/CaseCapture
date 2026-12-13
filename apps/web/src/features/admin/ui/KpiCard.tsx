@@ -18,6 +18,7 @@ export function KpiCard({
   to,
   delta,
   deltaLabel,
+  goodWhen = 'up',
   tone = 'neutral',
   loading,
 }: {
@@ -29,6 +30,8 @@ export function KpiCard({
   /** Percent change (e.g. 12.5 or -3). `null` = "nothing to compare with". */
   delta?: number | null;
   deltaLabel?: (delta: number | null) => ReactNode;
+  /** Which way is good news: money spent going up is not (the arrow still follows the sign; only the colour flips). */
+  goodWhen?: 'up' | 'down';
   tone?: KpiTone;
   loading?: boolean;
 }) {
@@ -46,7 +49,7 @@ export function KpiCard({
             <span
               className={cx(
                 'inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-semibold tnum',
-                delta === null || delta === 0 ? 'bg-surface-2 text-ink-2' : delta > 0 ? 'bg-ok-soft text-ok' : 'bg-danger-soft text-danger',
+                delta === null || delta === 0 ? 'bg-surface-2 text-ink-2' : delta > 0 === (goodWhen === 'up') ? 'bg-ok-soft text-ok' : 'bg-danger-soft text-danger',
               )}
             >
               {delta === null || delta === 0 ? <Minus className="size-3" aria-hidden /> : delta > 0 ? <ArrowUpRight className="size-3" aria-hidden /> : <ArrowDownRight className="size-3" aria-hidden />}

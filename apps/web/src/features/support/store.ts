@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { SUPPORT_SUMMARY_MS, quickLabel, type QuickReplyId, type SupportContextMeta, type SupportHours, type SupportLang, type SupportMessageDto, type SupportStatus } from '@casecapture/shared';
+import { quickLabel, type QuickReplyId, type SupportContextMeta, type SupportHours, type SupportLang, type SupportMessageDto, type SupportStatus } from '@casecapture/shared';
 import i18n from '@/i18n';
 import { isApiError } from '@/features/auth/api';
 import { supportApi } from './api';
@@ -8,7 +8,7 @@ import { isHistoryComplete, lastMessageId, mergeMessages, nextPollDelay, revealD
 /**
  * The dentist's support chat: messages, the unsent ones, the open/closed panel, and the polling that keeps it fresh.
  * Polling (not websockets): every ~4 s while the panel is open and the tab is visible, every 15 s after two quiet minutes,
- * paused while hidden; the closed chat only asks for the unread count once a minute. Account-level text only.
+ * paused while hidden; the closed chat gets the unread count from the pulse (features/pulse). Account-level text only.
  */
 
 export interface SupportState {
@@ -249,35 +249,30 @@ export function dismissFailed(clientId: string) {
   set((s) => ({ pending: s.pending.filter((p) => p.clientId !== clientId) }));
 }
 
-// ---------------------------------------------------------------- background check (panel closed)
+// ---------------------------------------------------------------- background (panel closed)
 
-let summaryTimer: number | undefined;
-
-async function summaryOnce() {
-  if (get().open || document.visibilityState !== 'visible') return;
-  try {
-    const res = await supportApi.summary();
-    set({ unread: res.unread, enabled: res.enabled, whatsapp: res.whatsapp, online: true });
-  } catch {
-    /* the next check tries again */
+/**
+ * The pulse (features/pulse) brings the unread count, the on/off switch and the WhatsApp number with every answer, so the closed chat no longer
+ * asks for them on its own timer. While the panel is open the polling below owns the unread count (it is 0 then) and the pulse must not overwrite it.
+ */
+export function applySupportSummary(userId: string, summary: { unread: number; enabled: boolean; whatsapp: string | null }) {
+  if (get().userId !== userId) {
+    resetSupport();
+    set({ userId });
   }
+  if (get().open) return;
+  set({ unread: summary.unread, enabled: summary.enabled, whatsapp: summary.whatsapp, online: true });
 }
 
-/** Start the once-a-minute unread check for this account. Returns the stop function. */
+/** Start the background part for this account (the open chat's refresh on return, and the online / offline marks). Returns the stop function. */
 export function startSupportBackground(userId: string): () => void {
   if (get().userId !== userId) {
     resetSupport();
     set({ userId });
   }
-  void summaryOnce();
-  summaryTimer = window.setInterval(() => void summaryOnce(), SUPPORT_SUMMARY_MS);
   const onVisible = () => {
-    if (document.visibilityState !== 'visible') return;
-    if (get().open) {
-      void pollOnce().then(schedule);
-    } else {
-      void summaryOnce();
-    }
+    // An open chat looks again on return; a closed one waits for the pulse (it asks at once when the tab comes back).
+    if (document.visibilityState === 'visible' && get().open) void pollOnce().then(schedule);
   };
   const onOnline = () => {
     set({ online: true });
@@ -288,7 +283,6 @@ export function startSupportBackground(userId: string): () => void {
   window.addEventListener('online', onOnline);
   window.addEventListener('offline', onOffline);
   return () => {
-    window.clearInterval(summaryTimer);
     window.clearTimeout(timer);
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('online', onOnline);

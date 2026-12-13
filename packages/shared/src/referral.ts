@@ -35,9 +35,11 @@ export interface ReferralDto {
   /** Free cases each side gets when `trigger` happens to the invited dentist. */
   inviterCredits: number;
   inviteeCredits: number;
-  /** Most rewarded invites per inviter per calendar month (UTC); 0 = no limit. */
+  /** Free cases the dentist gets for each colleague who joins from a case they shared (same trigger and same monthly cap as invites); 0 = off. Missing from older servers. */
+  shareCredits?: number;
+  /** Most rewarded colleagues (invites and shares together) per dentist per calendar month (UTC); 0 = no limit. */
   monthlyCap: number;
-  /** Invites that already paid this dentist a reward in the current calendar month (UTC), so the card can say when the cap is reached. */
+  /** Invites and shares that already paid this dentist a reward in the current calendar month (UTC), so the card can say when the cap is reached. */
   rewardedThisMonth: number;
   /** People who signed up with the code. */
   invited: number;

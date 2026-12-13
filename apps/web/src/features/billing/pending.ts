@@ -56,13 +56,15 @@ export interface FlushResult {
   failed: number;
   /** Still waiting (offline, server unreachable, rate limited). */
   waiting: number;
+  /** True when the flush itself crashed (e.g. storage failure) before per-row accounting. */
+  flushFailed: boolean;
 }
 
 export function createPendingFlusher(deps: FlusherDeps) {
   let inFlight: Promise<FlushResult> | null = null;
 
   async function run(): Promise<FlushResult> {
-    const result: FlushResult = { sent: 0, failed: 0, waiting: 0 };
+    const result: FlushResult = { sent: 0, failed: 0, waiting: 0, flushFailed: false };
     const rows = (await deps.store.list()).filter((r) => !r.failed);
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i];
@@ -102,7 +104,10 @@ export function createPendingFlusher(deps: FlusherDeps) {
     /** Send everything waiting. Concurrent calls share one run. Never throws. */
     flush(): Promise<FlushResult> {
       inFlight ??= run()
-        .catch((): FlushResult => ({ sent: 0, failed: 0, waiting: 0 }))
+        .catch((e): FlushResult => {
+          console.error('pending flush failed', e);
+          return { sent: 0, failed: 0, waiting: 0, flushFailed: true };
+        })
         .finally(() => {
           inFlight = null;
         });

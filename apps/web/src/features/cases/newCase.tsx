@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { create } from 'zustand';
-import { ArrowRight, Copy, FilePlus2 } from 'lucide-react';
+import { ArrowRight, Copy, FilePlus2, SlidersHorizontal } from 'lucide-react';
 import { db } from '@/storage/db';
-import { Dialog } from '@/ui/overlays';
+import { Dialog, toast } from '@/ui/overlays';
 import { cx } from '@/ui/primitives';
 import { allSpecialties, getSpecialty, noteSpecialtyUsed, useSettings, useSpecialties } from '@/app/stores';
 import type { CaseRecord } from '@/domain/types';
@@ -13,9 +13,16 @@ import { trackCaseCreated } from '@/features/sync/caseEvents';
 import { useContent } from '@/features/content/store';
 import { newCaseOutput, planCodeOf } from '@/features/content/access';
 import { useSession } from '@/features/auth/session';
-import { pickDoctorName } from '@/lib/text';
+import { dotted, pickDoctorName } from '@/lib/text';
 import { blankCase, DEFAULT_OUTPUT, saveCase } from './repo';
 import { SpecialtyIcon } from '@/ui/SpecialtyIcon';
+import { standardSpecialty } from '@/features/content/merge';
+import { useTemplatesAccess } from '@/features/templates/access';
+import { isOwnTemplateId, templatesRoute } from '@/features/templates/links';
+import { isSample } from '@/features/sample/flag';
+import { hasSample } from '@/features/sample/recipes';
+import { SampleLink } from '@/features/sample/SampleLink';
+import { orderSpecialties } from './specialtyOrder';
 
 export const useNewCase = create<{ open: boolean; show: () => void; hide: () => void }>((set) => ({
   open: false,
@@ -35,7 +42,7 @@ export async function createCase(specialtyId: string): Promise<string | null> {
   const last = await db.cases
     .where('specialty')
     .equals(specialtyId)
-    .filter((c) => !c.deletedAt)
+    .filter((c) => !c.deletedAt && !isSample(c))
     .reverse()
     .sortBy('updatedAt');
   const prev = last[0];
@@ -63,7 +70,7 @@ async function findSimilar(specialtyId: string): Promise<CaseRecord | null> {
   const list = await db.cases
     .where('specialty')
     .equals(specialtyId)
-    .filter((c) => !c.deletedAt && c.plan.some((r) => r.values.length > 0))
+    .filter((c) => !c.deletedAt && !isSample(c) && c.plan.some((r) => r.values.length > 0))
     .toArray();
   list.sort((a, b) => b.updatedAt - a.updatedAt);
   return list[0] ?? null;
@@ -74,22 +81,22 @@ export function NewCaseDialog() {
   const open = useNewCase((s) => s.open);
   const hide = useNewCase((s) => s.hide);
   const nav = useNavigate();
-  const recent = useSettings((s) => s.recentSpecialties);
+  const mainSpecialty = useSession((s) => s.user?.mainSpecialty ?? null);
   useSpecialties((s) => s.custom);
   const [similar, setSimilar] = useState<{ sp: string; c: CaseRecord } | null>(null);
   const [busy, setBusy] = useState(false);
+  // "See a sample case first": the same list of specialties, but each opens that specialty's made-up case instead of a new one.
+  const [sampleMode, setSampleMode] = useState(false);
   const ar = i18n.language === 'ar';
+  const canCustomise = useTemplatesAccess().allowed;
+  const doc = useContent((s) => s.doc);
 
-  const list = allSpecialties();
-  const ordered = [...list].sort((a, b) => {
-    const ia = recent.indexOf(a.id),
-      ib = recent.indexOf(b.id);
-    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-  });
+  const ordered = orderSpecialties(allSpecialties(), mainSpecialty);
 
   const go = (id: string) => {
     hide();
     setSimilar(null);
+    setSampleMode(false);
     nav(`/cases/${id}/photos`);
   };
   /** Go to a new case; with no id (blocked by the licence) just close the picker so the upgrade dialog is clear. */
@@ -101,6 +108,19 @@ export function NewCaseDialog() {
     }
   };
   const pick = async (spId: string) => {
+    if (sampleMode) {
+      setBusy(true);
+      try {
+        const { openSample } = await import('@/features/sample/install');
+        go(await openSample(spId, ar ? 'ar' : 'en'));
+      } catch (e) {
+        console.error(e);
+        toast(t('sample.card.failed'), { tone: 'error' });
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const sim = await findSimilar(spId);
     if (sim) return setSimilar({ sp: spId, c: sim });
     setBusy(true);
@@ -115,13 +135,16 @@ export function NewCaseDialog() {
         if (!o) {
           hide();
           setSimilar(null);
+          setSampleMode(false);
         }
       }}
-      title={similar ? t('specialtyPicker.similar') : t('specialtyPicker.title')}
+      title={similar ? t('specialtyPicker.similar') : sampleMode ? t('sample.newCase.pickTitle') : t('specialtyPicker.title')}
       description={
         similar
           ? t('specialtyPicker.similarHint', { name: similar.c.patient.name || getSpecialty(similar.sp).name })
-          : t('specialtyPicker.subtitle')
+          : sampleMode
+            ? t('sample.newCase.pickBody')
+            : t('specialtyPicker.subtitle')
       }
       size={similar ? 'sm' : 'lg'}
     >
@@ -143,7 +166,7 @@ export function NewCaseDialog() {
             <span className="flex-1">
               <span className="block font-semibold text-ink">{t('specialtyPicker.similar')}</span>
               <span className="block text-[13px] text-ink-3">
-                {similar.c.patient.name || '—'} · {similar.c.casetype}
+                {dotted(similar.c.patient.name || '—', similar.c.casetype)}
               </span>
             </span>
             <ArrowRight className="size-4 text-accent-text rtl:rotate-180" />
@@ -164,24 +187,43 @@ export function NewCaseDialog() {
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2.5 pt-1 sm:grid-cols-3 lg:grid-cols-4">
-          {ordered.map((sp) => (
-            <button
-              key={sp.id}
-              type="button"
-              disabled={busy}
-              onClick={() => void pick(sp.id)}
-              className={cx(
-                'group flex flex-col items-start gap-2 rounded-2xl border border-line bg-surface p-3.5 text-start',
-                'transition-[border-color,background-color,transform] duration-150 hover:-translate-y-0.5 hover:border-accent/60 hover:bg-accent-soft/40',
-              )}
-            >
-              <SpecialtyIcon id={sp.id} emoji={sp.icon} />
-              <span className="text-[14.5px] font-bold leading-tight text-ink">{ar ? sp.nameAr : sp.name}</span>
-              <span className="text-[12px] leading-snug text-ink-3">{ar ? sp.descAr : sp.desc}</span>
-            </button>
-          ))}
+          {ordered.filter((sp) => !sampleMode || hasSample(sp.id)).map((sp) => {
+            const label = ar ? sp.nameAr : sp.name;
+            return (
+              <div key={sp.id} className="relative">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void pick(sp.id)}
+                  className={cx(
+                    'group flex h-full w-full flex-col items-start gap-2 rounded-2xl border border-line bg-surface p-3.5 text-start',
+                    'transition-[border-color,background-color,transform] duration-150 hover:-translate-y-0.5 hover:border-accent/60 hover:bg-accent-soft/40',
+                  )}
+                >
+                  <SpecialtyIcon id={sp.id} emoji={sp.icon} />
+                  <span className="text-[14.5px] font-bold leading-tight text-ink">{label}</span>
+                  <span className="text-[12px] leading-snug text-ink-3">{ar ? sp.descAr : sp.desc}</span>
+                </button>
+                {!sampleMode && canCustomise && (standardSpecialty(sp.id, doc) || isOwnTemplateId(sp.id)) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hide();
+                      nav(templatesRoute(sp.id));
+                    }}
+                    aria-label={t('specialtyTemplates.customiseThisNamed', { name: label })}
+                    title={t('specialtyTemplates.customiseThis')}
+                    className="absolute end-1.5 top-1.5 grid size-9 place-items-center rounded-lg text-ink-3 transition-colors duration-150 hover:bg-surface-2 hover:text-ink pointer-coarse:size-11"
+                  >
+                    <SlidersHorizontal className="size-4" aria-hidden />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
+      {!similar && (sampleMode ? <SampleLink back onClick={() => setSampleMode(false)} /> : <SampleLink onClick={() => setSampleMode(true)} />)}
     </Dialog>
   );
 }

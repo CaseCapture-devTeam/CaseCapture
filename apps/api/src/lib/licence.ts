@@ -3,11 +3,11 @@ import type { LicenceClaims } from '@casecapture/shared';
 import type { Config } from '../config.js';
 import type { Db } from '../db/client.js';
 import { getAppSettings } from '../services/settings.js';
-import { getGlobalFeatures } from '../services/consoleSettings.js';
-import { getEntitlement } from '../services/entitlement.js';
+import { getEngagementSettings, getGlobalFeatures } from '../services/consoleSettings.js';
+import { getEntitlementDetail } from '../services/entitlement.js';
 import { getCreditsSettings } from '../services/consoleSettings.js';
-import { getWalletBalance } from '../services/wallet.js';
-import { getLevelInfo } from '../services/levels.js';
+import { levelInfoOf } from '../services/levels.js';
+import { getRewardsSnapshot } from '../services/rewards.js';
 import { getUsage } from '../services/usage.js';
 import { currentContentVersion } from '../services/content.js';
 
@@ -26,12 +26,15 @@ export async function issueLicence(config: Config, db: Db, user: LicenceUser, no
     throw new Error('LICENCE_PRIVATE_JWK is not configured');
   }
   const settings = await getAppSettings(db);
-  const ent = await getEntitlement(db, user.id, now, settings);
+  const { ent, timeZone } = await getEntitlementDetail(db, user.id, now, settings);
   const usage = await getUsage(db, user.id, ent);
   const globalFeatures = await getGlobalFeatures(db);
   const credits = await getCreditsSettings(db);
-  const walletBalance = await getWalletBalance(db, user.id);
-  const level = await getLevelInfo(db, user.id);
+  // The balance, the loyalty level and the rewards (streak, weekly goal, gifts) come from ONE batched read, not one call each.
+  const engagement = await getEngagementSettings(db);
+  const snapshot = await getRewardsSnapshot(db, user.id, { now, pricePerCase: credits.pricePerCase, timeZone });
+  const walletBalance = snapshot.balance;
+  const level = levelInfoOf(engagement.levels, snapshot.levelCases);
   const offlineUntil = now + settings.offlineGraceDays * DAY_MS;
 
   const claims: Omit<LicenceClaims, 'sub' | 'iat' | 'exp'> = {
@@ -44,6 +47,8 @@ export async function issueLicence(config: Config, db: Db, user: LicenceUser, no
       usedThisPeriod: usage.usedThisPeriod,
       periodStart: ent.periodStart,
       periodEnd: ent.periodEnd,
+      // 'year' = a yearly pool (limit = the pool, the period = the whole subscription). Old apps ignore this field and read the numbers as before.
+      period: ent.period,
       bonusRemaining: usage.bonusRemaining,
       trialLimit: ent.trialLimit,
       trialUsed: usage.trialUsed,
@@ -56,6 +61,14 @@ export async function issueLicence(config: Config, db: Db, user: LicenceUser, no
     wallet: { balance: walletBalance, pricePerCase: credits.pricePerCase, enabled: credits.enabled },
     credits: { freeWindowDays: credits.freeWindowDays, photoChangeThresholdPct: credits.photoChangeThresholdPct },
     ...(level ? { level } : {}),
+    // Streak, weekly goal and gift history for the Rewards box (older apps ignore it; the app falls back to what it had when it is missing).
+    rewards: snapshot.rewards,
+    // The free first patient pages (older apps ignore it).
+    patientPages: snapshot.patientPages,
+    // The free first team cases, cases shared with colleagues (older apps ignore it).
+    teamCases: snapshot.teamCases,
+    // The free first case videos (older apps ignore it).
+    videos: snapshot.videos,
     contentVersion: await currentContentVersion(db),
     offlineUntil,
     serverTime: now,

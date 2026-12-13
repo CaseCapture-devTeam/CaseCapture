@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { PAYMENT_KINDS, PAYMENT_METHODS, PAYMENT_STATUSES, SUBSCRIPTION_STATUSES, bulkApproveSchema, cancelSubscriptionSchema, rejectRequestSchema, type AdminMeResponse, type StaffRole } from '@casecapture/shared';
-import type { AppDeps } from '../app.js';
+import { PAYMENT_KINDS, PAYMENT_METHODS, PAYMENT_STATUSES, SUBSCRIPTION_STATUSES, bulkApproveSchema, cancelSubscriptionSchema, rejectRequestSchema, type AdminMeResponse } from '@casecapture/shared';
+import type { AppDeps } from '../ports.js';
 import { getStaff, requirePermission } from '../lib/authMiddleware.js';
+import { capsOf, scrubAuditRow } from '../lib/staffView.js';
 import { csvResponse, toCsv } from '../lib/csv.js';
 import { UUID_RE } from '../lib/cursor.js';
 import { ApiError } from '../lib/errors.js';
@@ -13,17 +14,31 @@ import { createAdminSettingsRoutes } from './adminSettings.js';
 import { createAdminTeamRoutes } from './adminTeam.js';
 import { createAdminContentRoutes } from './adminContent.js';
 import { createAdminSupportRoutes } from './adminSupport.js';
+import { createAdminInsightsRoutes } from './adminInsights.js';
+import { createAdminMessagingRoutes } from './adminMessaging.js';
+import { createAdminAutopilotRoutes } from './adminAutopilot.js';
+import { createAdminEmailRoutes } from './adminEmail.js';
+import { createAdminWhatsappRoutes } from './adminWhatsapp.js';
+import { createAdminUsageRoutes } from './adminUsage.js';
+import { createAdminFinanceRoutes } from './adminFinance.js';
+import { createAdminMarketingRoutes } from './adminMarketing.js';
+import { createAdminPortfolioRoutes } from './adminPortfolios.js';
+import { createAdminIssueRoutes } from './adminIssues.js';
+import { applyDueProposals } from '../services/financeProposals.js';
 import { audit, auditCtx, listAudit } from '../services/audit.js';
 import { getOverview } from '../services/adminOverview.js';
 import { bulkApprove, cancelSubscription, listSubscriptions } from '../services/adminBilling.js';
 import { approveRequest, listAdminRequests, rejectRequest } from '../services/billing.js';
+import { undoAutoApproval } from '../services/rechargeUndo.js';
 import { isTotpEnabled } from '../services/staffMfa.js';
 import { findUserById } from '../services/users.js';
 
 const CSV_MAX_ROWS = 5000;
 
 const requestsQuerySchema = z.object({
-  status: z.enum([...PAYMENT_STATUSES, 'all']).default('pending'),
+  // Asking for the automatic ones (`auto`) without a status means every status: an automatically approved request is not pending any more.
+  status: z.enum([...PAYMENT_STATUSES, 'all']).optional(),
+  auto: z.enum(['approved', 'held', 'dry']).optional(),
   q: z.string().trim().max(100).optional(),
   method: z.enum(PAYMENT_METHODS).optional(),
   kind: z.enum(PAYMENT_KINDS).optional(),
@@ -89,8 +104,12 @@ export function createAdminRoutes(deps: AppDeps): Hono {
     const staff = getStaff(c);
     const user = await findUserById(db, staff.userId);
     if (!user) throw new ApiError(404, 'not_found', 'User not found.');
+    // The owner opening the console is one of the two moments a scheduled price change starts (the daily job is the other). It never makes this answer fail.
+    if (staff.role === 'owner') {
+      await applyDueProposals(deps, now(), { actorId: staff.userId, via: 'console' }).catch((err) => console.error('[finance] could not start a scheduled change:', err instanceof Error ? err.name : 'unknown error'));
+    }
     const body: AdminMeResponse = {
-      user: { id: user.id, name: user.name, email: user.email, phone: user.phone, role: user.role as StaffRole },
+      user: { id: user.id, name: user.name, email: user.email, phone: user.phone, role: staff.role },
       role: staff.role,
       permissions: staff.permissions,
       mfa: { enabled: await isTotpEnabled(db, user.id) },
@@ -102,7 +121,10 @@ export function createAdminRoutes(deps: AppDeps): Hono {
   app.get('/admin/overview', perm('overview.view'), async (c) => c.json(await getOverview(db, now())));
 
   // ---- payment requests
-  app.get('/admin/payment-requests', perm('requests.view'), async (c) => c.json(await listAdminRequests(db, parseQuery(c, requestsQuerySchema))));
+  app.get('/admin/payment-requests', perm('requests.view'), async (c) => {
+    const query = parseQuery(c, requestsQuerySchema);
+    return c.json(await listAdminRequests(db, { ...query, status: query.status ?? (query.auto ? 'all' : 'pending') }, now()));
+  });
 
   // Approve up to 50 requests at once; each one runs in its own transaction and reports its own result.
   app.post('/admin/payment-requests/bulk-approve', perm('requests.decide'), async (c) => {
@@ -115,6 +137,15 @@ export function createAdminRoutes(deps: AppDeps): Hono {
     if (!UUID_RE.test(id)) throw new ApiError(404, 'not_found', 'Payment request not found.');
     return c.json({ request: await approveRequest(deps, ctxOf(c), id) });
   });
+
+  // Take back an automatic approval while its undo window is open (credits come back when still unused). Both paths reach the same handler.
+  const undoAuto = async (c: Parameters<typeof ctxOf>[0]) => {
+    const id = c.req.param('id');
+    if (!id || !UUID_RE.test(id)) throw new ApiError(404, 'not_found', 'Payment request not found.');
+    return c.json({ request: await undoAutoApproval(deps, ctxOf(c), id) });
+  };
+  app.post('/admin/requests/:id/undo-auto', perm('requests.decide'), undoAuto);
+  app.post('/admin/payment-requests/:id/undo-auto', perm('requests.decide'), undoAuto);
 
   app.post('/admin/payment-requests/:id/reject', perm('requests.decide'), async (c) => {
     const id = c.req.param('id');
@@ -144,12 +175,17 @@ export function createAdminRoutes(deps: AppDeps): Hono {
   // ---- audit log
   app.get('/admin/audit', perm('audit.view'), async (c) => {
     const { format, ...filter } = parseQuery(c, auditQuerySchema);
-    if (format !== 'csv') return c.json(await listAudit(db, filter));
+    // A role without `users.contact` (the Developer) reads the log with e-mail addresses masked, phone numbers and connection addresses left out.
+    const caps = capsOf(getStaff(c).permissions);
+    if (format !== 'csv') {
+      const page = await listAudit(db, filter);
+      return c.json({ ...page, items: page.items.map((r) => scrubAuditRow(r, caps)) });
+    }
 
     const result = await listAudit(db, { ...filter, cursor: undefined, limit: CSV_MAX_ROWS }, CSV_MAX_ROWS);
     await audit(db, ctxOf(c), 'export.audit', { type: 'export', id: 'audit' }, null, null, { rows: result.items.length });
     const headers = ['id', 'createdAt', 'actorId', 'actorEmail', 'action', 'targetType', 'targetId', 'ip', 'userAgent', 'before', 'after', 'data'];
-    const rows = result.items.map((r) => [r.id, r.createdAt, r.actor?.id, r.actor?.email, r.action, r.targetType, r.targetId, r.ip, r.userAgent, r.before, r.after, r.data]);
+    const rows = result.items.map((r) => scrubAuditRow(r, caps)).map((r) => [r.id, r.createdAt, r.actor?.id, r.actor?.email, r.action, r.targetType, r.targetId, r.ip, r.userAgent, r.before, r.after, r.data]);
     return csvResponse(c, 'audit-log.csv', toCsv(headers, rows));
   });
 
@@ -158,6 +194,16 @@ export function createAdminRoutes(deps: AppDeps): Hono {
   app.route('/', createAdminTeamRoutes(deps));
   app.route('/', createAdminContentRoutes(deps));
   app.route('/', createAdminSupportRoutes(deps));
+  app.route('/', createAdminInsightsRoutes(deps));
+  app.route('/', createAdminMessagingRoutes(deps));
+  app.route('/', createAdminAutopilotRoutes(deps));
+  app.route('/', createAdminEmailRoutes(deps));
+  app.route('/', createAdminWhatsappRoutes(deps));
+  app.route('/', createAdminUsageRoutes(deps));
+  app.route('/', createAdminFinanceRoutes(deps));
+  app.route('/', createAdminMarketingRoutes(deps));
+  app.route('/', createAdminPortfolioRoutes(deps));
+  app.route('/', createAdminIssueRoutes(deps));
 
   return app;
 }

@@ -4,12 +4,13 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Check, Inbox, Mail, Phone, RefreshCw, X } from 'lucide-react';
 import { PAYMENT_KINDS, PAYMENT_METHODS, PAYMENT_STATUSES, type AdminPaymentRequestDto, type BulkApproveResult } from '@casecapture/shared';
-import { Badge, Button, Card, EmptyState, PageHeader } from '@/ui/primitives';
+import { Badge, Button, Card, EmptyState, PageHeader, Segmented } from '@/ui/primitives';
 import { Dialog, confirmDialog, toast } from '@/ui/overlays';
 import { isApiError } from '@/features/auth/api';
 import { billingApi } from '@/features/billing/api';
 import { ReceiptThumb, StatusBadge } from '@/features/billing/parts';
-import { currentPackageOf, formatDate, formatDateTime, requestTitle } from '@/features/billing/logic';
+import { toMs } from '@/features/billing/autoDecision';
+import { currentPackageOf, formatDate, formatDateTime, requestTiming, requestTitle } from '@/features/billing/logic';
 import { adminApi, type RequestsFilter } from '../api';
 import { can, useAdmin } from '../access';
 import { errorText } from '../errors';
@@ -20,8 +21,17 @@ import { DataTable, LoadMore, type Column } from '../ui/DataTable';
 import { FilterBar, SearchInput, SelectField } from '../ui/FilterBar';
 import { useLoader, usePagedList } from '../ui/hooks';
 import { useUrlState } from '../ui/useUrlState';
+import { autoLabelOf, autoSubLine, canUndoAuto, remainingText, type AutoLabelKind } from '../rechargeLogic';
+import { AutoChecksDialog, UndoAutoButton, type AutoRequest } from './RequestAutoChecks';
 
-const DEFAULTS = { status: 'pending', q: '', method: '', planCode: '', kind: '' };
+const DEFAULTS = { status: 'pending', q: '', method: '', planCode: '', kind: '', auto: '' };
+const AUTO_FILTERS = [
+  { value: '', key: 'filterAll' },
+  { value: 'approved', key: 'filterApproved' },
+  { value: 'held', key: 'filterHeld' },
+  { value: 'dry', key: 'filterDry' },
+] as const;
+const LABEL_KEY: Record<AutoLabelKind, string> = { auto: 'labelAuto', for_you: 'labelForYou', suspicious: 'labelSuspicious', would_approve: 'labelWouldApprove', would_hold: 'labelWouldHold', manual: 'labelManual', not_read: 'labelNotRead' };
 const BULK_MAX = 50;
 
 function currentText(r: AdminPaymentRequestDto, t: TFunction, lang: string): string {
@@ -31,7 +41,8 @@ function currentText(r: AdminPaymentRequestDto, t: TFunction, lang: string): str
   return c.endsAt ? `${name} · ${t('admin.endsOn', { date: formatDate(c.endsAt, lang, false) })}` : name;
 }
 
-function requestedText(r: AdminPaymentRequestDto, t: TFunction, lang: string): { title: string; sub: string; tag: string | null } {
+/** The title, sub-line and tag of the "Requested" column. For a pending renewal the tag says what approving does NOW (it can differ from what was promised at request time). */
+export function requestedText(r: AdminPaymentRequestDto, t: TFunction, lang: string): { title: string; sub: string; tag: string | null } {
   const title = requestTitle(r, lang);
   if (r.kind === 'pack') return { title, sub: t('requests.pack', { count: r.packCases ?? 0 }), tag: null };
   if (r.kind === 'topup') {
@@ -40,8 +51,20 @@ function requestedText(r: AdminPaymentRequestDto, t: TFunction, lang: string): {
     const sub = bonus > 0 ? t(r.topupBonus !== null ? 'console.requests.topupBonus' : 'console.requests.topupBonusEst', { bonus: formatEgp(bonus, lang) }) : t('console.requests.topupNoBonus');
     return { title, sub, tag: t('console.requests.kindTopup') };
   }
-  const sub = t(r.billing === 'yearly' ? 'subscription.yearly' : 'subscription.monthly');
-  const tag = r.preview.isUpgrade ? t('admin.tagUpgrade') : r.preview.scheduled && r.preview.startsAt ? t('admin.tagRenewal', { date: formatDate(r.preview.startsAt, lang, false) }) : null;
+  const o = r.outcome ?? r.preview;
+  // A yearly payment is one pool of cases for the whole year, fixed when the dentist asked: "1 year · 180 cases".
+  const pool = r.billing === 'yearly' ? (r.preview.poolCases ?? null) : null;
+  const sub = pool !== null ? `${t('checkout.cycle.year')} · ${t('tracks.cases', { count: pool })}` : t(r.billing === 'yearly' ? 'subscription.yearly' : 'subscription.monthly');
+  const timing = requestTiming(r);
+  const tag = o.isUpgrade
+    ? t('admin.tagUpgrade')
+    : timing?.kind === 'now'
+      ? t('admin.tagStartsNow')
+      : timing?.kind === 'on'
+        ? t('admin.tagRenewal', { date: formatDate(timing.startsAt, lang, false) })
+        : o.scheduled && o.startsAt
+          ? t('admin.tagRenewal', { date: formatDate(o.startsAt, lang, false) })
+          : null;
   return { title, sub, tag };
 }
 
@@ -51,14 +74,16 @@ export default function Requests() {
   const lang = i18n.language;
   const permissions = useAdmin((s) => s.me?.permissions);
   const canDecide = can(permissions, 'requests.decide');
+  const isOwner = useAdmin((s) => s.me?.role) === 'owner';
   const [f, patch, clear] = useUrlState(DEFAULTS);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [rejecting, setRejecting] = useState<AdminPaymentRequestDto | null>(null);
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [checksOf, setChecksOf] = useState<string | null>(null);
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   const plans = useLoader(async () => (await billingApi.plans()).plans, []);
 
-  const filter: RequestsFilter = useMemo(() => ({ status: f.status, q: f.q, method: f.method, planCode: f.planCode, kind: f.kind }), [f.status, f.q, f.method, f.planCode, f.kind]);
+  const filter: RequestsFilter = useMemo(() => ({ status: f.status, q: f.q, method: f.method, planCode: f.planCode, kind: f.kind, auto: f.auto }), [f.status, f.q, f.method, f.planCode, f.kind, f.auto]);
   const list = usePagedList(
     async (cursor) => {
       const res = await adminApi.requests.list({ ...filter, cursor });
@@ -107,10 +132,53 @@ export default function Requests() {
   const approve = async (r: AdminPaymentRequestDto) => {
     const ok = await confirmDialog({
       title: t('admin.approveTitle', { code: r.referenceCode }),
-      body: t('admin.approveBody', { name: r.user.name, item: requestTitle(r, lang), amount: formatEgp(r.amount, lang) }),
+      body: `${t('admin.approveBody', { name: r.user.name, item: requestTitle(r, lang), amount: formatEgp(r.amount, lang) })}${requestTiming(r)?.kind === 'now' ? ` ${t('admin.approveNowNote')}` : ''}`,
       confirmLabel: t('admin.approve'),
     });
     if (ok) await decide(r, () => adminApi.requests.approve(r.id), { status: 'approved' }, t('admin.approved', { name: r.user.name }));
+  };
+
+  /** Take back an automatic approval (asks first, with the time left). The list is loaded again: the server decides what the request becomes. */
+  const undoAuto = async (r: AutoRequest) => {
+    const left = remainingText(Math.max(0, (toMs(r.undoUntil) ?? 0) - Date.now()), lang);
+    const ok = await confirmDialog({
+      title: t('console.payAuto.undoTitle'),
+      body: t('console.payAuto.undoBody', { name: r.user.name, amount: formatEgp(r.amount, lang), time: left }),
+      confirmLabel: t('console.payAuto.undoConfirm'),
+      danger: true,
+    });
+    if (!ok) return;
+    markBusy(r.id, true);
+    try {
+      await adminApi.requests.undoAuto(r.id);
+      toast(t('console.payAuto.undone'), { tone: 'ok' });
+      setChecksOf(null);
+      await list.reload();
+      void useAdmin.getState().refreshPending();
+    } catch (e) {
+      toast(isApiError(e) && (e.status === 409 || e.status === 404) ? t('console.payAuto.undoFailed') : errorText(t, e), { tone: 'error' });
+    } finally {
+      markBusy(r.id, false);
+    }
+  };
+
+  /** Ask the AI to read the saved picture again (owner only). The new answer replaces the row; nothing is approved. */
+  const reread = async (r: AutoRequest) => {
+    markBusy(r.id, true);
+    try {
+      const res = await adminApi.requests.reread(r.id);
+      if (res.ok) {
+        list.setItems((cur) => cur.map((x) => (x.id === r.id ? res.request : x)));
+        toast(t('console.payAuto.rereadDone'), { tone: 'ok' });
+      } else {
+        toast(t('console.payAuto.rereadNoAnswer', { reason: t(`console.payAuto.reason.${res.reason ?? 'unknown'}`, { defaultValue: t('console.payAuto.reason.unknown') }) }), { tone: 'default' });
+      }
+    } catch (e) {
+      toast(isApiError(e) && (e.status === 409 || e.status === 404) ? t('admin.alreadyDecided') : errorText(t, e), { tone: 'error' });
+      if (isApiError(e) && (e.status === 409 || e.status === 404)) void list.reload();
+    } finally {
+      markBusy(r.id, false);
+    }
   };
 
   const selectedRows = list.items.filter((r) => selected.has(r.id) && r.status === 'pending');
@@ -192,6 +260,25 @@ export default function Requests() {
         </div>
       ),
     },
+    {
+      id: 'auto',
+      header: t('console.payAuto.colAuto'),
+      cell: (r) => {
+        const label = autoLabelOf(r as AutoRequest);
+        if (!label) return <span className="text-ink-3" aria-label={t('console.payAuto.noChecks')}>—</span>;
+        return (
+          <div className="flex max-w-[16rem] flex-col items-start gap-1 text-start" data-auto-label={label.kind}>
+            <Badge tone={label.tone} className="!py-1 !text-[12px]">
+              {t(`console.payAuto.${LABEL_KEY[label.kind]}`)}
+            </Badge>
+            <span className="text-[12.5px] leading-snug text-ink-3">{autoSubLine(t, r as AutoRequest, lang)}</span>
+            <button type="button" onClick={() => setChecksOf(r.id)} className="inline-flex min-h-11 items-center text-[13px] font-semibold text-accent-text hover:underline">
+              {t('console.payAuto.detailsButton')}
+            </button>
+          </div>
+        );
+      },
+    },
     { id: 'receipt', header: t('admin.colReceipt'), cell: (r) => <ReceiptThumb request={r} caption={`${r.referenceCode} · ${r.user.name}`} /> },
     {
       id: 'decision',
@@ -202,6 +289,7 @@ export default function Requests() {
             <StatusBadge status={r.status} />
             {r.status === 'rejected' && r.adminNote && <span className="max-w-[16rem] text-start text-[12.5px] leading-snug text-ink-3">{r.adminNote}</span>}
             {r.decidedAt && <span className="text-[12px] text-ink-3 tnum">{formatDateTime(r.decidedAt, lang)}</span>}
+            {canDecide && canUndoAuto(r as AutoRequest) && <UndoAutoButton request={r as AutoRequest} onUndo={(x) => void undoAuto(x)} busy={busyIds.has(r.id)} />}
           </div>
         ) : canDecide ? (
           <div className="flex flex-wrap justify-end gap-2 md:justify-start">
@@ -237,6 +325,17 @@ export default function Requests() {
         <SelectField label={t('console.requests.filterKind')} value={f.kind} onChange={(kind) => patch({ kind })} options={[{ value: '', label: t('console.filters.any') }, ...PAYMENT_KINDS.map((k) => ({ value: k, label: t(`console.requests.kind.${k}`) }))]} />
         <SelectField label={t('console.requests.filterPlan')} value={f.planCode} onChange={(planCode) => patch({ planCode })} options={[{ value: '', label: t('console.filters.any') }, ...(plans.data ?? []).map((p) => ({ value: p.code, label: lang === 'ar' ? p.name.ar : p.name.en }))]} />
       </FilterBar>
+
+      <div role="group" aria-label={t('console.payAuto.filterLabel')} className="flex flex-col items-start gap-1">
+        <span className="text-[12.5px] font-semibold text-ink-3">{t('console.payAuto.filterLabel')}</span>
+        <Segmented
+          size="md"
+          value={f.auto as '' | 'approved' | 'held' | 'dry'}
+          // An automatic approval is, by then, an approved request: the usual "Pending" status filter would hide it, so it widens to any status.
+          onChange={(auto) => patch(auto && f.status === 'pending' ? { auto, status: 'all' } : { auto })}
+          options={AUTO_FILTERS.map((o) => ({ value: o.value, label: t(`console.payAuto.${o.key}`) }))}
+        />
+      </div>
 
       {canDecide && selected.size > 0 && (
         <div role="region" aria-label={t('console.requests.bulkBar')} className="sticky top-16 z-[var(--z-sticky)] flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent bg-accent-soft px-4 py-3">
@@ -282,6 +381,8 @@ export default function Requests() {
         }
         footer={<LoadMore hasMore={list.hasMore} loading={list.loadingMore} error={list.items.length > 0 ? list.error : null} onMore={() => void list.loadMore()} shown={list.items.length} />}
       />
+
+      <AutoChecksDialog request={(list.items.find((r) => r.id === checksOf) as AutoRequest | undefined) ?? null} onClose={() => setChecksOf(null)} onUndo={(r) => void undoAuto(r)} canDecide={canDecide} busy={checksOf ? busyIds.has(checksOf) : false} canReread={isOwner} onReread={(r) => void reread(r)} />
 
       <ConfirmWithReason
         open={!!rejecting}

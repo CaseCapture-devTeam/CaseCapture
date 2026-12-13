@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { Camera, Check, ChevronRight, FileDown, Share2, UserRound, X, type LucideIcon } from 'lucide-react';
+import { Camera, Check, ChevronRight, CloudUpload, FileDown, Share2, UserRound, X, type LucideIcon } from 'lucide-react';
 import { Card, IconButton, cx } from '@/ui/primitives';
 import type { ChecklistState, ChecklistStep, ChecklistStepId } from './checklist';
 
-const ICON: Record<ChecklistStepId, LucideIcon> = { photos: Camera, patient: UserRound, export: FileDown, share: Share2 };
+const ICON: Record<ChecklistStepId, LucideIcon> = { photos: Camera, patient: UserRound, export: FileDown, share: Share2, backup: CloudUpload };
 
 /**
  * The "Getting started" card on the Dashboard: four steps with a progress bar. Each open step is a button that takes the

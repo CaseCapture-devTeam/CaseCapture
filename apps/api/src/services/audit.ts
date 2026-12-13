@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import type { Context } from 'hono';
-import type { AuditRowDto } from '@casecapture/shared';
+import type { AuditAction, AuditRowDto } from '@casecapture/shared';
 import type { Db } from '../db/client.js';
 import { adminAuditLog, users } from '../db/schema.js';
 import { ApiError } from '../lib/errors.js';
@@ -38,7 +38,7 @@ export function emailHash(email: string): string {
 export function auditStmt(
   db: Db,
   ctx: AuditCtx,
-  action: string,
+  action: AuditAction,
   target: AuditTarget,
   before?: unknown,
   after?: unknown,
@@ -62,7 +62,7 @@ export function auditStmt(
 export async function audit(
   db: Db,
   ctx: AuditCtx,
-  action: string,
+  action: AuditAction,
   target: AuditTarget,
   before?: unknown,
   after?: unknown,

@@ -31,6 +31,8 @@ export interface SyncSendResult {
   licence?: string;
   notifications?: unknown[];
   contentVersion?: number;
+  /** The owner's in-app messages (AnnouncementDto[]); the web app hands them to its announcements store. */
+  announcements?: unknown[];
 }
 
 export interface SyncRunResult extends SyncSendResult {
@@ -155,6 +157,7 @@ export function createSyncEngine<E extends OutboxItem>(options: SyncEngineOption
         total.removed += toRemove.length;
         if (result.licence !== undefined) total.licence = result.licence;
         if (result.notifications?.length) total.notifications!.push(...result.notifications);
+        if (result.announcements?.length) (total.announcements ??= []).push(...result.announcements);
         try {
           await onResult?.({ ...result, accepted, rejected });
         } catch {

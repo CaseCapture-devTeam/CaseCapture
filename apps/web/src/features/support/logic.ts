@@ -1,4 +1,5 @@
 import {
+  isRealTime,
   SUPPORT_BODY_MAX,
   SUPPORT_PAGE_SIZE,
   SUPPORT_POLL_ACTIVE_MS,
@@ -96,6 +97,11 @@ export function localDayKey(iso: string): string {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** The same day key for a moment in ms. A moment that is not real (0, missing, NaN) is filed under today instead of crashing or printing 1970. */
+export function localDayKeyOfMs(ms: number): string {
+  return localDayKey(new Date(isRealTime(ms) ? ms : Date.now()).toISOString());
 }
 
 /**

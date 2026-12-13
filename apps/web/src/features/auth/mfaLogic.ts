@@ -1,3 +1,5 @@
+import { localDay } from '@casecapture/shared';
+import { userTimeZone } from '@/lib/dates';
 /** Pure rules behind the two-step login screens (no React, no network), so they are easy to test. */
 
 const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
@@ -37,8 +39,8 @@ export const MFA_RESTART_CODES: readonly string[] = ['invalid_mfa_token'];
 export function recoveryFileText(codes: readonly string[], account: string, when: Date, lang: 'en' | 'ar'): string {
   const head =
     lang === 'ar'
-      ? ['رموز الاسترداد لكيس كابتشر', `الحساب: ${account}`, `تاريخ الإنشاء: ${when.toISOString().slice(0, 10)}`, '', 'كل رمز يعمل مرة واحدة فقط. احفظ الملف في مكان آمن.', '']
-      : ['CaseCapture recovery codes', `Account: ${account}`, `Created: ${when.toISOString().slice(0, 10)}`, '', 'Each code works one time only. Keep this file somewhere safe.', ''];
+      ? ['رموز الاسترداد لكيس كابتشر', `الحساب: ${account}`, `تاريخ الإنشاء: ${localDay(when.getTime(), userTimeZone())}`, '', 'كل رمز يعمل مرة واحدة فقط. احفظ الملف في مكان آمن.', '']
+      : ['CaseCapture recovery codes', `Account: ${account}`, `Created: ${localDay(when.getTime(), userTimeZone())}`, '', 'Each code works one time only. Keep this file somewhere safe.', ''];
   return [...head, ...codes.map((c, i) => `${String(i + 1).padStart(2, '0')}. ${c}`), ''].join('\n');
 }
 

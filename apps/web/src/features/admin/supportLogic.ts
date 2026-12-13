@@ -32,51 +32,51 @@ export interface CannedReply {
 export const CANNED_REPLIES: readonly CannedReply[] = [
   {
     id: 'thanks',
-    title: { en: 'Thanks for reaching out', ar: 'شكرًا لتواصلك' },
+    title: { en: 'Thanks for reaching out', ar: 'شكرا لتواصلك' },
     en: 'Hi Dr. {name}, thanks for reaching out to CaseCapture support. How can I help?',
-    ar: 'أهلًا د. {name}، شكرًا لتواصلك مع دعم CaseCapture. كيف أستطيع مساعدتك؟',
+    ar: 'أهلا د. {name}، شكرا لتواصلك مع دعم CaseCapture. كيف أستطيع مساعدتك؟',
   },
   {
     id: 'checking_payment',
     title: { en: 'Checking your payment', ar: 'نراجع دفعتك' },
     en: "Thank you for your patience, Dr. {name}. I'm checking your payment now and will update you here in a few minutes.",
-    ar: 'شكرًا لصبرك د. {name}. أراجع دفعتك الآن وسأوافيك بالتفاصيل هنا خلال دقائق.',
+    ar: 'شكرا لصبرك د. {name}. أراجع دفعتك الآن وسأوافيك بالتفاصيل هنا خلال دقائق.',
   },
   {
     id: 'payment_approved',
     title: { en: 'Payment approved', ar: 'تمت الموافقة على الدفع' },
     en: 'Good news, Dr. {name}: your payment has been approved and your plan is active. You can start using it right away.',
-    ar: 'أخبار سارة د. {name}: تمت الموافقة على دفعتك وباقتك مفعّلة الآن. يمكنك استخدامها فورًا.',
+    ar: 'أخبار سارة د. {name}: تمت الموافقة على دفعتك وباقتك مفعلة الآن. يمكنك استخدامها فورا.',
   },
   {
     id: 'payment_details',
     title: { en: 'Asking for payment details', ar: 'طلب تفاصيل الدفع' },
     en: "To check your payment I need a little more information: the transfer reference, and the phone number or InstaPay address it was sent from. Please don't send patient names or photos.",
-    ar: 'لأراجع دفعتك أحتاج إلى معلومات إضافية: رقم مرجع التحويل، ورقم الهاتف أو عنوان إنستاباي الذي أُرسل منه. من فضلك لا ترسل أسماء مرضى أو صورًا.',
+    ar: 'لأراجع دفعتك أحتاج إلى معلومات إضافية: رقم مرجع التحويل، ورقم الهاتف أو عنوان إنستاباي الذي أرسل منه. من فضلك لا ترسل أسماء مرضى أو صورا.',
   },
   {
     id: 'problem_details',
     title: { en: 'Asking what happened', ar: 'السؤال عما حدث' },
     en: "Could you tell me a little more about what happened: which screen you were on, what you tapped and what you saw? A screenshot of the screen is perfect, as long as it has no patient names or photos.",
-    ar: 'هل يمكنك إخباري بالمزيد عما حدث: في أي شاشة كنت، وماذا ضغطت، وماذا ظهر لك؟ لقطة الشاشة مفيدة جدًا بشرط ألا تحتوي على أسماء مرضى أو صور.',
+    ar: 'هل يمكنك إخباري بالمزيد عما حدث: في أي شاشة كنت، وماذا ضغطت، وماذا ظهر لك؟ لقطة الشاشة مفيدة جدا بشرط ألا تحتوي على أسماء مرضى أو صور.',
   },
   {
     id: 'reset_password',
     title: { en: 'How to reset the password', ar: 'طريقة استعادة كلمة المرور' },
     en: 'To reset your password: sign out, tap "Forgot password" on the sign-in screen and enter your email or phone. The link works for 30 minutes. If you do not see it, please check your spam folder.',
-    ar: 'لاستعادة كلمة المرور: سجّل الخروج ثم اضغط «نسيت كلمة المرور» في شاشة الدخول وأدخل بريدك أو هاتفك. الرابط صالح 30 دقيقة. إن لم يصلك فتحقق من البريد المزعج.',
+    ar: 'لاستعادة كلمة المرور: سجل الخروج ثم اضغط «نسيت كلمة المرور» في شاشة الدخول وأدخل بريدك أو هاتفك. الرابط صالح 30 دقيقة. إن لم يصلك فتحقق من البريد المزعج.',
   },
   {
     id: 'still_looking',
     title: { en: 'Still looking into it', ar: 'ما زلنا نتابع' },
     en: "I'm still looking into this, Dr. {name}, and will come back to you as soon as I have an update. Thanks for waiting.",
-    ar: 'ما زلت أتابع الأمر د. {name} وسأعود إليك فور توفر جديد. شكرًا لانتظارك.',
+    ar: 'ما زلت أتابع الأمر د. {name} وسأعود إليك فور توفر جديد. شكرا لانتظارك.',
   },
   {
     id: 'resolved',
     title: { en: 'Glad it is sorted', ar: 'سعداء بحل المشكلة' },
     en: "Glad we could sort this out, Dr. {name}! I'll mark this conversation as resolved. Message us any time if you need anything else.",
-    ar: 'سعداء بحل الأمر د. {name}! سأضع علامة الانتهاء على هذه المحادثة. راسلنا في أي وقت إن احتجت شيئًا آخر.',
+    ar: 'سعداء بحل الأمر د. {name}! سأضع علامة الانتهاء على هذه المحادثة. راسلنا في أي وقت إن احتجت شيئا آخر.',
   },
 ];
 

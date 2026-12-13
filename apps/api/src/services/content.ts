@@ -2,9 +2,12 @@ import { desc, eq, sql } from 'drizzle-orm';
 import {
   defaultContentDoc,
   diffContent,
+  KNOWN_WIDGET_IDS,
   parseContent,
   parseContentDraft,
+  recordsNewSeen,
   sameContent,
+  seenWholeCatalogue,
   type ContentDoc,
   type ContentDraftResponse,
   type ContentIssue,
@@ -25,7 +28,7 @@ import { auditStmt, type AuditCtx } from './audit.js';
 const MAX_ISSUES = 200;
 
 /** Invalid content: 422 with every problem as { path, code, message } (never the content itself). */
-export function invalidContent(issues: ContentIssue[]): ApiError {
+function invalidContent(issues: ContentIssue[]): ApiError {
   return new ApiError(
     422,
     'invalid_content',
@@ -91,7 +94,8 @@ export async function getDraftState(conn: Db): Promise<ContentDraftResponse> {
     doc,
     source: 'draft',
     publishedVersion: published.version,
-    dirty: !sameContent(doc, published),
+    // A draft that records newly seen tools (the owner kept or removed them) is something to publish, even if the content is the same.
+    dirty: !sameContent(doc, published) || recordsNewSeen(doc, published),
     updatedAt: draft.updatedAt.toISOString(),
     updatedBy: draft.updatedBy ? { id: draft.updatedBy, name: draft.updatedByName ?? '' } : null,
   };
@@ -110,6 +114,7 @@ function auditDiff(before: ContentDoc, after: ContentDoc) {
     orderChanged: d.orderChanged,
     accessChanged: d.accessChanged,
     defaultsChanged: d.defaultsChanged,
+    toothOptionsChanged: d.toothOptionsChanged,
   };
 }
 
@@ -136,7 +141,7 @@ export async function saveDraft(
     const doc: ContentDoc = { ...parsed.doc, version: published.version, publishedAt: null, note: '' };
 
     const before = await getDraftRow(db);
-    const unchanged = before && sameContent(before.doc as ContentDoc, doc);
+    const unchanged = before && sameContent(before.doc as ContentDoc, doc) && !recordsNewSeen(doc, before.doc as ContentDoc);
     if (unchanged && action !== 'content.imported') return true;
     const base = before ? (before.doc as ContentDoc) : published;
     const done = await runAtomic(db, [
@@ -186,6 +191,18 @@ function insertVersionStmt(db: Db, ctx: AuditCtx, version: number, doc: ContentD
   return { stored, stmt: db.insert(contentVersions).values({ version, doc: stored, note, publishedBy: ctx.actorId, publishedAt, isRollbackOf }) };
 }
 
+/**
+ * The document with the "seen tools" snapshot stamped: every tool of the catalogue at this moment. A tool the owner left out of a
+ * specialty is therefore remembered as a choice, and is not offered to dentists again later. Whatever the editor sent is replaced
+ * (the server alone decides what the catalogue was), and the result is checked with the shared rules before it is stored.
+ */
+function withCatalogueSnapshot(doc: ContentDoc): ContentDoc {
+  const stamped: ContentDoc = { ...doc, seenWidgets: [...KNOWN_WIDGET_IDS] };
+  const check = parseContent(stamped);
+  if (!check.ok) throw invalidContent(check.issues);
+  return check.doc;
+}
+
 /** Publish the draft as the next version. It reaches every dentist's app on its next sync. */
 export async function publishDraft(db: Db, ctx: AuditCtx, note: string): Promise<ContentVersionRow> {
   return optimistic(async () => {
@@ -194,11 +211,13 @@ export async function publishDraft(db: Db, ctx: AuditCtx, note: string): Promise
     const published = await getEffectiveContent(db);
     const parsed = parseContentDraft(draft.doc, published.version);
     if (!parsed.ok) throw invalidContent(parsed.issues);
-    // The very first publish may equal the built-in content; after that an unchanged draft is not a new version.
-    if (published.version > 0 && sameContent(parsed.doc, published))
+    // The very first publish may equal the built-in content; after that an unchanged draft is not a new version - unless the
+    // published version has not yet seen every tool of the catalogue: publishing then records them as seen (the owner may have
+    // removed the newly offered tools, and that choice must stick).
+    if (published.version > 0 && sameContent(parsed.doc, published) && seenWholeCatalogue(published))
       throw new ApiError(409, 'no_changes', 'The draft is the same as the published content.');
 
-    const { stored, stmt } = insertVersionStmt(db, ctx, published.version + 1, parsed.doc, note, null);
+    const { stored, stmt } = insertVersionStmt(db, ctx, published.version + 1, withCatalogueSnapshot(parsed.doc), note, null);
     const done = await runAtomic(db, [
       newestVersionIs(db, published.version),
       draftIs(db, draft),

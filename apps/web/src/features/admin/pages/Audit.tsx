@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, Download, ScrollText } from 'lucide-react';
+import { Download, ScrollText } from 'lucide-react';
 import type { AuditRowDto } from '@casecapture/shared';
-import { Badge, Button, EmptyState, PageHeader, cx } from '@/ui/primitives';
+import { Badge, Button, EmptyState, PageHeader } from '@/ui/primitives';
+import { FoldToggle } from '@/ui/fold';
 import { toast } from '@/ui/overlays';
 import { adminApi, saveBlob, type AuditFilter } from '../api';
 import { can, useAdmin } from '../access';
@@ -107,9 +108,7 @@ export default function Audit() {
       align: 'end',
       card: 'hide',
       cell: (r) => (
-        <Button size="sm" variant="ghost" aria-expanded={open.has(r.id)} onClick={() => toggle(r.id)} icon={<ChevronDown className={cx('size-4 transition-transform duration-150', open.has(r.id) && 'rotate-180')} aria-hidden />} className="flex-row-reverse">
-          {t('console.audit.details')}
-        </Button>
+        <FoldToggle open={open.has(r.id)} onClick={() => toggle(r.id)} word={t('console.audit.details')} className="border-transparent bg-transparent" />
       ),
     },
   ];

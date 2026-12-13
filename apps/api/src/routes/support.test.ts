@@ -379,7 +379,7 @@ describe('staff inbox', () => {
 });
 
 describe('permissions', () => {
-  it('support.reply: owner, manager and support may; every other role and dentists may not', async () => {
+  it('support.reply: owner, manager, support and developer may; every other role and dentists may not', async () => {
     const ctx = await createTestContext();
     const ghost = randomUUID();
     const endpoints: [string, string, unknown?][] = [
@@ -390,7 +390,7 @@ describe('permissions', () => {
       ['POST', `/v1/admin/support/threads/${ghost}/status`, { status: 'resolved' }],
       ['GET', `/v1/admin/support/attachments/${ghost}`],
     ];
-    const allowed = new Set(['owner', 'manager', 'support']);
+    const allowed = new Set(['owner', 'manager', 'support', 'developer']);
     for (const role of ['user', ...STAFF_ROLES] as const) {
       const u = await makeUser(ctx, role);
       for (const [method, path, body] of endpoints) {

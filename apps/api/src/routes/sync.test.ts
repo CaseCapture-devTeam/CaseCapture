@@ -15,7 +15,7 @@ const VALID_REGISTER = {
 async function register(ctx: TestContext, overrides: Partial<typeof VALID_REGISTER> = {}) {
   const res = await ctx.app.request('/v1/auth/register', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...VALID_REGISTER, ...overrides }),
   });
   const body = (await res.json()) as any;
@@ -27,7 +27,7 @@ const DEVICE = randomUUID();
 function postSync(ctx: TestContext, token: string | null, body: unknown, raw = false) {
   return ctx.app.request('/v1/sync', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'X-CC-Auth': '1', 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: raw ? (body as string) : JSON.stringify(body),
   });
 }
@@ -67,12 +67,13 @@ describe('POST /v1/sync', () => {
     expect(claims.v).toBe(2);
     expect(claims.sub).toBe(userId);
     expect(claims.plan).toEqual({ id: 'trial', name: 'Free trial', billing: null });
-    expect(claims.features).toEqual({ formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: false, templates: true });
+    expect(claims.features).toEqual({ formats: ['pptx', 'pdf', 'html'], watermark: false, branding: true, driveBackup: true, templates: true });
     expect(claims.quota).toEqual({
       monthlyLimit: null,
       usedThisPeriod: 0,
       periodStart: 0,
       periodEnd: 0,
+      period: 'month',
       bonusRemaining: 0,
       trialLimit: 3,
       trialUsed: 0,
@@ -174,6 +175,32 @@ describe('POST /v1/sync', () => {
 
     expect(await ctx.db.select().from(usageEvents).where(eq(usageEvents.userId, userId))).toHaveLength(0);
     expect(await ctx.db.select().from(caseFingerprints).where(eq(caseFingerprints.userId, userId))).toHaveLength(0);
+    await ctx.close();
+  });
+
+  it('accepts the anonymous "connected Google Drive backup" usage event and stores nothing but the feature word', async () => {
+    const ctx = await createTestContext();
+    const { token, userId } = await register(ctx);
+    const e = makeEvents(ctx);
+    const res = await postSync(ctx, token, { deviceId: DEVICE, events: [e.ev('feature_used', { feature: 'drive_backup' })] });
+    expect(res.status).toBe(200);
+    const rows = await ctx.db.select().from(usageEvents).where(eq(usageEvents.userId, userId));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ type: 'feature_used', data: { feature: 'drive_backup' } });
+    await ctx.close();
+  });
+
+  it('accepts the anonymous photo editor, specialty template and Drive export usage events (feature word and specialty only)', async () => {
+    const ctx = await createTestContext();
+    const { token, userId } = await register(ctx);
+    const e = makeEvents(ctx);
+    const res = await postSync(ctx, token, {
+      deviceId: DEVICE,
+      events: [e.ev('feature_used', { feature: 'photo_edit', specialty: 'ortho' }), e.ev('feature_used', { feature: 'before_after', specialty: 'ortho' }), e.ev('feature_used', { feature: 'specialty_template', specialty: 'ortho' }), e.ev('feature_used', { feature: 'drive_export_save', specialty: 'ortho' })],
+    });
+    expect(res.status).toBe(200);
+    const rows = await ctx.db.select().from(usageEvents).where(eq(usageEvents.userId, userId));
+    expect(rows.map((r) => (r.data as { feature: string }).feature).sort()).toEqual(['before_after', 'drive_export_save', 'photo_edit', 'specialty_template']);
     await ctx.close();
   });
 

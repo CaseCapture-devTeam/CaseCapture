@@ -7,7 +7,7 @@ const defaults = Object.fromEntries(EDITABLE_ROLES.map((r) => [r, sortPermission
 
 describe('roles matrix', () => {
   it('the owner is not editable and the built-in roles are', () => {
-    expect(EDITABLE_ROLES).toEqual(['manager', 'payments', 'support', 'content', 'marketing', 'viewer']);
+    expect(EDITABLE_ROLES).toEqual(['manager', 'payments', 'support', 'content', 'marketing', 'developer', 'viewer']);
   });
   it('ticks and unticks a permission, keeping the standard order', () => {
     const on = togglePermission(defaults, 'support', 'plans.edit');

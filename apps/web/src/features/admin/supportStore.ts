@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { ADMIN_SUPPORT_SUMMARY_MS } from '@casecapture/shared';
 import { adminApi } from './api';
+import { playBeep } from '@/lib/chime';
 import { shouldBeep } from './supportLogic';
 
 /** The console's unread count for the support inbox: a menu badge, the "(n)" in the tab title and an optional soft sound. */
@@ -27,30 +28,6 @@ interface SupportBadgeState {
 
 // Browsers only allow sound after the person has touched the page; until then the beep stays silent.
 let gestured = false;
-let audio: AudioContext | null = null;
-
-export function playBeep() {
-  try {
-    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return;
-    audio ??= new Ctor();
-    if (audio.state === 'suspended') void audio.resume();
-    const now = audio.currentTime;
-    const osc = audio.createOscillator();
-    const gain = audio.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, now);
-    osc.frequency.exponentialRampToValueAtTime(660, now + 0.18);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.12, now + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
-    osc.connect(gain).connect(audio.destination);
-    osc.start(now);
-    osc.stop(now + 0.32);
-  } catch {
-    /* no sound is not a problem */
-  }
-}
 
 export const useSupportBadge = create<SupportBadgeState>((set, get) => ({
   unread: null,

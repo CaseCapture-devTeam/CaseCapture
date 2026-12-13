@@ -102,6 +102,15 @@ describe('quotaSummary / allowedFormats', () => {
     expect(quotaSummary(null, 0, NOW)).toBeNull();
   });
 
+  it('a yearly pool says "year" and counts the whole pool; an old card without the field stays monthly', () => {
+    const pool = claims({ quota: { isTrial: false, monthlyLimit: 180, usedThisPeriod: 30, periodEnd: NOW + 200 * DAY, period: 'year' } });
+    expect(quotaSummary(pool, 0, NOW)).toEqual({ kind: 'year', left: 150, total: 180 });
+    expect(quotaSummary(pool, 2, NOW)).toEqual({ kind: 'year', left: 148, total: 180 });
+    const old = claims({ quota: { isTrial: false, monthlyLimit: 180, usedThisPeriod: 30, periodEnd: NOW + 200 * DAY } });
+    expect(quotaSummary(old, 0, NOW)).toEqual({ kind: 'month', left: 150, total: 180 });
+    expect(quotaSummary(claims({ quota: { isTrial: false, monthlyLimit: null, period: 'year' } }), 0, NOW)).toEqual({ kind: 'unlimited' });
+  });
+
   it('allows every format when the card does not say', () => {
     expect(allowedFormats(null)).toEqual(['pptx', 'pdf', 'html']);
     expect(allowedFormats(claims({ features: { formats: ['pptx'] } }))).toEqual(['pptx']);

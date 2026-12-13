@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Send } from 'lucide-react';
-import { diffContent, type ContentDoc } from '@casecapture/shared';
+import { diffContent, recordsNewSeen, type ContentDoc } from '@casecapture/shared';
 import { toast } from '@/ui/overlays';
 import { contentAdminApi } from '@/features/content/adminApi';
 import { useContent } from '@/features/content/store';
@@ -38,7 +38,9 @@ export function PublishDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   const summary = useMemo(() => (published && doc ? diffContent(published, doc) : null), [published, doc]);
   const changed = !!summary && diffLines(summary).length > 0;
   // The very first publish may be the built-in content as it is (the server allows it).
-  const canPublish = !!summary && (changed || version === 0);
+  // Keeping or removing the newly offered tools is itself a change: publishing records them as seen, so they are not offered again.
+  const recordsTools = !!published && !!doc && recordsNewSeen(doc, published);
+  const canPublish = !!summary && (changed || recordsTools || version === 0);
 
   return (
     <NoteDialog
@@ -70,7 +72,7 @@ export function PublishDialog({ open, onOpenChange }: { open: boolean; onOpenCha
           <LoadingBlock rows={1} />
         ) : (
           <>
-            <ChangeSummary summary={summary} docs={[doc, published]} empty={version === 0 ? t('console.content.publish.firstBuiltIn') : t('console.content.publish.noChanges')} />
+            <ChangeSummary summary={summary} docs={[doc, published]} empty={version === 0 ? t('console.content.publish.firstBuiltIn') : recordsTools ? t('console.content.publish.toolsOnly') : t('console.content.publish.noChanges')} />
           </>
         )}
       </div>

@@ -7,30 +7,38 @@ import { BrandLogo } from '@/ui/BrandLogo';
 import { Button } from '@/ui/primitives';
 import { ToastHost } from '@/ui/overlays';
 import { useSession } from './session';
+import { CONSOLE_HOME, landingFor, staffMustLeave } from './landing';
 import { useLogout } from './useLogout';
 
-/** Only lets the app through when a dentist is signed in. Remembers where they were heading. */
+/**
+ * Only lets the app through when a dentist is signed in. Remembers where they were heading.
+ * A staff account never sees the dentist app: on any page outside the Owner Console it is sent to the console, every time
+ * (see landing.ts). Public pages (share links, the privacy page) are outside this gate and are not affected.
+ */
 export function AuthGate({ children }: { children: (userId: string) => ReactNode }) {
   const status = useSession((s) => s.status);
   const userId = useSession((s) => s.user?.id);
+  const role = useSession((s) => s.user?.role);
   const loc = useLocation();
 
   if (status === 'booting') return <Loading full />;
   if (status === 'signedOut') return <Navigate to="/login" replace state={{ from: `${loc.pathname}${loc.search}` }} />;
   if (status === 'locked') return <LockedScreen />;
+  if (staffMustLeave(role, loc.pathname)) return <Navigate to={CONSOLE_HOME} replace />;
   return <>{children(userId ?? '')}</>;
 }
 
-/** Sign-in screens: a dentist who is already in goes straight to where they were heading. */
+/** Sign-in screens: someone who is already in goes straight to where they were heading (staff: always inside the Owner Console). */
 export function PublicOnly({ children }: { children: ReactNode }) {
   const status = useSession((s) => s.status);
+  const role = useSession((s) => s.user?.role);
   const loc = useLocation();
   if (status === 'booting') return <Loading full />;
   if (status === 'signedIn') {
     const from = (loc.state as { from?: unknown } | null)?.from;
-    // Only follow in-app paths; anything else falls back to home.
-    const dest = typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/';
-    return <Navigate to={dest} replace />;
+    // Only in-app paths are followed (anything else falls back to home); staff only ever land inside the console.
+    const destination = landingFor(role, from);
+    return <Navigate to={loc.pathname === '/register' && from == null && destination === '/' ? '/first-run' : destination} replace />;
   }
   // Toasts live here too, so "Logged out" can be shown on the login screen after leaving the app.
   return (

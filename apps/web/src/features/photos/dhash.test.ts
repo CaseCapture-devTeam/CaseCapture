@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { changedShare, dHashFromGray, hamming, hasNearMatch, photosReplaced } from './dhash';
+import { describe, expect, it, vi } from 'vitest';
+import { changedShare, dHashFromGray, hamming, hasNearMatch, hashPhotos, hashPhotosDetailed, photosReplaced } from './dhash';
 
 /** A 9x8 grey picture from a function of (x, y). */
 const picture = (f: (x: number, y: number) => number) => Array.from({ length: 72 }, (_, i) => f(i % 9, Math.floor(i / 9)));
@@ -70,5 +70,101 @@ describe('near match and the replaced-photos decision', () => {
   it('never judges when there is nothing to compare', () => {
     expect(photosReplaced([], stored, 50)).toBe(false);
     expect(photosReplaced(stored, [], 50)).toBe(false);
+  });
+});
+
+describe('hashPhotos prefers the stored fingerprint', () => {
+  const STORED = 'abcdefabcdefabcd';
+  const blobOf = (size: number) => ({ size }) as unknown as Blob;
+
+  it('a photo with a stored hash reports it, even when its thumbnail changed later, without reading any picture', async () => {
+    const read = vi.fn();
+    vi.stubGlobal('createImageBitmap', read);
+    try {
+      expect(await hashPhotos([{ id: 'p-stored', thumb: blobOf(10), hash: STORED }])).toEqual([STORED]);
+      // The same photo after its thumbnail was replaced by a different (bigger) one: still the stored fingerprint.
+      expect(await hashPhotos([{ id: 'p-stored', thumb: blobOf(999), hash: STORED }])).toEqual([STORED]);
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a malformed stored hash is ignored and the thumbnail is read instead; photos without one are read once and remembered', async () => {
+    // A fake browser: every picture decodes, and the 72x64 canvas gets a left-to-right darkening gradient (all 64 bits set).
+    const W = 72;
+    const H = 64;
+    const px = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) px.fill(255 - x * 3, (y * W + x) * 4, (y * W + x) * 4 + 4);
+    const decode = vi.fn(async () => ({ close() {} }));
+    vi.stubGlobal('createImageBitmap', decode);
+    const ctx = { drawImage() {}, getImageData: () => ({ data: px }), imageSmoothingEnabled: true, imageSmoothingQuality: 'high' };
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
+    try {
+      expect(await hashPhotos([{ id: 'p-old', thumb: blobOf(5) }])).toEqual(['ffffffffffffffff']);
+      expect(await hashPhotos([{ id: 'p-old', thumb: blobOf(5) }])).toEqual(['ffffffffffffffff']);
+      expect(decode).toHaveBeenCalledTimes(1); // the second call came from memory
+      expect(await hashPhotos([{ id: 'p-bad', thumb: blobOf(6), hash: 'not-a-hash' }])).toEqual(['ffffffffffffffff']);
+      expect(decode).toHaveBeenCalledTimes(2);
+      // Mixed list keeps the order; a photo whose picture cannot be read is left out.
+      expect(await hashPhotos([{ id: 'p-stored', thumb: blobOf(1), hash: STORED }, { id: 'p-old', thumb: blobOf(5) }])).toEqual([STORED, 'ffffffffffffffff']);
+    } finally {
+      getContext.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('hashPhotosDetailed does not remember a failure to READ a picture', () => {
+  const bytes = (ok: boolean) => ({ size: 7, slice: () => ({ arrayBuffer: () => (ok ? Promise.resolve(new ArrayBuffer(1)) : Promise.reject(new Error('NotReadableError'))) }) }) as unknown as Blob;
+  const grey = () => {
+    const px = new Uint8ClampedArray(72 * 64 * 4);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 72; x++) px.fill(255 - x * 3, (y * 72 + x) * 4, (y * 72 + x) * 4 + 4);
+    return { drawImage() {}, getImageData: () => ({ data: px }), imageSmoothingEnabled: true, imageSmoothingQuality: 'high' };
+  };
+
+  it('a picture that reads fine but cannot be turned into a hash is remembered as such (no reading it again)', async () => {
+    const decode = vi.fn(async () => {
+      throw new Error('cannot decode');
+    });
+    vi.stubGlobal('createImageBitmap', decode);
+    try {
+      const photo = { id: 'p-undecodable', thumb: bytes(true) };
+      expect(await hashPhotosDetailed([photo])).toEqual({ hashes: [], readFailures: 0 });
+      expect(await hashPhotosDetailed([photo])).toEqual({ hashes: [], readFailures: 0 });
+      expect(decode).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a picture whose bytes cannot be read is counted, left out, and NOT remembered: when the device reads again, it gets its hash', async () => {
+    let stuck = true;
+    const decode = vi.fn(async () => {
+      if (stuck) throw new Error('The source image cannot be decoded');
+      return { close() {} };
+    });
+    vi.stubGlobal('createImageBitmap', decode);
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(grey() as never);
+    try {
+      expect(await hashPhotosDetailed([{ id: 'p-stuck', thumb: bytes(false) }])).toEqual({ hashes: [], readFailures: 1 });
+      expect(await hashPhotos([{ id: 'p-stuck', thumb: bytes(false) }])).toEqual([]);
+      stuck = false;
+      expect(await hashPhotosDetailed([{ id: 'p-stuck', thumb: bytes(true) }])).toEqual({ hashes: ['ffffffffffffffff'], readFailures: 0 });
+    } finally {
+      getContext.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a photo with a stored fingerprint is never read, so a stuck device cannot cut its fingerprint out', async () => {
+    const decode = vi.fn();
+    vi.stubGlobal('createImageBitmap', decode);
+    try {
+      expect(await hashPhotosDetailed([{ id: 'p-has', thumb: bytes(false), hash: 'abcdefabcdefabcd' }])).toEqual({ hashes: ['abcdefabcdefabcd'], readFailures: 0 });
+      expect(decode).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

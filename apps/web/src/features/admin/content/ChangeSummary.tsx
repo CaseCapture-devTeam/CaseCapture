@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { ArrowUpDown, FilePlus2, FileX2, Palette, Pencil, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { ArrowUpDown, FilePlus2, FileX2, Palette, Pencil, SlidersHorizontal, SmilePlus, type LucideIcon } from 'lucide-react';
 import type { ContentDiffSummary, ContentDoc } from '@casecapture/shared';
 import { diffLines, specialtyName, type DiffLine } from './docOps';
 
@@ -10,6 +10,7 @@ const ICONS: Record<DiffLine['kind'], LucideIcon> = {
   order: ArrowUpDown,
   access: Palette,
   defaults: SlidersHorizontal,
+  toothChart: SmilePlus,
 };
 
 /** "What will change", in plain words: specialties added, removed, edited, the order, design access and defaults. */
