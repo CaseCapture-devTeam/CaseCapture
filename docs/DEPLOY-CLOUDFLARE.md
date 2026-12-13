@@ -7,16 +7,16 @@ CaseCapture runs on Cloudflare as a **Pages website in front of an API Worker**.
 | Copy                             | Address                               | Database                                                 | Purpose                                                                                            |
 | -------------------------------- | ------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | **Staging**                      | https://staging.casecapture.pages.dev | `casecapture-db-staging`                                 | Safe place to test changes. Has the test owner and test dentist accounts and skips two-step login. |
-| **Live today**                   | https://casecapture.pro               | `casecapture-db-preview` (through `casecapture-preview`) | The current live site. It still runs on the preview Worker until launch.                           |
-| **Production (not created yet)** | `casecapture.pro` after launch        | `casecapture-db`                                         | The real one. Real two-step login for staff, no test accounts.                                     |
+| **Production**                   | https://casecapture.pro               | `casecapture-db` (copied from preview at cutover)        | The real one. Real two-step login for staff, no test accounts.                                     |
+| **Rollback backup**              | `casecapture-preview`                 | `casecapture-db-preview`                                 | Frozen copy of the old live site, kept only for rollback.                                          |
 
-- **Do not deploy `casecapture-preview` for staging work.** That Worker currently runs `casecapture.pro`. Staging deploys `casecapture-staging` only.
+- **Do not deploy `casecapture-preview`.** It is the frozen rollback copy. Staging deploys `casecapture-staging` only.
 - The Pages project has two front doors: `main` → the live address, `staging` → the staging address.
 - Receipts and payment QR images are stored in Cloudflare KV (a private file store). R2 is not needed.
 - The database is Cloudflare D1. It keeps a 7-day (30 on the paid plan) point-in-time restore.
 - **Cost:** the Workers **Paid plan ($5/month) is needed**. Checking a password uses about 0.1 second of computer time, and the free plan only allows 0.01 second per request. Everything else fits easily.
 - Secrets (passwords and signing keys) live inside Cloudflare and GitHub environments. They are never printed or committed.
-- The production Worker is created only during the production bootstrap, after you approve. The `casecapture-db` database already exists but has not been migrated yet.
+- The production Worker is `casecapture`, on the clean `casecapture-db` database and `casecapture-files` KV namespace. Its data was copied from the old live copy before launch.
 
 ## Deploy commands
 
@@ -69,7 +69,7 @@ Add **Required reviewers** to `Production` before relying on it as an approval g
 | Pages branch | `staging`                                                         | `main`                                                    |
 
 `apps/api/wrangler.jsonc`: top level = production, `env.preview` = staging. It carries the Cloudflare `account_id`; Pages configuration does not support that field.
-`apps/pages/wrangler.toml`: top-level binding is the live Worker; `[env.preview]` is the staging binding. Change the top-level binding from `casecapture-preview` to `casecapture` only at launch.
+`apps/pages/wrangler.toml`: top-level binding is the production Worker (`casecapture`); `[env.preview]` is the staging binding.
 
 ## Worker secrets and variables
 
@@ -79,13 +79,15 @@ Per environment, set with `wrangler secret put NAME --env preview` for staging, 
 - `LICENCE_PRIVATE_JWK`
 - `LICENCE_PUBLIC_JWK`
 - `ADMIN_EMAIL`
-- optional `RESEND_API_KEY`
+- `GOOGLE_CLIENT_SECRET`
+- `RESEND_API_KEY`
+- optional `ANTHROPIC_API_KEY`
 
 Cloudflare never returns secret values. Back up the private licence key in your password manager; it cannot be recovered from the dashboard or Wrangler.
 
 Plain variables are in `apps/api/wrangler.jsonc`:
 
-- Production: `NODE_ENV=production` (also needs `WEB_ORIGIN` and `APP_URL`, currently missing).
+- Production: `NODE_ENV=production`, `WEB_ORIGIN` and `APP_URL` set to `https://casecapture.pro`.
 - Staging: `NODE_ENV=development`, `DEV_SKIP_STAFF_MFA=true`, `WEB_ORIGIN` and `APP_URL` set to `https://staging.casecapture.pages.dev`.
 
 ## Licence keys
@@ -97,16 +99,18 @@ The web app verifies licence cards offline with a **public** key baked into the 
 - Generate a pair with `npm run keys:generate -w @casecapture/api`. It writes `ACCESS_TOKEN_SECRET`, `LICENCE_PRIVATE_JWK`, `LICENCE_PUBLIC_JWK` to `apps/api/.env` and `VITE_LICENCE_PUBLIC_JWK` to `apps/web/.env.local`.
 - After generating, set the Worker secrets and put the public key in the matching GitHub environment secret. Do not put the private key in GitHub.
 
-## Creating the production Worker for the first time
+## Cutover from `casecapture-preview`
 
-1. Add top-level `WEB_ORIGIN` and `APP_URL` to `apps/api/wrangler.jsonc` (the live address). Confirm the top-level Worker name is `casecapture`.
-2. Generate a **new** production key pair. Do not reuse the staging keys.
-3. Add the production public key to the `Production` GitHub environment as `VITE_LICENCE_PUBLIC_JWK`.
-4. Run `npm run db:migrate:prod`.
-5. Run `npm run deploy:prod` to create the Worker, then set the Worker secrets without `--env preview`, then run `npm run deploy:prod` again so the final assets and configuration are live.
-6. Change the top-level `service` in `apps/pages/wrangler.toml` from `casecapture-preview` to `casecapture`, then deploy Pages branch `main`.
-7. Register the owner account with `ADMIN_EMAIL` (the account with that email becomes the owner), then enter the real plans, packs and payment details in the Owner Console. There is no sample catalogue in production.
-8. Add required reviewers to the `Production` environment before the first real release.
+1. Create the clean resources: D1 `casecapture-db`, KV `casecapture-files`, and queues `casecapture-maintenance` + `casecapture-maintenance-dlq`.
+2. Run `npm run db:migrate:prod`, then copy the live rows from `casecapture-db-preview` into `casecapture-db` with foreign keys off. Verify the `users` count and key tables match.
+3. Copy every key from the old KV namespace `casecapture-files-preview` into `casecapture-files`, then compare values.
+4. Confirm the top-level Worker is `casecapture` and deploy it once with no secrets.
+5. Set the production secrets from the old Worker: `ACCESS_TOKEN_SECRET`, `LICENCE_PRIVATE_JWK`, `LICENCE_PUBLIC_JWK`, `ADMIN_EMAIL`, `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY`. Deploy again.
+6. Switch the top-level Pages service to `casecapture`, then merge to `main` and let `.github/workflows/deploy-prod.yml` deploy it.
+7. Verify health, login, a known customer, and file download.
+8. Rollback: point the Pages service back to `casecapture-preview` and redeploy Pages `main`. The old Worker and database are untouched.
+
+`casecapture-preview` stays frozen after cutover. Do not deploy it or run migrations against `casecapture-db-preview`.
 
 ## Seeding staging
 
@@ -119,7 +123,7 @@ npx wrangler d1 execute casecapture-db-staging --remote --env preview --file sta
 rm staging-seed.sql
 ```
 
-Do not copy the preview or staging database into production, and never seed production.
+Production was seeded once from the preview database at cutover. Do not seed it again, and never copy staging into production.
 
 ## Simplifying the catalogue to two tracks (one-off, safe to run twice)
 
@@ -146,7 +150,7 @@ The website is served by the Cloudflare Pages project `casecapture` (`apps/pages
 
 | Pages branch                | Address                                                                             | API Worker behind it                            |
 | --------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------- |
-| `main` (live until cutover) | https://casecapture.pro, https://www.casecapture.pro, https://casecapture.pages.dev | `casecapture-preview` → `casecapture` at launch |
+| `main`                      | https://casecapture.pro, https://www.casecapture.pro, https://casecapture.pages.dev | `casecapture`                                 |
 | `staging`                   | https://staging.casecapture.pages.dev                                               | `casecapture-staging`                           |
 
 Cloudflare does not allow custom domains on Pages preview branches, so staging uses the `staging.casecapture.pages.dev` address.
