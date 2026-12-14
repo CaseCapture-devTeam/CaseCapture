@@ -111,7 +111,7 @@ export async function commitPatientPage(caseId: string, page: CasePatientPage | 
 /**
  * Keep "this case's page has been charged" on the case and save it NOW (like the page itself: it is the memory that stops a second charge). It is not an undoable change.
  */
-async function commitPatientPageCharge(caseId: string, charge: CasePatientPageCharge): Promise<void> {
+export async function commitPatientPageCharge(caseId: string, charge: CasePatientPageCharge): Promise<void> {
   const editor = useEditor.getState();
   if (editor.c?.id === caseId) {
     const { past, future } = editor;

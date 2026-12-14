@@ -128,9 +128,9 @@ export function Dashboard() {
   const teamsOn = useGlobalFeatures().teams;
   const sharedList = useSharedList(teamsOn);
   const shared = useMemo(() => (teamsOn && sharedList.state.kind === 'ready' ? homeShared(sharedList.state.data) : []), [teamsOn, sharedList.state]);
-  // PROTOTYPE (new design, owner 2026-11-28): the case in "Continue where you left off" is not shown again as the first Recent card
   const proto = !!readDiagnoseProto();
-  const recent = useMemo(() => mergeRecent(proto ? cases.slice(1) : cases, shared, RECENT_LIMIT), [cases, shared, proto]);
+  // Every case is in Recent, the last edited first: in the new design that first card is the case to continue (there is no separate "Continue" line, owner 2026-12-14).
+  const recent = useMemo(() => mergeRecent(cases, shared, RECENT_LIMIT), [cases, shared]);
   // A brand-new dentist (no cases, never seen it) is taken to the "How it works" story once.
   useFirstRunStory(data ? data.cases.length : null);
   // What to say on a device with no cases, or while cases are coming in from Google Drive. A dentist who has cases elsewhere never gets the first-case card.
@@ -267,24 +267,7 @@ export function Dashboard() {
         </>
       ) : (
         <>
-          {proto && last && (
-            // PROTOTYPE (new design, owner 2026-11-28): "Continue where you left off" as one slim line
-            <Link
-              to={`/cases/${last.id}`}
-              className="mt-5 flex min-h-14 items-center gap-3 rounded-[var(--radius)] bg-grad-hero px-4 py-2.5 text-white transition-transform duration-150 hover:-translate-y-0.5"
-              data-continue-slim
-            >
-              <SpecialtyIcon id={last.specialty} size="sm" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-[12px] font-semibold uppercase tracking-[0.06em] text-white/85">{t('dashboard.continue')}</span>
-                <span className="block truncate text-[15.5px] font-bold">
-                  <span data-patient-field>{last.patient.name || t('editor.untitled')}</span>
-                  <span className="font-medium text-white/85">{` · ${ar ? getSpecialty(last.specialty).nameAr : getSpecialty(last.specialty).name}`}</span>
-                </span>
-              </span>
-              <ArrowRight className="size-5 shrink-0 rtl:rotate-180" aria-hidden />
-            </Link>
-          )}
+          {/* New design: no "Continue where you left off" line (owner 2026-12-14). The case to continue is simply the first Recent card. */}
           {/* Hero row: continue + stats */}
           {!proto && (
           <div className="mt-7 grid gap-4 lg:grid-cols-[1.35fr_1fr]">
