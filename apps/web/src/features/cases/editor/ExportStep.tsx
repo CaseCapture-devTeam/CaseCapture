@@ -245,9 +245,10 @@ export function ExportStep() {
   useEffect(() => {
     const fixed = resolveOutput(c.output, access.doc, access.planCode);
     if (fixed.changed.length) {
+      // The app's own swap, not the dentist's edit: the case keeps the time of its last real edit (domain/edited.ts).
       useEditor.getState().update((d) => {
         d.output = fixed.output;
-      });
+      }, undefined, { auto: true });
     }
   }, [c.output, access.doc, access.planCode]);
 

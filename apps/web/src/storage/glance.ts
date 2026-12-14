@@ -1,4 +1,5 @@
 import type { CaseRecord, CaseStatus } from '@/domain/types';
+import { editedOf } from '@/domain/edited';
 
 /**
  * THE LAST KNOWN LIST. A tiny picture of the dentist's cases (id, name, specialty, status, last change; no photos, no notes) kept in this browser's `localStorage`, which answers at once
@@ -22,13 +23,13 @@ export const glanceKey = (dbName: string): string => `cc.glance.${dbName}`;
 const STATUSES: readonly string[] = ['draft', 'active', 'completed', 'archived'];
 
 /** The cases the last known list is made of: the dentist's own, not in the trash, not the made-up sample, newest change first. */
-export type GlanceSource = Pick<CaseRecord, 'id' | 'patient' | 'specialty' | 'status' | 'updatedAt' | 'deletedAt'> & { sample?: unknown };
+export type GlanceSource = Pick<CaseRecord, 'id' | 'patient' | 'specialty' | 'status' | 'updatedAt' | 'editedAt' | 'autoAt' | 'deletedAt'> & { sample?: unknown };
 export function toGlance(cases: readonly GlanceSource[]): CaseGlance[] {
   return [...cases]
     .filter((c) => !c.deletedAt && !(c.sample && typeof c.sample === 'object'))
-    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .sort((a, b) => editedOf(b) - editedOf(a))
     .slice(0, GLANCE_MAX)
-    .map((c) => ({ id: c.id, name: c.patient?.name ?? '', specialty: c.specialty, status: c.status, updatedAt: c.updatedAt }));
+    .map((c) => ({ id: c.id, name: c.patient?.name ?? '', specialty: c.specialty, status: c.status, updatedAt: editedOf(c) }));
 }
 
 const written = new Map<string, string>();

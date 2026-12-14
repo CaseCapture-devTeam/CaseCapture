@@ -220,14 +220,30 @@ describe('Dashboard, box v3', () => {
     useInviteDialog.getState().set(false);
   });
 
-  it('the new look shows the only case in Continue, not again in an empty Recent', async () => {
+  it('the new look has no Continue line: the only case is the first Recent card', async () => {
     sessionStorage.setItem('diagnoseProto', 'b');
     await addCase({ patient: { ...blankCase(getSpecialty('endo')).patient, name: 'Solo Case' } });
     await renderWithLicence();
-    expect(host!.querySelector('[data-continue-slim]')!.textContent).toContain('Solo Case');
+    expect(host!.querySelector('[data-continue-slim]')).toBeNull();
     const recent = host!.querySelector('[data-recent]')!;
-    expect(recent.textContent).not.toContain('Solo Case');
-    expect(recent.querySelectorAll('article')).toHaveLength(0);
+    expect(recent.querySelectorAll('article')).toHaveLength(1);
+    expect(recent.querySelector('article')!.textContent).toContain('Solo Case');
+  });
+
+  it('an old case the app saved by itself (patient page, link, preview) stays below the case the dentist really edited last', async () => {
+    sessionStorage.setItem('diagnoseProto', 'b');
+    const day = 24 * 3600_000;
+    const now = Date.now();
+    const patient = blankCase(getSpecialty('endo')).patient;
+    // Edited by the dentist an hour ago.
+    await addCase({ id: 'recent-edit', patient: { ...patient, name: 'Edited Today' }, createdAt: now - 2 * day, updatedAt: now - 3600_000 });
+    // Last edited 90 days ago; the app refreshed its patient page a minute ago (updatedAt moved, the last real edit did not).
+    await addCase({ id: 'old-auto', patient: { ...patient, name: 'Old Case' }, createdAt: now - 120 * day, updatedAt: now - 60_000, editedAt: now - 90 * day, autoAt: now - 60_000 });
+    await renderWithLicence();
+    const names = [...host!.querySelectorAll('[data-recent] article')].map((a) => a.textContent ?? '');
+    expect(names).toHaveLength(2);
+    expect(names[0]).toContain('Edited Today');
+    expect(names[1]).toContain('Old Case');
   });
 
   it('the page\'s one h1 is the greeting with the dentist\'s name; the box is named by it', async () => {

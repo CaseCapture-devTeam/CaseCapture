@@ -3,6 +3,7 @@ import { db } from '@/storage/db';
 import { getSpecialty } from '@/app/stores';
 import { treeFor } from '@/features/specialties/widgets/teeth/options.store';
 import { ensureSyncId } from '@/features/sync/syncId';
+import { editedOf } from '@/domain/edited';
 import { portfolioEligibility, type Eligibility } from './eligibility';
 
 /** One case of the picker: ready (tickable) or not (greyed, with the reason). */
@@ -29,7 +30,7 @@ export async function loadCandidates(added: ReadonlySet<string>, titleOf: (c: Ca
     const eligibility = portfolioEligibility(c, sp, treeFor(c), photos);
     const syncId = await ensureSyncId(c);
     const thumbIds = eligibility.ready ? [eligibility.before, eligibility.after] : photos.slice().sort((a, b) => a.order - b.order).slice(0, 2).map((p) => p.id);
-    out.push({ c, syncId, title: titleOf(c), at: c.updatedAt, eligibility, thumbIds, added: added.has(syncId) });
+    out.push({ c, syncId, title: titleOf(c), at: editedOf(c), eligibility, thumbIds, added: added.has(syncId) });
   }
   return out.sort((a, b) => Number(b.eligibility.ready) - Number(a.eligibility.ready) || b.at - a.at);
 }

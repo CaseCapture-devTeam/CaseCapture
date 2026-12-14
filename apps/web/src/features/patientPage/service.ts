@@ -96,7 +96,7 @@ export async function commitPatientPage(caseId: string, page: CasePatientPage | 
     editor.update((d) => {
       if (page) d.patientPage = page;
       else delete d.patientPage;
-    });
+    }, undefined, { auto: true });
     useEditor.setState({ past, future });
     await useEditor.getState().flush();
     return;
@@ -105,19 +105,19 @@ export async function commitPatientPage(caseId: string, page: CasePatientPage | 
   if (!row) return;
   if (page) row.patientPage = page;
   else delete row.patientPage;
-  await saveCase(row);
+  await saveCase(row, { auto: true });
 }
 
 /**
  * Keep "this case's page has been charged" on the case and save it NOW (like the page itself: it is the memory that stops a second charge). It is not an undoable change.
  */
-async function commitPatientPageCharge(caseId: string, charge: CasePatientPageCharge): Promise<void> {
+export async function commitPatientPageCharge(caseId: string, charge: CasePatientPageCharge): Promise<void> {
   const editor = useEditor.getState();
   if (editor.c?.id === caseId) {
     const { past, future } = editor;
     editor.update((d) => {
       d.patientPageCharge = charge;
-    });
+    }, undefined, { auto: true });
     useEditor.setState({ past, future });
     await useEditor.getState().flush();
     return;
@@ -125,7 +125,7 @@ async function commitPatientPageCharge(caseId: string, charge: CasePatientPageCh
   const row = await getCase(caseId);
   if (!row) return;
   row.patientPageCharge = charge;
-  await saveCase(row);
+  await saveCase(row, { auto: true });
 }
 
 /**
