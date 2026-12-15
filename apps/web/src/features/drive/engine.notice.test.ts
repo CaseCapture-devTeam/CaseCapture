@@ -48,14 +48,14 @@ afterEach(async () => {
 });
 
 describe('a notice for each case', () => {
-  it('thumbnail, case file, NOTICE for that case, and only then the full image', async () => {
+  it('case file, NOTICE for that case, then the thumbnail and the full image', async () => {
     make();
     await engine.runPass(); // the first pass sends the library file: out of the way
     log.length = 0;
     await db.cases.put(makeCase('c1', 5000, { syncId: 'code-1' }));
     await db.photos.put(makePhoto('c1', 0));
     await engine.runPass();
-    expect(order()).toEqual(['putPhoto:c1/c1-p0/thumb', 'putCase:c1', 'notice:code-1@5000', 'putPhoto:c1/c1-p0/full']);
+    expect(order()).toEqual(['putCase:c1', 'notice:code-1@5000', 'putPhoto:c1/c1-p0/thumb', 'putPhoto:c1/c1-p0/full']);
   });
 
   it('several cases: each is announced after its own file, and never twice; a pass that sends nothing says nothing', async () => {
@@ -66,13 +66,13 @@ describe('a notice for each case', () => {
     await db.photos.bulkPut([makePhoto('c1', 0), makePhoto('c2', 0)]);
     await engine.runPass();
     expect(order()).toEqual([
-      'putPhoto:c1/c1-p0/thumb',
       'putCase:c1',
       'notice:code-1@5000',
+      'putPhoto:c1/c1-p0/thumb',
       'putPhoto:c1/c1-p0/full',
-      'putPhoto:c2/c2-p0/thumb',
       'putCase:c2',
       'notice:code-2@6000',
+      'putPhoto:c2/c2-p0/thumb',
       'putPhoto:c2/c2-p0/full',
     ]);
     log.length = 0;

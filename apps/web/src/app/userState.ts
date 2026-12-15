@@ -31,6 +31,14 @@ import { usePatientEngine } from '@/features/patientPage/retention/engine';
 let stopCrossTab: (() => void) | null = null;
 
 /**
+ * The background jobs that are not needed to show the dentist's work wait until the app has settled, one after the other, so a slow tablet is never doing everything at the same moment right after it opens:
+ * the first Drive pass goes first (calm start), the picture check and the thumbnail filler follow it, the patient pages' updater looks at 20 s, the reminders at 30 s, the links' key locking at 25 s, and the
+ * text reader's files are fetched at 35 s. (The photo sorter's engines load only when photos are added.)
+ */
+export const READER_PREPARE_DELAY_MS = 35_000;
+let readerTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
  * The in-memory stores mirror ONE dentist's on-device database. Call this right after that database is open
  * (sign-in, account switch, app start) to fill them; call `resetUserState` when leaving so the next person
  * never sees the previous person's settings, logo or half-open case.
@@ -87,7 +95,13 @@ export function loadUserState() {
     // The owner's published content: fetch now, then every 6 hours (a sync also triggers it when a newer version exists).
     startContentRefresh();
     // When the device is idle, quietly fetch the text reader's files so reading photos and PDFs also works offline (tiny, never throws).
-    if (import.meta.env.MODE !== 'test') void import('@/features/reader/assets').then((m) => m.prepareReaderOffline()).catch(() => undefined);
+    if (import.meta.env.MODE !== 'test') {
+      if (readerTimer) clearTimeout(readerTimer);
+      readerTimer = setTimeout(() => {
+        readerTimer = null;
+        void import('@/features/reader/assets').then((m) => m.prepareReaderOffline()).catch(() => undefined);
+      }, READER_PREPARE_DELAY_MS);
+    }
   }
 }
 
@@ -102,6 +116,8 @@ async function seedDoctorName() {
 }
 
 export function resetUserState() {
+  if (readerTimer) clearTimeout(readerTimer);
+  readerTimer = null;
   // Whatever pop-up or menu was open belongs to the screen that is going away (never "open" at the next sign-in).
   resetOverlayStores();
   stopSync();

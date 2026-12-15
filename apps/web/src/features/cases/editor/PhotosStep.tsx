@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Camera, Columns2, ImagePlus, RefreshCw, Upload } from 'lucide-react';
 import { useEditor, getSpecialty } from '@/app/stores';
 import { photoCategoriesFor } from '@/features/specialties/catalog';
-import { addPhotos, recategorize, reorderPhotos, resortPhotos } from '@/features/photos/service';
+import { addPhotos, recategorize, reorderPhotos, resortPhotos, resortUnsorted } from '@/features/photos/service';
+import { useSorterProblem } from '@/features/photos/sorter/useSorterProblem';
 import { moveToCategory, reorderWithinCategory } from '@/features/photos/reorder';
 import type { PhotoRecord } from '@/domain/types';
 import { Button, EmptyState, SectionTitle, Segmented, cx } from '@/ui/primitives';
@@ -20,11 +21,11 @@ import { dropPointLinks } from './pointPhotoActions';
 import { PhotoDropBar } from './PhotoDropBar';
 import { PhotoSection } from './PhotoSection';
 import { UnsortedGroup } from './UnsortedGroup';
+import { SorterNotice } from './SorterNotice';
 import { PhotosByStory } from './PhotosByStory';
 import { DiagnosisPointsContext, useDiagnosisPoints, usePointsFromContext } from './useDiagnosisPoints';
 import { DropZones, DropZonesContext, type DropHit } from './photoDrop';
 import { scrollBehavior } from '@/features/motion/motion';
-import { warmSorter } from '@/features/photos/sorter/warm';
 import { placeContextOf } from '@/features/photos/phase/phases';
 import { stepDays } from '@/features/photos/phase/stepNames';
 import { PhotosByVisit } from './photoPhase/PhotosByVisit';
@@ -100,8 +101,7 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
     if (story) void trackAlbumStoryView(useEditor.getState().c!);
   }, [story]);
 
-  // The sorter's face finder and fingerprint model (about 18 MB, once; the browser keeps them) start loading as the page opens, so the first photos dropped in find them ready.
-  useEffect(() => warmSorter(), []);
+  // (The sorter's engines are no longer started here: they load when the first photo is sorted and are made ready again only after an import ends, see photos/sorter/warm.ts.)
   const [dragOver, setDragOver] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
@@ -109,6 +109,13 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
   const [moveNote, setMoveNote] = useState('');
   const [editing, setEditing] = useState<PhotoRecord | null>(null);
   const [maker, setMaker] = useState<{ editing: PhotoRecord | null; leftId: string | null; rightId: string | null } | null>(null);
+  // One calm line when the sorter could not work in this browser (it hides picture details, or its engine could not start); it only shows while photos wait in "Not sorted yet".
+  const sorter = useSorterProblem();
+  const lookAtSorter = sorter.look;
+  const hasWaiting = waiting.length > 0;
+  useEffect(() => {
+    if (hasWaiting) void lookAtSorter(useEditor.getState().photos.filter((p) => p.unsure && p.category !== 'unused').length, useEditor.getState().photos.length);
+  }, [hasWaiting, lookAtSorter]);
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
 
@@ -125,6 +132,19 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
     await addPhotos(cur.id, cur.specialty, curCats, list, (done, total) => setProgress({ done, total }), { placeContext, ...(fresh ? { fresh: true } : {}) });
     setProgress(null);
     await useEditor.getState().refreshPhotos();
+    const now = useEditor.getState().photos;
+    void lookAtSorter(now.filter((p) => p.unsure && p.category !== 'unused').length, now.length);
+  };
+
+  /** "Sort these photos": tries again for everything waiting in "Not sorted yet". */
+  const sortWaiting = async () => {
+    const cur = useEditor.getState().c;
+    if (!cur) return { sorted: 0, remaining: 0 };
+    const r = await resortUnsorted(useEditor.getState().photos, cur.specialty, photoCategoriesFor(getSpecialty(cur.specialty)));
+    await useEditor.getState().refreshPhotos();
+    const now = useEditor.getState().photos;
+    await lookAtSorter(now.filter((p) => p.unsure && p.category !== 'unused').length, now.length);
+    return r;
   };
 
   const ingestRef = useRef(ingest);
@@ -448,6 +468,7 @@ function PhotosStepBody({ zones }: { zones: DropZones }) {
           ))}
 
           {/* "Not sorted yet" comes first in every arrangement (by type, by case story, by visit): it is a to-do, and its photos are left out of the views below until they are chosen. */}
+            {waiting.length > 0 && sorter.problem && <SorterNotice problem={sorter.problem} onSort={sortWaiting} />}
             {waiting.length > 0 && (
               <UnsortedGroup
                 list={waiting.slice().sort((a, b) => a.order - b.order)}

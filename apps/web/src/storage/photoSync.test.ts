@@ -87,7 +87,7 @@ describe('what is waiting is found from indexes, without opening picture rows', 
     await synced();
     const stats = await spyOnDb(db);
     const r = await readUnsent(db, new Set());
-    expect(r).toEqual({ caseIds: [], photoIds: [] });
+    expect(r).toEqual({ caseIds: [], photoIds: [], textCaseIds: [] });
     expect(stats.rows.photos ?? 0).toBe(0);
     expect(stats.rows.cases ?? 0).toBe(0);
   });
@@ -97,7 +97,7 @@ describe('what is waiting is found from indexes, without opening picture rows', 
     await db.photos.update('c1-p1', { updatedAt: 500 });
     const stats = await spyOnDb(db);
     const r = await readUnsent(db, new Set());
-    expect(r).toEqual({ caseIds: ['c1'], photoIds: ['c1-p1'] });
+    expect(r).toEqual({ caseIds: ['c1'], photoIds: ['c1-p1'], textCaseIds: [] });
     expect(stats.rows.photos).toBe(1);
   });
 
@@ -190,7 +190,7 @@ describe('the upgrade to version 9', () => {
       // The photo rows keep what they had (they were not touched; the side table is the truth from now on).
       expect(await up.photos.get('c1-p0')).toMatchObject({ driveFileId: 'file-0', driveSyncedAt: 100 });
       // Only the photo that was never sent waits.
-      expect(await readUnsent(up, new Set())).toEqual({ caseIds: ['c1'], photoIds: ['c1-p1'] });
+      expect(await readUnsent(up, new Set())).toEqual({ caseIds: ['c1'], photoIds: ['c1-p1'], textCaseIds: [] });
     } finally {
       up.close();
       await Dexie.delete(n);

@@ -101,13 +101,13 @@ describe('shell-sw.js: the app page comes from the network first', () => {
     expect(await sw.text(sw.navigate('/').answer)).toContain('app new');
   });
 
-  it('a very slow network: after 3 seconds the saved copy opens', async () => {
+  it('a very slow network: after 1.2 seconds the saved copy opens', async () => {
     vi.useFakeTimers();
     const sw = load({ saved: { '/index.html': () => html('old') }, net: never });
     const r = sw.navigate('/cases');
     let done = false;
     void r.answer!.then(() => (done = true));
-    await vi.advanceTimersByTimeAsync(2900);
+    await vi.advanceTimersByTimeAsync(1100);
     expect(done).toBe(false);
     await vi.advanceTimersByTimeAsync(200);
     expect(await sw.text(r.answer)).toContain('app old');
@@ -199,7 +199,7 @@ describe('shell-sw.js: the fixed-name files follow the page they belong to', () 
     vi.useFakeTimers();
     const sw = load({ saved: savedCopy, net: never });
     const nav = sw.navigate('/cases', 'c1');
-    await vi.advanceTimersByTimeAsync(3100);
+    await vi.advanceTimersByTimeAsync(1300);
     expect(await sw.text(nav.answer)).toContain('app b1');
     const r = sw.request('/assets/index.js', { clientId: 'c1' });
     expect(await sw.text(r.answer)).toBe('main b1');

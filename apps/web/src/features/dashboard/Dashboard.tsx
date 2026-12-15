@@ -52,6 +52,7 @@ import { shouldRemember, showSampleCard } from '@/features/sample/homeRules';
 import { useSession } from '@/features/auth/session';
 import { readDiagnoseProto } from '@/app/diagnoseProto';
 import { pt } from '@/lib/protoText';
+import { useCaseWords } from '@/features/cases/useCaseWords';
 
 const CHECKLIST_DISMISSED_KEY = 'engage.checklist.dismissed';
 const SUMMARY_SEEN_KEY = 'engage.summary.seen';
@@ -147,6 +148,8 @@ export function Dashboard() {
   const last = cases[0];
   // The case to continue says what its next step is (only when its journey is on and has a step left).
   const lastNext = useJourneyView(last)?.next ?? null;
+  // The step's name is printed in the language in use when the app wrote it (the stored text is never changed).
+  const { say: sayStep } = useCaseWords(last);
   // What the Home box's smart line needs to know about the dentist's own work, from the list above (no second database query);
   // null while that list is still loading, so the line waits instead of flashing the wrong sentence.
   const work = useMemo(() => (data ? workFromCases(cases) : null), [data, cases]);
@@ -284,7 +287,7 @@ export function Dashboard() {
                     <p className="text-[13.5px] text-white">
                       {dotted(ar ? getSpecialty(last.specialty).nameAr : getSpecialty(last.specialty).name, last.casetype, rel(editedOf(last)))}
                     </p>
-                    {lastNext && <p data-journey-next className="mt-1 truncate text-[13.5px] font-semibold text-white">{t('journey.next', { step: lastNext.text })}</p>}
+                    {lastNext && <p data-journey-next className="mt-1 truncate text-[13.5px] font-semibold text-white">{t('journey.next', { step: sayStep(lastNext.text) })}</p>}
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-2 self-start rounded-full bg-white/10 px-4 py-2 text-[14px] font-semibold transition-colors group-hover:bg-white/15">

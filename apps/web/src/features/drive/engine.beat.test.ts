@@ -141,6 +141,24 @@ describe('onSent: tells the app only when something was really uploaded', () => 
     expect(drive.count('putCase:far')).toBe(0);
   });
 
+  it('a newer copy over unsent local changes keeps the version of this device first ("Before the update"), at most 3 per case, text only', async () => {
+    make();
+    engine.start();
+    await baseline();
+    for (let i = 1; i <= 4; i++) {
+      // this device changed the case (a link, a tick) and did not send it; the other device's copy is newer
+      await db.cases.put({ ...makeCase('c1', 10_000 + i * 100), driveSyncedAt: 5000 });
+      drive.seedCase(makeCase('c1', 20_000 + i * 1000));
+      await engine.checkRestore();
+    }
+    const versions = (await db.snapshots.where('caseId').equals('c1').sortBy('at')).filter((v) => v.id.startsWith('drive-local-'));
+    expect(versions).toHaveLength(3);
+    expect(versions.map((v) => v.id)).toEqual(['drive-local-c1-10200', 'drive-local-c1-10300', 'drive-local-c1-10400']);
+    // text only: the saved version is the case record, with no picture in it, and nothing was uploaded for it
+    expect(JSON.stringify(versions[0]!.data)).not.toContain('blob');
+    expect(drive.calls.filter((c) => c.startsWith('putCase')).length).toBe(0);
+  });
+
   it('fires for a deletion note that is sent', async () => {
     make();
     engine.start();
@@ -310,6 +328,8 @@ describe('a case that cannot be sent (unreadable picture) does not hold back rec
     await db.photos.put(makePhoto('c1', 0));
     guard.unreadable.add('c1-p0');
     await engine.runPass();
+    // The case's text is stamped by this pass, which asks for one more quiet pass (it finds the pictures still blocked and sends nothing).
+    await followUps();
     expect(last()).toMatchObject({ phase: 'paused_pictures', lastError: 'pictures' });
   }
   // A case arriving from Drive makes a short follow-up pass (the usual reaction to a write: it finds nothing to send); nothing else may be sooner than the normal rhythm.
@@ -329,9 +349,10 @@ describe('a case that cannot be sent (unreadable picture) does not hold back rec
     await settle();
     expect(listings()).toBe(base + 1);
     expect(last()).toMatchObject({ phase: 'paused_pictures', lastError: 'pictures' });
-    // No flicker of "Backing up" for the case that is still blocked, and nothing was sent.
+    // No flicker of "Backing up" for the case that is still blocked.
     expect(statuses.filter((s) => s.phase === 'backing_up')).toHaveLength(0);
-    expect(drive.count('putCase:c1')).toBe(0);
+    // The case's text went up with the first (blocked) pass and is not sent again.
+    expect(drive.count('putCase:c1')).toBe(1);
     // The follow-up pass the arriving case causes (if any) ends in the same calm state, with the normal retry rhythm.
     for (const t of timers.filter((x) => x.ms === AFTER_ACTIVITY_MS)) {
       timers = timers.filter((x) => x !== t);
@@ -340,7 +361,7 @@ describe('a case that cannot be sent (unreadable picture) does not hold back rec
     await settle();
     await followUps();
     expect(last().phase).toBe('paused_pictures');
-    expect(drive.count('putCase:c1')).toBe(0);
+    expect(drive.count('putCase:c1')).toBe(1);
     expect(timers.map((t) => t.ms).filter((ms) => ms !== 1000)).toEqual([PICTURES_RETRY_MS]);
   });
 
@@ -357,7 +378,7 @@ describe('a case that cannot be sent (unreadable picture) does not hold back rec
       await vi.waitFor(() => expect(timers.map((t) => t.ms)).toEqual([PICTURES_RETRY_MS]));
       expect(last().phase).toBe('paused_pictures');
     }
-    expect(drive.count('putCase:c1')).toBe(0);
+    expect(drive.count('putCase:c1')).toBe(1);
   });
 
   it('the "Faster" minute check and coming back to the front also look while a case is blocked', async () => {
@@ -383,7 +404,7 @@ describe('a case that cannot be sent (unreadable picture) does not hold back rec
     expect(last().phase).toBe('paused_pictures');
     expect(retryTimers()).toHaveLength(1);
     expect(timers.filter((t) => t.ms === AFTER_ACTIVITY_MS)).toEqual([]);
-    expect(drive.count('putCase:c1')).toBe(0);
+    expect(drive.count('putCase:c1')).toBe(1);
   });
 
   it('once the pictures open again the next pass sends the case as always', async () => {

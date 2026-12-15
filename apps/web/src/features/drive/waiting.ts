@@ -27,7 +27,7 @@ async function maybeWaiting(db: CaseCaptureDB) {
  * table (`storage/photoSync.ts`), which are answered without opening a single picture row; only the few photos that look as if they wait are then read, to apply the exact rule above.
  * When nothing changed, no photo row is read at all.
  */
-export async function readUnsent(db: CaseCaptureDB, held: ReadonlySet<string>): Promise<{ caseIds: string[]; photoIds: string[] }> {
+export async function readUnsent(db: CaseCaptureDB, held: ReadonlySet<string>): Promise<{ caseIds: string[]; photoIds: string[]; textCaseIds: string[] }> {
   // The made-up sample case is never backed up: neither it nor its pictures wait for anything (features/sample).
   const marked = await db.cases.where('dirty').equals(1).toArray();
   // Self-healing guard: a case whose mark says "waiting" while the rule says it is not (a ghost: it would be counted for ever) is put right here, and never counted.
@@ -43,9 +43,11 @@ export async function readUnsent(db: CaseCaptureDB, held: ReadonlySet<string>): 
   }
   const dirtyCases = marked.filter((c) => dirtyOf(c) === 1);
   const ids = new Set(dirtyCases.filter((c) => !isSample(c) && !held.has(c.id)).map((c) => c.id));
+  /** The cases whose TEXT (links, ticks, plan, steps) is not in Drive yet; the others in `caseIds` wait only for their pictures. */
+  const textCaseIds = [...ids];
 
   const { caseOf, syncs, maybe } = await maybeWaiting(db);
-  if (maybe.length === 0) return { caseIds: [...ids], photoIds: [] };
+  if (maybe.length === 0) return { caseIds: [...ids], photoIds: [], textCaseIds };
 
   // Only photos of cases that are here, real and not held count; the cases are read for that (just those cases).
   const caseIdsOfMaybe = [...new Set(maybe.map((id) => caseOf.get(id)!))];
@@ -60,7 +62,7 @@ export async function readUnsent(db: CaseCaptureDB, held: ReadonlySet<string>): 
       photoIds.push(p.id);
     }
   }
-  return { caseIds: [...ids], photoIds };
+  return { caseIds: [...ids], photoIds, textCaseIds };
 }
 
 

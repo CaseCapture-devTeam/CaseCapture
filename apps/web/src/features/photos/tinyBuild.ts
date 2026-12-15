@@ -1,6 +1,7 @@
 import type { PhotoRecord } from '@/domain/types';
 import { decode, drawResized } from './process';
 import { TINY_MAX_BYTES, thumbKey } from './tiny';
+import { blobLooksWhole } from './thumbCheck';
 
 /**
  * Making the display copy of a thumbnail (see `PhotoRecord.tiny`). Never throws: a thumbnail that cannot be read or drawn right now
@@ -56,6 +57,8 @@ const isBlobLike = (b: unknown): b is Blob => !!b && typeof (b as Blob).size ===
 export async function makeTiny(thumb: Blob, timeoutMs = TINY_READ_TIMEOUT_MS): Promise<{ bytes: ArrayBuffer; type: string } | null> {
   try {
     if (!isBlobLike(thumb) || thumb.size === 0) return null;
+    // A thumbnail that is known to be cut short is never copied (its copy would be the same white box): the caller leaves it for the repair from the full picture.
+    if (!(await blobLooksWhole(thumb))) return null;
     // Small enough: the copy is the thumbnail's own bytes, unchanged.
     if (thumb.size <= TINY_MAX_BYTES) {
       const bytes = await withTimeout(readBuffer(thumb), timeoutMs);

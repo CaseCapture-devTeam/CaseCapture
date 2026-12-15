@@ -32,6 +32,8 @@ interface PhotoHealthState {
   lastCheckAt: number;
   /** How many times this device was found stuck and then read its pictures again, since the app opened (for the Sync details screen). */
   healed: number;
+  /** The pictures read again by another way than a check (the repair in place): same as a check that found them fine after being stuck. */
+  markRecovered: () => void;
   /** Check now. Only one runs at a time: a second call joins the one under way. Resolves when done; never rejects. */
   check: (reason: string) => Promise<void>;
 }
@@ -126,6 +128,9 @@ export const usePhotoHealth = create<PhotoHealthState>((set, get) => {
     refreshing: false,
     lastCheckAt: 0,
     healed: 0,
+    markRecovered: () => {
+      if (get().state === 'stuck') recovered(true);
+    },
     check: () => {
       if (!flight) {
         const f: Promise<void> = run().finally(() => {

@@ -3,6 +3,7 @@ import type { LabelKind, LabelWording, WordingMap } from './types.js';
 
 export type { LabelKind, LabelWording, PlainWords, WordingMap } from './types.js';
 export { wordingKey } from './key.js';
+export { ANALYSIS_CHIPS, SHORT_NAME_MAX, SHORT_NAMES, plainAnalysisWords, plainShort, shortened } from './analysis.js';
 export { plainToothOption, TOOTH_OPTION_WORDING_IDS, type ToothOptionSide as PlainToothOptionSide } from './toothOptions.js';
 
 /**
