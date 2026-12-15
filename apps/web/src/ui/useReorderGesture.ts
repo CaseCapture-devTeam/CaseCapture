@@ -166,7 +166,7 @@ const unlockSelect = () => {
   st.webkitUserSelect = selectBefore.w;
 };
 
-export const isRtlAt = (el: Element | null) => {
+const isRtlAt = (el: Element | null) => {
   if (typeof getComputedStyle === 'function' && el && getComputedStyle(el).direction === 'rtl') return true;
   return (el?.closest('[dir]') ?? document.documentElement).getAttribute('dir') === 'rtl';
 };

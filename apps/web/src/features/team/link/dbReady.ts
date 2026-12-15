@@ -17,7 +17,7 @@ export interface ReadyDeps {
   wait: (ms: number) => Promise<void>;
 }
 
-export const browserReadyDeps: ReadyDeps = { open: openUserDb, wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) };
+const browserReadyDeps: ReadyDeps = { open: openUserDb, wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) };
 
 /** Open the account's database. False when the account is not known yet or the storage would not open (never throws). */
 export async function openAccountDb(userId: string | null, d: ReadyDeps = browserReadyDeps): Promise<boolean> {

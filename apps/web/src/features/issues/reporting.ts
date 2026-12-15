@@ -181,7 +181,7 @@ export function reportAppError(error: unknown, componentStack?: unknown): void {
 }
 
 /** The last session of this device did not end normally (see sessionMarker.ts). */
-export function reportLostSession(lost: LostSession): void {
+function reportLostSession(lost: LostSession): void {
   void submitReport(sessionLostReport(lost));
 }
 

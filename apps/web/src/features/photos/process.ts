@@ -104,13 +104,13 @@ export async function drawResized(src: Source, max: number, type: string, q: num
   return { blob: await toBlob(c, type, q), w: cw, h: ch };
 }
 
-export interface ProcessOptions {
+interface ProcessOptions {
   /** Decode no bigger than this on the long side (the retry after a failure passes a smaller number). */
   decodeMax?: number;
 }
 
 /** The smaller size the picture is decoded at when the first try failed (an out-of-memory decode, most often). */
-export const RETRY_DECODE_MAX = 1600;
+const RETRY_DECODE_MAX = 1600;
 
 /**
  * `processImage`, and when it fails once, again at a smaller decode: the second try needs a fraction of the memory. It stays where it is called (a worker, or the page
@@ -128,7 +128,7 @@ export async function processWithRetry(file: Blob): Promise<ProcessedImage> {
  * Normalise one uploaded image: an export copy (≤2560px; JPEG unless it is already a small PNG),
  * a 480px thumbnail and classifier features. Runs inside a Web Worker when available.
  */
-export async function processImage(file: Blob, opts: ProcessOptions = {}): Promise<ProcessedImage> {
+async function processImage(file: Blob, opts: ProcessOptions = {}): Promise<ProcessedImage> {
   const src = await decodeAtMost(file, opts.decodeMax ?? EXPORT_MAX);
   try {
     return await processDecoded(file, src);

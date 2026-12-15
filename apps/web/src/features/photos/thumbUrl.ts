@@ -51,7 +51,7 @@ interface Held {
 }
 const held = new Map<string, Held>();
 /** How many addresses are kept at most (the least recently used go first). */
-export const MAX_HELD = 1500;
+const MAX_HELD = 1500;
 
 /**
  * The address of a photo's picture, kept by the photo's id and what the picture is (`thumbSignature`): the same photo read from the database again (every time its case is

@@ -26,7 +26,7 @@ export function warmSorterWhenIdle(): () => void {
 }
 
 /** Loads the engines now (only if no import is running). */
-export function warmNow(): void {
+function warmNow(): void {
   try {
     const conn = (navigator as { connection?: { saveData?: boolean } }).connection;
     if (conn?.saveData) return;

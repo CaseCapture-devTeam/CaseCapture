@@ -35,7 +35,7 @@ let stopCrossTab: (() => void) | null = null;
  * the first Drive pass goes first (calm start), the picture check and the thumbnail filler follow it, the patient pages' updater looks at 20 s, the reminders at 30 s, the links' key locking at 25 s, and the
  * text reader's files are fetched at 35 s. (The photo sorter's engines load only when photos are added.)
  */
-export const READER_PREPARE_DELAY_MS = 35_000;
+const READER_PREPARE_DELAY_MS = 35_000;
 let readerTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**

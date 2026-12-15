@@ -15,7 +15,7 @@ export const MARKER_PREFIX = 'cc.session.';
 export const BEAT_MS = 20_000;
 export const STALE_MS = 75_000;
 
-export interface SessionNote {
+interface SessionNote {
   /** Random, only to tell tabs apart. */
   id: string;
   startedAt: number;

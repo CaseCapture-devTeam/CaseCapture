@@ -31,7 +31,7 @@ export interface FaceDeps {
 
 const FACE_MAX = 320;
 /** An engine nobody used for this long is let go (its memory comes back). */
-export const SORTER_IDLE_MS = 60_000;
+const SORTER_IDLE_MS = 60_000;
 
 /** A side view: one eye only, or two eyes very close together, or the nose far to the side of the eyes. */
 export function isSideways(f: Pick<RawFace, 'w' | 'eyes' | 'nose'>): boolean {
