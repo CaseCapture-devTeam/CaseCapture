@@ -113,6 +113,18 @@ describe('a reworded step is found again by its words', () => {
     expect(findStep(stagesOf('Bolton IPR for lowers', 'Bolton IPR'), { step: 'Bolton IPR' })?.step.text).toBe('Bolton IPR');
   });
 
+  it('a step that says "no / non / without" before the words is the opposite of the treatment, not its step', () => {
+    expect(findStep(stagesOf('Non-extraction'), { step: 'Extraction' })).toBeUndefined();
+    expect(findStep(stagesOf('No extraction needed'), { step: 'Extraction' })).toBeUndefined();
+    expect(findStep(stagesOf('No need for extraction'), { step: 'Extraction' })).toBeUndefined();
+    expect(findStep(stagesOf('Without extraction'), { step: 'Extraction' })).toBeUndefined();
+    expect(findStep(stagesOf('لا حاجة لخلع أي سن'), { step: 'خلع' })).toBeUndefined();
+    // the real step is still found, and a "non-extraction" step beside it does not make it ambiguous
+    expect(findStep(stagesOf('Non-extraction', 'Extraction of 14 and 24'), { step: 'Extraction' })?.step.text).toBe('Extraction of 14 and 24');
+    // a treatment that is itself the negative one is found by its own words
+    expect(findStep(stagesOf('Non-extraction (monitor)'), { step: 'Non-extraction' })?.step.text).toBe('Non-extraction (monitor)');
+  });
+
   it('two steps that fit mean no link: a guess is never a link', () => {
     expect(findStep(stagesOf('Bolton IPR for lowers', 'Bolton IPR for uppers'), { step: 'Bolton IPR' })).toBeUndefined();
   });

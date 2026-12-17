@@ -1,7 +1,7 @@
 import { rhythmGroupOf, type PatientReminders } from '@casecapture/shared';
 import type { CaseRecord } from '@/domain/types';
 import { getSpecialty } from '@/app/stores';
-import { deriveJourney, toDateInput, visitDate, visitTime, type JourneyView } from '@/features/cases/journey';
+import { deriveJourney, toDateInput, visitDate, visitTime, type CareChoice, type JourneyView } from '@/features/cases/journey';
 import type { Specialty } from '@/features/specialties/catalog';
 import { AFTERCARE_KINDS, type AftercareKind, type RetentionFacts } from './types';
 import { aftercareKindOf, stepKindOf } from './stepKinds';
@@ -37,9 +37,9 @@ function calendarMonthsBetween(from: number, to: number): number {
 }
 
 /** The dates (ms) of every step that was ticked done and has a date, with its stage's steps' words. */
-function doneSteps(view: JourneyView): Array<{ at: number; chip: string; text: string }> {
-  const out: Array<{ at: number; chip: string; text: string }> = [];
-  for (const s of view.stages) for (const st of s.steps) if (st.status === 'done' && st.doneAt !== null) out.push({ at: st.doneAt, chip: st.key, text: st.text });
+function doneSteps(view: JourneyView): Array<{ at: number; chip: string; text: string; care?: CareChoice }> {
+  const out: Array<{ at: number; chip: string; text: string; care?: CareChoice }> = [];
+  for (const s of view.stages) for (const st of s.steps) if (st.status === 'done' && st.doneAt !== null) out.push({ at: st.doneAt, chip: st.key, text: st.text, ...(st.care ? { care: st.care } : {}) });
   return out;
 }
 
@@ -67,7 +67,8 @@ export function buildFacts(i: FactsInput): RetentionFacts | null {
   // The latest ticked step that needs care at home.
   let aftercare: RetentionFacts['aftercare'] = null;
   for (const d of dated) {
-    const kind = aftercareKindOf(d.chip, d.text);
+    // What the dentist said wins ("None" = no care after this step); otherwise the step's words are read.
+    const kind = d.care === 'none' ? null : (d.care ?? aftercareKindOf(d.chip, d.text));
     if (kind && (!aftercare || d.at > aftercare.at)) aftercare = { kind, at: d.at };
   }
 

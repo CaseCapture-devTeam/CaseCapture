@@ -22,11 +22,15 @@ export interface RawFace {
 
 export interface FaceEngine {
   detect(src: PixelSource, width: number, height: number): RawFace[];
+  /** Frees the engine's memory. */
+  close?(): void;
 }
 
 export interface EmbedEngine {
   /** The picture's fingerprint from the model (a long list of numbers, see embed.ts for how it is shortened). */
   embed(src: PixelSource): number[] | null;
+  /** Frees the engine's memory. */
+  close?(): void;
 }
 
 type WasmFileset = Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>;
@@ -46,6 +50,7 @@ export async function openFaceEngine(): Promise<FaceEngine> {
     minDetectionConfidence: 0.5,
   });
   return {
+    close: () => detector.close(),
     detect(src, width, height) {
       const res = detector.detect(src);
       return res.detections.flatMap((d) => {
@@ -68,6 +73,7 @@ export async function openEmbedEngine(): Promise<EmbedEngine> {
     quantize: false,
   });
   return {
+    close: () => embedder.close(),
     embed(src) {
       const e = embedder.embed(src).embeddings[0]?.floatEmbedding;
       return e && e.length ? e : null;

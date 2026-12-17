@@ -75,7 +75,9 @@ describe('the early send on the first pass', () => {
     drive.seedCase(makeCase('theirs', 7000));
     await engine.runPass('start');
     expect(idx('putPhoto:mine/mine-p0/thumb')).toBeGreaterThanOrEqual(0);
-    expect(idx('putCase:mine')).toBeGreaterThan(idx('putPhoto:mine/mine-p0/thumb'));
+    // the case TEXT goes first, before any picture
+    expect(idx('putCase:mine')).toBeGreaterThanOrEqual(0);
+    expect(idx('putCase:mine')).toBeLessThan(idx('putPhoto:mine/mine-p0/thumb'));
     // the first full picture goes only after the early step is over (after the cases that came in were fetched)
     expect(idx('putPhoto:mine/mine-p0/full')).toBeGreaterThan(idx('getCase:theirs'));
   });

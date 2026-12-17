@@ -23,6 +23,7 @@ export const EXPLAIN_IDS = [
   'video_failed',
   'video_picture_failed',
   'pictures_stuck',
+  'photo_sorter',
   'user_report',
   'unknown',
 ] as const;
@@ -58,6 +59,7 @@ export function explain(signature: string, kind: IssueKind): Explanation {
   if (signature.startsWith('video.picture_failed')) return { id: 'video_picture_failed', vars: {} };
   if (signature.startsWith('video.failed')) return { id: 'video_failed', vars: {} };
   if (signature === 'pictures.stuck') return { id: 'pictures_stuck', vars: {} };
+  if (signature.startsWith('photos.sorter')) return { id: 'photo_sorter', vars: {} };
   if (signature === 'user.report') return { id: 'user_report', vars: {} };
   const byKind: Partial<Record<IssueKind, ExplainId>> = { app_error: 'app_error', update_failed: 'update_failed', video_failed: 'video_failed', pictures_stuck: 'pictures_stuck', user_report: 'user_report', requests_failing: 'requests_failing', sync_slow: 'sync_slow', sync_failed: 'sync_other' };
   return { id: byKind[kind] ?? 'unknown', vars: {} };

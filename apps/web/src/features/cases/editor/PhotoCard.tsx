@@ -145,7 +145,7 @@ export const PhotoCard = memo(function PhotoCard({
     >
       <div
         {...handle}
-        className={cx('@container relative overflow-hidden rounded-lg bg-surface-2', handle && 'touch-pan-y select-none [-webkit-touch-callout:none]')}
+        className={cx('@container relative overflow-hidden rounded-lg bg-surface-2', handle && 'reorder-handle touch-pan-y select-none [-webkit-touch-callout:none]')}
       >
         <button
           type="button"

@@ -160,6 +160,11 @@ export interface CaseJourney {
    * (see features/cases/cycle/stepLinks.ts) or not at all. It lives in the journey on purpose: it follows its step when the step is renamed, moved, removed, copied or merged, exactly like its tick, its teeth and its photos.
    */
   for?: Record<string, string[]>;
+  /**
+   * What care the patient page gives AFTER a ticked step, when the dentist said so (keyed like `marks`): `extraction`, `implant`, `rct` = that aftercare; `none` = no aftercare. A step with no entry is read
+   * by its words (features/patientPage/retention/stepKinds.ts). It lives in the journey so it follows its step (rename, move, remove, copy, merge) like its tick. An older app version ignores it.
+   */
+  careKind?: Record<string, 'extraction' | 'implant' | 'rct' | 'none'>;
   /** Only ever `true`: the dentist switched "Show what each step is for" on (the files and the patient page print "for <problem>" under each step). Absent = off. */
   showFor?: true;
 }

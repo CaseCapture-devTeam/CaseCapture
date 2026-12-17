@@ -6,8 +6,10 @@ import { ownBuildId } from '@/app/buildId';
 import { getDeviceId } from '@/features/sync/deviceId';
 import { flushSessionToReport } from '@/features/diagnostics/buffer';
 import type { PassReport } from '@/features/drive/passReport';
-import { appErrorReport, picturesStuckReport, requestsFailingReport, syncReportFor, updateFailedReport, updateRecoveredReport, userReport, videoFailedReport, type DraftReport } from './collect';
+import { appErrorReport, picturesStuckReport, sessionLostReport, requestsFailingReport, sorterUnavailableReport, syncReportFor, updateFailedReport, updateRecoveredReport, userReport, videoFailedReport, type DraftReport } from './collect';
+import { deviceMemoryGb, wantsLightSorter } from '@/lib/memory';
 import { readIssueDevice } from './device';
+import { startSessionMarker, stopSessionMarker, type LostSession } from './sessionMarker';
 import {
   changedTallies,
   queueAdd,
@@ -178,6 +180,11 @@ export function reportAppError(error: unknown, componentStack?: unknown): void {
   void submitReport(appErrorReport(error, { pathname, componentStack }));
 }
 
+/** The last session of this device did not end normally (see sessionMarker.ts). */
+function reportLostSession(lost: LostSession): void {
+  void submitReport(sessionLostReport(lost));
+}
+
 /** The silent update of the app could not be switched on (not for "offline": that is the internet). */
 export function reportUpdateFailed(info: { online: boolean; waiting: boolean }): void {
   void submitReport(updateFailedReport({ ...info, swSupported: typeof navigator !== 'undefined' && 'serviceWorker' in navigator }));
@@ -196,6 +203,32 @@ export function reportVideoFailed(info: { code: 'failed' | 'picture_failed'; det
 /** The picture check found the device unable to read its pictures. */
 export function reportPicturesStuck(info: { healed: number; photos: number | null; cases: number | null }): void {
   void submitReport(picturesStuckReport(info));
+}
+
+/** The problems of the photo sorter already told in this session (one report each, however many photos). */
+const sorterTold = new Set<string>();
+
+/** The photo sorter could not work here (canvas hidden by the browser, or its engine could not start): ONE report per problem per session. Resolves to true when it was queued. Never throws. */
+export async function reportSorterUnavailable(info: { problem: 'canvas_protected' | 'engine_failed'; photos: number; unsorted: number }): Promise<boolean> {
+  try {
+    if (sorterTold.has(info.problem) || !issueReportsEnabled()) return false;
+    sorterTold.add(info.problem);
+    return await submitReport(
+      sorterUnavailableReport({
+        ...info,
+        wasm: typeof WebAssembly === 'object',
+        deviceMemoryGb: deviceMemoryGb(),
+        light: wantsLightSorter(),
+      }),
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** For tests: forget what was told in this session. */
+export function resetSorterReports(): void {
+  sorterTold.clear();
 }
 
 /** The dentist's own report with the note they wrote. Resolves to true when it was queued (and is being sent). */
@@ -229,6 +262,9 @@ export function startIssueReporting(userId: string): void {
   window.addEventListener('online', onOnline);
   document.addEventListener('visibilitychange', onVisibility);
   const timer = window.setInterval(() => void flushIssues(), TICK_MS);
+  // A page that was killed leaves its note behind: the next start makes one report of it (nothing is written when the switch is off).
+  const { lost } = startSessionMarker(issueReportsEnabled);
+  if (lost) reportLostSession(lost);
   // A report left from the last time is sent a little after the app opens.
   scheduleSend(30_000);
   running = {
@@ -243,6 +279,7 @@ export function startIssueReporting(userId: string): void {
       sendTimer = null;
       void persistTally();
       resetTally();
+      stopSessionMarker();
     },
   };
 }

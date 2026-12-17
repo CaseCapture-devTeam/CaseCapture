@@ -5,6 +5,7 @@ import i18n from '@/i18n';
 import { setAccessToken } from '@/features/auth/api';
 import { useSession } from '@/features/auth/session';
 import { getCase } from '@/features/cases/repo';
+import type { CaseRecord } from '@/domain/types';
 import { chipKey } from '@/lib/chipAlias';
 import { TEAM_BOX_CHARS } from '@casecapture/shared';
 import { sharedWorld } from '../uiWorld';
@@ -36,6 +37,8 @@ let key = '';
 let teamId = '';
 let leadId = '';
 let chip1 = '';
+/** The lead's case as their device keeps it (the race tests put it where a real device keeps it). */
+let leadRow: CaseRecord | null = null;
 
 const until = async (ok: () => boolean, ms = 8000) => {
   for (let waited = 0; waited < ms && !ok(); waited += 100) await flush(100);
@@ -87,7 +90,8 @@ beforeEach(async () => {
   // The browser that opens the link has no database of ours (a frame of another site has an empty storage) and no app session.
   setTeamStore(null);
   useSession.setState({ status: 'signedOut', user: null as never });
-  key = (await getCase(world.c.id))!.team!.key;
+  leadRow = (await getCase(world.c.id))!;
+  key = leadRow.team!.key;
   teamId = world.teamCaseId;
   leadId = world.lead.userId;
   chip1 = world.c.steps['1']![0]!.text;
@@ -359,6 +363,73 @@ describe('inside a frame: the browser may need one tap, or may never allow it', 
     await until(() => !!h.q('[data-testid="link-signin"]'));
     expect(h.q('[data-testid="link-storage"]')).toBeNull();
     expect(deps.requestStorageAccess).not.toHaveBeenCalled();
+  });
+});
+
+describe("the device's storage is not open yet when the sign-in answers (the race)", () => {
+  /** The owner's own device holds the case: a real device keeps it in the account's storage (named by the account id; the test world names each test's storage apart), closed again before the page looks. */
+  const ownerDeviceHoldsTheCase = async () => {
+    const store = await import('@/storage/db');
+    await store.openUserDb(leadId);
+    await store.db.cases.put(structuredClone(leadRow!));
+    store.closeUserDb();
+  };
+  beforeEach(async () => {
+    // the owner's own device: it holds the case itself, but its storage is closed at the moment the page looks (the app's own sign-in has not opened it yet)
+    const { closeUserDb } = await import('@/storage/db');
+    closeUserDb();
+  });
+
+  it('the address lost its # part: the page opens the account storage itself and finds the key - it never says "use another device" first', async () => {
+    await ownerDeviceHoldsTheCase();
+    setAddress(null, `?c=${teamId}`);
+    await open();
+    expect(h.q('[data-testid="link-state-device"]')).toBeNull();
+    await shownFrame();
+    expect(has(NAME_MARKER)).toBe(true);
+    expect(h.body()).not.toContain('Open this on a device signed in');
+  });
+
+  it('the address lost everything but the link id: the same', async () => {
+    await ownerDeviceHoldsTheCase();
+    setAddress(null);
+    await open();
+    await shownFrame();
+    expect(has(NAME_MARKER)).toBe(true);
+  });
+
+  it('a key that arrived in the address does not need the storage at all', async () => {
+    await open();
+    await shownFrame();
+    expect(has(NAME_MARKER)).toBe(true);
+  });
+
+  it('a device that really holds nothing: the calm checking state first, the device page only after the second look, and "Try again" looks again', async () => {
+    const store = await import('@/storage/db');
+    await store.openUserDb(leadId);
+    await store.db.cases.clear();
+    await store.db.kv.clear();
+    store.closeUserDb();
+    setAddress(null, `?c=${teamId}`);
+    await open();
+    expect(h.q('[data-testid="link-state-device"]')).toBeNull();
+    await until(() => !!h.q('[data-testid="link-state-device"]'));
+    expect(h.body()).toContain('Open this on a device signed in to your CaseCapture account');
+    // the account lock arrives meanwhile
+    mocks.openBox.mockResolvedValue(secretsBytes(key));
+    net.links.length = 0;
+    net.seedLink({ teamId, linkId: LINK_ID, linkBox: 'B'.repeat(TEAM_BOX_CHARS) });
+    await h.click(h.q('[data-testid="link-device-again"]'));
+    await shownFrame();
+    expect(has(NAME_MARKER)).toBe(true);
+  });
+
+  it('no sign-in at all (signed out): the sign-in page, not the device page', async () => {
+    net.signIn(null);
+    setAddress(null, `?c=${teamId}`);
+    await open();
+    await until(() => !!h.q('[data-testid="link-signin"]'));
+    expect(h.q('[data-testid="link-state-device"]')).toBeNull();
   });
 });
 

@@ -116,6 +116,7 @@ CI runs all five checks (Gitleaks, Knip, jscpd, OSV-Scanner, dependency-cruiser)
 - Every async surface needs loading, empty, and error states.
 - Every DB change needs a Drizzle migration.
 - Add tests for new routes, services, and shared logic.
+- **Automatic saves are not edits.** When the app changes a case by itself (patient page or shared link refreshed, chat preview, charge memory, team work folded in, a plan-locked design swapped), save it with `saveCase(c, { auto: true })` or `useEditor.getState().update(fn, undefined, { auto: true })`. Anything that shows or sorts by "last edited" reads `editedOf(c)` (`apps/web/src/domain/edited.ts`), never `c.updatedAt`. Otherwise old cases jump to the top of Home as if just edited (issue #57).
 
 ## Working with this codebase
 
@@ -136,3 +137,4 @@ CI runs all five checks (Gitleaks, Knip, jscpd, OSV-Scanner, dependency-cruiser)
 - One branch per request.
 - Merges happen in GitHub by the developer or owner after review and manual testing. `main` is protected; never push to it directly except via a reviewed PR.
 - Provide a plain-language test checklist with every branch.
+- **The test site is not the finish line.** A fix is done only when it is merged into `main`. Never leave a fix only on a test branch (`preview/next`, `staging`): open its PR into `main` in the same work. Before a release, check `git log origin/main..origin/<test-branch>` and bring anything missing to `main`.

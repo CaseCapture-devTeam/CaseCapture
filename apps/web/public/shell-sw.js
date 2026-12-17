@@ -9,7 +9,7 @@
  *
  * Now:
  *  - THE PAGE (every navigation of the app) comes from the network first. The saved copy is used only when there is no network, or when the network has not
- *    answered within 3 seconds (a very slow line): then the app opens from the saved copy as it always did, and the app's own update check takes over.
+ *    answered within 1.2 seconds (a slow line): then the app opens from the saved copy as it always did, and the app's own update check takes over.
  *  - THE FIXED-NAME FILES follow the page they belong to, so a page never runs with the files of another version:
  *      * the page came from the network and it is the SAME version as the saved copy (nothing was published since): the saved copy answers (fast, offline-safe);
  *      * the page came from the network and it is ANOTHER version: the network answers (the saved copy only if the network fails);
@@ -22,7 +22,7 @@
   'use strict';
 
   /** How long a navigation waits for the network before the saved copy is shown (only when there is a saved copy). */
-  var SHELL_TIMEOUT_MS = 3000;
+  var SHELL_TIMEOUT_MS = 1200;
   /** How long a fixed-name file waits to learn where its page came from (normally already known). */
   var MODE_WAIT_MS = 1500;
   /** The files without a hash in their name that the app needs to start (see vite.chunks.ts). */

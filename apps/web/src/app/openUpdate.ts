@@ -1,6 +1,7 @@
 import { hideUpdateScreen, isUpdateScreenShowing, showUpdateLater } from '@/lib/bootLoader';
-import { RELOAD_WATCHDOG_MS, cannotSelfReload, forceUpdate, verifyAfterUpdate, type VerifyOutcome } from './appUpdate';
+import { RELOAD_WATCHDOG_MS, cannotSelfReload, forceUpdate, isFramed, verifyAfterUpdate, type VerifyOutcome } from './appUpdate';
 import { ownBuildId } from './buildId';
+import { reloadStaleFrame } from './frameFresh';
 import { OPEN_CHECK_MS, fetchLiveBuild } from './liveBuild';
 
 /**
@@ -9,6 +10,7 @@ import { OPEN_CHECK_MS, fetchLiveBuild } from './liveBuild';
  * read), so by the time the app is ready the answer is usually already there and nothing waits. It takes 1.5 seconds at most.
  *   - the live build is a different one than the one running -> the full-screen "Updating to the latest version…" shows, the new version is switched on and
  *     the page reloads onto it (this function then never returns: the page is replaced);
+ *   - a page inside a FRAME (the link for another app in another company's system) never updates itself, so it gets one reload when it is behind (frameFresh.ts), the only exception;
  *   - the same build, no answer (offline, slow, file missing), a link page, a development build -> returns at once and the saved version opens, as it always did;
  *   - the update was tried and could not finish -> returns, the saved version opens (the next check tries again).
  * FIRST, when the page comes back from an update reload, it checks that it really is the new build (verifyAfterUpdate in appUpdate.ts): still the old one ->
@@ -16,6 +18,9 @@ import { OPEN_CHECK_MS, fetchLiveBuild } from './liveBuild';
  * now. We will try again." and the app opens as it is. The "Updating…" ring that index.html put back on such a page stays until this is decided.
  */
 let early: Promise<string | null> | null = null;
+
+/** After a frame was sent to reload, how long the old page waits to be replaced before it opens as it is. */
+const FRAME_RELOAD_WAIT_MS = 4000;
 
 /** Starts the question now (once). Called from openFetchEarly.ts at the very top of the page's start. */
 export function beginOpenFetch(): Promise<string | null> {
@@ -32,6 +37,11 @@ export async function openUpdateCheck(): Promise<void> {
   /** forceUpdate already took care of the screen (it says "will try again" itself). */
   let screenDone = false;
   try {
+    // A frame is never updated by the rest of this file; if it is behind it reloads once, right here, before anything is drawn (and keeps its address as it is).
+    if (isFramed() && (await reloadStaleFrame())) {
+      await new Promise((resolve) => setTimeout(resolve, FRAME_RELOAD_WAIT_MS));
+      return;
+    }
     outcome = await verifyAfterUpdate(beginOpenFetch);
     if (outcome === 'recovering') {
       // the page is being replaced by the one from the network; a page that is still here after a while opens as it is

@@ -76,7 +76,7 @@ const Tile = memo(function Tile({
         onClick={() => onToggle(itemId, !on)}
         {...(handle ?? {})}
         className={cx(
-          'relative block aspect-square min-h-11 w-full select-none overflow-hidden rounded-xl border-2 bg-surface-2 touch-pan-y focus-visible:ring-[3px] focus-visible:ring-accent/30 [-webkit-touch-callout:none]',
+          'relative block aspect-square min-h-11 w-full select-none overflow-hidden rounded-xl border-2 bg-surface-2 reorder-handle touch-pan-y focus-visible:ring-[3px] focus-visible:ring-accent/30 [-webkit-touch-callout:none]',
           on ? 'border-accent' : 'border-line',
         )}
       >

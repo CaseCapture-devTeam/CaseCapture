@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ live: vi.fn(), forceUpdate: vi.fn(), verify: vi.fn(), isLinkPage: (p: string) => /^\/(?:j|s|p|e|dr)(?:\/|$)/.test(p), framed: false }));
+const h = vi.hoisted(() => ({ live: vi.fn(), forceUpdate: vi.fn(), verify: vi.fn(), isLinkPage: (p: string) => /^\/(?:j|s|p|e|dr)(?:\/|$)/.test(p), framed: false, frame: vi.fn() }));
+vi.mock('./frameFresh', () => ({ reloadStaleFrame: h.frame }));
 vi.mock('./liveBuild', () => ({ fetchLiveBuild: h.live, OPEN_CHECK_MS: 1500 }));
 vi.mock('./appUpdate', () => ({
   forceUpdate: h.forceUpdate,
   verifyAfterUpdate: h.verify,
   RELOAD_WATCHDOG_MS: 30_000,
   isLinkPage: h.isLinkPage,
+  isFramed: () => h.framed,
   cannotSelfReload: () => h.framed || h.isLinkPage(window.location.pathname),
 }));
 
@@ -29,6 +31,7 @@ beforeEach(() => {
   h.forceUpdate.mockReset().mockResolvedValue('failed');
   h.verify.mockReset().mockResolvedValue('none');
   h.framed = false;
+  h.frame.mockReset().mockResolvedValue(false);
   resetOpenFetch();
   setBuildId('b1');
   window.history.pushState({}, '', '/cases');
@@ -81,6 +84,36 @@ describe('the update at open (before anything is drawn)', () => {
     await openUpdateCheck();
     expect(h.live).not.toHaveBeenCalled();
     expect(h.forceUpdate).not.toHaveBeenCalled();
+  });
+
+  it('a frame is asked about being behind (frameFresh) and, when it was sent to reload, nothing else runs and nothing is drawn for a moment', async () => {
+    vi.useFakeTimers();
+    try {
+      h.framed = true;
+      h.frame.mockResolvedValue(true);
+      let done = false;
+      void openUpdateCheck().then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(done).toBe(true);
+      expect(h.frame).toHaveBeenCalledTimes(1);
+      expect(h.verify).not.toHaveBeenCalled();
+      expect(h.forceUpdate).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a frame that is not behind opens at once, as before; a page that is not a frame never asks frameFresh', async () => {
+    h.framed = true;
+    await openUpdateCheck();
+    expect(h.frame).toHaveBeenCalledTimes(1);
+    expect(h.forceUpdate).not.toHaveBeenCalled();
+    h.framed = false;
+    h.frame.mockClear();
+    await openUpdateCheck();
+    expect(h.frame).not.toHaveBeenCalled();
   });
 
   it('a development build (no build id) is never asked', async () => {
