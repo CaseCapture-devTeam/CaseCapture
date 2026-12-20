@@ -322,14 +322,30 @@ describe('(e) a stopped, ended, unknown or record-less link', () => {
     expect(await (await visit(share(old), `/s/${old}`)).text()).toBe(INDEX_HTML);
   });
 
-  it('never fails and never waits: a broken or slow API (more than 250 ms) gives the plain page', async () => {
+  it('an API that is waking up (over a second) still gives every kind of link its own card (issue #60)', async () => {
+    const u = await makeUser(ctx);
+    const id = await newShare(u);
+    const pageId = await newPage(u);
+    await put(u, 'share', id, SHARE());
+    await put(u, 'patient-pages', pageId, SHARE());
+    const [shared, patient] = await Promise.all([
+      visit(share(id), `/s/${id}`, { slow: 1500 }),
+      visit({ kind: 'patient', path: lib.routes.patient!(pageId) }, `/p/${pageId}`, { slow: 1500 }),
+    ]);
+    for (const res of [shared, patient]) {
+      expect(res.status).toBe(200);
+      expect(meta(await res.text(), 'og:title')).toBe(SHARE().title);
+    }
+  });
+
+  it('never fails and never waits for ever: a broken API, or one slower than the limit, gives the plain page', async () => {
     const u = await makeUser(ctx);
     const id = await newShare(u);
     await put(u, 'share', id, SHARE());
     expect(await (await visit(share(id), `/s/${id}`, { broken: true })).text()).toBe(INDEX_HTML);
     const started = Date.now();
-    const slow = await visit(share(id), `/s/${id}`, { slow: 2000 });
-    expect(Date.now() - started).toBeLessThan(900);
+    const slow = await visit(share(id), `/s/${id}`, { slow: 6000 });
+    expect(Date.now() - started).toBeLessThan(4500);
     expect(slow.status).toBe(200);
     expect(await slow.text()).toBe(INDEX_HTML);
   });
