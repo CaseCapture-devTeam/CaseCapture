@@ -344,11 +344,11 @@ describe('(e) a stopped, ended, unknown or record-less link', () => {
     await put(u, 'share', id, SHARE());
     expect(await (await visit(share(id), `/s/${id}`, { broken: true })).text()).toBe(INDEX_HTML);
     const started = Date.now();
-    const slow = await visit(share(id), `/s/${id}`, { slow: 6000 });
-    expect(Date.now() - started).toBeLessThan(4500);
+    const slow = await visit(share(id), `/s/${id}`, { slow: 9000 });
+    expect(Date.now() - started).toBeLessThan(7500);
     expect(slow.status).toBe(200);
     expect(await slow.text()).toBe(INDEX_HTML);
-  });
+  }, 20_000);
 });
 
 describe('(f) a bot\'s look is not an open', () => {

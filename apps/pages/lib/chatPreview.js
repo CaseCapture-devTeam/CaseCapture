@@ -11,16 +11,16 @@
 //   - change what the app does: the page's body, scripts and the version/boot-guard meta are untouched; only <title>, the description and the og:/twitter: tags (and `robots`) are replaced;
 //   - make a real person wait or see anything different: a browser navigation (Sec-Fetch-Dest: document) goes straight to the static page;
 //   - count as an open: it only READS the preview record (the API route changes nothing) and the bot never runs the page, so the encrypted page is never fetched;
-//   - fail: no record, a dead link, a slow API (3 seconds), a broken answer: the page is served as it was, status 200;
+//   - fail: no record, a dead link, a slow API (5 seconds), a broken answer: the page is served as it was, status 200;
 //   - put anything unescaped into the HTML.
 
 /** The address a card's picture and link are named by (one address for everything). */
 export const PUBLIC_ORIGIN = 'https://casecapture.pro';
 /**
  * The API answer is waited for this long; after that the plain page is served. Only link-preview programs ever wait (a person's browser skips all of this). It was 250 ms, but after a few quiet
- * minutes the API needs about 1.2 s to wake up, so the first paste of a link in WhatsApp lost its card (issue #60).
+ * minutes the API needs 1 to 3 s to wake up, so the first paste of a link in WhatsApp lost its card (issue #60).
  */
-export const API_TIMEOUT_MS = 3000;
+export const API_TIMEOUT_MS = 5000;
 
 /** The specialties that have a ready-made card in /og/ (kept equal to the shared package's CHAT_PREVIEW_CARDS and the web app's specialty names by scripts/chatPreview.test.mjs). */
 export const CARDS = ['ortho', 'aligner', 'endo', 'perio', 'prostho', 'fullrehab', 'implant', 'surgery', 'pedo', 'cosmetic', 'resto', 'oralmed', 'tmd', 'sleep', 'general'];
