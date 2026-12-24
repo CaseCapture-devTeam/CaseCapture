@@ -1,4 +1,4 @@
-/* global URL, AbortController, setTimeout, clearTimeout, Request, Headers, Response */
+/* global URL, console, AbortController, setTimeout, clearTimeout, Request, Headers, Response */
 // CHAT LINK PREVIEWS for the Pages front door (CLAUDE.md rule 7, the eighth stated exception; the paragraph for the Privacy page is docs/privacy-chat-preview-paragraph.md).
 //
 // A chat app (WhatsApp, Telegram, iMessage, Facebook, X, LinkedIn, Slack, Discord ...) that is handed a link fetches the address WITHOUT running any script and builds its card from the
@@ -11,13 +11,16 @@
 //   - change what the app does: the page's body, scripts and the version/boot-guard meta are untouched; only <title>, the description and the og:/twitter: tags (and `robots`) are replaced;
 //   - make a real person wait or see anything different: a browser navigation (Sec-Fetch-Dest: document) goes straight to the static page;
 //   - count as an open: it only READS the preview record (the API route changes nothing) and the bot never runs the page, so the encrypted page is never fetched;
-//   - fail: no record, a dead link, a slow API (250 ms), a broken answer: the page is served as it was, status 200;
+//   - fail: no record, a dead link, a slow API (5 seconds or more), a broken answer: the page is served as it was, status 200;
 //   - put anything unescaped into the HTML.
 
 /** The address a card's picture and link are named by (one address for everything). */
 export const PUBLIC_ORIGIN = 'https://casecapture.pro';
-/** The API answer is waited for this long; after that the plain page is served. */
-export const API_TIMEOUT_MS = 250;
+/**
+ * The API answer is waited for this long; after that the plain page is served. Only link-preview programs ever wait (a person's browser skips all of this). It was 250 ms, but after a few quiet
+ * minutes the API needs 1 to 3 s to wake up, so the first paste of a link in WhatsApp lost its card (issue #60).
+ */
+export const API_TIMEOUT_MS = 5000;
 
 /** The specialties that have a ready-made card in /og/ (kept equal to the shared package's CHAT_PREVIEW_CARDS and the web app's specialty names by scripts/chatPreview.test.mjs). */
 export const CARDS = ['ortho', 'aligner', 'endo', 'perio', 'prostho', 'fullrehab', 'implant', 'surgery', 'pedo', 'cosmetic', 'resto', 'oralmed', 'tmd', 'sleep', 'general'];
@@ -175,13 +178,15 @@ export function pageUrl(request, origin = PUBLIC_ORIGIN) {
   return `${origin}${u.pathname.replace(/\/+$/, '') || '/'}`;
 }
 
-async function fetchJson(env, path, request) {
+async function fetchJson(env, path, request, kind = 'unknown') {
   const controller = new AbortController();
   let timer;
   // the answer is raced against the clock too, so a binding that ignores the abort cannot hold the page back
   const late = new Promise((resolve) => {
     timer = setTimeout(() => {
       controller.abort();
+      // only the kind of link: its address is never written to a log
+      console.warn(`chat preview: no answer in ${API_TIMEOUT_MS} ms (${kind}), plain page served`);
       resolve(null);
     }, API_TIMEOUT_MS);
   });
@@ -189,8 +194,22 @@ async function fetchJson(env, path, request) {
     const url = new URL(path, request.url);
     const ip = request.headers.get('cf-connecting-ip');
     const res = await env.API.fetch(new Request(url, { method: 'GET', headers: { accept: 'application/json', ...(ip ? { 'x-forwarded-for': ip } : {}) }, signal: controller.signal }));
-    return res.ok ? await res.json() : null;
-  })().catch(() => null);
+    if (!res.ok) {
+      console.warn(`chat preview: API answered ${res.status} (${kind})`);
+      return null;
+    }
+    try {
+      return await res.json();
+    } catch (err) {
+      console.warn(`chat preview: bad JSON (${kind}): ${err?.name || 'Error'}`);
+      return null;
+    }
+  })().catch((err) => {
+    if (err?.name !== 'AbortError') {
+      console.warn(`chat preview: request failed (${kind}): ${err?.name || 'Error'} ${err?.message || ''}`.trim());
+    }
+    return null;
+  });
   try {
     return await Promise.race([ask, late]);
   } finally {
@@ -205,7 +224,7 @@ async function fetchJson(env, path, request) {
 export async function servePreview(context, spec, origin = PUBLIC_ORIGIN) {
   const { request, env, next } = context;
   if (!spec.path || !isPreviewRequest(request) || !env || !env.API) return next();
-  const [asset, record] = await Promise.all([next(), fetchJson(env, spec.path, request)]);
+  const [asset, record] = await Promise.all([next(), fetchJson(env, spec.path, request, spec.kind)]);
   const type = asset.headers.get('content-type') || '';
   if (!asset.ok || !/text\/html/i.test(type) || !record) return asset;
   const card = spec.kind === 'portfolio' ? cardFromPortfolio(record, origin) : cardFromRecord(spec.kind, record, origin);
