@@ -322,7 +322,7 @@ describe('(e) a stopped, ended, unknown or record-less link', () => {
     expect(await (await visit(share(old), `/s/${old}`)).text()).toBe(INDEX_HTML);
   });
 
-  it('an API that is waking up (over a second) still gives every kind of link its own card (issue #60)', async () => {
+  it('an API that is waking up (over a second) still gives shared and patient links their own card (issue #60)', async () => {
     const u = await makeUser(ctx);
     const id = await newShare(u);
     const pageId = await newPage(u);
