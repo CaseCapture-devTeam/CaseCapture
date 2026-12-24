@@ -345,6 +345,7 @@ describe('(e) a stopped, ended, unknown or record-less link', () => {
     expect(await (await visit(share(id), `/s/${id}`, { broken: true })).text()).toBe(INDEX_HTML);
     const started = Date.now();
     const slow = await visit(share(id), `/s/${id}`, { slow: 9000 });
+    // 5000 ms timeout + slack for scheduling overhead and the asset fetch
     expect(Date.now() - started).toBeLessThan(7500);
     expect(slow.status).toBe(200);
     expect(await slow.text()).toBe(INDEX_HTML);

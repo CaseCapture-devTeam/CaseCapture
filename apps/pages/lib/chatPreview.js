@@ -11,7 +11,7 @@
 //   - change what the app does: the page's body, scripts and the version/boot-guard meta are untouched; only <title>, the description and the og:/twitter: tags (and `robots`) are replaced;
 //   - make a real person wait or see anything different: a browser navigation (Sec-Fetch-Dest: document) goes straight to the static page;
 //   - count as an open: it only READS the preview record (the API route changes nothing) and the bot never runs the page, so the encrypted page is never fetched;
-//   - fail: no record, a dead link, a slow API (5 seconds), a broken answer: the page is served as it was, status 200;
+//   - fail: no record, a dead link, a slow API (5 seconds or more), a broken answer: the page is served as it was, status 200;
 //   - put anything unescaped into the HTML.
 
 /** The address a card's picture and link are named by (one address for everything). */
@@ -178,7 +178,7 @@ export function pageUrl(request, origin = PUBLIC_ORIGIN) {
   return `${origin}${u.pathname.replace(/\/+$/, '') || '/'}`;
 }
 
-async function fetchJson(env, path, request, kind) {
+async function fetchJson(env, path, request, kind = 'unknown') {
   const controller = new AbortController();
   let timer;
   // the answer is raced against the clock too, so a binding that ignores the abort cannot hold the page back
@@ -186,7 +186,7 @@ async function fetchJson(env, path, request, kind) {
     timer = setTimeout(() => {
       controller.abort();
       // only the kind of link: its address is never written to a log
-      console.warn(`chat preview: no answer in ${API_TIMEOUT_MS} ms (${kind}), general card served`);
+      console.warn(`chat preview: no answer in ${API_TIMEOUT_MS} ms (${kind}), plain page served`);
       resolve(null);
     }, API_TIMEOUT_MS);
   });
@@ -194,8 +194,22 @@ async function fetchJson(env, path, request, kind) {
     const url = new URL(path, request.url);
     const ip = request.headers.get('cf-connecting-ip');
     const res = await env.API.fetch(new Request(url, { method: 'GET', headers: { accept: 'application/json', ...(ip ? { 'x-forwarded-for': ip } : {}) }, signal: controller.signal }));
-    return res.ok ? await res.json() : null;
-  })().catch(() => null);
+    if (!res.ok) {
+      console.warn(`chat preview: API answered ${res.status} (${kind})`);
+      return null;
+    }
+    try {
+      return await res.json();
+    } catch (err) {
+      console.warn(`chat preview: bad JSON (${kind}): ${err?.name || 'Error'}`);
+      return null;
+    }
+  })().catch((err) => {
+    if (err?.name !== 'AbortError') {
+      console.warn(`chat preview: request failed (${kind}): ${err?.name || 'Error'} ${err?.message || ''}`.trim());
+    }
+    return null;
+  });
   try {
     return await Promise.race([ask, late]);
   } finally {
