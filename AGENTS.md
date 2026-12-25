@@ -8,9 +8,9 @@ Read `docs/discovery/README.md` first. It links to the current source-of-truth d
 
 - **Owner:** non-technical dentist; keep explanations plain-language and business-focused.
 - **Developer:** a technical developer owns development, review, merge and maintenance. Developer-side agents develop, review, merge and push as needed.
-- **Owner agent workflow:** the owner's Claude reports bugs as GitHub issues (`gh issue create`) and never fixes, merges, or pushes to `main`/`staging` — see the "Workflow: owner + developer" section in `CLAUDE.md`. That restriction does not apply to developer-side agents.
+- **Owner agent workflow:** the owner's Claude reports bugs as GitHub issues (`gh issue create`) and fixes one only when the owner asks. Every change goes through a pull request; it merges a PR into `main` only on the owner's explicit OK for that PR, and never pushes to `main`/`staging` directly — see the "Workflow: owner + developer" section in `CLAUDE.md` (decided by the owner 2026-12-25). Those limits do not apply to developer-side agents.
 - **Branches:** `main` is protected — a push to `main` deploys production; a push to `staging` deploys staging. Work in `feat/*`, `fix/*`, `chore/*`, or `docs/*` branches.
-- **Merge policy:** merges happen in GitHub after review and manual testing; agents never rewrite shared history.
+- **Merge policy:** merges happen in GitHub, by the developer or the owner, or by the owner's Claude on the owner's OK for that PR; agents never rewrite shared history.
 - **Privacy rule:** patient data (names, photos, clinical notes) stays on the dentist's device and their backup provider (Google Drive). The server only sees accounts, subscriptions, payments, and anonymous usage stats. Any feature sending patient-derived data (even encrypted or derived, e.g. a shared link or public page) is a privacy exception: explicit, documented for the Privacy page, and agreed with owner and developer first. Never log or store patient data in readable form.
 
 ## Stack
@@ -135,6 +135,6 @@ CI runs all five checks (Gitleaks, Knip, jscpd, OSV-Scanner, dependency-cruiser)
 
 - Conventional commits: `feat(auth): ...`, `fix(quota): ...`, `docs(readme): ...`
 - One branch per request.
-- Merges happen in GitHub by the developer or owner after review and manual testing. `main` is protected; never push to it directly except via a reviewed PR.
+- Merges happen in GitHub by the developer or the owner, or by the owner's Claude on the owner's OK for that PR (`CLAUDE.md`, section 3). `main` is protected; never push to it directly except via a reviewed PR.
 - Provide a plain-language test checklist with every branch.
 - **The test site is not the finish line.** A fix is done only when it is merged into `main`. Never leave a fix only on a test branch (`preview/next`, `staging`): open its PR into `main` in the same work. Before a release, check `git log origin/main..origin/<test-branch>` and bring anything missing to `main`.
