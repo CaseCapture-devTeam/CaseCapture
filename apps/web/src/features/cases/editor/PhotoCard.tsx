@@ -6,6 +6,7 @@ import type { CaseRecord, PhotoRecord } from '@/domain/types';
 import { Card, cx, inputCls } from '@/ui/primitives';
 import { Menu, type MenuItem } from '@/ui/overlays';
 import { thumbUrl } from '@/features/photos/thumbUrl';
+import { EmptyPhotoOverlay } from '@/features/photos/emptyPhoto';
 import { PendingBadge } from '@/features/drive/PendingPhotos';
 import { usePhotoActions } from './usePhotoActions';
 import { StepLinkMenu } from './StepLinkMenu';
@@ -153,10 +154,11 @@ export const PhotoCard = memo(function PhotoCard({
           onClick={() => onOpen(p)}
           aria-label={`${t('photos.view')}: ${p.name}`}
           aria-keyshortcuts={handle ? 'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown' : undefined}
-          className="block aspect-[4/3] w-full"
+          className="relative block aspect-[4/3] w-full"
         >
           {/* A before/after picture is wide: the whole of it is shown, not just its middle. */}
           <img data-patient-photo src={thumbUrl(p)} alt="" draggable={false} className={cx('size-full', p.composite ? 'object-contain' : 'object-cover')} loading="lazy" />
+          <EmptyPhotoOverlay p={p} />
         </button>
         {p.pending && <PendingBadge label />}
         <div className="absolute start-1.5 top-1.5 flex gap-1 pointer-coarse:gap-1.5">

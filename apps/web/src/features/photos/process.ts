@@ -1,5 +1,6 @@
 import { analyzePixels, statsToFeatures, type ImageStats } from './classifier';
 import { peekSize } from './peekSize';
+import { BlankPictureError, isBlankPictureError, looksFlat } from './flat';
 
 export interface ProcessedImage {
   blob: Blob;
@@ -88,7 +89,11 @@ export function dims(src: Source) {
   return 'naturalWidth' in src ? { w: src.naturalWidth, h: src.naturalHeight } : { w: src.width, h: src.height };
 }
 
-export async function drawResized(src: Source, max: number, type: string, q: number) {
+/**
+ * `refuseFlat`: a result that came out as one flat colour (the browser drew nothing over the background, see flat.ts) is refused with `BlankPictureError` instead of being
+ * returned. Used where a NEW photo is made, so an empty picture is never kept as the photo.
+ */
+export async function drawResized(src: Source, max: number, type: string, q: number, opts: { refuseFlat?: boolean } = {}) {
   const { w, h } = dims(src);
   const k = Math.min(1, max / Math.max(w, h));
   const cw = Math.max(1, Math.round(w * k));
@@ -101,13 +106,22 @@ export async function drawResized(src: Source, max: number, type: string, q: num
   }
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(src, 0, 0, cw, ch);
+  if (opts.refuseFlat && looksFlat(c)) throw new BlankPictureError();
   return { blob: await toBlob(c, type, q), w: cw, h: ch };
 }
 
 interface ProcessOptions {
   /** Decode no bigger than this on the long side (the retry after a failure passes a smaller number). */
   decodeMax?: number;
+  /** Decode the plain way (no resizing while decoding), then draw smaller: the last try for a picture that came out empty. */
+  plain?: boolean;
 }
+
+/** A short pause before a picture that came out empty is made again (a browser short of memory often draws it fine a moment later). */
+const BLANK_RETRY_WAIT_MS = 300;
+/** The largest picture the last try decodes whole (about 2560 x 1920: 20 MB in memory). A WhatsApp photo (1600 x 1200 or less) always fits. */
+const PLAIN_MAX_PIXELS = 2560 * 1920;
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** The smaller size the picture is decoded at when the first try failed (an out-of-memory decode, most often). */
 const RETRY_DECODE_MAX = 1600;
@@ -119,8 +133,19 @@ const RETRY_DECODE_MAX = 1600;
 export async function processWithRetry(file: Blob): Promise<ProcessedImage> {
   try {
     return await processImage(file);
-  } catch {
-    return processImage(file, { decodeMax: RETRY_DECODE_MAX });
+  } catch (first) {
+    if (isBlankPictureError(first)) await wait(BLANK_RETRY_WAIT_MS);
+    try {
+      return await processImage(file, { decodeMax: RETRY_DECODE_MAX });
+    } catch (second) {
+      // Empty again: once more, decoded the plain way. Still empty, `BlankPictureError` goes to the caller, which keeps the dentist's original file instead (service.ts).
+      if (!isBlankPictureError(second)) throw second;
+      // (only a picture small enough to hold whole: a big one decoded whole on a device short of memory would stop the worker; it goes to the caller as empty instead)
+      const size = await peekSize(file);
+      if (!size || size.w * size.h > PLAIN_MAX_PIXELS) throw second;
+      await wait(BLANK_RETRY_WAIT_MS);
+      return processImage(file, { decodeMax: RETRY_DECODE_MAX, plain: true });
+    }
   }
 }
 
@@ -129,7 +154,7 @@ export async function processWithRetry(file: Blob): Promise<ProcessedImage> {
  * a 480px thumbnail and classifier features. Runs inside a Web Worker when available.
  */
 async function processImage(file: Blob, opts: ProcessOptions = {}): Promise<ProcessedImage> {
-  const src = await decodeAtMost(file, opts.decodeMax ?? EXPORT_MAX);
+  const src = opts.plain ? await decode(file) : await decodeAtMost(file, opts.decodeMax ?? EXPORT_MAX);
   try {
     return await processDecoded(file, src);
   } finally {
@@ -140,8 +165,9 @@ async function processImage(file: Blob, opts: ProcessOptions = {}): Promise<Proc
 async function processDecoded(file: Blob, src: Source): Promise<ProcessedImage> {
   const { w, h } = dims(src);
   const keepPng = !reduced.has(src) && file.type === 'image/png' && file.size < 1.5e6 && Math.max(w, h) <= EXPORT_MAX;
-  const full = keepPng ? { blob: file, w, h } : await drawResized(src, EXPORT_MAX, 'image/jpeg', 0.86);
-  const thumb = await drawResized(src, THUMB_MAX, 'image/jpeg', 0.8);
+  // (an empty result is refused here: see flat.ts and processWithRetry)
+  const full = keepPng ? { blob: file, w, h } : await drawResized(src, EXPORT_MAX, 'image/jpeg', 0.86, { refuseFlat: true });
+  const thumb = await drawResized(src, THUMB_MAX, 'image/jpeg', 0.8, { refuseFlat: true });
 
   let stats: ImageStats | null;
   try {
