@@ -11,6 +11,7 @@ import { usePhotoActions } from './usePhotoActions';
 import { StepLinkMenu } from './StepLinkMenu';
 import { PhotoLinkButton } from './PointLinkDialog';
 import { MoveToVisit } from './photoPhase/MoveToVisit';
+import { EmptyPhotoNotice } from '@/features/photos/emptyPhoto';
 
 /**
  * What to do with one photo, as a panel that slides up from the bottom of a phone (the app's own `Dialog`, which is a bottom sheet
@@ -123,6 +124,7 @@ function SheetBody({
       >
         <img data-patient-photo src={objectUrl(p.blob)} alt="" draggable={false} className="mx-auto max-h-[36dvh] w-full object-contain" />
       </button>
+      <EmptyPhotoNotice p={p} />
 
       {/* Where the photo sits in the treatment: start, a visit, final (a photo set aside in "Don't use" is outside the phases). */}
       {inEditor && p.category !== 'unused' && !p.composite && <MoveToVisit photo={p} onDone={onClose} />}

@@ -16,6 +16,11 @@ import { enqueueExample, loadSharedModel, sorterShareEnabled } from './sorter/sh
 import { recordChoice } from './sorter/learn';
 import { hashBlob } from './dhash';
 import { processInBackground } from './pipeline';
+import type { ProcessedImage } from './process';
+import { isBlankPictureError } from './flat';
+import { peekSize } from './peekSize';
+import { toast } from '@/ui/overlays';
+import i18n from '@/i18n';
 import { importStarted, runLimited } from './importQueue';
 import { warmSorterWhenIdle } from './sorter/warm';
 import { importConcurrency, wantsLightSorter } from '@/lib/memory';
@@ -115,14 +120,27 @@ async function importPhotos(
   const lightSorter = wantsLightSorter();
   // (one quick test of the browser's canvas, remembered for the session; it cannot fail or wait, see sorter/availability.ts)
   const availability: SorterAvailability = forced ? 'ok' : await sorterAvailability().catch(() => 'ok' as const);
+  let keptOriginals = 0;
   await runLimited(images, importConcurrency(), async (file, i) => {
       try {
-        const p = await processInBackground(file);
+        // A picture that came out empty three times (see processWithRetry) is never kept as the photo: the dentist's own file is kept as it is, and they are told.
+        const made = await processInBackground(file).then(
+          (p) => ({ p, asIs: false }),
+          async (e: unknown) => {
+            if (!isBlankPictureError(e)) throw e;
+            return { p: await keptAsIs(file), asIs: true };
+          },
+        );
+        const p = made.p;
+        if (made.asIs) keptOriginals++;
         // A photo added for a treatment step goes to that category as it is: the sorter has no say, and learns nothing from it.
         let embed: string | undefined;
         let extra: number[] | null = null;
         let decision: ReturnType<typeof decide> | null = null;
-        if (!forced) {
+        if (!forced && made.asIs) {
+          // (its pixels cannot be read on this device right now: only the file name, the camera and the dentist's earlier choices sort it)
+          decision = decide({ name: file.name, stats: null, camera: await readExifCamera(file), w: p.w, h: p.h, corrections, shared, specialty, cats });
+        } else if (!forced) {
           // The looks the sorter reads: a face check (not for a gray X-ray or a file named by its content) and the photo's fingerprint. Both run on this device; either may be unavailable (then null).
           // (A browser that hides picture details from the page gives nothing from pixels: only the file name and the dentist's earlier choices can sort, see sorter/gather.ts.)
           const [g, camera] = await Promise.all([gatherEvidence({ name: file.name, thumb: p.thumb, stats: p.stats, features: p.features, availability, light: lightSorter }), readExifCamera(file)]);
@@ -132,7 +150,8 @@ async function importPhotos(
         }
         const category = forced ?? decision!.category;
         // The fingerprint of the original thumbnail is worked out once, here, and kept with the photo (null = this browser cannot read it).
-        const hash = await hashBlob(p.thumb);
+        // (none for a file kept as it is: drawn empty on this device, its fingerprint would match every other empty one)
+        const hash = made.asIs ? null : await hashBlob(p.thumb);
         const now = Date.now();
         const rec: PhotoRecord = {
           id: uid(),
@@ -179,10 +198,23 @@ async function importPhotos(
       }
   }).finally(() => {
     endImport();
+    if (keptOriginals > 0) toast(i18n.t('photoHealth.keptAsIs'), { duration: 12_000 });
     // (the sorter's engines are made ready for the next photos only now, after the last photo of this batch, never while photos are being made)
     if (!forced) warmSorterWhenIdle();
   });
   return out.sort((a, b) => a.order - b.order);
+}
+
+/** The size used when even the file's own header cannot tell it (a rare file kept as it is: the size only shapes its frame until it is replaced). */
+const UNKNOWN_SIZE = { w: 1600, h: 1200 };
+
+/**
+ * A photo whose cut-down copies came out empty on this device (see flat.ts): the dentist's own file is kept as the photo AND as its thumbnail, unchanged. An image tag
+ * shows a file without drawing it on a canvas, and the dentist's other devices make their own copies from it, so the picture is never lost.
+ */
+async function keptAsIs(file: File): Promise<ProcessedImage> {
+  const size = (await peekSize(file)) ?? UNKNOWN_SIZE;
+  return { blob: file, thumb: file, mime: file.type || 'image/jpeg', w: size.w, h: size.h, stats: null, features: null };
 }
 
 /** Put a place on a photo record in memory (the same fields `placePhotos` writes). */

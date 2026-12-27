@@ -26,7 +26,7 @@ async function build(p: PhotoRecord): Promise<TinyFields | null> {
     try {
       const bmp = await decode(src);
       try {
-        const small = await drawResized(bmp, THUMB_MAX, 'image/jpeg', 0.8);
+        const small = await drawResized(bmp, THUMB_MAX, 'image/jpeg', 0.8, { refuseFlat: true });
         const made = await makeTiny(small.blob);
         if (made) return { tiny: made.bytes, tinyType: made.type, tinyOf: thumbKey(p) };
       } finally {

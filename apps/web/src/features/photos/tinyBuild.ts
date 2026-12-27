@@ -68,7 +68,8 @@ export async function makeTiny(thumb: Blob, timeoutMs = TINY_READ_TIMEOUT_MS): P
     const src = await withTimeout(decode(thumb), timeoutMs);
     try {
       for (const step of TINY_STEPS) {
-        const drawn = await drawResized(src, step.max, 'image/jpeg', step.quality);
+        // (a copy that came out empty is never kept: the stored thumbnail shows instead, see flat.ts)
+        const drawn = await drawResized(src, step.max, 'image/jpeg', step.quality, { refuseFlat: true });
         if (drawn.blob.size > 0 && drawn.blob.size <= TINY_MAX_BYTES) {
           const bytes = await withTimeout(readBuffer(drawn.blob), timeoutMs);
           if (bytes.byteLength > 0 && bytes.byteLength <= TINY_MAX_BYTES) return { bytes, type: 'image/jpeg' };
