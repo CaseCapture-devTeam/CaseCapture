@@ -17,9 +17,9 @@ import { thumbBlob, thumbSignature, type ThumbSource } from './thumbUrl';
  */
 
 /** Only a thumbnail at most this big is looked at (an empty 480 x 640 JPEG is about 2.5 KB in Chrome; a real one is many times more). */
-export const EMPTY_MAX_BYTES = 8 * 1024;
+const EMPTY_MAX_BYTES = 8 * 1024;
 /** ...and only when it holds less than this per pixel (an empty one about 0.008-0.011 measured in Chrome; even a smooth, blurred real picture about 0.04). */
-export const EMPTY_MAX_BYTES_PER_PIXEL = 0.02;
+const EMPTY_MAX_BYTES_PER_PIXEL = 0.02;
 
 const verdicts = new Map<string, boolean>();
 const MAX_VERDICTS = 3000;
@@ -62,7 +62,7 @@ function judge(p: ThumbSource): Promise<boolean> {
 }
 
 /** True once this photo is known to be an empty picture. */
-export function useEmptyPhoto(p: ThumbSource | null | undefined): boolean {
+function useEmptyPhoto(p: ThumbSource | null | undefined): boolean {
   const [empty, setEmpty] = useState(false);
   const sig = p?.thumb ? `${p.id ?? ''}|${thumbSignature(p)}` : '';
   useEffect(() => {
