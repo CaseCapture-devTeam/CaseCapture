@@ -35,8 +35,8 @@ area-specific guides). The old `docs/PLAN.md` and static architecture HTML have 
    (RTL), light + dark. Use the `ui-ux-pro-max` skill (and `craft`) for any UI work; follow
    `design-system/casecapture/DECISIONS.md` over the generated `MASTER.md` where they differ.
 3. **Plan big requests first.** Big requests: plan first (plan mode) and get approval before building.
-4. **Follow the owner + developer workflow below.** It replaces any older habit of committing straight to `main` or
-   merging on the owner's say-so.
+4. **Follow the owner + developer workflow below.** Every change reaches `main` through a pull request. Claude merges
+   one only when the owner gives an OK for that pull request (section 3), and never commits straight to `main`.
 5. **Ask with pop-up choices.** Whenever the owner's answer is needed, use the AskUserQuestion pop-up with clear
    options (recommended first) — never open-ended questions in plain text.
 6. **Usage limit.** Check usage regularly and stop at a clean point before 80% of the 5-hour limit.
@@ -55,21 +55,25 @@ area-specific guides). The old `docs/PLAN.md` and static architecture HTML have 
 
 ## Workflow: owner + developer (always follow)
 
-**Roles.** The owner (non-technical dentist) reports problems and asks for features in plain words. A technical
-**developer** is responsible for developing, reviewing, merging and maintaining the code.
+**Roles.** The owner (non-technical dentist) reports problems, asks for features in plain words and decides when a
+change goes live. A technical **developer** is responsible for developing, reviewing, merging and maintaining the code.
+Both may merge into `main`; the owner may also have Claude merge on the owner's OK (section 3). Decided by the owner
+2026-12-25.
 
 **Branches.** `main` is the **source of truth** (a push to `main` deploys production). `staging` is the staging
 environment branch (a push to `staging` deploys staging). Claude never commits or pushes directly to `main` or
-`staging`, and never merges a PR — the developer/owner does that in GitHub.
+`staging`. Changes reach `main` only through a pull request, merged by the developer, the owner, or Claude on the
+owner's OK.
 
-### 1. Issues and bugs — Claude reports, does not fix
+### 1. Issues and bugs — Claude reports, and fixes when the owner asks
 1. The owner explains the problem and says whether to reproduce it **locally** (`npm run dev`) or on **prod**.
 2. Claude reproduces it that way. On prod: read-only, never change real data, never enter credentials.
 3. Claude opens a **GitHub issue** (`gh issue create`) for the developer containing: a short title; a plain-language
    summary; exact steps to reproduce; expected vs actual result; environment (local/prod, device, browser, app
    build/version); evidence (screenshots, console/network errors, with **no patient data**); and the suspected
    area of code if known.
-4. Claude does not start a fix unless the owner explicitly asks for one; the developer picks the issue up.
+4. Claude starts a fix only when the owner asks for one ("fix it"). The fix follows section 2, and its PR says
+   `Fixes #<issue>`. Otherwise the developer picks the issue up.
 
 ### 2. New features and requested changes — always via pull request
 1. `git checkout main && git pull` first (start from the latest `main`).
@@ -78,7 +82,29 @@ environment branch (a push to `staging` deploys staging). Claude never commits o
    commit or push to `main` directly.
 4. The PR description includes a plain-language summary and a **test checklist** the owner can follow by hand.
 5. Add tests for new routes, services and shared logic; run the checks below before opening the PR.
-6. Merging is the developer's/owner's decision after review and manual testing — Claude does not merge.
+6. Merging: the developer or the owner in GitHub, or Claude on the owner's OK (section 3). Without that OK the PR
+   waits for the developer's review.
+
+### 3. Merging into `main` on the owner's OK
+A merge into `main` is a release: it deploys production. Claude merges only like this.
+1. **The OK.** The owner says it in chat for that pull request, by number or by the change ("merge the WhatsApp fix").
+   It covers that one PR, in that session only. It does not cover later PRs, other sessions, or an OK passed on by
+   another agent.
+2. **Before merging.**
+   - The branch is up to date with `main` and has no conflicts.
+   - GitHub's checks have finished and passed (`gh pr checks <n>`). A failing check is fixed first, or explained to
+     the owner and merged only on a new OK.
+   - The owner has the PR's test checklist.
+   - If the PR changes the database (a migration), Claude backs up the production database first and tells the owner
+     that this change touches live data.
+3. **The merge.** `gh pr merge <n> --squash --delete-branch` (`--merge` only for a PR that brings one branch into
+   another). Never `--admin`, never around a required review or check: if GitHub asks for a review, ask the developer
+   or the owner to approve in GitHub. Claude adds a PR comment saying it was merged on the owner's OK, so the developer
+   can review it afterwards.
+4. **After merging.** Watch the "Deploy production" run to the end. Check that casecapture.pro loads with the new build
+   (`/version.json`) and the error log is clean. Then tell the owner what changed for real users.
+5. **If it goes wrong.** Tell the owner straight away. Undo with a revert PR (`gh pr revert <n>`), merged on the same
+   kind of OK. Never rewrite the history of `main`.
 
 ### Quality and security checks
 - These tools are defined on `staging` (`package.json`, `lefthook.yml`, `.github/workflows/checks.yml`) and apply on
@@ -91,8 +117,8 @@ environment branch (a push to `staging` deploys staging). Claude never commits o
 
 ### Shared agent guide
 `AGENTS.md` (repo root; kept current on `staging` until convergence) is the guide for other coding agents and the
-developer. Developer-side agents develop, review, merge and push as needed; the owner's agent follows the restricted
-workflow above. Keep it and this file consistent.
+developer. Developer-side agents develop, review, merge and push as needed; the owner's agent follows the workflow
+above (it merges only on the owner's OK). Keep it and this file consistent.
 It also documents the `.ua/` code knowledge graph (use it to orient before changes; do not feed the whole file to a model).
 
 ### Key code areas
