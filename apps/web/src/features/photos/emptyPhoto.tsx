@@ -16,10 +16,10 @@ import { thumbBlob, thumbSignature, type ThumbSource } from './thumbUrl';
  * itself failing for a moment can never mark a real photo.
  */
 
-/** Only a thumbnail at most this big is looked at (an empty 480-pixel JPEG is a few kilobytes; a real one is tens). */
-export const EMPTY_MAX_BYTES = 16 * 1024;
-/** ...and only when it holds less than this per pixel (a real photo, even a small display copy, holds several times more). */
-export const EMPTY_MAX_BYTES_PER_PIXEL = 0.05;
+/** Only a thumbnail at most this big is looked at (an empty 480 x 640 JPEG is about 2.5 KB in Chrome; a real one is many times more). */
+export const EMPTY_MAX_BYTES = 8 * 1024;
+/** ...and only when it holds less than this per pixel (an empty one about 0.008-0.011 measured in Chrome; even a smooth, blurred real picture about 0.04). */
+export const EMPTY_MAX_BYTES_PER_PIXEL = 0.02;
 
 const verdicts = new Map<string, boolean>();
 const MAX_VERDICTS = 3000;
