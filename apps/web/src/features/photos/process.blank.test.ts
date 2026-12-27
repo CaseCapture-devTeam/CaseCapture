@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BlankPictureError } from './flat';
 
 // Whether each drawing "came out empty" is decided by this list, one answer per drawing of a full copy or a thumbnail.
-const h = vi.hoisted(() => ({ flatAnswers: [] as boolean[] }));
+const h = vi.hoisted(() => ({ flatAnswers: [] as boolean[], size: { w: 4000, h: 3000 } as { w: number; h: number } | null }));
 vi.mock('./flat', async (orig) => ({
   ...(await orig<typeof import('./flat')>()),
   looksFlat: vi.fn(() => h.flatAnswers.shift() ?? false),
 }));
-vi.mock('./peekSize', () => ({ peekSize: vi.fn(async () => ({ w: 4000, h: 3000 })) }));
+vi.mock('./peekSize', () => ({ peekSize: vi.fn(async () => h.size) }));
 
 import { processWithRetry } from './process';
 
@@ -31,6 +31,7 @@ const file = () => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 
 
 beforeEach(() => {
   h.flatAnswers = [];
+  h.size = { w: 4000, h: 3000 };
   make.mockClear();
   vi.stubGlobal('OffscreenCanvas', FakeCanvas);
   vi.stubGlobal('createImageBitmap', make);
@@ -53,7 +54,8 @@ describe('a new photo that comes out empty is made again, and never returned emp
     expect(make).toHaveBeenCalledTimes(2);
   });
 
-  it('empty twice: the third try decodes the plain way (no resizing while decoding)', async () => {
+  it('empty twice: the third try decodes the plain way (no resizing while decoding) when the picture is small enough to hold whole', async () => {
+    h.size = { w: 1600, h: 1200 };
     h.flatAnswers = [true, true];
     await processWithRetry(file());
     expect(make).toHaveBeenCalledTimes(3);
@@ -61,8 +63,15 @@ describe('a new photo that comes out empty is made again, and never returned emp
   });
 
   it('empty three times: refused with BlankPictureError (the caller keeps the original file)', async () => {
+    h.size = { w: 1600, h: 1200 };
     h.flatAnswers = [true, true, true];
     await expect(processWithRetry(file())).rejects.toBeInstanceOf(BlankPictureError);
+  });
+
+  it('a big picture empty twice is never decoded whole (that would stop the worker on a device short of memory): refused as empty at once', async () => {
+    h.flatAnswers = [true, true];
+    await expect(processWithRetry(file())).rejects.toBeInstanceOf(BlankPictureError);
+    expect(make).toHaveBeenCalledTimes(2);
   });
 
   it('any other failure is tried once more only, as before (no third try)', async () => {

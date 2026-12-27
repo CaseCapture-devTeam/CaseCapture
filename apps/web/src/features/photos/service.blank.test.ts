@@ -75,6 +75,15 @@ describe('a photo that came out empty on this device is never saved empty', () =
     expect(rec!.category).toBe('steps');
   });
 
+  it('a photo whose image worker stopped (a device out of memory) is kept as it is, not dropped', async () => {
+    const c = await newCase();
+    vi.mocked(processInBackground).mockRejectedValue(new Error('The image worker stopped'));
+    const f = jpeg('IMG-big.jpg', 4000, 3000);
+    const [rec] = await addPhotos(c.id, 'endo', photoCategoriesFor(getSpecialty('endo')), [f]);
+    expect(rec!.blob).toBe(f);
+    expect(toast).toHaveBeenCalledTimes(1);
+  });
+
   it('any other failure still skips the photo as before, and says nothing about originals', async () => {
     const c = await newCase();
     vi.mocked(processInBackground).mockRejectedValue(new Error('Cannot decode image'));

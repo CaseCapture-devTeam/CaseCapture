@@ -119,6 +119,8 @@ interface ProcessOptions {
 
 /** A short pause before a picture that came out empty is made again (a browser short of memory often draws it fine a moment later). */
 const BLANK_RETRY_WAIT_MS = 300;
+/** The largest picture the last try decodes whole (about 2560 x 1920: 20 MB in memory). A WhatsApp photo (1600 x 1200 or less) always fits. */
+const PLAIN_MAX_PIXELS = 2560 * 1920;
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** The smaller size the picture is decoded at when the first try failed (an out-of-memory decode, most often). */
@@ -138,6 +140,9 @@ export async function processWithRetry(file: Blob): Promise<ProcessedImage> {
     } catch (second) {
       // Empty again: once more, decoded the plain way. Still empty, `BlankPictureError` goes to the caller, which keeps the dentist's original file instead (service.ts).
       if (!isBlankPictureError(second)) throw second;
+      // (only a picture small enough to hold whole: a big one decoded whole on a device short of memory would stop the worker; it goes to the caller as empty instead)
+      const size = await peekSize(file);
+      if (!size || size.w * size.h > PLAIN_MAX_PIXELS) throw second;
       await wait(BLANK_RETRY_WAIT_MS);
       return processImage(file, { decodeMax: RETRY_DECODE_MAX, plain: true });
     }

@@ -2,6 +2,7 @@ import type { EditRecipe } from '@casecapture/shared';
 import { processWithRetry, type ProcessedImage } from './process';
 import type { RenderOptions, Rendered } from './editor/render';
 import { isLowMemory } from '@/lib/memory';
+import { WORKER_STOPPED } from './flat';
 
 /**
  * Small pool of image workers; falls back to the main thread when workers/OffscreenCanvas are unavailable. Each worker makes ONE picture at a time (see
@@ -40,7 +41,7 @@ function pool(): Worker[] {
     w.onerror = (e) => {
       // The worker itself failed (it could not start, or it was killed): what it was making fails now instead of waiting for ever.
       e.preventDefault?.();
-      failPendingOf(w, 'The image worker stopped');
+      failPendingOf(w, WORKER_STOPPED);
       if (++deaths >= MAX_DEATHS) workers = [];
     };
     return w;

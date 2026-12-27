@@ -15,9 +15,9 @@ import { statsOfThumb } from './sorter/restats';
 import { enqueueExample, loadSharedModel, sorterShareEnabled } from './sorter/share';
 import { recordChoice } from './sorter/learn';
 import { hashBlob } from './dhash';
+import { makeCanvas, THUMB_MAX, toBlob, type ProcessedImage } from './process';
+import { isBlankPictureError, looksFlat, WORKER_STOPPED } from './flat';
 import { processInBackground } from './pipeline';
-import type { ProcessedImage } from './process';
-import { isBlankPictureError } from './flat';
 import { peekSize } from './peekSize';
 import { toast } from '@/ui/overlays';
 import i18n from '@/i18n';
@@ -127,7 +127,8 @@ async function importPhotos(
         const made = await processInBackground(file).then(
           (p) => ({ p, asIs: false }),
           async (e: unknown) => {
-            if (!isBlankPictureError(e)) throw e;
+            // (also when the image worker itself stopped, most often a device out of memory: the photo is kept, never dropped without a word)
+            if (!isBlankPictureError(e) && !isWorkerStopped(e)) throw e;
             return { p: await keptAsIs(file), asIs: true };
           },
         );
@@ -208,13 +209,43 @@ async function importPhotos(
 /** The size used when even the file's own header cannot tell it (a rare file kept as it is: the size only shapes its frame until it is replaced). */
 const UNKNOWN_SIZE = { w: 1600, h: 1200 };
 
+const isWorkerStopped = (e: unknown): boolean => e instanceof Error && e.message === WORKER_STOPPED;
+
 /**
- * A photo whose cut-down copies came out empty on this device (see flat.ts): the dentist's own file is kept as the photo AND as its thumbnail, unchanged. An image tag
- * shows a file without drawing it on a canvas, and the dentist's other devices make their own copies from it, so the picture is never lost.
+ * A photo whose cut-down copies came out empty on this device (see flat.ts), or whose image worker stopped: the dentist's own file is kept as the photo, unchanged, so
+ * the picture is never lost. Its thumbnail is made once more here on the page, a different way (an image element drawn on a page canvas, at thumbnail size only); when that
+ * comes out empty too, the original file is the thumbnail as well (an image tag shows a file without drawing it on a canvas; it is heavy, but it is the real picture).
  */
 async function keptAsIs(file: File): Promise<ProcessedImage> {
-  const size = (await peekSize(file)) ?? UNKNOWN_SIZE;
-  return { blob: file, thumb: file, mime: file.type || 'image/jpeg', w: size.w, h: size.h, stats: null, features: null };
+  const small = await pageThumb(file);
+  const size = (small && { w: small.w, h: small.h }) || (await peekSize(file)) || UNKNOWN_SIZE;
+  return { blob: file, thumb: small?.thumb ?? file, mime: file.type || 'image/jpeg', w: size.w, h: size.h, stats: null, features: null };
+}
+
+/** The thumbnail of a file drawn from an image element on a page canvas (and the picture's own size, turned the way it is shown), or null when it cannot be made or comes out empty. */
+async function pageThumb(file: File): Promise<{ thumb: Blob; w: number; h: number } | null> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const w = img.naturalWidth, h = img.naturalHeight;
+    if (!w || !h) return null;
+    const k = Math.min(1, THUMB_MAX / Math.max(w, h));
+    const c = makeCanvas(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), true);
+    const g = c.getContext('2d') as CanvasRenderingContext2D | null;
+    if (!g) return null;
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    if (looksFlat(c)) return null;
+    return { thumb: await toBlob(c, 'image/jpeg', 0.8), w, h };
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 /** Put a place on a photo record in memory (the same fields `placePhotos` writes). */

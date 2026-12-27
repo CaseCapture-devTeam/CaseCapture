@@ -15,6 +15,9 @@ export class BlankPictureError extends Error {
   }
 }
 
+/** What a photo fails with when the image worker making it stopped (the photo service keeps the dentist's original file then, see service.ts). */
+export const WORKER_STOPPED = 'The image worker stopped';
+
 export function isBlankPictureError(e: unknown): boolean {
   return e instanceof BlankPictureError || (e instanceof Error && e.message === BLANK_PICTURE) || e === BLANK_PICTURE;
 }
